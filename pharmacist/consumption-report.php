@@ -189,8 +189,8 @@ if (($_GET['export'] ?? '') === 'report') {
     $sourceLabel = ['all' => 'All dispensing', 'prescription' => 'Prescriptions only', 'discharge' => 'Discharge medicines only'][$source];
     $rTitle = 'Medicine Consumption Report — ' . ['year' => 'By Year', 'month' => 'By Month', 'day' => 'By Day'][$view];
     $me = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? ''));
-    $facts = 'Period: <strong>' . rs_h($periodLabel) . '</strong>'
-        . ' &middot; Source: <strong>' . rs_h($sourceLabel) . '</strong>'
+    // (No "Period:" here since 2026-12-05 - the title says "as of <period>".)
+    $facts = 'Source: <strong>' . rs_h($sourceLabel) . '</strong>'
         . ' &middot; Units dispensed: <strong>' . number_format($totalUnits) . '</strong>'
         . ' &middot; Medicines: <strong>' . number_format(count($meds)) . '</strong>'
         . ' &middot; Dispenses: <strong>' . number_format($totalDispenses) . '</strong>';

@@ -74,7 +74,10 @@ foreach ($state['filters'] as $fk => $fv) {
     if (($f['type'] ?? 'select') !== 'select') continue;
     $titleFilterValues[] = al_filter_options($conn, $f)[$fv] ?? $fv;
 }
-$title = 'List of ' . ($titleFilterValues ? implode(', ', $titleFilterValues) : 'All') . ' ' . $module['title'];
+// "as of" + the period (2026-12-05): "List of All Patients as of September 2026";
+// with no period picked, "as of" today's date.
+$asOf = $state['range']['mode'] === 'all' ? date('F j, Y') : preg_replace('/^Year /', '', $periodLabel); // "as of 2026", not "as of Year 2026"
+$title = 'List of ' . ($titleFilterValues ? implode(', ', $titleFilterValues) : 'All') . ' ' . $module['title'] . ' as of ' . $asOf;
 // Age range (2026-12-05): "List of All Patients — Ages 12 to 15: Child to Teen (minors)".
 foreach ($applied as $a) {
     if (isset($a['age'])) {
@@ -110,11 +113,9 @@ $reportHospital = [
 ];
 $letterheadContact = implode(' · ', array_filter([$reportHospital['address'], $reportHospital['contact']], fn($v) => trim($v) !== ''));
 
-// Heading shown on the sheet (2026-12-03): the title plus the period when one
-// is picked, e.g. "List of All Patients — December 2026". $title itself stays
-// without the period because the page margin boxes and the file name already
-// print the period next to it.
-$displayTitle = $title . ($state['range']['mode'] !== 'all' ? ' — ' . $periodLabel : '');
+// Heading shown on the sheet: the title already carries the period ("as of",
+// 2026-12-05), so the "Period / Total records" line and the footer notes are gone.
+$displayTitle = $title;
 // The title strip no longer lists the filters (the title already names the
 // dropdown ones); a typed search is not in the title, so it still shows.
 $searchNote = trim((string) ($state['q'] ?? ''));
@@ -125,7 +126,7 @@ function rp_css_str(string $s): string
     $s = str_replace(['\\', '"', "\n", "\r", '<'], ['\\\\', '\\"', ' ', ' ', '\\3C '], $s);
     return '"' . $s . '"';
 }
-$fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title . ' - ' . $periodLabel);
+$fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -386,22 +387,7 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title . ' - ' . $periodLabe
                 padding-bottom: 2mm;
             }
 
-            @top-right {
-                content: <?php echo rp_css_str($periodLabel); ?>;
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                vertical-align: bottom;
-                padding-bottom: 2mm;
-            }
 
-            @bottom-left {
-                content: "This is a system-generated report from GabayMed. No signature required.";
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                vertical-align: top;
-                padding-top: 2mm;
-                border-top: 1px solid #1d5c34;
-            }
 
             @bottom-center {
                 content: "Page " counter(page) " of " counter(pages);
@@ -412,15 +398,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title . ' - ' . $periodLabe
                 border-top: 1px solid #1d5c34;
             }
 
-            @bottom-right {
-                content: <?php echo rp_css_str($title . ' · ' . $periodLabel); ?>;
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                text-align: right;
-                vertical-align: top;
-                padding-top: 2mm;
-                border-top: 1px solid #1d5c34;
-            }
         }
 
         /* Page 1 has the full letterhead, so no running header there. */
@@ -509,12 +486,9 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title . ' - ' . $periodLabe
             </div>
             <div class="title-strip">
                 <h1><?php echo al_h($displayTitle); ?></h1>
-                <span class="facts">
-                    Period: <strong><?php echo al_h($periodLabel); ?><?php if ($state['range']['start'] !== null && $state['range']['mode'] !== 'custom'): ?>
-                        (<?php echo al_h(date('M j, Y', strtotime($state['range']['start'])) . ' – ' . date('M j, Y', strtotime($state['range']['end']))); ?>)<?php endif; ?></strong>
-                    &middot; Total records: <strong><?php echo number_format($total); ?></strong>
-                    <?php if ($searchNote !== ''): ?>&middot; Search: <strong><?php echo al_h($searchNote); ?></strong><?php endif; ?>
-                </span>
+                <?php if ($searchNote !== ''): ?>
+                    <span class="facts">Search: <strong><?php echo al_h($searchNote); ?></strong></span>
+                <?php endif; ?>
             </div>
         </header>
 
@@ -558,11 +532,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title . ' - ' . $periodLabe
             </div>
         </div>
 
-        <footer class="foot">
-            <span>This is a system-generated report from GabayMed. No signature required.</span>
-            <span class="page">GabayMed</span>
-            <span class="right"><?php echo al_h($title); ?> &middot; <?php echo al_h($periodLabel); ?></span>
-        </footer>
     </main>
 
     <?php if ($autoprint): ?>

@@ -42,8 +42,10 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
     ];
     $generatedAt = date('F j, Y g:i A');
     $GLOBALS['rs_closing'] = ['by' => $generatedBy, 'at' => $generatedAt];
-    $displayTitle = $title . ($periodLabel !== '' ? ' — ' . $periodLabel : '');
-    $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title . ' - ' . $periodLabel);
+    // "as of" + the period (2026-12-05): "Medicine Consumption Report — By Month as of December 2026".
+    $displayTitle = $title . ($periodLabel !== '' ? ' as of ' . preg_replace('/^Year /', '', $periodLabel) : '');
+    $title = $displayTitle; // the running page header shows the same heading
+    $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $displayTitle);
     $rp = fn(string $s) => rs_css_str($s);
 ?>
     <!DOCTYPE html>
@@ -304,22 +306,7 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                     padding-bottom: 2mm;
                 }
 
-                @top-right {
-                    content: <?php echo $rp($periodLabel); ?>;
-                    font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                    color: #3d4650;
-                    vertical-align: bottom;
-                    padding-bottom: 2mm;
-                }
 
-                @bottom-left {
-                    content: "This is a system-generated report from GabayMed. No signature required.";
-                    font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                    color: #3d4650;
-                    vertical-align: top;
-                    padding-top: 2mm;
-                    border-top: 1px solid #1d5c34;
-                }
 
                 @bottom-center {
                     content: "Page " counter(page) " of " counter(pages);
@@ -330,15 +317,6 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                     border-top: 1px solid #1d5c34;
                 }
 
-                @bottom-right {
-                    content: <?php echo $rp($title . ' · ' . $periodLabel); ?>;
-                    font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                    color: #3d4650;
-                    text-align: right;
-                    vertical-align: top;
-                    padding-top: 2mm;
-                    border-top: 1px solid #1d5c34;
-                }
             }
 
             /* Page 1 has the full letterhead, so no running header there. */
@@ -424,7 +402,7 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                 </div>
                 <div class="title-strip">
                     <h1><?php echo rs_h($displayTitle); ?></h1>
-                    <span class="facts"><?php echo $factsHtml; ?></span>
+                    <?php if (trim($factsHtml) !== ''): ?><span class="facts"><?php echo $factsHtml; ?></span><?php endif; ?>
                 </div>
             </header>
 
@@ -442,11 +420,6 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
             </div>
             </div>
 
-            <footer class="foot">
-                <span>This is a system-generated report from GabayMed. No signature required.</span>
-                <span class="page">GabayMed</span>
-                <span class="right"><?php echo rs_h($title); ?> &middot; <?php echo rs_h($periodLabel); ?></span>
-            </footer>
         </main>
 
         <?php if ($autoprint): ?>

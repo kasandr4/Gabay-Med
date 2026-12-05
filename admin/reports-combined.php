@@ -130,10 +130,11 @@ if (!$isSubset || !$selectedTitles) {
     $printTitle = 'List of All ' . ($selectedTitles ? implode(', ', $selectedTitles) . ' and ' : '') . $last;
     $selectedTitles[] = $last;
 }
-// Heading on the sheet (2026-12-03): title + period, e.g. "Reports — Year 2026".
-// $printTitle itself stays plain: the page margin boxes already print the
-// period next to it.
-$displayTitle = $printTitle . ($range['mode'] !== 'all' ? ' — ' . $range['label'] : '');
+// Heading on the sheet (2026-12-05): "List of All Patients as of September 2026";
+// with no period picked, "as of" today's date. No "Period / Total records"
+// line or footer notes any more.
+$printTitle .= ' as of ' . ($range['mode'] === 'all' ? date('F j, Y') : preg_replace('/^Year /', '', $range['label'])); // "as of 2026"
+$displayTitle = $printTitle;
 
 /** A PHP string as a CSS @page margin-box content string (see
  *  admin/report-print.php's rp_css_str(), duplicated here since this
@@ -178,22 +179,7 @@ function reports_css_str(string $s): string
                 padding-bottom: 2mm;
             }
 
-            @top-right {
-                content: <?php echo reports_css_str($range['label']); ?>;
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                vertical-align: bottom;
-                padding-bottom: 2mm;
-            }
 
-            @bottom-left {
-                content: "This is a system-generated report from GabayMed. No signature required.";
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                vertical-align: top;
-                padding-top: 2mm;
-                border-top: 1px solid #1d5c34;
-            }
 
             @bottom-center {
                 content: "Page " counter(page) " of " counter(pages);
@@ -204,15 +190,6 @@ function reports_css_str(string $s): string
                 border-top: 1px solid #1d5c34;
             }
 
-            @bottom-right {
-                content: <?php echo reports_css_str($printTitle . ' · ' . $range['label']); ?>;
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                text-align: right;
-                vertical-align: top;
-                padding-top: 2mm;
-                border-top: 1px solid #1d5c34;
-            }
         }
 
         /* Page 1 has the full letterhead, so no running header there
@@ -320,11 +297,6 @@ function reports_css_str(string $s): string
                 </div>
                 <div class="title-strip">
                     <h1><?php echo al_h($displayTitle); ?></h1>
-                    <span class="facts">
-                        Period: <strong><?php echo al_h($range['label']); ?></strong>
-                        &middot; Total records: <strong><?php echo number_format($grandTotal); ?></strong>
-                        <?php if ($isSubset): ?>&middot; Modules: <strong><?php echo al_h(implode(', ', array_map(fn($k) => $moduleTitles[$k] ?? $k, $selectedKeys))); ?></strong><?php endif; ?>
-                    </span>
                 </div>
             </div>
 
