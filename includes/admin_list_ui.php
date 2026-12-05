@@ -190,9 +190,11 @@ function al_render_toolbar_grid(mysqli $conn, array $module, array $state): stri
         if ($g !== null && isset($groupAt[$g])) {
             $cells[$groupAt[$g]]['body'] .= '<span class="alg-sep">to</span>' . $control;
             $cells[$groupAt[$g]]['range'] = true;
+            $cells[$groupAt[$g]]['vals'][] = $val;
             continue;
         }
-        $cells[] = ['label' => $f['group_label'] ?? $f['label'], 'body' => $control, 'range' => false];
+        $cells[] = ['label' => $f['group_label'] ?? $f['label'], 'body' => $control, 'range' => false,
+            'hint' => $f['hint'] ?? '', 'vals' => [$val]];
         if ($g !== null) {
             $groupAt[$g] = count($cells) - 1;
         }
@@ -207,8 +209,17 @@ function al_render_toolbar_grid(mysqli $conn, array $module, array $state): stri
 
     $h .= '<div class="alg-grid">';
     foreach ($cells as $c) {
+        $hint = '';
+        // Age range: name the age group(s) it covers (includes/age_groups.php);
+        // assets/js/admin-list.js updates it as the admin types.
+        if (($c['hint'] ?? '') === 'age') {
+            $num = fn($x) => ($x !== '' && $x !== null) ? (int) $x : null;
+            $label = age_range_label($num($c['vals'][0] ?? null), $num($c['vals'][1] ?? null));
+            $hint = '<p class="alg-hint" data-age-hint data-bands="' . al_h(json_encode(age_bands())) . '" aria-live="polite"'
+                . ($label === '' ? ' hidden' : '') . '>' . al_h($label) . '</p>';
+        }
         $h .= '<div class="alg-field"><label>' . al_h($c['label']) . '</label>'
-            . ($c['range'] ? '<div class="alg-pair">' . $c['body'] . '</div>' : $c['body']) . '</div>';
+            . ($c['range'] ? '<div class="alg-pair">' . $c['body'] . '</div>' : $c['body']) . $hint . '</div>';
     }
     if ($module['date_column']) {
         // Beside "Sort by": the date takes whatever is left of the last row of
@@ -303,7 +314,9 @@ function al_render_result_bar(mysqli $conn, array $module, array $state, int $to
             if ($c['key'] === 'range') {
                 unset($without['range'], $without['month'], $without['year'], $without['from_year'], $without['to_year'], $without['from_month'], $without['to_month'], $without['from'], $without['to']);
             } else {
-                unset($without[$c['key']]);
+                foreach (($c['keys'] ?? [$c['key']]) as $ck) {
+                    unset($without[$ck]);
+                }
             }
             $h .= '<a class="al-chip" href="' . al_h(al_page_url($module, $without)) . '" title="Remove this filter">'
                 . '<span class="al-chip-label">' . al_h($c['label']) . ':</span> ' . al_h($c['value'])

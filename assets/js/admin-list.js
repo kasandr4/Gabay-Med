@@ -405,4 +405,40 @@
     backdrop.addEventListener('click', function (e) {
         if (e.target === backdrop || e.target.closest('[data-al-close]')) closeDrawer();
     });
+    // ---- Age range: name the age group(s) as the admin types ---------------
+    // Same bands and wording as includes/age_groups.php (sent in data-bands).
+    document.querySelectorAll('[data-age-hint]').forEach(function (hint) {
+        var bands = [];
+        try { bands = JSON.parse(hint.getAttribute('data-bands') || '[]'); } catch (e) { return; }
+        var cell = hint.closest('.alg-field');
+        var inputs = cell ? cell.querySelectorAll('input[type="number"]') : [];
+        if (inputs.length < 2) return;
+        function num(input) {
+            var v = input.value.trim();
+            return /^\d+$/.test(v) ? parseInt(v, 10) : null;
+        }
+        function label(from, to) {
+            if (from === null && to === null) return '';
+            if (from !== null && to !== null && from > to) { var t = from; from = to; to = t; }
+            var lo = from === null ? 0 : from, hi = to === null ? Infinity : to;
+            var hit = bands.filter(function (b) {
+                var max = b.max === null ? Infinity : b.max;
+                return lo <= max && hi >= b.min;
+            });
+            if (!hit.length) return '';
+            if (hit.length === bands.length) return 'All ages';
+            var text = hit.length === 1 ? hit[0].label : hit[0].label + ' to ' + hit[hit.length - 1].label;
+            var allMinor = hit.every(function (b) { return b.minor; });
+            if (allMinor) text += hit.length === 1 ? ' (minor)' : ' (minors)';
+            return text;
+        }
+        function update() {
+            var t = label(num(inputs[0]), num(inputs[1]));
+            hint.textContent = t;
+            hint.hidden = t === '';
+        }
+        inputs[0].addEventListener('input', update);
+        inputs[1].addEventListener('input', update);
+        update();
+    });
 })();

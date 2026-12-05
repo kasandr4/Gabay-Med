@@ -122,7 +122,7 @@ return [
         // range" cell. Age is whole years today; a patient with no birthdate
         // never matches.
         'age_from' => [
-            'label' => 'Age from', 'group' => 'age', 'group_label' => 'Age range', 'placeholder' => 'From',
+            'label' => 'Age from', 'group' => 'age', 'group_label' => 'Age range', 'placeholder' => 'From', 'hint' => 'age',
             'type' => 'number', 'min' => 0, 'max' => 120,
             'where' => fn($v) => ['u.birthdate IS NOT NULL AND TIMESTAMPDIFF(YEAR, u.birthdate, CURDATE()) >= ?', 'i', [(int) $v]],
         ],

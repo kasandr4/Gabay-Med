@@ -1054,6 +1054,17 @@ body.drawer-open {
     gap: 8px;
 }
 
+.alg-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--teal-dark);
+}
+
+.alg-hint[hidden] {
+    display: none;
+}
+
 .alg-sep {
     font-size: 13px;
     color: var(--text-secondary);

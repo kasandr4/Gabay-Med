@@ -75,6 +75,14 @@ foreach ($state['filters'] as $fk => $fv) {
     $titleFilterValues[] = al_filter_options($conn, $f)[$fv] ?? $fv;
 }
 $title = 'List of ' . ($titleFilterValues ? implode(', ', $titleFilterValues) : 'All') . ' ' . $module['title'];
+// Age range (2026-12-05): "List of All Patients — Ages 12 to 15: Child to Teen (minors)".
+foreach ($applied as $a) {
+    if (isset($a['age'])) {
+        [$ageFrom, $ageTo] = $a['age'];
+        $ageBand = age_range_label($ageFrom, $ageTo);
+        $title .= ' — Ages ' . age_range_text($ageFrom, $ageTo) . ($ageBand !== '' ? ': ' . $ageBand : '');
+    }
+}
 // Doctor-scoped modules name whose records these are, e.g.
 // "List of All Appointments — Dr. Ana Cruz".
 if (!empty($module['report_scope'])) {

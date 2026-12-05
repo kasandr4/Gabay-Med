@@ -632,14 +632,48 @@ function al_cell_html(array $col, array $row): string
 }
 
 /** Human-readable list of what's applied, for chips and the report header. */
+require_once __DIR__ . '/age_groups.php';
+
 function al_describe_state(mysqli $conn, array $module, array $state): array
 {
     $out = [];
     if ($state['q'] !== '') {
         $out[] = ['key' => 'q', 'label' => 'Search', 'value' => $state['q']];
     }
+    $groupsDone = [];
     foreach ($state['filters'] as $k => $v) {
         $f = $module['filters'][$k];
+        // Filters sharing a 'group' (age_from + age_to) make ONE chip, e.g.
+        // "Age range: 12 to 15 · Child to Teen (minors)"; removing it clears
+        // both ('keys'). 2026-12-05.
+        $g = $f['group'] ?? null;
+        if ($g !== null) {
+            if (isset($groupsDone[$g])) continue;
+            $groupsDone[$g] = true;
+            $keys = [];
+            $vals = [];
+            $gLabel = $f['label'];
+            $isAge = false;
+            foreach ($module['filters'] as $gk => $gf) {
+                if (($gf['group'] ?? null) !== $g) continue;
+                $keys[] = $gk;
+                $vals[] = isset($state['filters'][$gk]) ? (int) $state['filters'][$gk] : null;
+                if (isset($gf['group_label'])) $gLabel = $gf['group_label'];
+                if (($gf['hint'] ?? '') === 'age') $isAge = true;
+            }
+            $entry = ['key' => $keys[0], 'keys' => $keys, 'label' => $gLabel];
+            if ($isAge) {
+                $from = $vals[0] ?? null;
+                $to = $vals[1] ?? null;
+                $band = age_range_label($from, $to);
+                $entry['value'] = age_range_text($from, $to) . ($band !== '' ? ' · ' . $band : '');
+                $entry['age'] = [$from, $to];
+            } else {
+                $entry['value'] = implode(' to ', array_filter($vals, fn($x) => $x !== null));
+            }
+            $out[] = $entry;
+            continue;
+        }
         $display = $v;
         if (($f['type'] ?? 'select') === 'select') {
             $display = al_filter_options($conn, $f)[$v] ?? $v;
