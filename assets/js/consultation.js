@@ -35,6 +35,9 @@ function initConsultationOutcome() {
 
     var prescriptionSection = document.getElementById("prescriptionSection");
     var confineSection = document.getElementById("confineConfirmation");
+    // Lab tests with every outcome + Finish step (2026-10-05).
+    var labSection = document.getElementById("labSection");
+    var finishSection = document.getElementById("finishSection");
     var outcomeField = document.getElementById("outcomeField");
     var medicinesList = document.getElementById("medicinesList");
     var addMedicineBtn = document.getElementById("addMedicineBtn");
@@ -51,33 +54,53 @@ function initConsultationOutcome() {
     // action is read from each button's data-action attribute, so it always
     // matches what consultation-process.php expects:
     // consultation_only | prescribed | follow_up | admitted
+    // Since 2026-10-05 no outcome saves on click: every outcome shows the
+    // Laboratory Tests section (optional) plus its own final step -
+    // prescription rows, the admit confirmation, or the new Finish step for
+    // "consultation only" / "follow-up".
     function selectOutcome(action, btn) {
         outcomeField.value = action;
         setActiveButton(btn);
 
-        if (action === "prescribed") {
-            prescriptionSection.hidden = false;
-            confineSection.hidden = true;
-            if (medicinesList.children.length === 0) {
-                addMedicineRow();
-            }
-            return;
-        }
+        if (labSection) labSection.hidden = false;
+        var urgentNote = document.getElementById("labUrgentNote");
+        if (urgentNote) urgentNote.hidden = action !== "admitted";
+        prescriptionSection.hidden = action !== "prescribed";
+        confineSection.hidden = action !== "admitted";
+        if (finishSection) finishSection.hidden = !(action === "consultation_only" || action === "follow_up");
 
-        if (action === "admitted") {
-            confineSection.hidden = false;
-            prescriptionSection.hidden = true;
-            return;
+        if (action === "prescribed" && medicinesList.children.length === 0) {
+            addMedicineRow();
         }
-
-        // "consultation_only" and "follow_up" have no extra section to fill
-        // in - save immediately. requestSubmit() (not submit()) is used so
-        // the findings textarea's `required` attribute and the submit
-        // listener below still run.
-        prescriptionSection.hidden = true;
-        confineSection.hidden = true;
-        form.requestSubmit();
+        if (finishSection && (action === "consultation_only" || action === "follow_up")) {
+            document.getElementById("finishTitle").textContent = action === "follow_up" ? "Finish and schedule the follow-up" : "Finish consultation";
+            document.getElementById("finishText").textContent = action === "follow_up"
+                ? "Add laboratory tests above if the patient should come back with results, then finish to pick the follow-up date."
+                : "Add laboratory tests above if needed, then finish.";
+            document.getElementById("finishBtn").textContent = action === "follow_up" ? "Finish & Schedule Follow-up" : "Finish Consultation";
+        }
+        updateLabSummary();
     }
+
+    // "+ 2 lab tests will be sent to the laboratory" beside each final button.
+    function updateLabSummary() {
+        var list = document.getElementById("labTestsList");
+        var n = list ? Array.prototype.filter.call(list.querySelectorAll('select[name="labTestName[]"]'), function (s) { return s.value !== ""; }).length : 0;
+        var urgent = outcomeField.value === "admitted";
+        document.querySelectorAll("[data-lab-summary]").forEach(function (p) {
+            p.hidden = n === 0;
+            p.textContent = n ? "+ " + n + " laboratory test" + (n === 1 ? "" : "s") + " will be sent to the laboratory" + (urgent ? " as Urgent" : "") + ". Results will come back to you to review." : "";
+        });
+    }
+    document.addEventListener("change", function (e) {
+        if (e.target && e.target.name === "labTestName[]") updateLabSummary();
+    });
+    // Rows added / removed (the remove button deletes the row itself).
+    var labListForSummary = document.getElementById("labTestsList");
+    if (labListForSummary && window.MutationObserver) {
+        new MutationObserver(updateLabSummary).observe(labListForSummary, { childList: true });
+    }
+    window.gabayUpdateLabSummary = updateLabSummary;
 
     function addMedicineRow() {
         medicineRowCount++;
@@ -120,6 +143,8 @@ function initConsultationOutcome() {
         });
 
         medicinesList.appendChild(row);
+        // Dosage dropdowns (assets/js/dosage-builder.js, 2026-10-01).
+        if (window.GabayDosage) window.GabayDosage.enhance(row);
     }
 
     function escapeHtml(str) {
@@ -170,10 +195,18 @@ function initLabTests() {
         return div.innerHTML;
     }
 
+    // "Auto - Hematology" / "Auto - lab will assign" for a chosen test.
+    function autoSectionLabel(testName) {
+        if (!testName) return "Auto";
+        var suggested = (window.labTestSuggestedSection || {})[testName];
+        var match = (window.labSections || []).filter(function (s) { return s.id === suggested; })[0];
+        return match ? "Auto \u2014 " + match.name : "Auto \u2014 lab will assign";
+    }
+
     function addLabTestRow() {
         labTestRowCount++;
         var row = document.createElement("div");
-        row.className = "medicine-row medicine-row-3col";
+        row.className = "medicine-row lab-test-row";
         row.setAttribute("data-row-id", labTestRowCount);
 
         var optionsHtml = '<option value="">Select test</option>';
@@ -181,10 +214,24 @@ function initLabTests() {
             optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
         });
 
+        // Section (lab rework Phase 4): "Auto" (value "") lets the server
+        // route the test with the lab keyword map; picking a section is
+        // the doctor's override. The Auto label previews what the server
+        // will pick, from window.labTestSuggestedSection - a preview only,
+        // the server works it out again on save.
+        var sectionOptionsHtml = '<option value="">Auto</option>';
+        (window.labSections || []).forEach(function (section) {
+            sectionOptionsHtml += '<option value="' + section.id + '">' + escapeHtml(section.name) + "</option>";
+        });
+
         row.innerHTML =
             '<div>' +
             '<label>Test</label>' +
             '<select name="labTestName[]" required>' + optionsHtml + '</select>' +
+            '</div>' +
+            '<div>' +
+            '<label>Section</label>' +
+            '<select name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Notes</label>' +
@@ -199,6 +246,14 @@ function initLabTests() {
         row.querySelector(".medicine-remove-btn").addEventListener("click", function () {
             row.remove();
         });
+
+        var testSelect = row.querySelector('select[name="labTestName[]"]');
+        var autoOption = row.querySelector('select[name="labTestSection[]"] option[value=""]');
+        function refreshAutoLabel() {
+            autoOption.textContent = autoSectionLabel(testSelect.value);
+        }
+        testSelect.addEventListener("change", refreshAutoLabel);
+        refreshAutoLabel();
 
         labTestsList.appendChild(row);
     }

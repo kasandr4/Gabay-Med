@@ -2,12 +2,12 @@
 // pharmacist/export-purchase-request.php
 // Downloads an APPROVED Purchase Request as a CSV file (not PDF), named
 // after the PR number, e.g. PR-2026-0004.csv. This is the file that is
-// forwarded to Capitol MANUALLY - GabayMed does not send it anywhere,
-// create a PO, or track what Capitol does with it.
+// forwarded MANUALLY - GabayMed does not send it anywhere, create a PO,
+// or track what happens to it after.
 //
 // Columns are exactly:
 //   PR Number, Date, Staff, Approved By, Medicine, Unit, Requested Quantity
-// (no Brand, Estimated Unit Price, Qty Add, PO Number or Capitol info).
+// (no Brand, Estimated Unit Price, Qty Add or PO Number).
 //
 // Readable by the pharmacist, and by the inventory Staff member who
 // submitted the PR. Only approved PRs can be exported; Staff can only
@@ -20,6 +20,7 @@ if ($_SESSION['role'] === 'staff') {
 }
 require_once '../config/db.php';
 require_once '../includes/excel_helper.php';
+require_once '../includes/pack_units.php';
 
 $prId = (int) ($_GET['pr_id'] ?? 0);
 if ($prId <= 0) {
@@ -44,9 +45,7 @@ if (!$pr) {
     exit('Purchase request not found.');
 }
 
-// 'sent_to_capitol' / 'converted' are legacy values of the retired
-// Capitol hand-off and count as approved.
-$approvedStatuses = ['approved', 'sent_to_capitol', 'converted'];
+$approvedStatuses = ['approved'];
 if (!in_array($pr['status'], $approvedStatuses, true)) {
     http_response_code(409);
     exit('Only approved purchase requests can be exported.');
@@ -57,8 +56,10 @@ if ($_SESSION['role'] === 'staff' && (int) $pr['requested_by'] !== (int) $_SESSI
 }
 
 $itemsStmt = $conn->prepare(
-    'SELECT generic_name, strength, unit, qty_requested
-     FROM purchase_request_items WHERE pr_id = ? ORDER BY pri_id ASC'
+    'SELECT pri.generic_name, pri.strength, pri.unit, pri.qty_requested, pri.units_per_box, COALESCE(im.box_label, \'Box\') AS box_label
+     FROM purchase_request_items pri
+     LEFT JOIN inventory_medicines im ON im.medicine_id = pri.medicine_id
+     WHERE pri.pr_id = ? ORDER BY pri.pri_id ASC'
 );
 $itemsStmt->bind_param('i', $prId);
 $itemsStmt->execute();
@@ -85,12 +86,16 @@ foreach ($items as $item) {
         $medicine,
         $item['unit'],
         (int) $item['qty_requested'],
+        // In boxes too (2026-10-06): blank when the medicine has no box size.
+        (int) $item['units_per_box'] > 1
+            ? pack_breakdown((int) $item['qty_requested'], pack_of(['units_per_box' => (int) $item['units_per_box'], 'units_per_strip' => null, 'box_label' => $item['box_label'], 'strip_label' => 'Strip', 'unit' => $item['unit'] ?: 'PCS']))
+            : '',
     ];
 }
 
 $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', $pr['pr_no']) . '.csv';
 csv_download(
     $filename,
-    ['PR Number', 'Date', 'Staff', 'Approved By', 'Medicine', 'Unit', 'Requested Quantity'],
+    ['PR Number', 'Date', 'Staff', 'Approved By', 'Medicine', 'Unit', 'Requested Quantity', 'Boxes'],
     $rows
 );

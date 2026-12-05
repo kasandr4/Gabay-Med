@@ -325,6 +325,12 @@ body.ic-drawer-open {
     transition: background 0.15s ease;
 }
 
+/* (2026-10-16) The row's display above beat the [hidden] attribute, so the
+   "Search medicine name" box in Assign New Count never hid anything. */
+.ic-medicine-row[hidden] {
+    display: none;
+}
+
 .ic-medicine-row:last-child {
     border-bottom: none;
 }
@@ -733,6 +739,83 @@ body.ic-drawer-open {
 .status-ic-confirmed {
     background: var(--teal-light);
     color: var(--teal-dark);
+}
+
+/* 2026-10-17: count rules (includes/inventory_count_rules.php) */
+.status-ic-overdue {
+    background: #FDECEC;
+    color: #A32A21;
+}
+
+.status-ic-stale {
+    background: #FFF1E6;
+    color: #9A3412;
+}
+
+.ic-rule-box {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid #F3C4C0;
+    background: #FFF7F6;
+    color: #7A271A;
+    font-size: 13.5px;
+    line-height: 1.5;
+}
+
+.ic-rule-box.is-stale {
+    border-color: #FBD5B5;
+    background: #FFF8F1;
+    color: #7C2D12;
+}
+
+.ic-rule-box strong {
+    display: block;
+    margin-bottom: 2px;
+}
+
+.ic-manage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.ic-manage label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-secondary, #55666b);
+}
+
+.ic-manage input[type=date] {
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid var(--border, #dce6e6);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.ic-btn-danger {
+    border: 1px solid #F3C4C0;
+    background: #fff;
+    color: #A32A21;
+}
+
+.ic-btn-danger:hover {
+    background: #FDECEC;
+}
+
+.ic-expected-note {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted, #8a9a9a);
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 /* ---------- Shared toast fallback ---------- */

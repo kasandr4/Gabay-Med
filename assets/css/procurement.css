@@ -159,6 +159,12 @@
     font-size: 12.5px;
 }
 
+.po-item-row-head .f-unit[readonly] {
+    background: var(--bg-light, #f8fafc);
+    color: var(--text-muted);
+    cursor: default;
+}
+
 .po-item-row-head .f-qty {
     flex: none;
     width: 80px;

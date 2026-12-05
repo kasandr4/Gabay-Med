@@ -12,9 +12,8 @@
 //
 // Two fields this page used to show have NO real equivalent and were
 // dropped rather than faked:
-//   - "Username": there is no username column at all. Login is by
-//     phone_number (see login.php) - already shown as its own field
-//     above, so it wasn't duplicated here.
+//   - "Username": shown since 2026-09-27 (040_usernames.sql) - login is
+//     by username or email now.
 //   - "Last Login": not tracked anywhere in the schema.
 // Everything else (sex, birthdate, address, email) is genuinely nullable
 // in the real data - most non-patient users (doctor/admin/staff seed
@@ -292,6 +291,10 @@ if (!$user) {
     </div>
 
     <div class="profile-grid">
+        <div class="profile-item">
+            <div class="profile-item-label">Username</div>
+            <div class="profile-item-value"><?php echo htmlspecialchars($user['username'] ?? 'Not set'); ?></div>
+        </div>
         <div class="profile-item">
             <div class="profile-item-label">Email</div>
             <div class="profile-item-value"><?php echo htmlspecialchars($user['email'] ?? 'Not on file'); ?></div>

@@ -4,8 +4,22 @@ require_role('patient');
 require_once '../config/db.php';
 require_active_patient($conn);
 require_once '../includes/csrf.php';
+require_once '../includes/address.php';
+require_once '../includes/family.php';
+require_once '../includes/input_rules.php';
+
+require_once '../includes/my_account.php';
 
 $active_page = 'profile';
+
+// Change password + recent account activity (2026-10-15, includes/my_account.php -
+// the same as every staff-side profile page). Normal form POST, not the AJAX
+// profile save below.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ma_action'])) {
+    $_POST['ma_action'] = 'change_password'; // patients edit contact details in the form above
+    my_account_handle_post($conn, (int) $_SESSION['user_id'], 'profile.php', false);
+}
+$maFlash = my_account_take_flash();
 
 // ─── AJAX: Handle profile update (POST via fetch) ──────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_profile') {
@@ -29,13 +43,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     $user_id       = $_SESSION['user_id'];
     $first_name    = trim($_POST['first_name'] ?? '');
+    $middle_name   = trim($_POST['middle_name'] ?? ''); // optional (043_middle_name.sql)
     $last_name     = trim($_POST['last_name'] ?? '');
     $phone_number  = trim($_POST['phone_number'] ?? '');
-    $email         = trim($_POST['email'] ?? '');
+    // EMAIL LOCKED (2026-10-16, panel revision): the email was verified with
+    // a code when the account was made, and it signs in and receives
+    // password-reset links - so it can't be changed from this page any
+    // more (the field has no name, and anything posted is ignored). The
+    // admin changes it in User Management if a patient really needs to.
+    // A BACKUP EMAIL (optional, 062_backup_email.sql) can be added or changed
+    // here instead - contact only: no sign-in, no password-reset links.
+    $emStmt = $conn->prepare("SELECT email FROM users WHERE user_id = ?");
+    $emStmt->bind_param('i', $user_id);
+    $emStmt->execute();
+    $email = (string) ($emStmt->get_result()->fetch_assoc()['email'] ?? '');
+    $emStmt->close();
     $birthdate     = trim($_POST['birthdate'] ?? '');
     $sex           = trim($_POST['sex'] ?? '');
     $philhealth_id = trim($_POST['philhealth_id'] ?? '');
-    $address       = trim($_POST['address'] ?? '');
+    // Address (2026-09-30): picked from the PSGC lists like Create Account,
+    // checked by the shared rules in includes/address.php. The page only
+    // sends it when the patient changed something in the address editor -
+    // otherwise it is left exactly as it is (an older account with a typed
+    // address can still save a phone-number change).
+    $addressInput   = address_from_request($_POST);
+    $addressChanged = !address_is_blank($addressInput['parts']);
 
     // ── Medical & Emergency Information ──
     $blood_type               = trim($_POST['blood_type'] ?? '');
@@ -45,14 +77,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     // Basic validation
     $errors = [];
-    if ($first_name === '') $errors[] = 'First name is required.';
-    if ($last_name === '')  $errors[] = 'Last name is required.';
-    if ($phone_number === '') $errors[] = 'Phone number is required.';
-    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Please enter a valid email address.';
+    // Names letters only; mobile in +63 format, saved as +639XXXXXXXXX
+    // (2026-10-15, includes/input_rules.php).
+    foreach ([[$first_name, 'First name', true], [$middle_name, 'Middle name', false], [$last_name, 'Last name', true]] as [$nv, $nl, $nr]) {
+        if ($np = name_error($nv, $nl, $nr)) $errors[] = $np;
     }
-    if ($sex !== '' && !in_array($sex, ['male', 'female'], true)) {
-        $errors[] = 'Please select a valid option for sex.';
+    if ($pp = phone_error($phone_number)) {
+        $errors[] = $pp;
+    } else {
+        $phone_number = phone_normalize($phone_number);
+    }
+    if ($emergency_contact_name !== '' && ($np = name_error($emergency_contact_name, 'Emergency contact name', false, 100))) {
+        $errors[] = $np;
+    }
+    if ($philhealth_id !== '') {
+        $phDigits = preg_replace('/\D/', '', $philhealth_id);
+        if (!digits_are_valid($phDigits, 12, 12)) {
+            $errors[] = 'PhilHealth ID must be 12 digits (e.g. 12-345678901-2).';
+        } else {
+            $philhealth_id = substr($phDigits, 0, 2) . '-' . substr($phDigits, 2, 9) . '-' . substr($phDigits, 11, 1);
+        }
+    }
+    // (Email is no longer checked here - it isn't edited on this page.)
+    $backup_email = mb_substr(trim((string) ($_POST['backup_email'] ?? '')), 0, 150);
+    if ($backup_email !== '' && !filter_var($backup_email, FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Please enter a valid backup email, or leave it blank.';
+    } elseif ($backup_email !== '' && strcasecmp($backup_email, $email) === 0) {
+        $errors[] = 'Your backup email is the same as your main email. Use a different one, or leave it blank.';
+    }
+    // Sex is required (2026-10-10) - it decides which concerns (e.g.
+    // pregnancy / OB-GYN) can be booked.
+    // Date of birth (2026-10-12): 18 or older, never today or a future
+    // date - same rule as Create Account (includes/family.php).
+    // An existing under-18 account (from before this rule) can still save
+    // other changes as long as the birthdate itself isn't changed.
+    $bdStmt = $conn->prepare("SELECT birthdate FROM users WHERE user_id = ?");
+    $bdStmt->bind_param('i', $user_id);
+    $bdStmt->execute();
+    $storedBirthdate = (string) ($bdStmt->get_result()->fetch_row()[0] ?? '');
+    $bdStmt->close();
+    if ($birthdate !== $storedBirthdate && ($birthError = validate_adult_birthdate($birthdate, 'self'))) {
+        $errors[] = $birthError;
+    }
+    if (!in_array($sex, ['male', 'female'], true)) {
+        $errors[] = 'Please select your sex.';
     }
     if ($blood_type !== '' && !in_array($blood_type, ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'], true)) {
         $errors[] = 'Please select a valid blood type.';
@@ -60,13 +128,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     if ($civil_status !== '' && !in_array($civil_status, ['Single', 'Married', 'Widowed', 'Divorced', 'Separated'], true)) {
         $errors[] = 'Please select a valid civil status.';
     }
-    if ($emergency_contact_number !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $emergency_contact_number)) {
-        $errors[] = 'Please enter a valid emergency contact number.';
+    if ($emergency_contact_number !== '') {
+        if ($ep = phone_error($emergency_contact_number, false)) {
+            $errors[] = str_replace('Enter a valid PH mobile number', 'Enter a valid emergency contact mobile number', $ep);
+        } else {
+            $emergency_contact_number = phone_normalize($emergency_contact_number);
+        }
+    }
+
+    $addressFieldErrors = [];
+    // Address is required (2026-10-10): an account with no address yet
+    // has to fill it in on the next save.
+    if (!$addressChanged) {
+        $hasAddr = $conn->prepare("SELECT COALESCE(address, '') FROM users WHERE user_id = ?");
+        $hasAddr->bind_param('i', $_SESSION['user_id']);
+        $hasAddr->execute();
+        if (trim((string) ($hasAddr->get_result()->fetch_row()[0] ?? '')) === '') {
+            $errors[] = 'Address is required - please fill in your address.';
+        }
+        $hasAddr->close();
+    }
+    if ($addressChanged) {
+        $addressFieldErrors = address_errors($addressInput['parts']);
+        if (isset($addressFieldErrors['summary'])) {
+            $errors[] = str_replace('the address', 'your address', $addressFieldErrors['summary']);
+        }
+        foreach ($addressFieldErrors as $field => $message) {
+            if ($field !== 'summary' && $message !== 'Required.') {
+                $errors[] = $message;
+            }
+        }
+        unset($addressFieldErrors['summary']);
     }
 
     if (!empty($errors)) {
         ob_end_clean();
-        echo json_encode(['success' => false, 'message' => implode(' ', $errors)]);
+        echo json_encode(['success' => false, 'message' => implode(' ', $errors), 'field_errors' => $addressFieldErrors]);
         exit;
     }
 
@@ -81,34 +178,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // latter were still true, so they'd never even be reached for this
     // specific failure; the exception would crash the request first.
     $usersOk = false;
+    $middle_value = $middle_name !== '' ? $middle_name : null;
+    $backup_value = $backup_email !== '' ? $backup_email : null;
     try {
         $stmt = $conn->prepare("
             UPDATE users
             SET
                 first_name = ?,
+                middle_name = ?,
                 last_name = ?,
                 phone_number = ?,
                 email = ?,
+                backup_email = ?,
                 birthdate = ?,
                 sex = ?,
-                philhealth_id = ?,
-                address = ?
+                philhealth_id = ?
             WHERE user_id = ?
         ");
         $stmt->bind_param(
-            "ssssssssi",
+            "sssssssssi",
             $first_name,
+            $middle_value,
             $last_name,
             $phone_number,
             $email,
+            $backup_value,
             $birthdate,
             $sex,
             $philhealth_id,
-            $address,
             $user_id
         );
         $usersOk = $stmt->execute();
         $stmt->close();
+
+        // Address: only when it was changed (see above).
+        if ($usersOk && $addressChanged) {
+            $cols = address_columns($addressInput);
+            $stmt = $conn->prepare(
+                "UPDATE users SET " . implode(', ', array_map(fn($c) => "$c = ?", array_keys($cols))) . " WHERE user_id = ?"
+            );
+            $vals = array_values($cols);
+            $vals[] = $user_id;
+            $stmt->bind_param(str_repeat('s', count($cols)) . 'i', ...$vals);
+            $usersOk = $stmt->execute();
+            $stmt->close();
+        }
     } catch (mysqli_sql_exception $e) {
         if ($e->getCode() === 1062) {
             ob_end_clean();
@@ -146,6 +260,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $stmt->close();
 
     if ($usersOk && $profileOk) {
+        $stmt = $conn->prepare("SELECT address FROM users WHERE user_id = ?");
+        $stmt->bind_param("i", $user_id);
+        $stmt->execute();
+        $address = (string) ($stmt->get_result()->fetch_assoc()['address'] ?? '');
+        $stmt->close();
         ob_end_clean();
         echo json_encode([
             'success' => true,
@@ -155,6 +274,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'last_name'     => htmlspecialchars($last_name),
                 'phone_number'  => htmlspecialchars($phone_number),
                 'email'         => htmlspecialchars($email),
+                'backup_email'  => htmlspecialchars($backup_email),
                 'birthdate'     => htmlspecialchars($birthdate),
                 'sex'           => htmlspecialchars($sex),
                 'philhealth_id' => htmlspecialchars($philhealth_id),
@@ -164,7 +284,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'emergency_contact_name'   => htmlspecialchars($emergency_contact_name),
                 'emergency_contact_number' => htmlspecialchars($emergency_contact_number),
                 'initials'      => strtoupper(substr($first_name, 0, 1) . substr($last_name, 0, 1)),
-                'full_name'     => htmlspecialchars(trim($first_name . ' ' . $last_name)),
+                'full_name'     => htmlspecialchars(trim(preg_replace('/\s+/', ' ', $first_name . ' ' . $middle_name . ' ' . $last_name))),
             ]
         ]);
     } else {
@@ -177,7 +297,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // ─── Normal page load: pull patient's current info ─────────────────────────
 $stmt = $conn->prepare("
-    SELECT u.first_name, u.last_name, u.phone_number, u.email, u.birthdate, u.sex, u.address, u.philhealth_id,
+    SELECT u.first_name, u.middle_name, u.last_name, u.username, u.phone_number, u.email, u.backup_email, u.birthdate, u.sex, u.address, u.philhealth_id,
+           u.address_street, u.address_barangay, u.address_city, u.address_province, u.address_region, u.address_postal_code, u.address_psgc_code,
            pp.blood_type, pp.civil_status, pp.emergency_contact_name, pp.emergency_contact_number
     FROM users u
     LEFT JOIN patient_profiles pp ON pp.patient_id = u.user_id
@@ -201,6 +322,19 @@ function displayVal(string $value = null): string
     return $v === '' ? '<span class="empty">Not provided</span>' : htmlspecialchars($v);
 }
 
+// Member since / last sign-in for the header (2026-10-15, same as the staff profiles).
+$metaStmt = $conn->prepare("SELECT u.created_at, (SELECT MAX(logged_at) FROM audit_log WHERE user_id = u.user_id AND action = 'login') AS last_login FROM users u WHERE u.user_id = ?");
+$metaStmt->bind_param('i', $_SESSION['user_id']);
+$metaStmt->execute();
+$accountMeta = $metaStmt->get_result()->fetch_assoc() ?: [];
+$metaStmt->close();
+
+// PhilHealth ID shown as 12-345678901-2 when it's the usual 12 digits.
+$philhealthShown = preg_replace('/\D/', '', (string) ($patient['philhealth_id'] ?? ''));
+$philhealthShown = strlen($philhealthShown) === 12
+    ? substr($philhealthShown, 0, 2) . '-' . substr($philhealthShown, 2, 9) . '-' . substr($philhealthShown, 11)
+    : trim((string) ($patient['philhealth_id'] ?? ''));
+
 // Generate initials for avatar (up to 2 characters)
 $initials = strtoupper(
     substr($patient['first_name'], 0, 1) .
@@ -208,7 +342,7 @@ $initials = strtoupper(
 );
 
 // Full name
-$full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last_name']));
+$full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_name'] . ' ' . ($patient['middle_name'] ?? '') . ' ' . $patient['last_name'])));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -219,6 +353,54 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
     <title>My Profile - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/dashboard.css">
     <link rel="stylesheet" href="../assets/css/profile.css">
+    <link rel="stylesheet" href="../assets/css/address-picker.css">
+    <link rel="stylesheet" href="../assets/css/my-account.css?v=<?= @filemtime(__DIR__ . '/../assets/css/my-account.css') ?>">
+    <style>
+        .profile-address-text {
+            margin: 4px 0 0;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        .profile-address-note {
+            margin: 10px 0 0;
+            font-size: 12.5px;
+            color: var(--text-muted, #7a8a8a);
+        }
+
+        /* 2026-10-15: empty fields read "Not set"; phone numbers read +63 917 123 4567 */
+        .profile-header-meta {
+            margin: 6px 0 0;
+            font-size: 12.5px;
+            color: var(--text-muted, #7a8a8a);
+        }
+
+        .profile-header-meta b {
+            color: var(--text-dark, #1f2d2d);
+            font-weight: 600;
+        }
+
+        .pf-view {
+            display: block;
+            padding: 10px 2px;
+            font-size: 15px;
+        }
+
+        .pf-view .empty,
+        .profile-input:disabled::placeholder {
+            color: #9aa6ae;
+            font-style: italic;
+            opacity: 1;
+        }
+
+        .pf-viewing .ig-phone {
+            display: none !important;
+        }
+
+        body:not(.pf-viewing) .pf-view {
+            display: none;
+        }
+    </style>
 </head>
 
 <body>
@@ -247,6 +429,10 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                         <p class="profile-header-role">Patient</p>
                         <p class="profile-header-location" id="profileHeaderAddress">
                             <?= displayVal($patient['address']) ?>
+                        </p>
+                        <p class="profile-header-meta">
+                            Member since <b><?= htmlspecialchars(!empty($accountMeta['created_at']) ? date('F Y', strtotime($accountMeta['created_at'])) : '—') ?></b>
+                            &middot; Last sign-in <b><?= htmlspecialchars(my_account_when($accountMeta['last_login'] ?? null)) ?></b>
                         </p>
                     </div>
                 </div>
@@ -284,6 +470,18 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                         </div>
 
                         <div class="profile-info-item">
+                            <label class="profile-info-label" for="middle_name">Middle Name <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                            <input
+                                type="text"
+                                id="middle_name"
+                                name="middle_name"
+                                class="profile-input"
+                                maxlength="50"
+                                value="<?= val($patient['middle_name']) ?>"
+                                disabled>
+                        </div>
+
+                        <div class="profile-info-item">
                             <label class="profile-info-label" for="last_name">Last Name</label>
                             <input
                                 type="text"
@@ -300,19 +498,55 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                                 type="date"
                                 id="birthdate"
                                 name="birthdate"
+                                max="<?= family_adult_max_birthdate() ?>"
                                 class="profile-input"
                                 value="<?= val($patient['birthdate']) ?>"
                                 disabled>
                         </div>
 
+                        <!-- Username (2026-09-27): shown, never edited here - no
+                             name attribute (never submitted) and not in
+                             profile.js's editableFields, so it stays locked.
+                             Changing it is an admin task. -->
                         <div class="profile-info-item">
-                            <label class="profile-info-label" for="email">Email Address</label>
+                            <label class="profile-info-label" for="username_display">Username</label>
+                            <input
+                                type="text"
+                                id="username_display"
+                                class="profile-input"
+                                value="<?= val($patient['username']) ?>"
+                                readonly
+                                disabled
+                                title="You sign in with your username or email. Ask the hospital to change it.">
+                        </div>
+
+                        <!-- Email (locked 2026-10-16): same as Username above - no name
+                             attribute, never in profile.js's editable list. -->
+                        <div class="profile-info-item">
+                            <label class="profile-info-label" for="email_display">Email Address</label>
                             <input
                                 type="email"
-                                id="email"
-                                name="email"
+                                id="email_display"
                                 class="profile-input"
                                 value="<?= val($patient['email']) ?>"
+                                readonly
+                                disabled
+                                title="Your email was verified when you signed up, and you sign in with it. Ask the hospital to change it.">
+                            <span class="pf-lock-note">Verified at sign-up &middot; ask the hospital to change it</span>
+                        </div>
+
+                        <!-- Backup email (2026-10-16, 062_backup_email.sql): optional,
+                             edited here; contact only, never used to sign in. -->
+                        <div class="profile-info-item">
+                            <label class="profile-info-label" for="backup_email">Backup Email <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
+                            <input
+                                type="email"
+                                id="backup_email"
+                                name="backup_email"
+                                maxlength="150"
+                                class="profile-input"
+                                placeholder="Not set"
+                                value="<?= val($patient['backup_email'] ?? '') ?>"
                                 disabled>
                         </div>
 
@@ -325,12 +559,13 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                                 class="profile-input"
                                 value="<?= val($patient['phone_number']) ?>"
                                 disabled>
+                            <span class="pf-view" data-for="phone_number"><?= $patient['phone_number'] ? htmlspecialchars(phone_display($patient['phone_number'])) : '<span class="empty">Not set</span>' ?></span>
                         </div>
 
                         <div class="profile-info-item">
                             <label class="profile-info-label" for="sex">Sex</label>
-                            <select id="sex" name="sex" class="profile-input" disabled>
-                                <option value="" <?= val($patient['sex']) === '' ? 'selected' : '' ?>>Select</option>
+                            <select id="sex" name="sex" class="profile-input" required disabled>
+                                <option value="" <?= val($patient['sex']) === '' ? 'selected' : '' ?> disabled>Select</option>
                                 <option value="male" <?= val($patient['sex']) === 'male' ? 'selected' : '' ?>>Male</option>
                                 <option value="female" <?= val($patient['sex']) === 'female' ? 'selected' : '' ?>>Female</option>
                             </select>
@@ -343,7 +578,7 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                                 id="philhealth_id"
                                 name="philhealth_id"
                                 class="profile-input"
-                                value="<?= val($patient['philhealth_id']) ?>"
+                                value="<?= htmlspecialchars($philhealthShown) ?>"
                                 disabled>
                         </div>
 
@@ -351,17 +586,28 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                 </form>
 
                 <!-- ── Address Card (editable, tied to same form via JS) ──── -->
+                <!-- Address (2026-09-30): the full address while viewing; the
+                     PSGC picker (same as Create Account) while editing, opened
+                     on the saved address. Fields belong to profileForm. -->
                 <div class="profile-card profile-section-card">
                     <h2 class="profile-section-title">Address</h2>
-                    <div class="profile-info-item">
-                        <label class="profile-info-label" for="address">Full Address</label>
-                        <textarea
-                            id="address"
-                            name="address"
-                            form="profileForm"
-                            class="profile-input profile-textarea"
-                            rows="2"
-                            disabled><?= val($patient['address']) ?></textarea>
+                    <div class="profile-info-item" id="addressDisplay">
+                        <span class="profile-info-label">Full Address</span>
+                        <p class="profile-address-text" id="addressDisplayText"><?= $patient['address'] ? htmlspecialchars($patient['address']) : '<span class="empty">Not provided</span>' ?></p>
+                    </div>
+                    <div id="addressEditor" hidden>
+                        <?php render_address_picker([
+                            'street' => $patient['address_street'] ?? '',
+                            'barangay' => $patient['address_barangay'] ?? '',
+                            'city' => $patient['address_city'] ?? '',
+                            'province' => $patient['address_province'] ?? '',
+                            'region' => $patient['address_region'] ?? '',
+                            'postal_code' => $patient['address_postal_code'] ?? '',
+                            'psgc_code' => $patient['address_psgc_code'] ?? '',
+                        ], ['form' => 'profileForm', 'defaults' => empty($patient['address_region']), 'finder' => 'full']); ?>
+                        <?php if ($patient['address'] && empty($patient['address_region'])): ?>
+                            <p class="profile-address-note">Your current address (<?= htmlspecialchars($patient['address']) ?>) was typed before addresses were picked from a list. Leave this as it is to keep it, or choose your address above to update it.</p>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -412,16 +658,102 @@ $full_name = htmlspecialchars(trim($patient['first_name'] . ' ' . $patient['last
                                 class="profile-input"
                                 value="<?= val($patient['emergency_contact_number']) ?>"
                                 disabled>
+                            <span class="pf-view" data-for="emergency_contact_number"><?= $patient['emergency_contact_number'] ? htmlspecialchars(phone_display($patient['emergency_contact_number'])) : '<span class="empty">Not set</span>' ?></span>
                         </div>
 
                     </div>
+                </div>
+
+                <!-- ── Password + account activity (2026-10-15) ───────────── -->
+                <div class="profile-card profile-section-card" id="ma-password">
+                    <div class="profile-section-header">
+                        <h2 class="profile-section-title">Change Password</h2>
+                    </div>
+                    <?php if ($maFlash): ?>
+                        <div class="ma-flash <?= $maFlash['type'] === 'error' ? 'is-error' : '' ?>"><?= htmlspecialchars($maFlash['message']) ?></div>
+                    <?php endif; ?>
+                    <form method="POST" action="profile.php#ma-password" class="ma-pw ma-pw-patient" autocomplete="off">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="ma_action" value="change_password">
+                        <div class="ma-g2">
+                            <label class="ma-f">Current password<input type="password" name="current_password" autocomplete="new-password" readonly data-ma-noautofill required></label>
+                            <span></span>
+                            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill autocomplete="new-password" required></label>
+                            <label class="ma-f">Re-enter new password<input type="password" name="confirm_password" autocomplete="new-password" required></label>
+                        </div>
+                        <ul class="ma-rules" id="maRules">
+                            <li data-rule="len">8 or more characters</li>
+                            <li data-rule="upper">An uppercase letter</li>
+                            <li data-rule="num">A number</li>
+                            <li data-rule="sym">A special character (@, #, !)</li>
+                        </ul>
+                        <button type="submit" class="btn btn-save ma-pw-btn">Update password</button>
+                    </form>
+                </div>
+
+                <div class="profile-card profile-section-card">
+                    <div class="profile-section-header">
+                        <h2 class="profile-section-title">Recent Account Activity</h2>
+                    </div>
+                    <?php $maRows = my_account_activity($conn, (int) $_SESSION['user_id']); ?>
+                    <?php if (!$maRows): ?>
+                        <p class="ma-muted">Nothing recorded yet.</p>
+                    <?php else: ?>
+                        <ul class="ma-act">
+                            <?php foreach ($maRows as $r): [$label, $kind] = MA_ACTIVITY[$r['action']] ?? [ucfirst(str_replace('_', ' ', $r['action'])), 'in']; ?>
+                                <li><i class="ma-i-<?= $kind ?>" aria-hidden="true"><?= ['in' => '↪', 'key' => '🔑', 'edit' => '✎'][$kind] ?></i>
+                                    <div><?= htmlspecialchars($label) ?><small><?= htmlspecialchars(my_account_when($r['logged_at'])) ?></small></div>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
                 </div>
 
             </div><!-- /.profile-wrapper -->
         </main>
     </div>
 
+    <script src="../assets/js/address-picker.js"></script>
+    <script src="../assets/js/location-finder.js"></script>
+    <script src="../assets/js/input-guard.js"></script>
     <script src="../assets/js/profile.js"></script>
+    <script src="../assets/js/my-account.js"></script>
+    <script src="../assets/js/password-eye.js?v=<?= @filemtime(__DIR__ . '/../assets/js/password-eye.js') ?>"></script>
+    <script>
+        // View mode (2026-10-15): empty fields read "Not set" instead of blank
+        // or "Select", and phone numbers show as +63 917 123 4567. Edit mode
+        // puts the normal hints back. Follows profile.js's own edit state
+        // (the form gets .profile-form--editing).
+        (function() {
+            var form = document.getElementById('profileForm');
+            if (!form) return;
+            var fields = Array.prototype.slice.call(document.querySelectorAll('.profile-input'));
+            fields.forEach(function(f) {
+                if (f.tagName === 'INPUT') f.dataset.editPh = f.getAttribute('placeholder') || '';
+                if (f.tagName === 'SELECT' && f.options.length && f.options[0].value === '') f.dataset.editPh = f.options[0].text;
+            });
+
+            function sync() {
+                var editing = form.classList.contains('profile-form--editing');
+                document.body.classList.toggle('pf-viewing', !editing);
+                fields.forEach(function(f) {
+                    if (f.tagName === 'INPUT' && f.type !== 'date') f.setAttribute('placeholder', editing ? f.dataset.editPh : 'Not set');
+                    if (f.tagName === 'SELECT' && f.dataset.editPh !== undefined) f.options[0].text = editing ? f.dataset.editPh : 'Not set';
+                });
+                document.querySelectorAll('.pf-view').forEach(function(v) {
+                    var i = document.getElementById(v.dataset.for);
+                    if (editing || !i) return;
+                    var d = (i.value || '').replace(/\D/g, '').slice(-10);
+                    v.innerHTML = d.length === 10 ? '+63 ' + d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : '<span class="empty">Not set</span>';
+                });
+            }
+            new MutationObserver(sync).observe(form, {
+                attributes: true,
+                attributeFilter: ['class']
+            });
+            sync();
+        })();
+    </script>
 </body>
 
 </html>

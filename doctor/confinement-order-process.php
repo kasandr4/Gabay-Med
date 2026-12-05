@@ -88,11 +88,17 @@ if (!$confinement) {
     backToRecord($confinementId, "error", "This confinement record is not available to update (it may already be discharged).");
 }
 
+// FIXED 2026-10-16: this INSERT also wrote a medicine_id column that the
+// confinement_orders table doesn't have (the migration that would add it,
+// 024_confinement_orders_medicine_link.sql, is not in this database), so
+// EVERY "Add Order" - diet, activity, IV fluids, medication - crashed with
+// a server error. The form has no medicine picker anyway, so the order is
+// saved without it; the medication name is in the description.
 $stmt = $conn->prepare(
-    "INSERT INTO confinement_orders (confinement_id, doctor_id, order_type, description, medicine_id)
-     VALUES (?, ?, ?, ?, ?)"
+    "INSERT INTO confinement_orders (confinement_id, doctor_id, order_type, description)
+     VALUES (?, ?, ?, ?)"
 );
-$stmt->bind_param("iissi", $confinementId, $doctorId, $orderType, $description, $medicineId);
+$stmt->bind_param("iiss", $confinementId, $doctorId, $orderType, $description);
 $stmt->execute();
 $stmt->close();
 

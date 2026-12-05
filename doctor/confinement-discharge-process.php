@@ -11,6 +11,7 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/surgery.php';
 
 function backToRecord($confinementId, $type, $message)
 {
@@ -44,6 +45,16 @@ if (mb_strlen($followUpInstructions) > 255) {
     $followUpInstructions = mb_substr($followUpInstructions, 0, 255);
 }
 $followUpDate = ($followUpDateRaw !== '' && strtotime($followUpDateRaw) !== false) ? $followUpDateRaw : null;
+// A follow-up is after today and within a year (2026-10-17).
+if ($followUpDate !== null) {
+    $fuObj = DateTime::createFromFormat('!Y-m-d', $followUpDate);
+    if (
+        !$fuObj || $fuObj->format('Y-m-d') !== $followUpDate
+        || $followUpDate <= date('Y-m-d') || $followUpDate > date('Y-m-d', strtotime('+1 year'))
+    ) {
+        backToRecord($confinementId, 'error', 'The follow-up date must be after today and within one year.');
+    }
+}
 
 // Itemized "Medications to Continue" (see 023_confinement_discharge_
 // medications.sql and confinement-record.php's medicine picker) are read
@@ -108,6 +119,16 @@ foreach ($medicineIdsRaw as $i => $rawId) {
         "quantity" => trim($dischargeMedQuantities[$i] ?? ''),
         "instructions" => trim($dischargeMedInstructions[$i] ?? ''),
     ];
+}
+
+// Quantity: a whole number from 1 to 9999, or blank (2026-10-17).
+foreach ($dischargeMedRows as $row) {
+    if ($row['quantity'] !== '' && !preg_match('/^[1-9][0-9]{0,3}$/', $row['quantity'])) {
+        backToRecord($confinementId, 'error', "Each take-home medicine's quantity must be a whole number from 1 to 9999.");
+    }
+    if (mb_strlen($row['instructions']) > 255) {
+        backToRecord($confinementId, 'error', "A take-home medicine's instructions are too long (255 characters at most).");
+    }
 }
 
 $resolvedMedNames = [];
@@ -204,4 +225,34 @@ if ($dischargeStatus !== 'deceased') {
     );
 }
 
-backToRecord($confinementId, "success", "Patient discharged.");
+// Surgeries still scheduled for this stay (2026-09-23, migrations/038):
+// discharge is deliberately NOT blocked by them (the doctor was warned on
+// the form), and they're NOT auto-cancelled either - whether the surgery
+// still happens (e.g. as a planned return) is the surgeon's and attending
+// doctor's call. The surgeon is told so it doesn't sit unnoticed.
+$stmt = $conn->prepare(
+    "SELECT surgery_id FROM surgery_schedules WHERE confinement_id = ? AND status = 'scheduled'"
+);
+$stmt->bind_param("i", $confinementId);
+$stmt->execute();
+$openSurgeryIds = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'surgery_id');
+$stmt->close();
+foreach ($openSurgeryIds as $openSurgeryId) {
+    $openSurgery = get_surgery($conn, (int) $openSurgeryId);
+    if ($openSurgery && (int) $openSurgery['surgeon_id'] !== $doctorId) {
+        create_notification(
+            $conn,
+            (int) $openSurgery['surgeon_id'],
+            "{$openSurgery['patient_name']} was discharged, but {$openSurgery['procedure_name']} ("
+                . format_surgery_slot($openSurgery['scheduled_start'], (int) $openSurgery['duration_minutes'])
+                . ") is still scheduled. Please review it with {$openSurgery['requested_by_name']}.",
+            'surgery-schedule.php',
+            'warning'
+        );
+    }
+}
+
+$dischargedMessage = count($openSurgeryIds) > 0
+    ? "Patient discharged. The surgeon has been notified about the surgery still scheduled."
+    : "Patient discharged.";
+backToRecord($confinementId, "success", $dischargedMessage);

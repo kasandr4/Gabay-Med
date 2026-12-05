@@ -30,7 +30,7 @@ if (!empty($_SESSION['csrf_flash'])) {
     unset($_SESSION['csrf_flash']);
 }
 
-// What the person typed in step 1 (mobile or email) - kept in the session so
+// What the person typed in step 1 (username or email) - kept in the session so
 // step 2 can pre-fill it without ever revealing what's stored on an account.
 $identifier = $_SESSION['reset_identifier'] ?? '';
 
@@ -57,7 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['reset_tries'][] = time();
 
         if ($identifier === '') {
-            $errors[] = "Please enter your mobile number or email.";
+            $errors[] = "Please enter your username or email.";
         }
         if (!preg_match('/^[0-9]{6}$/', $code)) {
             $errors[] = "Please enter the 6-digit code sent to your email.";
@@ -222,8 +222,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <?= csrf_field() ?>
 
                     <div class="form-group">
-                        <label for="identifier">Mobile Number or Email</label>
-                        <input type="text" id="identifier" name="identifier" placeholder="09171234567 or you@gmail.com"
+                        <label for="identifier">Username or Email</label>
+                        <input type="text" id="identifier" name="identifier" placeholder="juan.delacruz or you@gmail.com"
                             value="<?= htmlspecialchars($identifier) ?>" required>
                     </div>
 
@@ -334,6 +334,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             document.getElementById('strengthLabel').textContent = lvl.text;
         }
     </script>
+    <!-- Red outline on empty / invalid fields (2026-09-30). -->
+    <script src="assets/js/form-validate.js" defer></script>
+    <!-- No zoom-in on phone inputs (2026-10-18). -->
+    <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
+    <!-- "Re-enter password" must match (2026-10-15). -->
+    <script src="assets/js/input-guard.js"></script>
 </body>
 
 </html>

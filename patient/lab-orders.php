@@ -1,27 +1,33 @@
 <?php
 // patient/lab-orders.php
-// Read-only view of lab tests ordered for this patient. Mirrors
-// prescriptions.php's pattern: one row per "order group", with a "View
-// Details" modal - expanded to cover BOTH sources a lab order can now
-// come from (see 022_confinement_orders_and_discharge.sql):
-//   - a consultation (outpatient visit) - one group per consultation
-//   - a confinement (inpatient stay)    - one group per confinement,
-//     covering every test ordered across that whole admission, since a
-//     stay can span many separate order submissions over several days
-//     with no natural per-submission boundary the way a consultation has.
+// Read-only view of lab tests ordered for this patient: one row per lab
+// order, with a "View Details" modal (each test's status and notes) and
+// a Print link for the slip. Same pattern as prescriptions.php.
 //
-// UPDATED 2026-09-17: this used to be genuinely read-only with no status
-// to show - there was no lab portal/role in the system at all (see
-// staff/lab-queue.php, the new Laboratory staff screen that changed
-// that). Each test now carries its actual status (pending/accepted/
-// completed - lab_orders.status), shown as a status chip per test in the
-// details modal, same visual pattern prescriptions.php already uses for
-// dispense status. Still nothing to ACT on here - a patient can't accept
-// or complete their own test, only see where it's at - so the page
-// itself stays otherwise unchanged: the doctor still hands over a
-// printed slip at the point of care (doctor/print-lab-order.php), this
-// just lets the patient check back on progress the same way
-// prescriptions.php lets them check on a prescription.
+// GROUPED BY LAB REQUEST (2026-09-23, lab rework Phase 5): one row per
+// LR-#### - one doctor order - instead of the old ad hoc grouping (one
+// row per consultation, or ONE row for a whole inpatient stay no matter
+// how many separate orders were placed during it). A stay with three
+// separate orders now shows three rows, each with its own number,
+// matching the slip the patient was handed and what the lab sees.
+//
+// Tests ordered before lab request numbers existed and never backfilled
+// have no lab_request_id; they're still shown, grouped the old way
+// (per consultation / per confinement) with no request number, so
+// nothing already ordered disappears from the patient's history.
+//
+// Status per test (pending / accepted / completed, from the Laboratory
+// portal's Accept/Complete - laboratory/queue.php) is shown in the
+// modal; nothing here is actionable by the patient.
+//
+// RESULTS (2026-10-14, 056_lab_results.sql): a request with at least one
+// released test gets a "Results" button -> lab-result.php (values once the
+// laboratory releases them; the doctor's interpretation once confirmed).
+//
+// REDESIGN 2026-10-15 (panel revisions): clickable panels with icons
+// (Waiting for results / Some results ready / Results ready / All, ?show=)
+// and one card per request listing each test with its status - the old
+// table + View Details pop-up (assets/js/lab-orders.js) is no longer used.
 
 require_once '../includes/auth_guard.php';
 require_role('patient');
@@ -36,6 +42,14 @@ $active_page = 'lab-orders';
 // query string or a form field - same guarantee as prescriptions.php.
 $patientId = (int) $_SESSION['user_id'];
 
+// Family members (2026-10-12): also the children in My Family; ?person=
+// picks one person, 0 / none = everyone.
+require_once '../includes/family.php';
+$family = family_people($conn, $patientId);
+$person = family_selected_person($family);
+$familyIdsSql = family_ids_sql($family, $person);
+$show_patient_col = count($family) > 1 && $person === 0;
+
 /**
  * Format a MySQL datetime/timestamp string for display.
  */
@@ -45,113 +59,143 @@ function formatLabDate($datetime)
     return $timestamp ? date("M j, Y", $timestamp) : $datetime;
 }
 
-$labOrderGroups = [];
-
-// --- Consultation-based orders (unchanged query/grouping) --------------
+// One query for every test this patient has, with whatever request,
+// visit and section it belongs to. Department comes from the appointment
+// for an outpatient visit; a confinement has no department of its own,
+// so it's resolved through the doctor below, same as before.
 $sql = "SELECT
-            c.consultation_id,
-            c.created_at     AS consultation_date,
-            u.first_name     AS doctor_first_name,
-            u.last_name      AS doctor_last_name,
-            d.department_name,
-            lo.lab_order_id,
-            lo.test_name,
-            lo.notes,
-            lo.status
+            lo.lab_order_id, lo.lab_request_id, lo.consultation_id, lo.confinement_id, lo.patient_id,
+            lo.test_name, lo.notes, lo.status, lo.created_at AS order_created_at,
+            lr.request_no, lr.created_at AS request_created_at,
+            ls.name AS section_name,
+            c.created_at AS consultation_date,
+            dep.department_name AS visit_department,
+            cf.date_confined, cf.attending_doctor_id,
+            lo.doctor_id,
+            u.first_name AS doctor_first_name, u.last_name AS doctor_last_name,
+            att.first_name AS attending_first_name, att.last_name AS attending_last_name
         FROM lab_orders lo
-        INNER JOIN consultations c ON c.consultation_id = lo.consultation_id
-        INNER JOIN appointments a ON a.appointment_id = c.appointment_id
-        INNER JOIN departments d ON d.department_id = a.department_id
+        LEFT JOIN lab_requests lr ON lr.lab_request_id = lo.lab_request_id
+        LEFT JOIN lab_sections ls ON ls.section_id = lo.section_id
+        LEFT JOIN consultations c ON c.consultation_id = lo.consultation_id
+        LEFT JOIN appointments a ON a.appointment_id = c.appointment_id
+        LEFT JOIN departments dep ON dep.department_id = a.department_id
+        LEFT JOIN confinements cf ON cf.confinement_id = lo.confinement_id
+        LEFT JOIN users att ON att.user_id = cf.attending_doctor_id
         INNER JOIN users u ON u.user_id = lo.doctor_id
-        WHERE lo.patient_id = ? AND lo.consultation_id IS NOT NULL
-        ORDER BY c.created_at DESC, lo.lab_order_id ASC";
+        WHERE lo.patient_id IN ($familyIdsSql)
+          AND (lo.consultation_id IS NOT NULL OR lo.confinement_id IS NOT NULL)
+        ORDER BY lo.lab_order_id ASC";
 
 $stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $patientId);
 $stmt->execute();
-$result = $stmt->get_result();
-
-while ($row = $result->fetch_assoc()) {
-    $key = "consultation-" . $row['consultation_id'];
-    if (!isset($labOrderGroups[$key])) {
-        $labOrderGroups[$key] = [
-            "group_key"   => $key,
-            "sort_at"     => $row['consultation_date'],
-            "date"        => formatLabDate($row['consultation_date']),
-            "date_label"  => "Ordered",
-            "doctor_name" => "Dr. " . trim($row['doctor_first_name'] . " " . $row['doctor_last_name']),
-            "department"  => $row['department_name'],
-            "tests"       => [],
-        ];
-    }
-    $labOrderGroups[$key]['tests'][] = ["name" => $row['test_name'], "notes" => $row['notes'], "status" => $row['status']];
-}
+$rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
-
-// --- Confinement-based orders -------------------------------------------
-// One group per confinement (whole stay), not per submission. Department
-// is resolved through the attending doctor via get_doctor_department_id()
-// since confinements have no department_id of their own.
-$sql = "SELECT
-            c.confinement_id,
-            c.date_confined,
-            c.attending_doctor_id,
-            u.first_name     AS doctor_first_name,
-            u.last_name      AS doctor_last_name,
-            lo.lab_order_id,
-            lo.test_name,
-            lo.notes,
-            lo.status,
-            lo.created_at    AS order_created_at
-        FROM lab_orders lo
-        INNER JOIN confinements c ON c.confinement_id = lo.confinement_id
-        INNER JOIN users u ON u.user_id = c.attending_doctor_id
-        WHERE lo.patient_id = ? AND lo.confinement_id IS NOT NULL
-        ORDER BY c.date_confined DESC, lo.lab_order_id ASC";
-
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $patientId);
-$stmt->execute();
-$result = $stmt->get_result();
 
 $departmentNameCache = [];
-while ($row = $result->fetch_assoc()) {
-    $key = "confinement-" . $row['confinement_id'];
-    if (!isset($labOrderGroups[$key])) {
-        $doctorId = (int) $row['attending_doctor_id'];
-        if (!array_key_exists($doctorId, $departmentNameCache)) {
-            $deptId = get_doctor_department_id($conn, $doctorId);
-            $departmentNameCache[$doctorId] = null;
-            if ($deptId !== null) {
-                $deptStmt = $conn->prepare("SELECT department_name FROM departments WHERE department_id = ? LIMIT 1");
-                $deptStmt->bind_param("i", $deptId);
-                $deptStmt->execute();
-                $deptRow = $deptStmt->get_result()->fetch_assoc();
-                $deptStmt->close();
-                $departmentNameCache[$doctorId] = $deptRow['department_name'] ?? null;
-            }
+$doctorDepartment = function (int $doctorId) use ($conn, &$departmentNameCache): ?string {
+    if (!array_key_exists($doctorId, $departmentNameCache)) {
+        $departmentNameCache[$doctorId] = null;
+        $deptId = get_doctor_department_id($conn, $doctorId);
+        if ($deptId !== null) {
+            $deptStmt = $conn->prepare("SELECT department_name FROM departments WHERE department_id = ? LIMIT 1");
+            $deptStmt->bind_param("i", $deptId);
+            $deptStmt->execute();
+            $deptRow = $deptStmt->get_result()->fetch_assoc();
+            $deptStmt->close();
+            $departmentNameCache[$doctorId] = $deptRow['department_name'] ?? null;
         }
+    }
+    return $departmentNameCache[$doctorId];
+};
+
+$labOrderGroups = [];
+foreach ($rows as $row) {
+    $isInpatient = $row['confinement_id'] !== null;
+
+    if ($row['lab_request_id'] !== null) {
+        // One doctor order = one row. Doctor is whoever placed THIS order.
+        $key = 'request-' . $row['lab_request_id'];
+        $sortAt = $row['request_created_at'];
+        $dateLabel = 'Ordered';
+        $doctorId = (int) $row['doctor_id'];
+        $doctorName = trim($row['doctor_first_name'] . ' ' . $row['doctor_last_name']);
+        $printUrl = 'print-lab-order.php?lab_request_id=' . (int) $row['lab_request_id'];
+    } elseif (!$isInpatient) {
+        // No LR number: the old per-consultation grouping.
+        $key = 'consultation-' . $row['consultation_id'];
+        $sortAt = $row['consultation_date'];
+        $dateLabel = 'Ordered';
+        $doctorId = (int) $row['doctor_id'];
+        $doctorName = trim($row['doctor_first_name'] . ' ' . $row['doctor_last_name']);
+        $printUrl = 'print-lab-order.php?consultation_id=' . (int) $row['consultation_id'];
+    } else {
+        // No LR number: the old whole-stay grouping, under the attending doctor.
+        $key = 'confinement-' . $row['confinement_id'];
+        $sortAt = $row['date_confined'];
+        $dateLabel = 'Admitted';
+        $doctorId = (int) $row['attending_doctor_id'];
+        $doctorName = trim($row['attending_first_name'] . ' ' . $row['attending_last_name']);
+        $printUrl = 'print-lab-order.php?confinement_id=' . (int) $row['confinement_id'];
+    }
+
+    if (!isset($labOrderGroups[$key])) {
+        $department = $isInpatient
+            ? ($doctorDepartment($doctorId) ?? 'Inpatient')
+            : $row['visit_department'];
 
         $labOrderGroups[$key] = [
             "group_key"   => $key,
-            "sort_at"     => $row['date_confined'],
-            "date"        => formatLabDate($row['date_confined']),
-            "date_label"  => "Admitted",
-            "doctor_name" => "Dr. " . trim($row['doctor_first_name'] . " " . $row['doctor_last_name']),
-            "department"  => $departmentNameCache[$doctorId] ?? 'Inpatient',
+            "patient_id"  => (int) $row['patient_id'],
+            "first_order" => (int) $row['lab_order_id'],
+            "request_no"  => $row['request_no'],
+            "type"        => $isInpatient ? 'Inpatient Stay' : 'Outpatient Visit',
+            "sort_at"     => $sortAt,
+            "date"        => formatLabDate($sortAt),
+            "date_label"  => $dateLabel,
+            "doctor_name" => "Dr. " . $doctorName,
+            "department"  => $department,
+            "print_url"   => $printUrl,
+            "results_url" => null,
             "tests"       => [],
         ];
     }
-    $labOrderGroups[$key]['tests'][] = ["name" => $row['test_name'], "notes" => $row['notes'], "status" => $row['status']];
+    if ($row['status'] === 'completed' && $row['lab_request_id'] !== null) {
+        $labOrderGroups[$key]['results_url'] = 'lab-result.php?lab_request_id=' . (int) $row['lab_request_id'];
+    }
+    $labOrderGroups[$key]['tests'][] = [
+        "name"    => $row['test_name'],
+        "notes"   => $row['notes'],
+        "status"  => $row['status'],
+        "section" => $row['section_name'],
+    ];
 }
-$stmt->close();
 
-// Both sources fetched independently (different sort columns), so the
-// combined list needs its own sort - newest first, same as before.
+// Newest first; two orders at the same moment fall back to the later
+// one (higher lab_order_id) first.
 usort($labOrderGroups, function ($a, $b) {
-    return strtotime($b['sort_at']) <=> strtotime($a['sort_at']);
+    return [strtotime($b['sort_at']), $b['first_order']] <=> [strtotime($a['sort_at']), $a['first_order']];
 });
 $labOrders = array_values($labOrderGroups);
+
+// Panels (2026-10-15 redesign): ?show=waiting (no result yet), partial
+// (some tests released), ready (every test released), default all.
+require_once 'includes/portal_ui.php';
+$lab_bucket = function (array $lo): string {
+    $done = count(array_filter($lo['tests'], fn($t) => $t['status'] === 'completed'));
+    if ($done === 0) return 'waiting';
+    return $done === count($lo['tests']) ? 'ready' : 'partial';
+};
+$lab_counts = ['waiting' => 0, 'partial' => 0, 'ready' => 0];
+foreach ($labOrders as $lo) {
+    $lab_counts[$lab_bucket($lo)]++;
+}
+$show = pp_show(['waiting', 'partial', 'ready']);
+$shown = $show === '' ? $labOrders : array_values(array_filter($labOrders, fn($lo) => $lab_bucket($lo) === $show));
+$lab_labels = get_lab_status_labels();
+$lab_pill = ['pending' => 'is-amber', 'accepted' => 'is-blue', 'for_verification' => 'is-vio', 'referred' => 'is-teal', 'completed' => 'is-green'];
+$bucket_pill = ['waiting' => ['is-amber', 'Waiting for results'], 'partial' => ['is-blue', 'Some results ready'], 'ready' => ['is-green', 'Results ready']];
+$show_titles = ['' => 'All lab requests', 'waiting' => 'Waiting for results', 'partial' => 'Some results ready', 'ready' => 'Results ready'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -159,176 +203,104 @@ $labOrders = array_values($labOrderGroups);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lab Orders - GabayMed</title>
+    <title>Laboratory - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/dashboard.css">
-    <link rel="stylesheet" href="../assets/css/prescriptions.css">
+    <link rel="stylesheet" href="../assets/css/family.css?v=<?= @filemtime(__DIR__ . '/../assets/css/family.css') ?>">
+    <link rel="stylesheet" href="../assets/css/patient-portal.css?v=<?= @filemtime(__DIR__ . '/../assets/css/patient-portal.css') ?>">
 </head>
 
 <body>
     <div class="app-layout">
         <?php include 'includes/sidebar.php'; ?>
-        <main class="main-content">
+        <main class="main-content pp-page">
             <div class="page-header">
-                <h1 class="page-title">Lab Orders</h1>
-                <p class="page-subtitle">View the laboratory tests your doctor has ordered.</p>
+                <h1 class="page-title">Laboratory</h1>
+                <p class="page-subtitle"><?= count($family) > 1 ? 'Laboratory tests ordered for you and your family, and their results.' : 'Laboratory tests your doctor ordered, and their results.' ?></p>
             </div>
 
-            <div class="card">
-                <?php if (empty($labOrders)): ?>
-                    <div class="empty-state">
-                        <p class="empty-state-text">No lab orders found.</p>
-                        <a href="dashboard.php" class="btn btn-secondary">Back to Dashboard</a>
-                    </div>
-                <?php else: ?>
-                    <div class="table-wrap">
-                        <table class="rx-table">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Type</th>
-                                    <th>Doctor</th>
-                                    <th>Department</th>
-                                    <th>Tests</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($labOrders as $lo): ?>
-                                    <tr>
-                                        <td><?php echo htmlspecialchars($lo['date']); ?></td>
-                                        <td><?php echo str_starts_with($lo['group_key'], 'confinement-') ? 'Inpatient Stay' : 'Outpatient Visit'; ?></td>
-                                        <td><?php echo htmlspecialchars($lo['doctor_name']); ?></td>
-                                        <td><?php echo htmlspecialchars($lo['department']); ?></td>
-                                        <td><?php echo count($lo['tests']); ?> test<?php echo count($lo['tests']) === 1 ? '' : 's'; ?></td>
-                                        <td>
-                                            <button
-                                                type="button"
-                                                class="btn-view-rx"
-                                                data-group-key="<?php echo htmlspecialchars($lo['group_key']); ?>">
-                                                View Details
-                                            </button>
-                                            <?php
-                                            $isConfinementGroup = str_starts_with($lo['group_key'], 'confinement-');
-                                            $rawId = (int) substr($lo['group_key'], strrpos($lo['group_key'], '-') + 1);
-                                            $printUrl = $isConfinementGroup
-                                                ? "print-lab-order.php?confinement_id={$rawId}"
-                                                : "print-lab-order.php?consultation_id={$rawId}";
-                                            ?>
-                                            <a
-                                                href="<?php echo htmlspecialchars($printUrl); ?>"
-                                                target="_blank"
-                                                class="btn-view-rx"
-                                                style="margin-left: 8px; display: inline-block; text-decoration: none;">
-                                                Print
-                                            </a>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                <?php endif; ?>
+            <?php family_render_person_filter($family, $person); ?>
+
+            <div class="pp-stats">
+                <?= stat_panel(pp_panel_href('waiting', $show), 'amber', 'clock', $lab_counts['waiting'], 'Waiting for results', $show === 'waiting') ?>
+                <?= stat_panel(pp_panel_href('partial', $show), 'blue', 'split', $lab_counts['partial'], 'Some results ready', $show === 'partial') ?>
+                <?= stat_panel(pp_panel_href('ready', $show), 'green', 'check', $lab_counts['ready'], 'Results ready', $show === 'ready') ?>
+                <?= stat_panel(pp_panel_href('', $show), 'teal', 'flask', count($labOrders), 'All lab requests', $show === '') ?>
             </div>
+
+            <?php if (empty($labOrders)): ?>
+                <section class="pp-card">
+                    <div class="pp-empty">
+                        <div class="pp-empty-ic"><?= pp_icon('flask', 24) ?></div>
+                        <h3>No lab requests yet</h3>
+                        <p>When your doctor orders a laboratory test, the request and later its results will show here.</p>
+                        <a href="dashboard.php" class="pp-btn">Back to Home</a>
+                    </div>
+                </section>
+            <?php else: ?>
+                <?php pp_toolbar($show_titles[$show], 'labList', 'Search test, request no., doctor…', $show, 'Show all', ['doctor' => 'All doctors', 'dept' => 'All departments', 'type' => 'All types'], true); ?>
+
+                <div class="pp-list" id="labList">
+                    <?php if (!$shown): ?>
+                        <div class="pp-nomatch">Nothing here right now.</div>
+                    <?php endif; ?>
+                    <?php foreach ($shown as $lo):
+                        $b = $lab_bucket($lo);
+                        $done = count(array_filter($lo['tests'], fn($t) => $t['status'] === 'completed'));
+                    ?>
+                        <article class="pp-item" data-f-doctor="<?= htmlspecialchars($lo['doctor_name']) ?>" data-f-dept="<?= htmlspecialchars((string) $lo['department']) ?>" data-f-type="<?= $lo['type'] === 'Inpatient Stay' ? 'Inpatient' : 'Outpatient' ?>" data-date="<?= date('Y-m-d', strtotime($lo['sort_at'])) ?>">
+                            <div class="pp-row">
+                                <?= pp_dateblk($lo['sort_at']) ?>
+                                <div class="pp-main">
+                                    <div class="pp-title">
+                                        <?= $lo['request_no'] ? htmlspecialchars($lo['request_no']) : 'Lab request' ?>
+                                        <span class="pp-tag <?= $lo['type'] === 'Inpatient Stay' ? 'is-vio' : '' ?>"><?= $lo['type'] === 'Inpatient Stay' ? 'Inpatient' : 'Outpatient' ?></span>
+                                        <?php if ($show_patient_col): ?><?= family_person_tag($family, $lo['patient_id']) ?><?php endif; ?>
+                                    </div>
+                                    <div class="pp-meta">
+                                        <span><?= pp_icon('user', 13) ?><?= htmlspecialchars($lo['doctor_name']) ?></span>
+                                        <?php if ($lo['department']): ?><span><?= pp_icon('building', 13) ?><?= htmlspecialchars($lo['department']) ?></span><?php endif; ?>
+                                        <span><?= pp_icon('flask', 13) ?><?= $done ?> of <?= count($lo['tests']) ?> test<?= count($lo['tests']) === 1 ? '' : 's' ?> released</span>
+                                    </div>
+                                </div>
+                                <div class="pp-side">
+                                    <span class="pp-pill <?= $bucket_pill[$b][0] ?>"><?= $bucket_pill[$b][1] ?></span>
+                                </div>
+                            </div>
+                            <div class="pp-body">
+                                <?php foreach ($lo['tests'] as $t): ?>
+                                    <div class="pp-line">
+                                        <span class="pp-line-ic"><?= pp_icon('flask', 15) ?></span>
+                                        <div class="pp-line-main">
+                                            <b><?= htmlspecialchars($t['name']) ?></b>
+                                            <?php if ($t['section'] || $t['notes']): ?><small><?= htmlspecialchars(implode(' · ', array_filter([$t['section'], $t['notes']]))) ?></small><?php endif; ?>
+                                        </div>
+                                        <span class="pp-pill is-sm <?= $lab_pill[$t['status']] ?? '' ?>"><?= htmlspecialchars($lab_labels[$t['status']] ?? ucfirst($t['status'])) ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <div class="pp-foot">
+                                <?php if ($b === 'waiting'): ?>
+                                    <span class="pp-foot-note is-amber"><?= pp_icon('info', 14) ?> Bring the printed lab request to the Laboratory. Results show here once released.</span>
+                                <?php elseif ($b === 'partial'): ?>
+                                    <span class="pp-foot-note"><?= pp_icon('info', 14) ?> The other tests are still being processed.</span>
+                                <?php else: ?>
+                                    <span class="pp-foot-note"><?= pp_icon('check-s', 14) ?> All results released — your doctor will explain them.</span>
+                                <?php endif; ?>
+                                <div class="pp-actions">
+                                    <a class="pp-btn" href="<?= htmlspecialchars($lo['print_url']) ?>" target="_blank"><?= pp_icon('printer', 14) ?> Lab request</a>
+                                    <?php if ($lo['results_url']): ?>
+                                        <a class="pp-btn is-primary" href="<?= htmlspecialchars($lo['results_url']) ?>"><?= pp_icon('file', 14) ?> View results</a>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </main>
     </div>
 
-    <!-- Lab Order Details Modal (single instance, populated via JS) -->
-    <div class="rx-modal-overlay" id="rxModalOverlay">
-        <div class="rx-modal" role="dialog" aria-modal="true" aria-labelledby="rxModalTitle">
-            <div class="rx-modal-header">
-                <div class="rx-modal-header-title">
-                    <span class="rx-modal-header-icon">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9 2v6.5L4 20a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-5-11.5V2"></path>
-                            <path d="M8.5 2h7"></path>
-                            <path d="M6 15h12"></path>
-                        </svg>
-                    </span>
-                    <h2 id="rxModalTitle">Lab Order Details</h2>
-                </div>
-                <button type="button" class="rx-modal-close" id="rxModalClose" aria-label="Close">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
-                </button>
-            </div>
-
-            <div class="rx-modal-body">
-
-                <!-- Doctor / Date / Department metadata -->
-                <div class="rx-meta-grid">
-                    <div class="rx-meta-item">
-                        <span class="rx-meta-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                <circle cx="12" cy="7" r="4"></circle>
-                            </svg>
-                        </span>
-                        <div class="rx-meta-text">
-                            <span class="rx-detail-label">Doctor</span>
-                            <span class="rx-detail-value" id="rxDetailDoctor">—</span>
-                        </div>
-                    </div>
-                    <div class="rx-meta-item">
-                        <span class="rx-meta-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                                <line x1="16" y1="2" x2="16" y2="6"></line>
-                                <line x1="8" y1="2" x2="8" y2="6"></line>
-                                <line x1="3" y1="10" x2="21" y2="10"></line>
-                            </svg>
-                        </span>
-                        <div class="rx-meta-text">
-                            <span class="rx-detail-label" id="rxDetailDateLabel">Date</span>
-                            <span class="rx-detail-value" id="rxDetailDate">—</span>
-                        </div>
-                    </div>
-                    <div class="rx-meta-item">
-                        <span class="rx-meta-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M3 21h18"></path>
-                                <path d="M5 21V7l8-4v18"></path>
-                                <path d="M19 21V11l-6-4"></path>
-                            </svg>
-                        </span>
-                        <div class="rx-meta-text">
-                            <span class="rx-detail-label">Department</span>
-                            <span class="rx-detail-value" id="rxDetailDepartment">—</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Tests Ordered -->
-                <div class="rx-medicines-section">
-                    <h3 class="rx-section-title">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9 2v6.5L4 20a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-5-11.5V2"></path>
-                            <path d="M8.5 2h7"></path>
-                            <path d="M6 15h12"></path>
-                        </svg>
-                        Tests Ordered
-                    </h3>
-                    <div id="rxMedicinesList" class="rx-medicines-list">
-                        <!-- Populated via JS -->
-                    </div>
-                </div>
-
-                <p style="margin: 16px 0 0; font-size: 12.5px; color: var(--text-muted, #888);">
-                    A printed copy of this order was given to you at your visit to bring to the Laboratory.
-                </p>
-            </div>
-        </div>
-    </div>
-
-    <!-- Lab order data for this patient only, already scoped server-side -->
-    <script>
-        var labOrdersData = <?php echo json_encode($labOrders, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-        // Single source of truth for these labels is includes/status_labels.php
-        // (get_lab_status_labels()) - see lab-orders.js's own header comment.
-        var labStatusLabels = <?php echo json_encode(get_lab_status_labels(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-    </script>
-    <script src="../assets/js/lab-orders.js"></script>
+    <script src="../assets/js/patient-portal.js?v=<?= @filemtime(__DIR__ . '/../assets/js/patient-portal.js') ?>"></script>
 </body>
 
 </html>

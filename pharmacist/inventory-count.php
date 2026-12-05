@@ -34,7 +34,9 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/pack_units.php'; // pack_unit_word(): "31 PCS", "399 Bottles" (2026-10-16)
 require_once '../includes/csrf.php';
+require_once '../includes/inventory_count_rules.php'; // Overdue / Too old to confirm (2026-10-17)
 
 $pharmacistId = (int) $_SESSION['user_id'];
 
@@ -114,6 +116,7 @@ while ($row = $rows->fetch_assoc()) {
         "id"                => (int) $row['batch_id'],
         "number"            => $row['batch_number'],
         "status"            => $row['status'],
+        "state"             => ic_state($row), // pending / submitted / confirmed / overdue / stale
         "staff_name"        => $row['staff_name'],
         "assigned_at"       => date('M j, Y', strtotime($row['assigned_at'])),
         "due_date"          => $row['due_date'] ? date('M j, Y', strtotime($row['due_date'])) : '—',
@@ -141,11 +144,7 @@ foreach ($batches as $b) {
 }
 $stats['recount_requested'] = count($recountBatches);
 
-$statusLabels = [
-    'pending'   => 'Pending Count',
-    'submitted' => 'Awaiting Review',
-    'confirmed' => 'Confirmed',
-];
+$statusLabels = ic_state_labels(); // incl. Overdue / Too old to confirm (includes/inventory_count_rules.php)
 
 // Nearly Expiring: same open-batch source and soonest-expiry ordering as
 // expiry-tracking.php, limited to the next 90 days for this dashboard.
@@ -255,7 +254,7 @@ $current_page = 'inventory-count';
                                     <tr>
                                         <td><strong><?php echo htmlspecialchars($expiry['medicine']); ?></strong></td>
                                         <td><?php echo htmlspecialchars($expiry['batch_no'] ?: 'Batch-' . $expiry['batch_id']); ?></td>
-                                        <td><?php echo (int) $expiry['units_remaining'] . ' ' . htmlspecialchars($expiry['unit']); ?><?php echo (int) $expiry['units_remaining'] === 1 ? '' : 's'; ?></td>
+                                        <td><?php echo number_format((int) $expiry['units_remaining']) . ' ' . htmlspecialchars(pack_unit_word((int) $expiry['units_remaining'], (string) $expiry['unit'])); /* not "31 PCSs" (2026-10-16) */ ?></td>
                                         <td><?php echo htmlspecialchars(date('M j, Y', strtotime($expiry['expiry_date']))); ?></td>
                                         <td><span class="ic-expiry-days<?php echo (int) $expiry['days_remaining'] <= 7 ? ' is-critical' : ''; ?>"><?php echo (int) $expiry['days_remaining']; ?> days</span></td>
                                     </tr>
@@ -341,11 +340,14 @@ $current_page = 'inventory-count';
                                         <td><?php echo $b['counted_items']; ?> / <?php echo $b['total_items']; ?> counted</td>
                                         <td><?php echo $b['assigned_at']; ?></td>
                                         <td><?php echo $b['due_date']; ?></td>
-                                        <td><span class="status-pill status-ic-<?php echo $b['status']; ?>"><?php echo $statusLabels[$b['status']]; ?></span></td>
+                                        <td><span class="status-pill status-ic-<?php echo $b['state']; ?>"><?php echo $statusLabels[$b['state']]; ?></span></td>
                                         <td>
                                             <button type="button" class="btn btn-secondary btn-sm" data-view-batch="<?php echo $b['id']; ?>">
                                                 <?php echo $b['status'] === 'submitted' ? 'Review' : 'View'; ?>
                                             </button>
+                                            <?php if ($b['status'] === 'confirmed'): /* COA Report on the Physical Count of Inventories (2026-10-17) */ ?>
+                                                <a class="btn btn-secondary btn-sm" href="print-rpci.php?batch_id=<?php echo (int) $b['id']; ?>" target="_blank" rel="noopener" title="Report on the Physical Count of Inventories (COA form) - print and sign">Print RPCI</a>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -385,13 +387,13 @@ $current_page = 'inventory-count';
                     </label>
                     <label class="ic-field">
                         <span>Assignment Date</span>
-                        <input type="date" name="assigned_date" value="<?php echo date('Y-m-d'); ?>" required>
+                        <input type="date" name="assigned_date" value="<?php echo date('Y-m-d'); ?>" min="<?php echo date('Y-m-d'); ?>" max="<?php echo date('Y-m-d', strtotime('+1 year')); ?>" required onchange="if (this.form.due_date &amp;&amp; this.value) { var d = new Date(this.value + 'T00:00:00'); d.setDate(d.getDate() + <?php echo IC_DUE_DAYS; ?>); this.form.due_date.min = this.value; this.form.due_date.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }">
                     </label>
                 </div>
 
                 <label class="ic-field">
-                    <span>Due Date (Optional)</span>
-                    <input type="date" name="due_date">
+                    <span>Due Date</span>
+                    <input type="date" name="due_date" value="<?php echo ic_default_due(date('Y-m-d')); ?>" min="<?php echo date('Y-m-d'); ?>" max="<?php echo date('Y-m-d', strtotime('+1 year')); ?>" required>
                 </label>
 
                 <div class="ic-assignment-tabs" role="tablist" aria-label="Assignment method">
@@ -416,7 +418,7 @@ $current_page = 'inventory-count';
 
                 <label class="ic-field">
                     <span>Remarks (Optional)</span>
-                    <textarea name="notes" rows="2" placeholder="e.g. Shelf A, Main Pharmacy"></textarea>
+                    <textarea name="notes" rows="2" maxlength="1000" placeholder="e.g. Shelf A, Main Pharmacy"></textarea>
                 </label>
 
                 <div class="ic-field ic-assignment-panel is-active" data-assignment-panel="selection">
@@ -436,7 +438,7 @@ $current_page = 'inventory-count';
 
                 <p class="ic-form-error" id="assignError"></p>
                 <div class="ic-modal-actions">
-                    <button type="button" class="btn-secondary-sm" data-close-modal="assignModal">Cancel</button>
+                    <button type="button" class="btn btn-secondary" data-close-modal="assignModal">Cancel</button>
                     <button type="submit" class="btn btn-primary">Assign Count</button>
                 </div>
             </form>

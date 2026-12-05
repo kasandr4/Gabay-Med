@@ -9,6 +9,8 @@ require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/status_labels.php';
+require_once '../includes/lab_requests.php';
+require_once '../includes/surgery.php';
 
 $doctorFirstName = $_SESSION['first_name'];
 $doctorLastName  = $_SESSION['last_name'];
@@ -82,6 +84,10 @@ if ($labTestResult) {
     }
 }
 
+// Per-test Section dropdown on the Order Lab Test form (lab rework
+// Phase 4) - same data as consultation.php's $labSectionData.
+$labSectionData = lab_order_form_section_data($conn);
+
 // Medicine catalog for the "Medications to Continue" picker on the
 // discharge form below - same {id, name, available} shape and same
 // reasoning as consultation.php's $medicines (see that file's header
@@ -90,13 +96,31 @@ if ($labTestResult) {
 // up an exact match against a confinement's reference number (see
 // 023_confinement_discharge_medications.sql).
 $medicines = [];
-$medResult = $conn->query("SELECT medicine_id, name, current_stock FROM inventory_medicines ORDER BY name ASC");
+$medResult = $conn->query(
+    "SELECT im.medicine_id, im.name, im.unit, im.current_stock,
+            md.dose AS d_dose, md.frequency AS d_freq, md.food AS d_food, md.days AS d_days, md.max_per_day AS d_max, md.note AS d_note, md.peds_hint AS d_peds
+     FROM inventory_medicines im
+     LEFT JOIN medicine_dosing md ON md.medicine_id = im.medicine_id
+     ORDER BY im.name ASC"
+);
 if ($medResult) {
     while ($medRow = $medResult->fetch_assoc()) {
         $medicines[] = [
             "id" => (int) $medRow['medicine_id'],
             "name" => $medRow['name'],
             "available" => ((int) $medRow['current_stock']) > 0,
+            // unit: worded dose + suggested quantity (assets/js/dosage-builder.js, 2026-10-01)
+            "unit" => $medRow['unit'],
+            // Recommended usual dose (048_medicine_dosing.sql, 2026-10-04) - pre-fills the dosage dropdowns.
+            "dosing" => ($medRow['d_note'] === null && $medRow['d_dose'] === null) ? null : [
+                "dose" => $medRow['d_dose'] !== null ? (float) $medRow['d_dose'] : null,
+                "freq" => $medRow['d_freq'],
+                "food" => (string) $medRow['d_food'],
+                "days" => $medRow['d_days'] !== null ? (int) $medRow['d_days'] : null,
+                "max" => $medRow['d_max'] !== null ? (float) $medRow['d_max'] : null,
+                "note" => (string) $medRow['d_note'],
+                "peds" => (string) $medRow['d_peds'],
+            ],
         ];
     }
 }
@@ -186,6 +210,28 @@ while ($referralRow = $result->fetch_assoc()) {
     $referrals[] = $referralRow;
 }
 $stmt->close();
+
+// Surgeries booked from this confinement (migrations/038,
+// includes/surgery.php), soonest first. $surgeons feeds the Schedule
+// Surgery form; $scheduledSurgeryCount drives the discharge warning -
+// discharge is allowed with a surgery still scheduled, but the doctor is
+// told first.
+$surgeons = get_surgeons($conn);
+$surgeries = [];
+$stmt = $conn->prepare(
+    "SELECT s.surgery_id, s.procedure_name, s.scheduled_start, s.duration_minutes, s.notes, s.status,
+            s.cancel_reason, CONCAT('Dr. ', sg.first_name, ' ', sg.last_name) AS surgeon_name
+     FROM surgery_schedules s
+     JOIN users sg ON sg.user_id = s.surgeon_id
+     WHERE s.confinement_id = ?
+     ORDER BY s.scheduled_start ASC"
+);
+$stmt->bind_param("i", $confinementId);
+$stmt->execute();
+$surgeries = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+$stmt->close();
+$scheduledSurgeryCount = count(array_filter($surgeries, fn($s) => $s['status'] === 'scheduled'));
+$surgeryStatusLabels = ['scheduled' => 'Scheduled', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -195,6 +241,20 @@ $stmt->close();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Confinement Record - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
+    <!-- Lab test rows have four cells now (Test / Section / Notes / remove,
+         lab rework Phase 4) - same block as consultation.php; see there. -->
+    <style>
+        .medicine-row.lab-test-row {
+            grid-template-columns: 1.3fr 1fr 1fr 40px;
+        }
+
+        @media (max-width: 640px) {
+            .medicine-row.lab-test-row {
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+        }
+    </style>
     <style>
         /* Compact per-row action button for the Lab Orders table — this
            page doesn't load a .btn-sm variant, so a minimal scoped style
@@ -565,6 +625,65 @@ $stmt->close();
                     <?php endif; ?>
                 </section>
 
+                <!-- Schedule Surgery (migrations/038, includes/surgery.php) -->
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Schedule Surgery</h2>
+                            <p class="card-subtitle" style="margin: 4px 0 0;">
+                                Book this patient's surgery directly with a surgeon. It must fall within the surgeon's hours that day and not overlap their other surgeries or appointments.
+                            </p>
+                        </div>
+                    </div>
+                    <?php if (count($surgeons) === 0): ?>
+                        <div class="empty-state">
+                            <p>No surgeon is available right now - there is no active doctor in the Surgery department.</p>
+                        </div>
+                    <?php else: ?>
+                        <form class="consultation-form" method="POST" action="surgery-schedule-process.php">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="confinement_id" value="<?php echo (int) $confinementId; ?>">
+                            <div class="form-group">
+                                <label class="form-label" for="surgeryProcedure">Procedure <span class="required">*</span></label>
+                                <input class="form-input" type="text" id="surgeryProcedure" name="procedure_name" maxlength="150" required placeholder="e.g. Appendectomy">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="surgeonId">Surgeon <span class="required">*</span></label>
+                                <select class="form-input" id="surgeonId" name="surgeon_id" required>
+                                    <?php foreach ($surgeons as $surgeon): ?>
+                                        <option value="<?php echo (int) $surgeon['user_id']; ?>"><?php echo htmlspecialchars($surgeon['name']); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px;">
+                                <div class="form-group">
+                                    <label class="form-label" for="surgeryDate">Date <span class="required">*</span></label>
+                                    <input class="form-input" type="date" id="surgeryDate" name="surgery_date" required min="<?php echo date('Y-m-d'); ?>">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="surgeryTime">Start Time <span class="required">*</span></label>
+                                    <input class="form-input" type="time" id="surgeryTime" name="surgery_time" required step="900">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="surgeryDuration">Duration <span class="required">*</span></label>
+                                    <select class="form-input" id="surgeryDuration" name="duration_minutes" required>
+                                        <?php foreach (SURGERY_DURATION_OPTIONS as $minutes): ?>
+                                            <option value="<?php echo $minutes; ?>" <?php echo $minutes === 60 ? 'selected' : ''; ?>>
+                                                <?php echo $minutes < 60 ? $minutes . ' min' : ($minutes / 60) . ' hr' . ($minutes > 60 ? 's' : ''); ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="surgeryNotes">Notes</label>
+                                <textarea class="form-textarea" id="surgeryNotes" name="notes" rows="2" placeholder="Optional - e.g. NPO after midnight, consent signed"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Schedule Surgery</button>
+                        </form>
+                    <?php endif; ?>
+                </section>
+
                 <!-- Discharge -->
                 <section class="card">
                     <div class="card-header">
@@ -573,6 +692,15 @@ $stmt->close();
                     <p class="page-subtitle" style="margin-bottom: 16px;">
                         Select the outcome to discharge this patient. This cannot be undone from this page.
                     </p>
+                    <?php if ($scheduledSurgeryCount > 0): ?>
+                        <!-- Warn, don't block (2026-09-23): discharge stays allowed
+                             with a surgery still scheduled; the surgeon is notified
+                             by confinement-discharge-process.php. -->
+                        <p style="margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: #FEF3E2; color: #8A5A00; font-size: 13.5px;">
+                            This patient still has <?php echo $scheduledSurgeryCount === 1 ? 'a surgery' : $scheduledSurgeryCount . ' surgeries'; ?> scheduled (see Surgeries below).
+                            Discharging won't cancel <?php echo $scheduledSurgeryCount === 1 ? 'it' : 'them'; ?> - the surgeon will be notified to review.
+                        </p>
+                    <?php endif; ?>
                     <button type="button" class="btn-cancel-followup" id="showDischargeFormBtn">
                         Discharge Patient
                     </button>
@@ -610,7 +738,7 @@ $stmt->close();
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="followUpDate">Follow-up Date</label>
-                            <input class="form-input" type="date" id="followUpDate" name="follow_up_date">
+                            <input class="form-input" type="date" id="followUpDate" name="follow_up_date" min="<?php echo date('Y-m-d', strtotime('+1 day')); ?>" max="<?php echo date('Y-m-d', strtotime('+1 year')); ?>">
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="followUpInstructions">Follow-up Instructions</label>
@@ -687,6 +815,59 @@ $stmt->close();
                 <?php endif; ?>
             </section>
 
+            <!-- Surgeries (migrations/038) -->
+            <section class="card">
+                <div class="card-header">
+                    <h2>Surgeries</h2>
+                </div>
+                <?php if (count($surgeries) > 0): ?>
+                    <div class="table-wrap">
+                        <table class="queue-table">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Procedure</th>
+                                    <th>Surgeon</th>
+                                    <th>Status</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($surgeries as $surgery): ?>
+                                    <tr>
+                                        <td><?php echo htmlspecialchars(format_surgery_slot($surgery['scheduled_start'], (int) $surgery['duration_minutes'])); ?></td>
+                                        <td>
+                                            <?php echo htmlspecialchars($surgery['procedure_name']); ?>
+                                            <?php if (!empty($surgery['notes'])): ?>
+                                                <div style="font-size:12.5px; color:var(--text-muted);"><?php echo htmlspecialchars($surgery['notes']); ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?php echo htmlspecialchars($surgery['surgeon_name']); ?></td>
+                                        <td>
+                                            <span class="status-pill status-<?php echo htmlspecialchars($surgery['status']); ?>"><?php echo htmlspecialchars($surgeryStatusLabels[$surgery['status']]); ?></span>
+                                            <?php if ($surgery['status'] === 'cancelled' && $surgery['cancel_reason']): ?>
+                                                <div style="font-size:12.5px; color:var(--text-muted);"><?php echo htmlspecialchars($surgery['cancel_reason']); ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <?php if ($surgery['status'] === 'scheduled'): ?>
+                                                <button type="button" class="btn-table-link surgery-cancel-btn" style="background:none; border:none; padding:0; cursor:pointer; font:inherit;"
+                                                    data-surgery-id="<?php echo (int) $surgery['surgery_id']; ?>"
+                                                    data-surgery-label="<?php echo htmlspecialchars($surgery['procedure_name'] . ' with ' . $surgery['surgeon_name']); ?>">Cancel</button>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else: ?>
+                    <div class="empty-state">
+                        <p><strong>No surgeries scheduled.</strong></p>
+                    </div>
+                <?php endif; ?>
+            </section>
+
             <footer class="page-footer">
                 <p>&copy; <?php echo date("Y"); ?> GabayMed Hospital Management System</p>
             </footer>
@@ -706,6 +887,9 @@ $stmt->close();
             </div>
             <h3 id="dischargeConfirmTitle">Discharge this patient?</h3>
             <p>This closes out the confinement record and cannot be undone from this page. Make sure the outcome you selected is correct before continuing.</p>
+            <?php if ($scheduledSurgeryCount > 0): ?>
+                <p style="color: #8A5A00;"><strong>This patient still has a surgery scheduled.</strong> It will stay on the surgeon's schedule and the surgeon will be notified to review it.</p>
+            <?php endif; ?>
             <div class="confirm-modal-actions">
                 <button type="button" class="btn btn-secondary" id="dischargeConfirmCancel">Cancel</button>
                 <button type="button" class="btn btn-primary" id="dischargeConfirmProceed">Yes, Discharge Patient</button>
@@ -717,13 +901,22 @@ $stmt->close();
         // Static reference list (see $labTestOptions in confinement-record.php) -
         // same pattern as consultation.php.
         var labTestOptions = <?php echo json_encode($labTestOptions); ?>;
+        // Section dropdown data - see $labSectionData above.
+        var labSections = <?php echo json_encode($labSectionData['sections']); ?>;
+        var labTestSuggestedSection = <?php echo json_encode($labSectionData['suggested'], JSON_FORCE_OBJECT); ?>;
         // Medicine catalog for "Medications to Continue" - see $medicines
         // in confinement-record.php and consultation.php's own copy of
         // this comment for the {id, name, available} shape.
         var medicineOptions = <?php echo json_encode($medicines); ?>;
     </script>
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script src="../assets/js/dosage-builder.js"></script>
     <script src="../assets/js/confinement-record.js"></script>
+    <?php include 'includes/surgery-cancel-modal.php'; ?>
+    <script>
+        var surgeryCsrfToken = <?php echo json_encode(csrf_token()); ?>;
+    </script>
+    <script src="../assets/js/surgery.js"></script>
 </body>
 
 </html>

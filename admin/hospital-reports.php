@@ -4,7 +4,7 @@
 // larger generic BI-dashboard mockup that promised categories with no
 // real data model behind them at all:
 //   - Laboratory Reports: no real reporting/analytics data model exists
-//     for this yet (staff/lab-queue.php, added 2026-09-17, tracks
+//     for this yet (the Laboratory portal's queue, laboratory/queue.php, tracks
 //     individual lab_order status but nothing rolled up for reporting).
 //   - Financial Reports: no billing/payment/revenue tracking exists.
 //   - Hospital Census / bed occupancy: room/location for confinement was
@@ -51,7 +51,10 @@ $current_page = 'reports';
 // ============================================================
 // Real stat cards
 // ============================================================
-$r = $conn->query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'patient' AND is_active = 1");
+// FIXED 2026-09-22 (Checkpoint 1): was is_active = 1, which still counted
+// archived (soft-deleted) patients and so disagreed with the dashboard's
+// Total Patients card. Canonical definition: not archived.
+$r = $conn->query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'patient' AND archived_at IS NULL");
 $total_patients = (int) $r->fetch_assoc()['cnt'];
 
 $r = $conn->query("SELECT COUNT(*) AS cnt FROM appointments WHERE MONTH(slot_start) = MONTH(CURDATE()) AND YEAR(slot_start) = YEAR(CURDATE())");
@@ -99,7 +102,7 @@ $max_month_count = max(array_merge(array_column($registrations_by_month, 'cnt'),
 
 $priority_labels = ['regular' => 'Regular', 'senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'Indigenous Person'];
 $priority_breakdown = [];
-$r = $conn->query("SELECT priority_type, COUNT(*) AS cnt FROM users WHERE role = 'patient' AND is_active = 1 GROUP BY priority_type ORDER BY cnt DESC");
+$r = $conn->query("SELECT priority_type, COUNT(*) AS cnt FROM users WHERE role = 'patient' AND archived_at IS NULL GROUP BY priority_type ORDER BY cnt DESC");
 while ($row = $r->fetch_assoc()) $priority_breakdown[] = $row;
 
 $top_no_shows = [];
@@ -174,7 +177,7 @@ $total_by_source = max($appts_by_source['patient'] + $appts_by_source['walk_in']
                             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                             <circle cx="9" cy="7" r="4"></circle>
                         </svg></div>
-                    <div class="stat-info"><span class="stat-value"><?php echo $total_patients; ?></span><span class="stat-label">Active Patients</span></div>
+                    <div class="stat-info"><span class="stat-value"><?php echo $total_patients; ?></span><span class="stat-label">Total Patients</span></div>
                 </div>
                 <div class="stat-card stat-blue reports-stat-card">
                     <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

@@ -1,0 +1,202 @@
+/* front-desk.css
+   GabayMed — Front Desk (staff portal, staff_type = front_desk), 2026-09-25.
+   Used by staff/check-in.php and staff/front-desk-dashboard.php, on top of
+   doctor-dashboard.css (cards, tables, pills, quick actions, stat cards).
+
+   Check-In: the page used to be one narrow 820px column, so "Not Checked
+   In Yet" and "Checked In Today" were stacked and you had to scroll between
+   them. Now the lookup is a compact bar and the two lists sit side by side,
+   each scrolling inside its own card (sticky column headers), so both stay
+   on screen. Below 1320px (e.g. a 1280x720 projector) they stack. */
+
+.fd-main {
+    max-width: 1480px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+/* ---------- Compact lookup bar ---------- */
+
+.fd-lookup .card-header {
+    margin-bottom: 12px;
+}
+
+.fd-lookup-row {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+}
+
+.fd-lookup-row .form-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.fd-lookup-row .btn {
+    white-space: nowrap;
+    padding-left: 28px;
+    padding-right: 28px;
+}
+
+.fd-lookup .form-hint {
+    display: block;
+    margin-top: 8px;
+}
+
+/* ---------- Side-by-side lists ---------- */
+
+.fd-lists {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin-top: 20px;
+    align-items: start;
+}
+
+.fd-list-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.fd-scroll {
+    max-height: 560px;
+    overflow: auto;
+    margin: 0 -4px;
+    padding: 0 4px;
+}
+
+.fd-scroll .queue-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+}
+
+.fd-list-card .queue-table td {
+    vertical-align: top;
+}
+
+.fd-meta {
+    display: block;
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
+.fd-ref {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+.fd-time {
+    white-space: nowrap;
+}
+
+.fd-window {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.fd-window .status-pill {
+    white-space: nowrap;
+}
+
+/* Only the long "Late · no-show at 7:26 AM" pill may wrap. */
+.fd-window .status-pill.fd-pill-wrap {
+    white-space: normal;
+    max-width: 150px;
+    line-height: 1.35;
+}
+
+.fd-id-needed {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--amber);
+}
+
+/* Doctor names stay on one or two lines instead of wrapping word by word. */
+.fd-doc {
+    min-width: 135px;
+}
+
+/* Avatar + name inside a normal table cell (td.patient-cell is a flex box,
+   which breaks the row's divider line). */
+.fd-person {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.fd-list-card .priority-badge {
+    margin-top: 4px;
+}
+
+/* Laptop widths (e.g. 1366px): tighter cells so both lists still fit
+   side by side without a sideways scroll. */
+@media (max-width: 1500px) {
+    .fd-list-card .queue-table thead th,
+    .fd-list-card .queue-table td {
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    .fd-doc {
+        min-width: 100px;
+    }
+
+    .fd-list-card .fd-window .status-pill {
+        padding: 4px 9px;
+        font-size: 11.5px;
+    }
+
+    .fd-window .status-pill.fd-pill-wrap {
+        max-width: 130px;
+    }
+}
+
+@media (max-width: 1320px) {
+    .fd-lists {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---------- Dashboard ---------- */
+
+.fd-card-link {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--teal);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.fd-card-link:hover {
+    text-decoration: underline;
+}
+
+.quick-action .fd-qa-badge {
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 7px;
+    margin-left: 6px;
+    border-radius: 999px;
+    background: var(--red-light);
+    color: var(--red);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.fd-empty-note {
+    margin: 0;
+    padding: 18px 4px;
+    font-size: 14px;
+    color: var(--text-secondary);
+}

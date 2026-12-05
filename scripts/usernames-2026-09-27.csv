@@ -1,0 +1,20 @@
+﻿"Account type",Name,Username,Email,"Mobile number"
+Doctor,"Jose Reyes",doctor_01,,09170000001
+Doctor,"Marianne Wandag",doctor_02,,09171000001
+Doctor,"Raquel Adolfo",doctor_03,,09171000002
+Doctor,"Jefferson Birung",doctor_04,,09171000003
+Doctor,"Giezebel Arago",doctor_05,,09171000004
+Doctor,"Carla Emille Barbon",doctor_06,,09171000005
+Admin,"Liza Mendoza",admin_01,,09180000001
+"Staff - Front Desk","Sayla Martinez",frontdesk_01,,09190000001
+"Staff - Front Desk","Steve Rogers",frontdesk_02,,09000111222
+"Staff - Inventory","Juan Rogers",inventory_01,,09123123123
+Pharmacist,"Liza Fernandez",pharmacist_01,,09180000002
+Laboratory,"Camile Saguid",laboratory_01,,09111222333
+Laboratory,"Kalea Eowyn",laboratory_02,,09145235621
+Patient,"Kasandra Luise Lavarez",kasandraluise.lavarez,kasandraluiselavarez@gmail.com,09810083152
+Patient,"Lloyd Gil Lavarez",lloydgil.lavarez,lloydgillavarez@gmail.com,09305858953
+Patient,"Hazel Anne Lavarez",hazelanne.lavarez,,09234567891
+Patient,"Daniel Garcia",daniel.garcia,karljohngunio@gmail.com,09924409516
+Patient,"Jason Derulo",jason.derulo,lenelynlavarez@gmail.com,09121212121
+Patient,"Rogers Dela Cruz",rogers.delacruz,,09432156789

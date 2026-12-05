@@ -1,0 +1,352 @@
+/* doctor-reports.css
+   GabayMed — Doctor Portal: My Reports hub (Phase 5).
+
+   The hub reuses the shared records engine's look (.al-metrics stat cards,
+   .al-toolbar, .btn) so it matches Patient Records / Appointment History.
+   This file only adds the pieces those don't cover: report section cards,
+   drilldown breakdown bars, the monthly table links and the small search
+   boxes. Load AFTER doctor-dashboard.css, admin-list.css, doctor-records.css. */
+
+/* ---------- Section cards ---------- */
+.dr-section {
+    margin-bottom: 24px;
+}
+
+.dr-section-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.dr-section-title {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+}
+
+.dr-section-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.dr-icon-teal {
+    background: var(--teal-light);
+    color: var(--teal-dark);
+}
+
+.dr-icon-red {
+    background: var(--red-light);
+    color: var(--red);
+}
+
+.dr-icon-blue {
+    background: var(--blue-light);
+    color: var(--blue);
+}
+
+.dr-section-title h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.dr-section-title p {
+    margin: 3px 0 0;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+    line-height: 1.4;
+}
+
+.dr-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.dr-section-actions .btn {
+    padding: 10px 14px;
+    font-size: 13px;
+}
+
+/* Section-internal stat cards are the shared .al-metrics grid; a little
+   tighter than the page-level row. */
+.dr-section .al-metrics {
+    margin-bottom: 20px;
+}
+
+/* ---------- Search boxes ---------- */
+.dr-search {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.dr-search .search-field {
+    flex: 1 1 260px;
+    min-width: 200px;
+}
+
+.dr-search .btn {
+    padding: 10px 16px;
+    font-size: 13px;
+}
+
+/* ---------- Period form ---------- */
+.dr-period {
+    margin-bottom: 20px;
+    padding-top: 4px;
+}
+
+.dr-period-note {
+    margin: 0 0 12px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+/* ---------- Breakdown lists (each row is a drilldown link) ---------- */
+.dr-breakdown-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 18px;
+    margin-bottom: 4px;
+}
+
+.dr-breakdown {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    min-width: 0;
+}
+
+.dr-breakdown h3 {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.dr-bar-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dr-bar-row {
+    display: grid;
+    grid-template-columns: minmax(70px, 110px) 1fr 38px;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 6px;
+    margin: 0 -6px;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    color: inherit;
+}
+
+.dr-bar-row:hover,
+.dr-bar-row:focus-visible {
+    background: var(--bg);
+    outline: none;
+}
+
+.dr-bar-label {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dr-bar-track {
+    background: var(--border);
+    border-radius: 999px;
+    height: 8px;
+    overflow: hidden;
+}
+
+.dr-bar-fill {
+    display: block; /* it's a <span>; inline elements ignore width/height */
+    background: var(--teal);
+    height: 100%;
+    border-radius: 999px;
+}
+
+.dr-bar-value {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+    text-align: right;
+}
+
+.dr-empty {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+/* ---------- Monthly summary table ---------- */
+.dr-table-title {
+    margin: 22px 0 12px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.dr-table a {
+    color: var(--teal-dark);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.dr-table a:hover {
+    text-decoration: underline;
+}
+
+.dr-table .dr-zero {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.dr-table-note {
+    margin: 10px 0 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+}
+
+/* ---------- Clinical activity (counts only) ---------- */
+.dr-simple-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.dr-simple-list > div,
+.dr-simple-list > a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.dr-simple-list > *:last-child {
+    border-bottom: none;
+}
+
+.dr-simple-list strong {
+    color: var(--text-primary);
+}
+
+.dr-simple-list > a:hover span {
+    color: var(--teal-dark);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 768px) {
+    .dr-section-actions {
+        width: 100%;
+    }
+
+    .dr-section-actions .btn {
+        flex: 1 1 auto;
+    }
+
+    .dr-breakdown-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---------- Tabbed My Reports (2026-12-05) ---------- */
+.rp-bc {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.rp-bc a {
+    color: var(--teal-dark);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.rp-bc a:hover {
+    text-decoration: underline;
+}
+
+.rp-bc [aria-current] {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.rp-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 18px;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+}
+
+.rp-tab {
+    padding: 12px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+    border-bottom: 3px solid transparent;
+}
+
+.rp-tab:hover {
+    color: var(--teal-dark);
+}
+
+.rp-tab.on {
+    color: var(--teal-dark);
+    border-bottom-color: var(--teal-dark);
+}
+
+.rp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 16px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.rp-head h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.rp-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* The engine's own card sits inside the tab panel: drop its second frame. */
+.rp-inner .al-card {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    background: transparent;
+}

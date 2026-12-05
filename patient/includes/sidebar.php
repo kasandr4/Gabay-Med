@@ -50,12 +50,14 @@ $restricted_while_confined = ['dashboard', 'book-appointment'];
 // The icon (a key into $nav_icons below) is what stays visible when the
 // sidebar is collapsed to its icon rail.
 $nav_items = [
-    ['Dashboard',           'dashboard.php',         'dashboard',           'dashboard'],
+    ['Home',                'dashboard.php',         'dashboard',           'dashboard'],
     ['Book Appointment',    'book-appointment.php',  'book-appointment',    'calendar-plus'],
     ['Appointment History', 'appointment-history.php', 'appointment-history', 'history'],
     ['Prescriptions',       'prescriptions.php',     'prescriptions',       'pill'],
     ['Laboratory',          'lab-orders.php',        'lab-orders',          'flask'],
     ['My Confinement',      'confinement-dashboard.php', 'confinement',     'bed'],
+    // Children under 18 booked for by this account (2026-10-12).
+    ['My Family',           'family.php',            'family',              'users'],
     ['My Profile',          'profile.php',           'profile',             'user'],
 ];
 
@@ -67,10 +69,18 @@ $nav_icons = [
     'pill'          => '<path d="M10.5 20.5 20.5 10.5a4.95 4.95 0 0 0-7-7l-10 10a4.95 4.95 0 0 0 7 7Z"></path><path d="m8.5 8.5 7 7"></path>',
     'flask'         => '<path d="M9 3h6"></path><path d="M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2.2h12.4a1.5 1.5 0 0 0 1.3-2.2L14 9V3"></path><line x1="7.5" y1="14" x2="16.5" y2="14"></line>',
     'bed'           => '<path d="M3 20v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8"></path><path d="M3 16h18"></path><path d="M6 10V7a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"></path>',
+    'users'         => '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
     'user'          => '<circle cx="12" cy="8" r="4"></circle><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"></path>',
 ];
 ?>
-<?php sidebar_collapse_head('patient'); ?>
+<?php
+// Current module for the highlight (also what stays visible when the sidebar is collapsed).
+$sbNavKeys = [];
+foreach ($nav_items as $sbItem) {
+    $sbNavKeys[$sbItem[2]] = $sbItem[1];
+}
+$sbActive = sidebar_active_key($sbNavKeys, $active_page ?? '', ['appointment-detail' => 'appointment-history', 'lab-result' => 'lab-orders', 'confinement-dashboard' => 'confinement']);
+sidebar_collapse_head('patient'); ?>
 <!-- Mobile-only top bar with hamburger toggle -->
 <header class="mobile-topbar">
     <div class="mobile-topbar-left">
@@ -120,7 +130,7 @@ $nav_icons = [
             $is_restricted = $patient_confined && in_array($key, $restricted_while_confined, true);
         ?>
             <a href="<?= htmlspecialchars($link) ?>"
-                class="sidebar-link <?= $active_page === $key ? 'active' : '' ?>"
+                class="sidebar-link <?= $sbActive === $key ? 'active' : '' ?>" <?= $sbActive === $key ? ' aria-current="page"' : '' ?>
                 title="<?= htmlspecialchars($label) ?>" aria-label="<?= htmlspecialchars($label) ?>"
                 <?php if ($is_restricted): ?>
                 onclick="return showConfinedWarning(event, '<?= htmlspecialchars($label, ENT_QUOTES) ?>')"
@@ -154,17 +164,12 @@ $nav_icons = [
     </div>
 </aside>
 
-<!-- Notification floating popover -->
-<div class="notification-panel" id="notification-panel">
-    <div class="notification-panel-header">
-        <span>Notifications</span>
-        <button class="mark-all-read-btn" onclick="markAllNotificationsRead()">Mark all as read</button>
-    </div>
-    <div class="notification-list" id="notification-list">
-        <div class="notification-loading">Loading...</div>
-    </div>
-</div>
-<div class="notification-overlay" id="notification-overlay" onclick="toggleNotifications()"></div>
+<?php
+// Notification bell panel (2026-10-18 redesign) - shared by every portal:
+// includes/notification_panel.php + assets/css/notifications.css.
+require_once __DIR__ . '/../../includes/notification_panel.php';
+render_notification_panel();
+?>
 
 <?php sidebar_collapse_script(); ?>
 
@@ -263,83 +268,9 @@ $nav_icons = [
         document.getElementById('sidebar').classList.toggle('sidebar-open');
         document.getElementById('sidebar-overlay').classList.toggle('overlay-visible');
     }
-
-    // Toggles the notification dropdown panel, loading its contents on open.
-    function toggleNotifications() {
-        const panel = document.getElementById('notification-panel');
-        const overlay = document.getElementById('notification-overlay');
-        const isOpening = !panel.classList.contains('panel-open');
-
-        panel.classList.toggle('panel-open');
-        overlay.classList.toggle('overlay-visible');
-
-        if (isOpening) {
-            loadNotifications();
-        }
-    }
-
-    function loadNotifications() {
-        fetch('includes/notifications_api.php?action=list')
-            .then(res => res.json())
-            .then(data => {
-                const list = document.getElementById('notification-list');
-                if (!data.notifications || data.notifications.length === 0) {
-                    list.innerHTML = '<div class="notification-empty">No notifications yet.</div>';
-                    return;
-                }
-                list.innerHTML = data.notifications.map((n, index) => `
-                    <div class="notification-item notification-item-animated ${n.is_read ? '' : 'unread'}"
-                         style="animation-delay: ${index * 70}ms"
-                         onclick="openNotification(${n.notification_id}, '${n.link || ''}')">
-                        <div class="notification-message">${escapeHtml(n.message)}</div>
-                        <div class="notification-time">${n.time_ago}</div>
-                    </div>
-                `).join('');
-            })
-            .catch(() => {
-                document.getElementById('notification-list').innerHTML = '<div class="notification-empty">Could not load notifications.</div>';
-            });
-    }
-
-    function openNotification(id, link) {
-        fetch('includes/notifications_api.php?action=mark_read&id=' + id)
-            .then(() => {
-                if (link) window.location.href = link;
-                else updateBellBadge();
-            });
-    }
-
-    function markAllNotificationsRead() {
-        fetch('includes/notifications_api.php?action=mark_all_read')
-            .then(() => {
-                loadNotifications();
-                updateBellBadge();
-            });
-    }
-
-    function updateBellBadge() {
-        fetch('includes/notifications_api.php?action=count')
-            .then(res => res.json())
-            .then(data => {
-                document.querySelectorAll('.bell-badge').forEach(b => b.remove());
-                if (data.count > 0) {
-                    document.querySelectorAll('.bell-btn').forEach(btn => {
-                        const badge = document.createElement('span');
-                        badge.className = 'bell-badge';
-                        badge.textContent = data.count > 9 ? '9+' : data.count;
-                        btn.appendChild(badge);
-                    });
-                }
-            });
-    }
-
-    function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
-    }
-
-    // Poll for new notifications every 30 seconds so the badge feels live
-    // without needing websockets.
-    setInterval(updateBellBadge, 30000);
 </script>
+
+<!-- Red outline on empty / invalid fields in every form (2026-09-30). -->
+<script src="../assets/js/form-validate.js" defer></script>
+<!-- Phone / tablet layout fixes: wide tables scroll inside their card, no zoom-in on inputs (2026-10-18). -->
+<script src="../assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/responsive-fixes.js') ?>" defer></script>

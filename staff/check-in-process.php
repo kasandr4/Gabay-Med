@@ -64,11 +64,11 @@ if (!$appointment || !verify_appointment_reference($referenceNumber, $appointmen
 }
 
 if ($appointment['checked_in_at']) {
-    backToCheckIn($referenceNumber, "error", "This patient was already checked in.");
+    backToCheckIn($referenceNumber, "error", "This patient was already admitted.");
 }
 
 if (!in_array($appointment['status'], ['pending', 'confirmed'], true)) {
-    backToCheckIn($referenceNumber, "error", "This appointment is " . $appointment['status'] . " and can't be checked in.");
+    backToCheckIn($referenceNumber, "error", "This appointment is " . $appointment['status'] . " and can't be admitted.");
 }
 
 if (date("Y-m-d", strtotime($appointment['slot_start'])) !== date("Y-m-d")) {
@@ -80,7 +80,7 @@ if (date("Y-m-d", strtotime($appointment['slot_start'])) !== date("Y-m-d")) {
 // window is [slot_start - 30min, slot_start + 30min].
 if (time() < strtotime($appointment['slot_start']) - 1800) {
     $opensAt = date("g:i A", strtotime($appointment['slot_start']) - 1800);
-    backToCheckIn($referenceNumber, "error", "This appointment can't be checked in yet. Check-in opens at $opensAt (30 minutes before the appointment time).");
+    backToCheckIn($referenceNumber, "error", "This appointment can't be admitted yet. Admission opens at $opensAt (30 minutes before the appointment time).");
 }
 
 // REAL (2026-07-27): priority verification now actually persists — see
@@ -138,7 +138,7 @@ if ($rowsAffected === 0) {
     // Passed the earlier SELECT-based check, but lost the race to another
     // request that checked this appointment in first.
     $conn->rollback();
-    backToCheckIn($referenceNumber, "error", "This patient was already checked in.");
+    backToCheckIn($referenceNumber, "error", "This patient was already admitted.");
 }
 
 if ($needsVerification) {
@@ -162,16 +162,16 @@ $conn->commit();
 create_notification(
     $conn,
     (int) $appointment['patient_id'],
-    "You've been checked in for your " . date('g:i A', strtotime($appointment['slot_start'])) . " appointment with Dr. " . trim($appointment['doctor_first'] . ' ' . $appointment['doctor_last']) . ". Please wait to be called.",
+    "You've been admitted for your " . date('g:i A', strtotime($appointment['slot_start'])) . " appointment with Dr. " . trim($appointment['doctor_first'] . ' ' . $appointment['doctor_last']) . ". Please wait to be called.",
     'dashboard.php'
 );
 create_notification(
     $conn,
     (int) $appointment['doctor_id'],
-    trim($appointment['patient_first'] . ' ' . $appointment['patient_last']) . " has checked in for the " . date('g:i A', strtotime($appointment['slot_start'])) . " slot.",
+    trim($appointment['patient_first'] . ' ' . $appointment['patient_last']) . " has been admitted for the " . date('g:i A', strtotime($appointment['slot_start'])) . " slot.",
     'todays-queue.php'
 );
 
-$_SESSION['checkin_flash'] = ["type" => $duplicateWarning ? "error" : "success", "message" => "Patient checked in successfully." . $duplicateWarning];
+$_SESSION['checkin_flash'] = ["type" => $duplicateWarning ? "error" : "success", "message" => "Patient admitted successfully." . $duplicateWarning];
 header("Location: check-in.php");
 exit;

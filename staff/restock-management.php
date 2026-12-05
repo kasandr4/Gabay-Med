@@ -31,14 +31,18 @@ require_staff_type('inventory');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/restock_defaults.php';
+require_once '../includes/pr_units.php';
+require_once '../includes/stat_icons.php'; // My Purchase Requests panels (2026-10-16)
 
 $staffId = (int) $_SESSION['user_id'];
 
 $medicines = [];
 $medResult = $conn->query(
-    "SELECT medicine_id, name, unit, current_stock, minimum_stock
-     FROM inventory_medicines
-     ORDER BY name ASC"
+    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.minimum_stock, im.units_per_box, im.box_label,
+            mcp.unit_price
+     FROM inventory_medicines im
+     LEFT JOIN medicine_current_prices mcp ON mcp.medicine_id = im.medicine_id
+     ORDER BY im.name ASC"
 );
 if ($medResult) {
     while ($row = $medResult->fetch_assoc()) {
@@ -87,14 +91,24 @@ $flaggedCount = count($reasonById);
 
 // This staff member's own PRs, read-only. 'open' is what the pharmacist
 // side calls an unreviewed PR - to Staff it simply means "Submitted".
+//
+// TABS (2026-10-16, panel revision): the list is split the same way as the
+// pharmacist's Purchase Requests page, from this staff member's side:
+//   With the pharmacist  - submitted, not reviewed yet ('open')
+//   Waiting for delivery - approved, not received yet
+//   Received             - delivered, inspected and confirmed
+//   Returned             - sent back with a reason (submit a new one)
+//   All
+// Panels at the top of the card are the same tabs (?pr=...#my-requests).
+// Cancelled requests (from before cancelling was removed) are left out,
+// like on the pharmacist's page. No 50-row limit any more.
 $myRequests = [];
 $reqStmt = $conn->prepare(
     "SELECT pr.pr_id, pr.pr_no, pr.status, pr.created_at, pr.rejection_reason, pr.received_at,
             (SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.pr_id = pr.pr_id) AS item_count
      FROM purchase_requests pr
-     WHERE pr.requested_by = ?
-     ORDER BY pr.created_at DESC, pr.pr_id DESC
-     LIMIT 50"
+     WHERE pr.requested_by = ? AND pr.status <> 'cancelled'
+     ORDER BY pr.created_at DESC, pr.pr_id DESC"
 );
 $reqStmt->bind_param('i', $staffId);
 $reqStmt->execute();
@@ -104,15 +118,44 @@ while ($row = $reqResult->fetch_assoc()) {
 }
 $reqStmt->close();
 
+$myTabOf = function (array $r): string {
+    if ($r['status'] === 'open') return 'pharmacist';
+    if ($r['status'] === 'rejected') return 'returned';
+    return $r['received_at'] !== null ? 'received' : 'delivery';
+};
+$myTabs = [
+    'pharmacist' => ['With the pharmacist', 'amber', 'clock'],
+    'delivery'   => ['Waiting for delivery', 'blue', 'truck'],
+    'received'   => ['Received', 'green', 'check'],
+    'returned'   => ['Returned to you', 'red', 'return'],
+    'all'        => ['All', 'teal', 'list'],
+];
+$myCounts = array_fill_keys(array_keys($myTabs), 0);
+foreach ($myRequests as $r) {
+    $myCounts[$myTabOf($r)]++;
+}
+$myCounts['all'] = count($myRequests);
+$myTab = (string) ($_GET['pr'] ?? '');
+if (!isset($myTabs[$myTab])) {
+    // Open where something needs the staff member's attention first.
+    $myTab = $myCounts['returned'] > 0 ? 'returned' : ($myCounts['pharmacist'] > 0 ? 'pharmacist' : 'all');
+}
+$myShown = $myTab === 'all' ? $myRequests : array_values(array_filter($myRequests, fn($r) => $myTabOf($r) === $myTab));
+$myTabHint = [
+    'pharmacist' => 'Submitted and waiting for the Head Pharmacist to review. You can\'t change a request once it is submitted.',
+    'delivery'   => 'Approved by the pharmacist. Print or export it for forwarding; the Storage Inspector checks the delivery when it arrives.',
+    'received'   => 'Delivered, inspected and confirmed - the stock is in.',
+    'returned'   => 'Sent back to you with a reason. Fix what the pharmacist asked and submit a new request.',
+    'all'        => 'Every request you submitted, newest first.',
+];
+
 function restock_status_label(string $status): string
 {
     $labels = [
         'open' => 'Submitted',
-        'approved' => 'Approved',
-        'sent_to_capitol' => 'Approved',
-        'converted' => 'Approved',
-        'rejected' => 'Rejected',
-        'cancelled' => 'Cancelled',
+        'approved' => 'Waiting for delivery',
+        'rejected' => 'Returned',
+
     ];
     return $labels[$status] ?? ucfirst($status);
 }
@@ -122,15 +165,28 @@ if (isset($_GET['submitted']) && preg_match('/^PR-\d{4}-\d{4}$/', (string) $_GET
     $submittedNo = (string) $_GET['submitted'];
 }
 
+// The PR itself is only ever written in Piece or Bottle (see
+// includes/pr_units.php) - the medicine's actual catalog unit (Capsule,
+// Tablet, Tube...) is folded into the displayed name instead, e.g.
+// "Amoxicillin 500mg (Capsule)" with unit "Piece", so nothing is lost.
 $jsMedicines = [];
 foreach ($medicines as $m) {
     $jsMedicines[(int) $m['medicine_id']] = [
-        'name' => $m['name'],
-        'unit' => $m['unit'],
+        'name' => pr_display_name_with_form($m['name'], $m['unit']),
+        'unit' => pr_unit_of_issue($m['unit']),
+        'unit_price' => $m['unit_price'] !== null ? (float) $m['unit_price'] : null,
         'qty' => (isset($reasonById[(int) $m['medicine_id']]) && $reasonById[(int) $m['medicine_id']]['suggested_qty'] !== null)
             ? (int) $reasonById[(int) $m['medicine_id']]['suggested_qty']
             : ($defaultQty[(int) $m['medicine_id']] ?? 1),
+        // Requested in boxes (2026-10-06, 051_packaging_boxes_strips.sql).
+        'per_box' => (int) ($m['units_per_box'] ?? 1) > 1 ? (int) $m['units_per_box'] : 0,
+        'box_label' => $m['box_label'] ?? 'Box',
     ];
+    // Suggestions are rounded UP to whole boxes - suppliers deliver boxes.
+    $perBox = $jsMedicines[(int) $m['medicine_id']]['per_box'];
+    if ($perBox > 0) {
+        $jsMedicines[(int) $m['medicine_id']]['qty'] = (int) (ceil(max(1, $jsMedicines[(int) $m['medicine_id']]['qty']) / $perBox) * $perBox);
+    }
 }
 
 $current_page = 'restock-management';
@@ -145,6 +201,264 @@ $current_page = 'restock-management';
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/procurement.css">
     <link rel="stylesheet" href="../assets/css/staff-restock.css">
+    <style>
+        /* My Purchase Requests tabs (2026-10-16) */
+        .my-pr-panels {
+            margin: 4px 24px 16px;
+        }
+
+        .my-pr-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            padding: 0 24px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .my-pr-tabs a {
+            padding: 11px 14px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+        }
+
+        .my-pr-tabs a:hover {
+            color: var(--text-primary);
+        }
+
+        .my-pr-tabs a.active {
+            color: var(--teal-dark, #0f766e);
+            border-bottom-color: var(--teal, #14b8a6);
+        }
+
+        .my-pr-tabs a span {
+            display: inline-block;
+            min-width: 22px;
+            padding: 1px 7px;
+            margin-left: 4px;
+            border-radius: 999px;
+            background: #f1f5f6;
+            font-size: 12px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .my-pr-tabs a.active span {
+            background: #e6f6f5;
+            color: #0f766e;
+        }
+
+        .my-pr-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin: 14px 24px 6px;
+        }
+
+        .my-pr-bar p {
+            margin: 0;
+            font-size: 13px;
+            color: var(--text-secondary);
+            flex: 1 1 320px;
+        }
+
+        .my-pr-bar input {
+            height: 38px;
+            width: 220px;
+            max-width: 100%;
+            padding: 0 12px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            font: inherit;
+            font-size: 13.5px;
+        }
+
+        .my-pr .table-wrap {
+            padding: 0 24px 12px;
+        }
+
+        .my-pr .empty-state {
+            margin: 10px 24px 18px;
+        }
+
+        .my-pr .stat-green .stat-icon {
+            background: #dcfce7;
+            color: #16a34a;
+        }
+
+        .my-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .my-badge-pharmacist {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .my-badge-delivery {
+            background: #e0f2fe;
+            color: #075985;
+        }
+
+        .my-badge-received {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .my-badge-returned {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .my-pr td:first-child,
+        .my-pr td:nth-child(3) {
+            white-space: nowrap;
+        }
+
+        .my-pr-nomatch {
+            margin: 10px 0;
+            font-size: 13px;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        /* Phone: every tab visible as a 2-column grid, no sideways scrolling. */
+        @media (max-width: 640px) {
+            .my-pr-panels {
+                margin: 4px 16px 14px;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+
+            .my-pr-panels .stat-card {
+                padding: 14px;
+                gap: 10px;
+            }
+
+            .my-pr-panels .stat-icon {
+                width: 38px;
+                height: 38px;
+            }
+
+            .my-pr-tabs {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 6px;
+                padding: 10px 16px;
+                border-bottom: 0;
+            }
+
+            .my-pr-tabs a {
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                margin: 0;
+                padding: 9px 10px;
+                font-size: 13px;
+                text-align: center;
+            }
+
+            .my-pr-tabs a.active {
+                border-color: var(--teal, #14b8a6);
+                background: #e6f6f5;
+            }
+
+            .my-pr-tabs a:last-child:nth-child(odd) {
+                grid-column: 1 / -1;
+            }
+
+            .my-pr-bar,
+            .my-pr .table-wrap {
+                margin-left: 16px;
+                margin-right: 16px;
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            .my-pr-bar input {
+                width: 100%;
+            }
+
+            /* Rows become small cards, so nothing is cut off at the side. */
+            .my-pr .table-wrap {
+                overflow: visible;
+            }
+
+            .my-pr table,
+            .my-pr tbody {
+                display: block;
+                width: 100%;
+            }
+
+            .my-pr thead {
+                display: none;
+            }
+
+            .my-pr tbody tr {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 6px 12px;
+                padding: 12px 0;
+                border-bottom: 1px solid var(--border);
+            }
+
+            .my-pr tbody tr[hidden] {
+                display: none;
+            }
+
+            .my-pr tbody td {
+                display: block;
+                padding: 0;
+                border: 0;
+            }
+
+            .my-pr tbody td::before {
+                content: attr(data-label);
+                display: block;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: .04em;
+                text-transform: uppercase;
+                color: var(--text-muted);
+                margin-bottom: 2px;
+            }
+
+            .my-pr tbody td:last-child {
+                grid-column: 1 / -1;
+                display: flex;
+                gap: 8px;
+            }
+
+            .my-pr tbody td:last-child::before {
+                content: none;
+            }
+
+            .my-pr tbody td:last-child .btn {
+                flex: 1;
+                text-align: center;
+            }
+
+            .my-pr tbody td:last-child:empty {
+                display: none;
+            }
+        }
+
+        /* This page's two-panel layout benefits from more width than the
+           shared 1320px content cap (doctor-dashboard.css) allows — widened
+           here only, so other pages using that shared cap are unaffected. */
+        .main-content {
+            max-width: 1600px;
+        }
+    </style>
 </head>
 
 <body>
@@ -195,6 +509,7 @@ $current_page = 'restock-management';
                                                 <div class="restock-row-note"><?php echo htmlspecialchars($r['note']); ?></div>
                                             <?php endif; ?>
                                         </div>
+                                        <span class="restock-row-price"><?php echo $m['unit_price'] !== null ? '₱' . number_format((float) $m['unit_price'], 2) . ' est.' : 'No price yet'; ?></span>
                                         <input type="checkbox" class="rm-need-check" aria-label="Select <?php echo htmlspecialchars($m['name']); ?>">
                                     </label>
                                 <?php endforeach; ?>
@@ -214,7 +529,7 @@ $current_page = 'restock-management';
                     </div>
                     <div class="rm-list" id="prList">
                         <div class="rm-pr-header">
-                            <span>Medicine</span><span>Unit</span><span>Requested Qty</span><span></span>
+                            <span>Medicine</span><span>Unit</span><span>Requested Qty</span><span>Est. Unit Cost</span><span>Est. Cost</span><span></span>
                         </div>
                         <div id="prRows"></div>
                         <p class="rm-empty" id="prEmpty">Nothing selected yet. Tick a medicine on the left to add it here.</p>
@@ -222,21 +537,42 @@ $current_page = 'restock-management';
                     <p id="prError" class="form-error" role="alert" hidden></p>
                     <div class="rm-submit-bar">
                         <?= csrf_field() ?>
+                        <span class="rm-total-cost">Total Estimated Cost: <span id="prTotalCost">₱0.00</span></span>
                         <button type="button" class="btn btn-primary" id="submitPrBtn" disabled>Submit Purchase Request</button>
                     </div>
                 </section>
             </div>
 
-            <section class="card" style="margin-top: 20px;">
+            <section class="card my-pr" id="my-requests" style="margin-top: 20px;">
                 <div class="card-header">
                     <div>
                         <h2>My Purchase Requests</h2>
                         <span class="card-subtitle">Read-only. Once submitted, a request is handled by the Head Pharmacist. Approved requests can be printed or exported for manual forwarding.</span>
                     </div>
                 </div>
+                <?php if (!empty($myRequests)): ?>
+                    <div class="stats-grid my-pr-panels">
+                        <?php foreach (['pharmacist', 'delivery', 'received', 'returned'] as $k): [$lbl, $tone, $icon] = $myTabs[$k]; ?>
+                            <?php echo stat_panel('?pr=' . $k . '#my-requests', $tone, $icon, $myCounts[$k], $lbl, $myTab === $k); ?>
+                        <?php endforeach; ?>
+                    </div>
+                    <nav class="my-pr-tabs" aria-label="My purchase requests by status">
+                        <?php foreach ($myTabs as $k => [$lbl]): ?>
+                            <a href="?pr=<?php echo $k; ?>#my-requests" class="<?php echo $myTab === $k ? 'active' : ''; ?>" <?php echo $myTab === $k ? ' aria-current="page"' : ''; ?>><?php echo htmlspecialchars($lbl); ?> <span><?php echo (int) $myCounts[$k]; ?></span></a>
+                        <?php endforeach; ?>
+                    </nav>
+                    <div class="my-pr-bar">
+                        <p><?php echo htmlspecialchars($myTabHint[$myTab]); ?></p>
+                        <input type="search" id="myPrSearch" placeholder="Search PR no." aria-label="Search my purchase requests">
+                    </div>
+                <?php endif; ?>
                 <?php if (empty($myRequests)): ?>
                     <div class="empty-state">
                         <p>You haven't submitted any purchase requests yet.</p>
+                    </div>
+                <?php elseif (empty($myShown)): ?>
+                    <div class="empty-state">
+                        <p>No purchase requests here.</p>
                     </div>
                 <?php else: ?>
                     <div class="table-wrap">
@@ -250,24 +586,24 @@ $current_page = 'restock-management';
                                     <th></th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                <?php foreach ($myRequests as $req): ?>
-                                    <tr>
-                                        <td><strong><?php echo htmlspecialchars($req['pr_no']); ?></strong></td>
-                                        <td><?php echo (int) $req['item_count']; ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></td>
-                                        <td>
-                                            <?php $isReceived = $req['status'] === 'approved' && $req['received_at'] !== null; ?>
-                                            <span class="po-status-badge <?php echo $isReceived ? 'received' : htmlspecialchars($req['status']); ?>"><?php echo $isReceived ? 'Received' : htmlspecialchars(restock_status_label($req['status'])); ?></span>
-                                            <?php if ($isReceived): ?>
-                                                <div class="pr-status-note">Stocked in <?php echo htmlspecialchars(date('M j, Y', strtotime($req['received_at']))); ?></div>
+                            <tbody id="myPrBody">
+                                <?php foreach ($myShown as $req): ?>
+                                    <tr data-search="<?php echo htmlspecialchars(strtolower($req['pr_no'])); ?>">
+                                        <td data-label="PR No."><strong><?php echo htmlspecialchars($req['pr_no']); ?></strong></td>
+                                        <td data-label="Items"><?php echo (int) $req['item_count']; ?></td>
+                                        <td data-label="Date"><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></td>
+                                        <td data-label="Status">
+                                            <?php $reqTab = $myTabOf($req); /* badge = the tab it sits in (2026-10-16) */ ?>
+                                            <span class="my-badge my-badge-<?php echo $reqTab; ?>"><?php echo htmlspecialchars($myTabs[$reqTab][0]); ?></span>
+                                            <?php if ($reqTab === 'received'): ?>
+                                                <div class="pr-status-note">Stocked on <?php echo htmlspecialchars(date('M j, Y', strtotime($req['received_at']))); ?></div>
                                             <?php endif; ?>
                                             <?php if ($req['status'] === 'rejected' && !empty($req['rejection_reason'])): ?>
                                                 <div class="pr-status-note pr-status-note-warn">Reason: <?php echo htmlspecialchars($req['rejection_reason']); ?></div>
                                             <?php endif; ?>
                                         </td>
                                         <td>
-                                            <?php if (in_array($req['status'], ['approved', 'sent_to_capitol', 'converted'], true)): ?>
+                                            <?php if ($req['status'] === 'approved'): ?>
                                                 <a href="../pharmacist/print-purchase-request.php?pr_id=<?php echo (int) $req['pr_id']; ?>" target="_blank" class="btn btn-secondary" style="padding:6px 10px;font-size:12px;">Print</a>
                                                 <a href="../pharmacist/export-purchase-request.php?pr_id=<?php echo (int) $req['pr_id']; ?>" class="btn btn-primary" style="padding:6px 10px;font-size:12px;">Export CSV</a>
                                             <?php endif; ?>
@@ -276,12 +612,32 @@ $current_page = 'restock-management';
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
+                        <p class="my-pr-nomatch" id="myPrNoMatch" hidden>No request matches that PR no.</p>
                     </div>
                 <?php endif; ?>
             </section>
         </main>
     </div>
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script src="../assets/js/pack-qty.js"></script>
+    <script>
+        // My Purchase Requests: search the open tab by PR no. (2026-10-16)
+        (function() {
+            const box = document.getElementById('myPrSearch');
+            const body = document.getElementById('myPrBody');
+            if (!box || !body) return;
+            box.addEventListener('input', function() {
+                const q = box.value.trim().toLowerCase();
+                let shown = 0;
+                body.querySelectorAll('tr').forEach(function(tr) {
+                    const on = !q || tr.dataset.search.includes(q);
+                    tr.hidden = !on;
+                    if (on) shown++;
+                });
+                document.getElementById('myPrNoMatch').hidden = shown > 0;
+            });
+        })();
+    </script>
     <script>
         (function() {
             const medicines = <?php echo json_encode($jsMedicines); ?>;
@@ -310,24 +666,54 @@ $current_page = 'restock-management';
             }
 
             // Rows currently shown: in the active tab and not filtered out by search.
-            function visibleRows() {
+            // Used for refreshNoMatch (the "no matches" message is tab-specific).
+            function visibleRowsInActiveTab() {
                 const list = activeList();
                 return needRows.filter(function(r) {
                     return list.contains(r) && !r.hidden;
                 });
             }
 
+            // Rows matching the current search across ALL tabs, regardless of
+            // which tab is open — this is the scope Select All acts on (spec:
+            // "select medicines from all categories at once"), not just
+            // whichever tab happens to be showing.
+            function allVisibleRows() {
+                return needRows.filter(function(r) {
+                    return !r.hidden;
+                });
+            }
+
             function refreshNoMatch() {
                 const list = activeList();
                 const hasRows = list.querySelector('.restock-row') !== null;
-                noMatch.hidden = !(hasRows && visibleRows().length === 0);
+                noMatch.hidden = !(hasRows && visibleRowsInActiveTab().length === 0);
             }
 
             // One place that redraws the right panel and every dependent
             // control from `selected`, so the checkboxes, the PR list, the
             // counter and the Select All label can never drift apart.
+            function peso(value) {
+                return value === null || value === undefined ? '\u2014' : '\u20b1' + Number(value).toFixed(2);
+            }
+
+            // Recomputes the footer total from the line-cost cells already on
+            // screen, without rebuilding the rows — called on every qty edit
+            // so the total stays live while typing without losing focus.
+            function recalcTotal() {
+                let total = 0;
+                prRows.querySelectorAll('.rm-pr-row').forEach(function(row) {
+                    const cells = row.querySelectorAll('.restock-row-price');
+                    const lineCostText = cells[1] ? cells[1].textContent : '';
+                    const value = parseFloat(lineCostText.replace(/[^0-9.]/g, ''));
+                    if (!isNaN(value) && lineCostText.indexOf('\u2014') === -1) total += value;
+                });
+                document.getElementById('prTotalCost').textContent = peso(total);
+            }
+
             function render() {
                 prRows.innerHTML = '';
+                let totalCost = 0;
                 selected.forEach(function(qty, id) {
                     const med = medicines[id];
                     const row = document.createElement('div');
@@ -348,9 +734,29 @@ $current_page = 'restock-management';
                     input.value = qty;
                     input.className = 'rm-qty-input';
                     input.setAttribute('aria-label', 'Requested quantity for ' + med.name);
+
+                    const unitCost = document.createElement('span');
+                    unitCost.className = 'restock-row-price';
+                    unitCost.textContent = peso(med.unit_price);
+
+                    const lineCost = document.createElement('span');
+                    lineCost.className = 'restock-row-price';
+
+                    function updateLine() {
+                        const qtyNum = parseInt(input.value, 10);
+                        const lineTotal = (med.unit_price !== null && !isNaN(qtyNum) && qtyNum > 0) ? med.unit_price * qtyNum : null;
+                        lineCost.textContent = peso(lineTotal);
+                        return lineTotal;
+                    }
+
                     input.addEventListener('input', function() {
                         selected.set(id, input.value);
+                        updateLine();
+                        recalcTotal();
                     });
+
+                    const lineTotal = updateLine();
+                    if (lineTotal !== null) totalCost += lineTotal;
 
                     const remove = document.createElement('button');
                     remove.type = 'button';
@@ -363,9 +769,27 @@ $current_page = 'restock-management';
                         render();
                     });
 
-                    row.append(name, unit, input, remove);
+                    row.append(name, unit, input, unitCost, lineCost, remove);
+                    // Boxes <-> pieces on a line under the row (2026-10-06):
+                    // "[6] boxes = 600 PCS", round-up offered for part boxes.
+                    if (med.per_box > 0 && window.GabayPack) {
+                        const boxLine = document.createElement('div');
+                        boxLine.className = 'rm-box-line';
+                        row.appendChild(boxLine);
+                        window.GabayPack.linked(boxLine, input, {
+                            box: med.per_box,
+                            strip: 0,
+                            boxLabel: med.box_label || 'Box',
+                            stripLabel: 'Strip',
+                            unit: med.unit
+                        }, {
+                            into: boxLine
+                        });
+                    }
                     prRows.appendChild(row);
                 });
+
+                document.getElementById('prTotalCost').textContent = peso(totalCost);
 
                 needRows.forEach(function(r) {
                     r.querySelector('.rm-need-check').checked = selected.has(r.dataset.medicineId);
@@ -375,7 +799,7 @@ $current_page = 'restock-management';
                 prCount.textContent = selected.size + ' selected';
                 submitBtn.disabled = selected.size === 0;
 
-                const vis = visibleRows();
+                const vis = allVisibleRows();
                 const allVisibleSelected = vis.length > 0 && vis.every(function(r) {
                     return selected.has(r.dataset.medicineId);
                 });
@@ -400,10 +824,13 @@ $current_page = 'restock-management';
                 });
             });
 
-            // Select All acts on the rows currently shown, so with no
-            // search text it selects every medicine in the open tab.
+            // Select All acts across every tab/category at once (not just the
+            // tab currently open), restricted to whatever the search box
+            // currently matches — so with no search text it selects every
+            // flagged medicine in Out of Stock, Fast-Moving, and Near Expiry
+            // together.
             selectAllBtn.addEventListener('click', function() {
-                const vis = visibleRows();
+                const vis = allVisibleRows();
                 const allVisibleSelected = vis.length > 0 && vis.every(function(r) {
                     return selected.has(r.dataset.medicineId);
                 });

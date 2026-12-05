@@ -18,6 +18,7 @@ require_staff_type('inventory');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
+require_once '../includes/inventory_count_rules.php'; // due date + expected stock (2026-10-17)
 
 header('Content-Type: application/json');
 
@@ -49,7 +50,7 @@ $staffId = (int) $_SESSION['user_id'];
 function findOwnedPendingBatch(mysqli $conn, int $batchId, int $staffId): ?array
 {
     $stmt = $conn->prepare(
-        "SELECT batch_id, batch_number, assigned_by, status FROM inventory_count_batches WHERE batch_id = ? AND assigned_to = ?"
+        "SELECT batch_id, batch_number, assigned_by, status, due_date FROM inventory_count_batches WHERE batch_id = ? AND assigned_to = ?"
     );
     $stmt->bind_param("ii", $batchId, $staffId);
     $stmt->execute();
@@ -72,6 +73,11 @@ switch ($action) {
             if ($batch['status'] !== 'pending') {
                 respond(['success' => false, 'error' => 'This batch has already been submitted.'], 409);
             }
+            // Rule 2 (includes/inventory_count_rules.php): no saving or
+            // submitting after the due date - the pharmacist extends it.
+            if (ic_is_overdue($batch)) {
+                respond(['success' => false, 'error' => 'This count was due on ' . date('M j, Y', strtotime($batch['due_date'])) . ' and can no longer be saved or submitted. Ask the pharmacist to extend the due date.'], 409);
+            }
 
             // Only touch items that actually belong to this batch — the
             // IN (...) clause is the real guard against a tampered
@@ -87,7 +93,7 @@ switch ($action) {
                 $itemId = (int) $itemId;
                 if (!in_array($itemId, $validItemIds, true)) continue;
                 if ($value === '' || $value === null) continue;
-                $count = max(0, (int) $value);
+                $count = min(9999999, max(0, (int) $value)); // 0 - 9,999,999 (2026-10-17)
                 $upd->bind_param("iii", $count, $itemId, $batchId);
                 $upd->execute();
             }
@@ -109,6 +115,11 @@ switch ($action) {
             if ($batch['status'] !== 'pending') {
                 respond(['success' => false, 'error' => 'This batch has already been submitted.'], 409);
             }
+            // Rule 2 (includes/inventory_count_rules.php): no saving or
+            // submitting after the due date - the pharmacist extends it.
+            if (ic_is_overdue($batch)) {
+                respond(['success' => false, 'error' => 'This count was due on ' . date('M j, Y', strtotime($batch['due_date'])) . ' and can no longer be saved or submitted. Ask the pharmacist to extend the due date.'], 409);
+            }
 
             $itemsStmt = $conn->prepare("SELECT item_id, staff_count FROM inventory_count_items WHERE batch_id = ?");
             $itemsStmt->bind_param("i", $batchId);
@@ -128,7 +139,7 @@ switch ($action) {
                     $itemId = (int) $itemId;
                     if (!in_array($itemId, $validItemIds, true)) continue;
                     if ($value === '' || $value === null) continue;
-                    $count = max(0, (int) $value);
+                    $count = min(9999999, max(0, (int) $value)); // 0 - 9,999,999 (2026-10-17)
                     $upd->bind_param("iii", $count, $itemId, $batchId);
                     $upd->execute();
                 }
@@ -149,6 +160,20 @@ switch ($action) {
                 $submit->bind_param("i", $batchId);
                 $submit->execute();
                 $submit->close();
+
+                // 2026-10-17 (063_inventory_count_rules.sql): remember each
+                // medicine's stock at the moment of submitting - the review
+                // compares the shelf count with THIS, so what was dispensed
+                // or delivered while counting isn't a false shortage/overage.
+                if (ic_has_expected($conn)) {
+                    $exp = $conn->prepare(
+                        "UPDATE inventory_count_items ici JOIN inventory_medicines im ON im.medicine_id = ici.medicine_id
+                            SET ici.expected_count = im.current_stock WHERE ici.batch_id = ?"
+                    );
+                    $exp->bind_param("i", $batchId);
+                    $exp->execute();
+                    $exp->close();
+                }
 
                 $conn->commit();
             } catch (Exception $e) {

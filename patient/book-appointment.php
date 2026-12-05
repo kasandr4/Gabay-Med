@@ -35,23 +35,45 @@
 require_once '../includes/auth_guard.php';
 require_role('patient');
 require_once '../config/db.php';
+require_once '../includes/system_settings.php'; // strike limit (Admin > System Settings)
 require_once 'includes/symptom_catalog.php';
+require_once 'includes/symptom_picker.php';
+require_once 'includes/medical_history.php'; // past medical history + allergies (2026-10-30)
+require_once '../includes/family.php';
 require_once '../includes/notifications.php';
 require_once '../includes/csrf.php';
 require_once '../includes/reference_number.php';
 require_once '../includes/schedule_resolver.php';
 require_once '../includes/slot_grid.php';
 require_once '../includes/cancellation_policy.php';
+require_once '../includes/hospital_info.php'; // hospital phone (2026-10-17)
 
 $active_page = 'book-appointment';
-$patient_id = $_SESSION['user_id'];
+$account_id = (int) $_SESSION['user_id'];
+
+// "Who is this appointment for?" (2026-10-12, family members): the
+// account holder or one of their children (My Family). Everything below
+// - blocked / active-appointment checks, symptoms, the booking itself -
+// is about $patient_id, the person chosen here. ?for= / booking_for is
+// only ever accepted for someone family_people() returns.
+$family = family_people($conn, $account_id);
+$booking_for = (int) ($_POST['booking_for'] ?? $_GET['for'] ?? $account_id);
+if (!isset($family[$booking_for])) {
+    $booking_for = $account_id;
+}
+$patient_id = $booking_for;
+// Remembered for book-appointment-actions.php too, in case the page's
+// script doesn't send booking_for (e.g. an older cached copy).
+$_SESSION['booking_for'] = $patient_id;
+$booking_person = $family[$patient_id] ?? null;
+$booking_for_child = $booking_person && !$booking_person['is_self'];
 
 // Confined patients can't start a new booking - the sidebar already
 // intercepts this link with a warning panel, but that's client-side only,
 // so this is the actual enforcement for anyone hitting this URL directly
 // (bookmark, browser back/forward, typed URL, etc.).
 $stmt = $conn->prepare("SELECT status FROM users WHERE user_id = ?");
-$stmt->bind_param("i", $patient_id);
+$stmt->bind_param("i", $account_id);
 $stmt->execute();
 $patient_status = $stmt->get_result()->fetch_assoc()['status'];
 $stmt->close();
@@ -65,7 +87,7 @@ $errors = [];
 $cancelled = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_csrf('book-appointment.php');
+    require_csrf('book-appointment.php' . ($booking_for_child ? '?for=' . $patient_id : ''));
 }
 
 // ============================================================
@@ -82,6 +104,8 @@ $account = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 $account_blocked = ($account['status'] ?? '') === 'blocked';
+// A child who is admitted right now can't be booked either.
+$person_confined = $booking_for_child && ($account['status'] ?? '') === 'confined';
 
 // ============================================================
 // Cancel Existing Appointment (2026-09-17: reverted back to direct
@@ -140,7 +164,7 @@ $stmt->close();
 // active appointment total, having ANY active appointment hides the
 // booking wizard entirely too - see the `<?php if (!$booking_disabled)`
 // wrapper further down.
-$booking_disabled = $account_blocked || !empty($active_appointments);
+$booking_disabled = $account_blocked || $person_confined || !empty($active_appointments);
 
 // Whatever the patient checked, preserved across a failed submit so they
 // don't have to re-check every box (doctor/slot choices are NOT
@@ -151,56 +175,44 @@ if (isset($_POST['symptoms']) && is_array($_POST['symptoms'])) {
     $submitted_symptom_keys = array_values(array_filter($_POST['symptoms'], 'is_string'));
 }
 
-// Symptom checklist for the form below. Grouped under patient-friendly
-// category headers (not the exact department name - see
-// includes/symptom_catalog.php's header comment) - the group => [keys]
-// order here is also the render order on the page.
-$symptom_catalog = get_symptom_catalog();
-$symptom_groups = [
-    "Pregnancy & Women's Health" => ['ob_pregnant', 'ob_family_planning', 'ob_menstrual', 'ob_postpartum', 'ob_other'],
-    'Child & Baby Health' => ['ped_fever_cough', 'ped_vaccination', 'ped_growth_checkup', 'ped_newborn'],
-    'General / Adult Health' => ['im_fever_cough', 'im_headache_bodypain', 'im_stomach', 'im_chronic_condition', 'im_general_checkup'],
-    'Breathing & Lungs' => ['pu_breathing_difficulty', 'pu_chronic_cough', 'pu_chest_tightness'],
-];
+// The typed boxes (2026-10-12, "other symptoms"): "Describe your
+// concern" (required for an "Other" item or "I'm not sure") and
+// "Anything else the doctor should know?". Kept across a failed submit
+// like the checkboxes. They only go to the doctor - never used for routing.
+$submitted_symptom_details = trim((string) ($_POST['symptom_details'] ?? ''));
+$submitted_patient_notes = trim((string) ($_POST['patient_notes'] ?? ''));
 
-// Advance booking (2026-09-17): patient/dashboard.php links here with
-// ?mode=advance for its "Advance Booking" button (see that file's own
-// comment) - pre-selects the "choose a later month" option below instead
-// of the normal "soonest available" one. Purely a UI default; nothing
-// server-side trusts this query param for anything - the actual
-// start_date/num_days the booking ends up using come from whatever the
-// patient has selected in the form by the time they click Continue (see
-// assets/js/book-appointment.js's matchSymptoms()), same "never trust a
-// bare query param" reasoning as everything else in this flow.
-//
-// FIXED 2026-09-17: on a failed confirm_booking submit (page reloads via
-// POST, not the original ?mode=advance GET), this used to fall straight
-// back to the ?mode=advance check above - which is never true on a POST
-// - silently resetting the picker to "Soonest available" and discarding
-// whatever month the patient had actually chosen, even though nothing
-// about their symptoms/month choice was wrong (the failure is almost
-// always the SLOT, not this). Now prefers whatever was actually
-// submitted (when_choice/start_date) when this is a POST re-render, and
-// only falls back to the ?mode=advance query param on the original GET
-// load.
-$submitted_when_choice = $_POST['when_choice'] ?? null;
-$submitted_start_date = $_POST['start_date'] ?? '';
-$advance_mode = $submitted_when_choice !== null
-    ? ($submitted_when_choice === 'advance')
-    : (($_GET['mode'] ?? '') === 'advance');
+// Past medical history + allergies (2026-10-30): kept across a failed
+// submit like the checkboxes; on a fresh page load it's pre-filled from
+// whatever was saved the last time this person booked.
+$medical_history = (($_POST['action'] ?? '') === 'confirm_booking')
+    ? medical_history_from_post($_POST)
+    : (load_medical_history($conn, $patient_id) ?? medical_history_blank());
 
-// Next 3 full calendar months after the current one, for the "choose a
-// later month" picker - the normal "soonest available" flow already
-// covers the rolling booking_window_days window (15 days by default),
-// so this starts from next month rather than overlapping it.
-$advance_month_options = [];
-for ($m = 0; $m < 3; $m++) {
-    $monthStart = (new DateTime('first day of next month'))->modify("+{$m} month");
-    $advance_month_options[$monthStart->format('Y-m-d')] = [
-        'label' => $monthStart->format('F Y'),
-        'num_days' => (int) $monthStart->format('t'),
-    ];
+// Sex hides the Pregnancy & Women's Health group for male patients
+// (2026-09-27); birthdate decides where "I'm not sure" goes (Pediatrics
+// for a child, 2026-10-12). The list itself is get_symptom_groups(),
+// shared with staff/walk-in.php.
+$stmt = $conn->prepare("SELECT sex, birthdate FROM users WHERE user_id = ?");
+$stmt->bind_param("i", $patient_id);
+$stmt->execute();
+$patient_row = $stmt->get_result()->fetch_assoc() ?: [];
+$stmt->close();
+$patient_sex = $patient_row['sex'] ?? null;
+$patient_birthdate = $patient_row['birthdate'] ?? null;
+
+// Sex is required (2026-10-10): an older account without it can't book
+// until it's set in My Profile - it decides which concerns can be booked.
+$sex_missing = !in_array(strtolower((string) $patient_sex), ['male', 'female'], true);
+if ($sex_missing) {
+    $booking_disabled = true;
 }
+
+// "When would you like to be seen?" (2026-09-17, advance booking) was
+// removed 2026-10-30: the patient now picks a date straight from the
+// calendar in Section 2, which covers the whole booking window
+// (BOOKING_CALENDAR_DAYS in book-appointment-actions.php). A leftover
+// ?mode=advance link from dashboard.php is simply ignored.
 
 // ============================================================
 // FINAL SUBMIT - the only code path that writes an appointment row.
@@ -219,9 +231,15 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
     // hidden "confirmed_department" input to trust anymore, since the
     // patient never chooses a department directly (see
     // includes/symptom_catalog.php's header comment).
-    $match = match_department_from_symptoms($submitted_symptom_keys);
+    $match = match_department_from_symptoms($submitted_symptom_keys, $patient_sex, $patient_birthdate);
     if (!$match['success']) {
         $errors[] = $match['error'];
+    } elseif ($textError = validate_symptom_texts($match, $submitted_symptom_details, $submitted_patient_notes)) {
+        $errors[] = $textError;
+    }
+
+    if (!$errors && ($history_error = validate_medical_history($medical_history))) {
+        $errors[] = $history_error;
     }
 
     $department_id = null;
@@ -371,6 +389,9 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
         // reports/history reading them don't need a schema change on top
         // of this rework.
         $symptom_description = implode('; ', $match['matched_labels']);
+        // 2026-10-12: the patient's own words (054_symptom_details.sql).
+        $symptom_details = $submitted_symptom_details !== '' ? $submitted_symptom_details : null;
+        $patient_notes = $submitted_patient_notes !== '' ? $submitted_patient_notes : null;
         $recommended_department_id = $department_id;
         $department_override = 0;
 
@@ -386,16 +407,18 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
         // patient/profile.php for their own duplicate-key races.
         $insert_stmt = $conn->prepare("
             INSERT INTO appointments
-                (patient_id, doctor_id, department_id, symptom_description,
+                (patient_id, doctor_id, department_id, symptom_description, symptom_details, patient_notes,
                  recommended_department_id, department_override, slot_start, slot_end, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'confirmed')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed')
         ");
         $insert_stmt->bind_param(
-            "iiisiiss",
+            "iiisssiiss",
             $patient_id,
             $doctor_id,
             $department_id,
             $symptom_description,
+            $symptom_details,
+            $patient_notes,
             $recommended_department_id,
             $department_override,
             $slot_start_clean,
@@ -407,16 +430,19 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
             $new_appointment_id = $conn->insert_id;
             $insert_stmt->close();
 
+            // Best-effort: remembered for next time; never blocks the booking.
+            save_medical_history($conn, $patient_id, $medical_history);
+
             $notif_message = "Your appointment with Dr. " . $doctor_name .
                 " (" . $confirmed_department . ") on " .
                 date('M j, Y \a\t g:i A', strtotime($slot_start_clean)) . " is confirmed.";
             create_notification($conn, $patient_id, $notif_message, 'dashboard.php');
 
-            $doctor_notif_message = "New appointment: " . $_SESSION['first_name'] . " " . $_SESSION['last_name'] .
+            $doctor_notif_message = "New appointment: " . ($booking_person['name'] ?? ($_SESSION['first_name'] . " " . $_SESSION['last_name'])) .
                 " on " . date('M j, Y \a\t g:i A', strtotime($slot_start_clean)) . ".";
             create_notification($conn, $doctor_id, $doctor_notif_message, "todays-queue.php");
 
-            header("Location: dashboard.php?booked=1");
+            header("Location: dashboard.php?booked=1" . ($booking_for_child ? '&for=' . $patient_id : ''));
             exit;
         } catch (mysqli_sql_exception $e) {
             $insert_stmt->close();
@@ -449,14 +475,16 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
     <?php require_once '../includes/asset_helpers.php'; ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/dashboard.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/booking.css')) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/symptom-picker.css')) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/family.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/history.css')) ?>">
 </head>
 
-<body data-patient-name="<?= htmlspecialchars($_SESSION['first_name'] . ' ' . $_SESSION['last_name']) ?>">
+<body data-patient-name="<?= htmlspecialchars($booking_person['name'] ?? ($_SESSION['first_name'] . ' ' . $_SESSION['last_name'])) ?>">
     <div class="app-layout">
         <?php include 'includes/sidebar.php'; ?>
 
-        <main class="main-content">
+        <main class="main-content booking-wide">
             <div class="page-header">
                 <h1 class="page-title">Book an Appointment</h1>
                 <?php if (!$booking_disabled): ?>
@@ -475,9 +503,65 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                 <span class="policy-card-icon">🚨</span>
                 <div class="policy-card-text">
                     <strong>This form is not for medical emergencies.</strong>
-                    If you or someone with you needs urgent care — chest pain, difficulty breathing, severe bleeding, or anything that can't wait — go directly to the Emergency Room or call <a href="tel:+63433980350">(043) 398 0350</a> now. Do not wait for an appointment.
+                    If you or someone with you needs urgent care — chest pain, difficulty breathing, severe bleeding, or anything that can't wait — go directly to the Emergency Room or call <a href="tel:<?= htmlspecialchars(hospital_tel(hospital_info()['phone'])) ?>"><?= htmlspecialchars(hospital_info()['phone']) ?></a> now. Do not wait for an appointment.
                 </div>
             </div>
+
+            <?php if (count($family) > 1 || isset($_GET['for'])): ?>
+                <!-- Who is this appointment for? (2026-10-12, family members).
+                     Each card reloads the page for that person; each person
+                     can have one upcoming appointment at a time. -->
+                <section class="card booking-card">
+                    <div class="booking-section-header">
+                        <h2 class="section-title">Who is this appointment for?</h2>
+                    </div>
+                    <div class="family-who-picker">
+                        <?php
+                        $busyIds = [];
+                        $famIds = implode(',', array_map('intval', array_keys($family)));
+                        foreach ($conn->query("SELECT patient_id, MIN(slot_start) s FROM appointments WHERE patient_id IN ($famIds) AND status IN ('pending','confirmed') GROUP BY patient_id") as $b) {
+                            $busyIds[(int) $b['patient_id']] = $b['s'];
+                        }
+                        foreach ($family as $fid => $fp):
+                            $ini = strtoupper(mb_substr($fp['first_name'], 0, 1) . mb_substr(preg_replace('/^.*\s/', '', $fp['name']), 0, 1));
+                        ?>
+                            <a class="family-who-card<?= $fid === $patient_id ? ' is-on' : '' ?><?= isset($busyIds[$fid]) ? ' is-busy' : '' ?>"
+                                href="book-appointment.php<?= $fp['is_self'] ? '' : '?for=' . (int) $fid ?>" <?= $fid === $patient_id ? ' aria-current="true"' : '' ?>>
+                                <span class="family-avatar"><?= htmlspecialchars($ini) ?></span>
+                                <span>
+                                    <b><?= $fp['is_self'] ? 'Me' : htmlspecialchars($fp['first_name']) ?></b>
+                                    <small><?= $fp['is_self'] ? htmlspecialchars($fp['first_name']) : htmlspecialchars($fp['relationship'] ?? 'Child') ?><?= $fp['age_label'] !== '' ? ' · ' . htmlspecialchars($fp['age_label']) : '' ?></small>
+                                    <?php if (isset($busyIds[$fid])): ?><br><span class="family-busy">Has an appointment <?= htmlspecialchars(date('M j', strtotime($busyIds[$fid]))) ?></span><?php endif; ?>
+                                </span>
+                            </a>
+                        <?php endforeach; ?>
+                        <a class="family-who-card is-add" href="family.php?add=1">+ Add a child</a>
+                    </div>
+                </section>
+            <?php else: ?>
+                <p class="family-hint" style="margin:-8px 0 14px;">Booking for a child? <a href="family.php?add=1">Add them in My Family</a> first &mdash; each child gets their own record.</p>
+            <?php endif; ?>
+
+            <?php if ($booking_for_child && !$booking_disabled): ?>
+                <div class="family-booking-for">Booking for <b><?= htmlspecialchars($booking_person['first_name']) ?></b> (<?= htmlspecialchars($booking_person['age_label']) ?>)<?= family_is_minor($booking_person['birthdate']) ? ' &mdash; a <b>Pediatrics</b> doctor will see them.' : '.' ?></div>
+            <?php endif; ?>
+
+            <?php if ($person_confined): ?>
+                <div class="policy-card"><span class="policy-card-icon">🛏️</span>
+                    <div class="policy-card-text"><strong><?= htmlspecialchars($booking_person['first_name']) ?> is admitted right now</strong> and can't be booked until discharged.</div>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($sex_missing): ?>
+                <div class="policy-card" style="border-color:#F5DFA0;">
+                    <span class="policy-card-icon">👤</span>
+                    <div class="policy-card-text">
+                        <strong>Please set your sex in My Profile before booking.</strong>
+                        It's required, and decides which concerns you can book (for example, pregnancy check-ups).
+                        <a href="profile.php">Go to My Profile &rarr;</a>
+                    </div>
+                </div>
+            <?php endif; ?>
 
             <?php if (!empty($errors)): ?>
                 <div class="error-banner" id="page-error-banner">
@@ -499,10 +583,10 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                 <div class="card">
                     <div class="empty-state">
                         <p class="empty-state-text">
-                            Your account has been blocked after 3 missed appointments.
+                            Your account has been blocked after <?= get_setting_int($conn, 'no_show_strike_limit', 3) ?> missed appointments.
                             Please visit the front desk to reactivate it before booking again.
                         </p>
-                        <a href="dashboard.php" class="btn btn-primary">Back to Dashboard</a>
+                        <a href="dashboard.php" class="btn btn-primary">Back to Home</a>
                     </div>
                 </div>
             <?php else: ?>
@@ -517,7 +601,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                          code paths to keep in sync if the policy ever
                          changes again. -->
                     <div class="card booking-card">
-                        <p class="booking-label">Your active appointment:</p>
+                        <p class="booking-label"><?= $booking_for_child ? htmlspecialchars($booking_person['first_name']) . "'s active appointment:" : 'Your active appointment:' ?></p>
                         <?php foreach ($active_appointments as $appt): ?>
                             <div class="confirmation-summary" style="border: 1px solid var(--border-color); border-radius: 10px; padding: 4px 16px; margin-bottom: 14px;">
                                 <div class="confirmation-row">
@@ -578,146 +662,109 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                      submits, kept in sync by the same JS functions that
                      unlock each section. -->
                 <form method="POST" action="book-appointment.php" id="booking-form">
+                    <input type="hidden" name="booking_for" id="booking_for_input" value="<?= (int) $patient_id ?>">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="confirm_booking">
                     <input type="hidden" name="doctor_id" id="doctor_id_input" value="">
                     <input type="hidden" name="slot_start" id="slot_start_input" value="">
 
-                    <div class="booking-layout">
-                        <div class="booking-main">
+                    <!-- Progress strip (2026-09-22 redesign): was a right-side sticky
+                         sidebar (.booking-summary); moved above the form as a horizontal
+                         strip so section 1's symptom grid gets the full page width
+                         instead of losing ~330px to a side column. Same element IDs and
+                         .is-complete hook as before - assets/js/book-appointment.js's
+                         setSummaryStep() needs no changes. -->
+                    <div class="booking-progress-strip">
+                        <div class="summary-step" id="summary-step-1">
+                            <span class="summary-step-icon">1</span>
+                            <div class="summary-step-text">
+                                <div class="summary-step-label">Symptoms</div>
+                                <div class="summary-step-value" id="summary-value-1">Not selected yet</div>
+                            </div>
+                        </div>
+                        <div class="summary-step-connector"></div>
 
-                            <!-- Section 1: Symptoms -->
-                            <section class="card booking-card booking-section" id="section-1">
-                                <div class="booking-section-header">
-                                    <span class="section-number">1</span>
-                                    <h2 class="section-title">What's the reason for your visit?</h2>
-                                </div>
-                                <p style="font-size:13.5px; color:var(--text-muted); margin:-6px 0 16px;">
-                                    Check everything that applies. We'll match you to the right department and doctor automatically.
-                                </p>
+                        <div class="summary-step" id="summary-step-2">
+                            <span class="summary-step-icon">2</span>
+                            <div class="summary-step-text">
+                                <div class="summary-step-label">Assigned doctor</div>
+                                <div class="summary-step-value" id="summary-value-2">Not matched yet</div>
+                            </div>
+                        </div>
+                        <div class="summary-step-connector"></div>
 
-                                <?php foreach ($symptom_groups as $groupLabel => $keys): ?>
-                                    <fieldset class="symptom-group">
-                                        <legend class="symptom-group-title"><?= htmlspecialchars($groupLabel) ?></legend>
-                                        <div class="symptom-group-items">
-                                            <?php foreach ($keys as $key): ?>
-                                                <label class="symptom-checkbox">
-                                                    <input type="checkbox" name="symptoms[]" value="<?= htmlspecialchars($key) ?>"
-                                                        onchange="GabayBooking.onSymptomsChanged()"
-                                                        <?= in_array($key, $submitted_symptom_keys, true) ? 'checked' : '' ?>>
-                                                    <span><?= htmlspecialchars($symptom_catalog[$key]['label']) ?></span>
-                                                </label>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    </fieldset>
-                                <?php endforeach; ?>
+                        <div class="summary-step" id="summary-step-3">
+                            <span class="summary-step-icon">3</span>
+                            <div class="summary-step-text">
+                                <div class="summary-step-label">Date &amp; time</div>
+                                <div class="summary-step-value" id="summary-value-3">Not selected yet</div>
+                            </div>
+                        </div>
+                    </div>
 
-                                <!-- When would you like to be seen? (2026-09-17, advance
-                                     booking; re-skinned as icon cards 2026-09-17 per
-                                     feedback that the radio-styled rows read as more
-                                     checkboxes right below the actual symptom checkboxes.
-                                     See $advance_mode's PHP comment above for why nothing
-                                     server-side trusts the ?mode=advance query param
-                                     itself. start_date/num_days hidden inputs are
-                                     populated by GabayBooking.onWhenChanged() and read by
-                                     matchSymptoms(); left empty for "soonest available" so
-                                     the server just uses its normal default window.
-                                     "Soonest available" is the pre-selected default card -
-                                     no click needed to use it, same as the old default-
-                                     checked radio behaved; only picking "A specific month"
-                                     needs a click, since that's the one that needs to
-                                     reveal the month dropdown. -->
-                                <div class="booking-when-picker">
-                                    <p class="booking-label" style="margin-bottom:10px;">When would you like to be seen?</p>
-                                    <div class="when-card-grid">
-                                        <label class="when-card" id="when-card-soonest">
-                                            <input type="radio" name="when_choice" value="soonest" id="when-soonest"
-                                                onchange="GabayBooking.onWhenChanged()" <?= !$advance_mode ? 'checked' : '' ?>>
-                                            <span class="when-card-icon" aria-hidden="true">🕐</span>
-                                            <span class="when-card-label">Soonest available</span>
-                                        </label>
-                                        <label class="when-card" id="when-card-advance">
-                                            <input type="radio" name="when_choice" value="advance" id="when-advance"
-                                                onchange="GabayBooking.onWhenChanged()" <?= $advance_mode ? 'checked' : '' ?>>
-                                            <span class="when-card-icon" aria-hidden="true">📅</span>
-                                            <span class="when-card-label">A specific month</span>
-                                        </label>
-                                    </div>
-                                    <div id="advance-month-wrapper" style="<?= $advance_mode ? '' : 'display:none;' ?> margin-top:10px;">
-                                        <select id="advance-month-select" class="form-input" style="width:auto;"
-                                            onchange="GabayBooking.onWhenChanged()">
-                                            <?php foreach ($advance_month_options as $startDate => $opt): ?>
-                                                <option value="<?= htmlspecialchars($startDate) ?>" data-num-days="<?= (int) $opt['num_days'] ?>"
-                                                    <?= ($startDate === $submitted_start_date) ? 'selected' : '' ?>>
-                                                    <?= htmlspecialchars($opt['label']) ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </div>
-                                </div>
-                                <input type="hidden" name="start_date" id="start_date_input" value="">
-                                <input type="hidden" name="num_days" id="num_days_input" value="">
+                    <div class="booking-main">
 
-                                <div class="error-inline" id="symptom-error"></div>
-                                <button type="button" class="btn btn-primary" id="continue-btn" disabled
-                                    onclick="GabayBooking.matchSymptoms()">Continue</button>
-                            </section>
+                        <!-- Section 1: Symptoms -->
+                        <section class="card booking-card booking-section" id="section-1">
+                            <div class="booking-section-header">
+                                <span class="section-number">1</span>
+                                <h2 class="section-title">What's the reason for your visit?</h2>
+                            </div>
+                            <p style="font-size:13.5px; color:var(--text-muted); margin:-6px 0 16px;">
+                                Click the box or type (English or Tagalog, e.g. &ldquo;ubo&rdquo;) and pick everything that applies. Not on the list? Pick <strong>Other</strong> in the closest group, or <strong>None of these fit / I'm not sure</strong>, and describe it. We'll match you to the right department and doctor automatically.
+                            </p>
 
-                            <!-- Section 2: Date & time (doctor is auto-assigned - see
+                            <!-- Searchable symptom list + "Describe your concern" +
+                                 "Anything else the doctor should know?" (2026-10-12,
+                                 shared with staff/walk-in.php - see
+                                 patient/includes/symptom_picker.php). The checkboxes
+                                 are still the real symptoms[] inputs. -->
+                            <?php render_symptom_picker([
+                                'checked'   => $submitted_symptom_keys,
+                                'details'   => $submitted_symptom_details,
+                                'notes'     => $submitted_patient_notes,
+                                'sex'       => $patient_sex,
+                                'birthdate' => $patient_birthdate,
+                                'onchange'  => 'GabayBooking.onSymptomsChanged()',
+                                'show_notes' => false, // allergies etc. are asked in the history block below
+                            ]); ?>
+
+                            <!-- Past medical history + allergies (2026-10-30). The old "When
+                                 would you like to be seen?" cards were removed: the date is now
+                                 picked on the calendar in Section 2. -->
+                            <?php render_medical_history($medical_history, [
+                                'onchange' => 'GabayBooking.onHistoryChanged(event)',
+                            ]); ?>
+
+                            <div class="error-inline" id="symptom-error"></div>
+                            <button type="button" class="btn btn-primary" id="continue-btn" disabled
+                                onclick="GabayBooking.matchSymptoms()">Continue</button>
+                        </section>
+
+                        <!-- Section 2: Date & time (doctor is auto-assigned - see
                                  the "Assigned doctor" line match_symptoms fills in
                                  above this section's content once matched) -->
-                            <section class="card booking-card booking-section booking-section-locked" id="section-2">
-                                <div class="booking-section-header">
-                                    <span class="section-number">2</span>
-                                    <h2 class="section-title">Pick a date &amp; time</h2>
-                                </div>
-                                <div id="slot-content">
-                                    <p class="empty-hint">Check your symptoms above to continue.</p>
-                                </div>
-                            </section>
-
-                            <!-- Section 3: Review & confirm -->
-                            <section class="card booking-card booking-section booking-section-locked" id="section-3">
-                                <div class="booking-section-header">
-                                    <span class="section-number">3</span>
-                                    <h2 class="section-title">Review &amp; confirm</h2>
-                                </div>
-                                <div id="review-content">
-                                    <p class="empty-hint">Pick a date and time above to review your booking.</p>
-                                </div>
-                            </section>
-
-                        </div>
-
-                        <aside class="booking-summary">
-                            <div class="card summary-card">
-                                <p class="summary-card-title">Your progress</p>
-
-                                <div class="summary-step" id="summary-step-1">
-                                    <span class="summary-step-icon">1</span>
-                                    <div class="summary-step-text">
-                                        <div class="summary-step-label">Symptoms</div>
-                                        <div class="summary-step-value" id="summary-value-1">Not selected yet</div>
-                                    </div>
-                                </div>
-
-                                <div class="summary-step" id="summary-step-2">
-                                    <span class="summary-step-icon">2</span>
-                                    <div class="summary-step-text">
-                                        <div class="summary-step-label">Assigned doctor</div>
-                                        <div class="summary-step-value" id="summary-value-2">Not matched yet</div>
-                                    </div>
-                                </div>
-
-                                <div class="summary-step" id="summary-step-3">
-                                    <span class="summary-step-icon">3</span>
-                                    <div class="summary-step-text">
-                                        <div class="summary-step-label">Date &amp; time</div>
-                                        <div class="summary-step-value" id="summary-value-3">Not selected yet</div>
-                                    </div>
-                                </div>
+                        <section class="card booking-card booking-section booking-section-locked" id="section-2">
+                            <div class="booking-section-header">
+                                <span class="section-number">2</span>
+                                <h2 class="section-title">Pick a date &amp; time</h2>
                             </div>
-                        </aside>
+                            <div id="slot-content">
+                                <p class="empty-hint">Pick your symptoms above to continue.</p>
+                            </div>
+                        </section>
+
+                        <!-- Section 3: Review & confirm -->
+                        <section class="card booking-card booking-section booking-section-locked" id="section-3">
+                            <div class="booking-section-header">
+                                <span class="section-number">3</span>
+                                <h2 class="section-title">Review &amp; confirm</h2>
+                            </div>
+                            <div id="review-content">
+                                <p class="empty-hint">Pick a date and time above to review your booking.</p>
+                            </div>
+                        </section>
+
                     </div>
                 </form>
             <?php endif; ?>
@@ -735,6 +782,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
     <?php if (!empty($active_appointments)): ?>
         <form method="POST" action="book-appointment.php" id="cancel-appointment-form" style="display:none;">
             <?= csrf_field() ?>
+            <input type="hidden" name="booking_for" value="<?= (int) $patient_id ?>">
             <input type="hidden" name="action" value="cancel">
             <input type="hidden" name="appointment_id" id="cancel-appointment-id-input" value="">
             <input type="hidden" name="reason" id="cancel-reason-input" value="">
@@ -755,7 +803,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                     You're about to cancel this appointment. This can't be undone.
                 </p>
                 <p id="cancel-modal-late-warning" style="display:none; margin-top:12px; padding:12px; background:#FEF3E2; border-radius:8px; color:#8A5A00; font-size:14px;">
-                    This is within 2 hours of your scheduled time — it will be logged as a late cancellation.
+                    This is within <?= htmlspecialchars(late_cancellation_window_text($conn)) ?> of your scheduled time — it will be logged as a late cancellation.
                 </p>
                 <div class="form-group" style="text-align:left; margin-top:16px;">
                     <label for="cancel-modal-reason" class="form-label">Reason for cancellation (required)</label>
@@ -838,6 +886,8 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
     $bookAppointmentJsVersion = file_exists($bookAppointmentJsPath) ? filemtime($bookAppointmentJsPath) : time();
     ?>
     <script src="../assets/js/book-appointment.js?v=<?= $bookAppointmentJsVersion ?>"></script>
+    <?php $symptomPickerJsPath = __DIR__ . '/../assets/js/symptom-picker.js'; ?>
+    <script src="../assets/js/symptom-picker.js?v=<?= file_exists($symptomPickerJsPath) ? filemtime($symptomPickerJsPath) : time() ?>"></script>
 </body>
 
 </html>

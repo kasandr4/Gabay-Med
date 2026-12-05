@@ -39,6 +39,9 @@ function password_rule_issues(string $password): array
     if (strlen($password) < 8) {
         $issues[] = "at least 8 characters";
     }
+    if (strlen($password) > 72) { // password hashing only uses the first 72 (2026-10-17)
+        $issues[] = "no more than 72 characters";
+    }
     if (!preg_match('/[A-Z]/', $password)) {
         $issues[] = "one uppercase letter";
     }

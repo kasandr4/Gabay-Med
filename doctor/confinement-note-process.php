@@ -53,6 +53,9 @@ if (!in_array($clinicalStatus, $validStatuses, true)) {
     $clinicalStatus = $confinement['clinical_status'];
 }
 
+if (mb_strlen($note) > 5000) { // the note box allows 5,000 characters (2026-10-17)
+    backToRecord($confinementId, "error", "A progress note can be up to 5,000 characters.");
+}
 if ($note === '' && $clinicalStatus === $confinement['clinical_status']) {
     backToRecord($confinementId, "error", "Add a note or change the status before saving.");
 }

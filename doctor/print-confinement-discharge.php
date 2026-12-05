@@ -32,7 +32,7 @@ $stmt = $conn->prepare(
             c.discharge_medications, c.follow_up_date, c.follow_up_instructions,
             pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
             pat.phone_number AS patient_phone,
-            doc.first_name AS doctor_first, doc.last_name AS doctor_last
+            doc.first_name AS doctor_first, doc.last_name AS doctor_last, doc.prc_license_no AS doctor_prc
      FROM confinements c
      LEFT JOIN users pat ON pat.user_id = c.patient_id
      LEFT JOIN users doc ON doc.user_id = c.attending_doctor_id
@@ -179,7 +179,7 @@ if ($patientName === '') {
 
     <header class="doc-header">
         <div>
-            <h1>GabayMed</h1>
+            <h1>OMCDH</h1>
             <div style="font-size: 13px; color: #555;">Discharge Summary</div>
         </div>
         <div class="ref">
@@ -201,6 +201,7 @@ if ($patientName === '') {
         <div>
             <div class="label">Attending Physician</div>
             Dr. <?php echo htmlspecialchars(trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last'] ?? ''))); ?>
+            <?php if (!empty($record['doctor_prc'])): ?><br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo htmlspecialchars((string) $record['doctor_prc']); ?></span><?php endif; ?>
         </div>
         <div>
             <div class="label">Room</div>

@@ -14,11 +14,24 @@ require_once '../includes/reference_number.php';
 require_once '../includes/cancellation_policy.php';
 require_once '../includes/csrf.php';
 
-$patient_id = $_SESSION['user_id'];
+$account_id = (int) $_SESSION['user_id'];
 $errors = [];
 $cancelled = false;
 
 $appointment_id = (int)($_GET['appointment_id'] ?? 0);
+
+// Family members (2026-10-12): the appointment may belong to the account
+// holder or to one of their children (My Family). $patient_id is whoever
+// the appointment is actually for - anyone else's is "not found".
+require_once '../includes/family.php';
+$family = family_people($conn, $account_id);
+$familyIdsSql = family_ids_sql($family);
+$patient_id = $account_id;
+$ownerRow = $conn->query("SELECT patient_id FROM appointments WHERE appointment_id = " . (int) $appointment_id . " AND patient_id IN ($familyIdsSql)")->fetch_row();
+if ($ownerRow) {
+    $patient_id = (int) $ownerRow[0];
+}
+$for_child = $patient_id !== $account_id;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf('appointment-detail.php?appointment_id=' . $appointment_id);
@@ -80,7 +93,7 @@ $stmt->close();
         <main class="main-content">
 
             <div class="page-header">
-                <a href="dashboard.php" class="link-back-top">&larr; Back to Dashboard</a>
+                <a href="dashboard.php" class="link-back-top">&larr; Back to Home</a>
                 <h1 class="page-title">Appointment Details</h1>
             </div>
 
@@ -93,19 +106,25 @@ $stmt->close();
             <?php endif; ?>
 
             <?php if ($cancelled): ?>
-                <div class="success-banner">Your appointment has been cancelled.</div>
+                <div class="success-banner"><?= $for_child ? 'The appointment has been cancelled.' : 'Your appointment has been cancelled.' ?></div>
             <?php endif; ?>
 
             <?php if (!$appointment): ?>
                 <div class="card">
                     <div class="empty-state">
                         <p class="empty-state-text">Appointment not found.</p>
-                        <a href="dashboard.php" class="btn btn-secondary">Back to Dashboard</a>
+                        <a href="dashboard.php" class="btn btn-secondary">Back to Home</a>
                     </div>
                 </div>
             <?php else: ?>
                 <div class="card booking-card">
                     <div class="confirmation-summary">
+                        <?php if ($for_child && isset($family[$patient_id])): ?>
+                            <div class="confirmation-row">
+                                <span class="confirmation-key">Patient</span>
+                                <span class="confirmation-value"><?= htmlspecialchars($family[$patient_id]['name']) ?> (<?= htmlspecialchars(strtolower($family[$patient_id]['relationship'] ?? 'child')) ?>, <?= htmlspecialchars($family[$patient_id]['age_label']) ?>)</span>
+                            </div>
+                        <?php endif; ?>
                         <div class="confirmation-row">
                             <span class="confirmation-key">Reference No.</span>
                             <span class="confirmation-value confirmation-value-mono"><?= htmlspecialchars(format_appointment_reference($appointment['appointment_id'], $appointment['created_at'])) ?></span>
@@ -178,7 +197,7 @@ $stmt->close();
                 </p>
                 <?php if ($would_be_late): ?>
                     <p style="margin-top:12px; padding:12px; background:#FEF3E2; border-radius:8px; color:#8A5A00; font-size:14px;">
-                        This is within 2 hours of your scheduled time — it will be logged as a late cancellation.
+                        This is within <?= htmlspecialchars(late_cancellation_window_text($conn)) ?> of your scheduled time — it will be logged as a late cancellation.
                     </p>
                 <?php endif; ?>
                 <div class="form-group" style="text-align:left; margin-top:16px;">

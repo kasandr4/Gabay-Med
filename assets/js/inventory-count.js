@@ -49,7 +49,9 @@
         const labels = {
             pending: 'Pending Count',
             submitted: 'Awaiting Review',
-            confirmed: 'Confirmed'
+            confirmed: 'Confirmed',
+            overdue: 'Overdue',              // 2026-10-17: includes/inventory_count_rules.php
+            stale: 'Too old to confirm'
         };
         return labels[status] || status;
     }
@@ -140,13 +142,15 @@
         let html = '<div class="ic-drawer-section">';
         html += '<div class="ic-drawer-section-title">';
         html += '<h4>Batch Information</h4>';
-        html += '<span class="status-pill status-ic-' + escapeHtml(batch.status) + '">' + escapeHtml(statusLabel(batch.status)) + '</span>';
+        const state = batch.state || batch.status;
+        html += '<span class="status-pill status-ic-' + escapeHtml(state) + '">' + escapeHtml(statusLabel(state)) + '</span>';
         html += '</div><div class="ic-info-grid">';
         html += infoItem('Batch Number', escapeHtml(batch.batch_number));
         html += infoItem('Assigned To', escapeHtml(batch.staff_name));
         html += infoItem('Assigned', formatDate(batch.assigned_at));
         html += infoItem('Due Date', formatDate(batch.due_date));
         if (batch.submitted_at) html += infoItem('Submitted', formatDateTime(batch.submitted_at));
+        if (batch.status === 'submitted' && batch.review_deadline) html += infoItem('Confirm By', formatDateTime(batch.review_deadline));
         if (batch.confirmed_at) html += infoItem('Confirmed', formatDateTime(batch.confirmed_at));
         if (batch.confirmed_by_name) html += infoItem('Confirmed By', escapeHtml(batch.confirmed_by_name));
         html += '</div>';
@@ -167,7 +171,19 @@
         html += infoItem('Counted', counted + ' / ' + items.length);
         html += infoItem('Remaining', String(Math.max(0, items.length - counted)));
         html += '</div></div>';
-        html += '<div class="ic-empty">This batch is waiting for the assigned staff member to submit the physical count.</div>';
+        if (batch.state === 'overdue') {
+            html += '<div class="ic-rule-box"><strong>This count is overdue.</strong>It was due on ' + formatDate(batch.due_date) +
+                '. The staff member can no longer save or submit it. Give it a new due date, or cancel it and assign a new count.</div>';
+        } else {
+            html += '<div class="ic-empty">This batch is waiting for the assigned staff member to submit the physical count.</div>';
+        }
+        // Extend / cancel (2026-10-17) - only while it hasn't been submitted.
+        html += '<div class="ic-drawer-section"><div class="ic-drawer-section-title"><h4>Manage this count</h4></div>';
+        html += '<div class="ic-manage">';
+        html += '<label>New due date<input type="date" id="icNewDue" min="' + escapeHtml(batch.today || '') + '" max="' + escapeHtml(batch.max_due || '') + '"></label>';
+        html += '<button type="button" class="btn btn-secondary" id="icExtendBtn">Change due date</button>';
+        html += '<button type="button" class="btn ic-btn-danger" id="icCancelBtn">Cancel this count</button>';
+        html += '</div></div>';
         return html;
     }
 
@@ -269,14 +285,18 @@
         });
         html += '</select></label></div>';
         html += '<div class="ic-review-table-wrap"><table class="ic-review-table">';
-        html += '<thead><tr><th>No.</th><th>Medicine</th><th>Expiration Date</th><th>Staff</th><th>System</th>';
+        // "Expected" = stock when the count was submitted (rule 5, 2026-10-17);
+        // older counts fall back to the stock when it was assigned.
+        html += '<thead><tr><th>No.</th><th>Medicine</th><th>Expiration Date</th><th>Staff</th><th>Expected<span class="ic-expected-note">stock when submitted</span></th>';
         if (editable) html += '<th>Final Count</th>';
         else html += '<th>Final</th>';
         html += '<th>Difference</th><th>Remarks</th>';
         html += '</tr></thead><tbody>';
 
         items.forEach(function (item, index) {
-            const systemCount = Number(item.system_count) || 0;
+            const systemCount = item.expected_count !== null && item.expected_count !== undefined && item.expected_count !== ''
+                ? Number(item.expected_count)
+                : (Number(item.system_count) || 0);
             const staffCount = Number(item.staff_count) || 0;
             const finalCount = item.final_count === null || item.final_count === ''
                 ? staffCount
@@ -324,8 +344,14 @@
     function renderDrawer(data) {
         const batch = data.batch;
         const items = data.items || [];
-        const editable = batch.status === 'submitted';
+        const stale = batch.state === 'stale';
+        const editable = batch.status === 'submitted' && !stale;
         let html = renderBatchHeader(batch);
+        if (stale) {
+            html += '<div class="ic-rule-box is-stale"><strong>Too old to confirm.</strong>This count was submitted on ' + formatDateTime(batch.submitted_at) +
+                ', more than ' + (batch.review_days || 7) + ' days ago, so the shelf has changed since. Send the whole count back for a recount; it gets a new due date.' +
+                '<div class="ic-manage"><button type="button" class="btn btn-primary" id="icRecountAllBtn">Send whole count back for recount</button></div></div>';
+        }
 
         const bodyHtml = (batch.status === 'pending')
             ? renderPending(batch, items)
@@ -358,6 +384,11 @@
         }
 
         drawerBody.innerHTML = html;
+        document.getElementById('icExtendBtn')?.addEventListener('click', function () { manageBatch('extend_due', batch); });
+        document.getElementById('icCancelBtn')?.addEventListener('click', function () { manageBatch('cancel_batch', batch); });
+        document.getElementById('icRecountAllBtn')?.addEventListener('click', function () {
+            recountAll(batch, items.map(function (item) { return item.item_id; }));
+        });
         if (editable) {
             document.getElementById('confirmBatchForm').addEventListener('submit', submitConfirmation);
             document.getElementById('recountBtn')?.addEventListener('click', function () { submitRecount(batch.batch_id); });
@@ -405,6 +436,53 @@
         } catch (error) {
             toast('Could not send this batch back for recount. Please try again.', true);
             button.disabled = false;
+        }
+    }
+
+    // Extend the due date / cancel a not-yet-submitted count (2026-10-17).
+    async function manageBatch(action, batch) {
+        const formData = new FormData();
+        formData.append('action', action);
+        formData.append('batch_id', batch.batch_id);
+        const csrf = document.querySelector('#assignForm input[name="csrf_token"]');
+        if (csrf) formData.append('csrf_token', csrf.value);
+        if (action === 'extend_due') {
+            const due = document.getElementById('icNewDue');
+            if (!due || !due.value) { toast('Choose the new due date first.', true); return; }
+            formData.append('due_date', due.value);
+        } else if (!window.confirm('Cancel ' + batch.batch_number + '? The staff member won\'t count it, and nothing in stock changes.')) {
+            return;
+        }
+        try {
+            const response = await fetch(actionsUrl, { method: 'POST', body: formData });
+            const data = await readJson(response);
+            if (!response.ok || !data.success) { toast(data.error || 'Could not update this count.', true); return; }
+            toast(data.message || 'Saved.');
+            closeDrawer();
+            window.location.reload();
+        } catch (error) {
+            toast('Could not update this count. Please try again.', true);
+        }
+    }
+
+    // A count too old to confirm goes back in full (the server does the same).
+    async function recountAll(batch, itemIds) {
+        if (!window.confirm('Send all ' + itemIds.length + ' item' + (itemIds.length === 1 ? '' : 's') + ' of ' + batch.batch_number + ' back for a recount?')) return;
+        const formData = new FormData();
+        formData.append('action', 'request_recount');
+        formData.append('batch_id', batch.batch_id);
+        const csrf = document.querySelector('#assignForm input[name="csrf_token"]');
+        if (csrf) formData.append('csrf_token', csrf.value);
+        itemIds.forEach(function (id) { formData.append('recount_item_ids[]', id); });
+        try {
+            const response = await fetch(actionsUrl, { method: 'POST', body: formData });
+            const data = await readJson(response);
+            if (!response.ok || !data.success) { toast(data.error || 'Could not send this count back.', true); return; }
+            toast(data.message || 'Sent back for recount.');
+            closeDrawer();
+            window.location.reload();
+        } catch (error) {
+            toast('Could not send this count back. Please try again.', true);
         }
     }
 

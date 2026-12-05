@@ -29,9 +29,9 @@
 // (see admin/user-management-actions.php's archive_user/restore_user and
 // user_archive_migration.sql). Hospital records shouldn't disappear.
 //
-// Note: real `users` has no `username` column (login is by phone_number)
-// and no login-history table, so those two fields from the old mock data
-// are gone rather than faked.
+// Username (2026-09-27, 040_usernames.sql): login is by username or email
+// now, not phone_number. There is still no login-history table, so that
+// field from the old mock data stays gone rather than faked.
 
 $roleLabels = [
     'patient'    => 'Patient',
@@ -39,7 +39,7 @@ $roleLabels = [
     'pharmacist' => 'Pharmacist',
     'admin'      => 'Administrator',
     'staff'      => 'Hospital Staff',
-    'capitol'    => 'Provincial Capitol',
+    'laboratory' => 'Laboratory',
 ];
 
 $statusLabels = [
@@ -81,7 +81,8 @@ function um_decorate_user(array $row): array
 {
     global $roleLabels, $statusLabels;
 
-    $row['full_name'] = trim($row['first_name'] . ' ' . $row['last_name']);
+    // Full name includes the optional middle name (043_middle_name.sql).
+    $row['full_name'] = trim(preg_replace('/\s+/', ' ', $row['first_name'] . ' ' . ($row['middle_name'] ?? '') . ' ' . $row['last_name']));
     $row['initials'] = strtoupper(substr($row['first_name'], 0, 1) . substr($row['last_name'], 0, 1));
     $row['role_label'] = $roleLabels[$row['role']] ?? ucfirst($row['role']);
     // Staff is one role but two unrelated jobs (013_staff_subtype.sql) -
@@ -89,8 +90,17 @@ function um_decorate_user(array $row): array
     // display call site (table, drawer, print profile) picks it up for
     // free instead of needing its own staff_type-aware branch.
     if ($row['role'] === 'staff' && !empty($row['staff_type'])) {
-        $staffTypeLabels = ['front_desk' => 'Front Desk', 'inventory' => 'Inventory Counting'];
+        $staffTypeLabels = ['front_desk' => 'Front Desk', 'inventory' => 'Pharmacy Staff', 'storage_inspector' => 'Storage Inspector'];
         $row['role_label'] .= ' · ' . ($staffTypeLabels[$row['staff_type']] ?? ucfirst($row['staff_type']));
+    }
+    // Same idea for Laboratory (its own role since 035/036): the section
+    // a tech is assigned to is folded into role_label so the table,
+    // drawer and print profile all show it without their own branch.
+    // NULL section = unassigned = sees every section's tests.
+    if ($row['role'] === 'laboratory') {
+        // Position first (2026-10-14): only a Pathologist verifies results.
+        $row['role_label'] .= ($row['lab_position'] ?? '') === 'pathologist' ? ' · Pathologist' : ' · Med Tech';
+        $row['role_label'] .= ' · ' . ($row['lab_section_name'] ?: 'All Sections');
     }
     $row['department_name'] = $row['department_name'] ?: 'No Department';
 
@@ -101,10 +111,13 @@ function um_decorate_user(array $row): array
     return $row;
 }
 
-const UM_USER_SELECT_FIELDS = "u.user_id AS id, u.first_name, u.last_name, u.email,
-        u.phone_number AS phone, u.role, u.staff_type, u.department_id, d.department_name,
+const UM_USER_SELECT_FIELDS = "u.user_id AS id, u.username, u.first_name, u.middle_name, u.last_name, u.email,
+        u.phone_number AS phone, u.role, u.staff_type, u.lab_section_id, u.lab_position, ls.name AS lab_section_name,
+        u.prc_license_no, u.ptr_no,
+        u.department_id, d.department_name,
         u.status, u.account_status, u.is_active, u.archived_at, u.sex, u.birthdate, u.address,
-        u.created_at AS date_registered";
+        u.created_at AS date_registered,
+        (SELECT COUNT(*) FROM users ch WHERE ch.guardian_id = u.user_id AND ch.password IS NULL AND ch.archived_at IS NULL) AS children_count";
 
 /**
  * Users, newest first, decorated for display. Keyed by user_id so both
@@ -116,10 +129,16 @@ const UM_USER_SELECT_FIELDS = "u.user_id AS id, u.first_name, u.last_name, u.ema
 function um_fetch_users(mysqli $conn, bool $archivedOnly = false): array
 {
     $condition = $archivedOnly ? "u.archived_at IS NOT NULL" : "u.archived_at IS NULL";
+    // Family members (2026-10-12): a child added under a parent (My
+    // Family / walk-in minor) is a patient RECORD, not a login - it's
+    // left out of User Management and its counts. Admin sees children in
+    // Patient Records; the parent's row here shows "N children".
+    $condition .= " AND NOT (u.guardian_id IS NOT NULL AND u.password IS NULL)";
     $result = $conn->query(
         "SELECT " . UM_USER_SELECT_FIELDS . "
          FROM users u
          LEFT JOIN departments d ON d.department_id = u.department_id
+         LEFT JOIN lab_sections ls ON ls.section_id = u.lab_section_id
          WHERE {$condition}
          ORDER BY u.created_at DESC"
     );
@@ -141,6 +160,7 @@ function um_fetch_user(mysqli $conn, int $userId): ?array
         "SELECT " . UM_USER_SELECT_FIELDS . "
          FROM users u
          LEFT JOIN departments d ON d.department_id = u.department_id
+         LEFT JOIN lab_sections ls ON ls.section_id = u.lab_section_id
          WHERE u.user_id = ?"
     );
     $stmt->bind_param("i", $userId);

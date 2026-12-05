@@ -1,0 +1,113 @@
+/* assets/css/family.css
+   Family members (2026-10-12): My Family page, the "Who is this
+   appointment for?" picker on Book Appointment, and the person filter /
+   Patient tags on Home, Appointment History, Prescriptions, Laboratory
+   and My Confinement. */
+
+/* ---------- My Family ---------- */
+.family-flash { background: #E8F7F1; color: #14532D; border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-bottom: 16px; }
+.family-error { background: #FDECEC; color: #991B1B; border-radius: 10px; padding: 10px 14px; font-size: 13.5px; margin-bottom: 14px; }
+.family-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.family-person { border: 1px solid var(--border-color, #e0e4e8); border-radius: 14px; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; background: #fff; }
+.family-avatar { width: 42px; height: 42px; border-radius: 50%; background: #E6FBF8; color: #0F766E; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+.family-person-info { min-width: 0; }
+.family-person-info b { display: block; font-size: 15px; color: var(--text-dark, #1c2733); }
+.family-person-info small { display: block; color: var(--text-muted, #6b7785); font-size: 12.5px; margin-top: 2px; }
+.family-person-info small.family-next { color: #0F766E; font-weight: 600; }
+.family-pill { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 700; background: #E6FBF8; color: #0F766E; vertical-align: 2px; }
+.family-actions { margin-left: auto; display: flex; flex-direction: column; gap: 6px; }
+.family-btn-sm { padding: 6px 12px !important; font-size: 12.5px !important; text-align: center; }
+.family-hint { color: var(--text-muted, #6b7785); font-size: 13px; margin: 6px 0 14px; }
+.family-form-card { max-width: 900px; }
+.family-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; }
+.family-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #41545a; }
+.family-field em { color: #B91C1C; font-style: normal; }
+.family-field.has-error .form-input { border-color: #DC2626; background: #FFF5F5; }
+.family-field-error { color: #B91C1C; font-size: 12px; font-weight: 500; }
+.family-info { margin: 16px 0; background: #EEF6FF; color: #1E3A8A; border-radius: 10px; padding: 10px 14px; font-size: 13.5px; }
+.family-form-actions { display: flex; gap: 10px; }
+@media (max-width: 760px) { .family-form { grid-template-columns: 1fr; } .family-person { flex-wrap: wrap; } .family-actions { flex-direction: row; margin-left: 54px; } }
+
+/* ---------- "Who is this appointment for?" ---------- */
+.family-who-picker { display: flex; gap: 10px; flex-wrap: wrap; }
+.family-who-card { border: 1px solid var(--border-color, #e0e4e8); border-radius: 12px; padding: 9px 14px; display: flex; gap: 10px; align-items: center; min-width: 190px; text-decoration: none; color: var(--text-dark, #1c2733); background: #fff; }
+.family-who-card:hover { border-color: #9FDED6; }
+.family-who-card.is-on { border: 2px solid var(--primary, #14b8a6); background: #F3FCFB; padding: 8px 13px; }
+.family-who-card.is-busy { opacity: .75; }
+.family-who-card .family-avatar { width: 34px; height: 34px; font-size: 13px; }
+.family-who-card b { display: block; font-size: 14px; }
+.family-who-card small { color: var(--text-muted, #6b7785); font-size: 12px; }
+.family-who-card .family-busy { display: inline-block; margin-top: 2px; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; background: #FEF3C7; color: #92400E; }
+.family-who-card.is-add { border-style: dashed; color: #0F766E; font-weight: 600; font-size: 13px; justify-content: center; }
+.family-booking-for { background: #E8F7F1; color: #14532D; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; margin: 0 0 14px; }
+
+/* ---------- Person filter + Patient tag on record pages ---------- */
+.family-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.family-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border-color, #e0e4e8); background: #fff; border-radius: 999px; padding: 4px 14px 4px 4px; font-size: 13.5px; color: var(--text-dark, #1c2733); text-decoration: none; }
+.family-chip i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; background: #E6FBF8; color: #0F766E; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.family-chip.is-all i { background: #EEF2F5; color: #55666B; }
+.family-chip:hover { border-color: #9FDED6; }
+.family-chip.is-on { background: var(--primary, #14b8a6); border-color: var(--primary, #14b8a6); color: #fff; font-weight: 600; }
+.family-chip.is-on i { background: #fff; color: #0F766E; }
+.family-who { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.family-who i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; background: #E6FBF8; color: #0F766E; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; }
+.family-who.is-self i { background: #EEF2F5; color: #55666B; }
+.family-showing { color: var(--text-muted, #6b7785); font-size: 13px; margin: -6px 0 12px; }
+
+/* ---------- My Family redesign (2026-10-12) ---------- */
+.fam-holder { display: flex; align-items: center; gap: 16px; background: #fff; border: 1px solid var(--border-color, #DCE6E6); border-radius: 16px; padding: 18px 22px; margin-bottom: 26px; }
+.fam-holder-info { min-width: 0; }
+.fam-holder-name { font-size: 17px; font-weight: 700; color: var(--text-dark, #1c2733); }
+.fam-holder-contact { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; color: var(--text-dark, #1c2733); text-align: right; }
+.fam-contact-label { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted, #6B7B7B); margin-bottom: 2px; }
+.fam-meta { font-size: 13px; color: var(--text-muted, #6B7B7B); margin-top: 2px; }
+.fam-tag { display: inline-block; vertical-align: 2px; margin-left: 6px; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 700; background: #E6F4F7; color: #0B6F86; }
+
+.fam-avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; background: #E6F4F7; color: #0B6F86; }
+.fam-avatar-lg { width: 52px; height: 52px; font-size: 16px; }
+.fam-avatar.is-f { background: #FCE7F3; color: #9D174D; }
+.fam-avatar.is-m { background: #E0EDFF; color: #1E4FA8; }
+
+.fam-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.fam-section-head h2 { margin: 0; font-size: 18px; color: var(--text-dark, #1c2733); display: flex; align-items: center; gap: 8px; }
+.fam-section-head p { margin: 4px 0 0; font-size: 13.5px; color: var(--text-muted, #6B7B7B); }
+.fam-count { font-size: 12px; font-weight: 700; background: #EEF2F2; color: #475569; border-radius: 999px; padding: 2px 9px; }
+
+.fam-empty { background: #fff; border: 2px dashed #CFE3E7; border-radius: 18px; padding: 34px 28px 30px; text-align: center; }
+.fam-empty-icon { width: 68px; height: 68px; margin: 0 auto 14px; border-radius: 50%; background: #E6F4F7; color: #0B8FAC; display: flex; align-items: center; justify-content: center; }
+.fam-empty h3 { margin: 0 0 6px; font-size: 18px; color: var(--text-dark, #1c2733); }
+.fam-empty > p { margin: 0 auto 22px; max-width: 460px; color: var(--text-muted, #6B7B7B); font-size: 14px; }
+.fam-benefits { list-style: none; padding: 0; margin: 0 auto 24px; max-width: 860px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: left; }
+.fam-benefits li { display: flex; gap: 10px; background: #F7FAFA; border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--text-muted, #6B7B7B); line-height: 1.45; }
+.fam-benefits li span { font-size: 18px; line-height: 1.2; }
+.fam-benefits b { display: block; color: var(--text-dark, #1c2733); font-size: 14px; margin-bottom: 2px; }
+.fam-empty-cta { padding: 11px 26px; }
+
+.fam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.fam-card { background: #fff; border: 1px solid var(--border-color, #DCE6E6); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.fam-card-top { display: flex; align-items: center; gap: 12px; }
+.fam-card-name { font-size: 16px; font-weight: 700; color: var(--text-dark, #1c2733); }
+.fam-edit { margin-left: auto; width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: var(--text-muted, #6B7B7B); border: 1px solid var(--border-color, #DCE6E6); }
+.fam-edit:hover { color: #0B8FAC; border-color: #9FD3DE; background: #F3FAFB; }
+.fam-facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #F7FAFA; border-radius: 12px; padding: 10px 12px; }
+.fam-facts dt { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted, #6B7B7B); }
+.fam-facts dd { margin: 2px 0 0; font-size: 13.5px; color: var(--text-dark, #1c2733); }
+.fam-facts dd small { display: block; font-size: 12px; color: var(--text-muted, #6B7B7B); }
+.fam-next { font-weight: 700; color: #0B6F86; }
+.fam-none { color: var(--text-muted, #6B7B7B); }
+.fam-card-actions { display: flex; gap: 8px; margin-top: auto; }
+.fam-btn { flex: 1; text-align: center; padding: 9px 12px !important; font-size: 13px !important; }
+.fam-btn.is-disabled { opacity: .55; cursor: default; pointer-events: none; }
+.fam-card-add { border: 2px dashed #CFE3E7; align-items: center; justify-content: center; text-decoration: none; color: #0B6F86; min-height: 190px; gap: 4px; }
+.fam-card-add:hover { background: #F3FAFB; border-color: #9FD3DE; }
+.fam-plus { width: 44px; height: 44px; border-radius: 50%; background: #E6F4F7; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; margin-bottom: 4px; }
+.fam-card-add small { color: var(--text-muted, #6B7B7B); }
+
+.fam-note { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; font-size: 13px; color: var(--text-muted, #6B7B7B); }
+
+@media (max-width: 760px) {
+    .fam-holder { flex-wrap: wrap; }
+    .fam-holder-contact { margin-left: 68px; align-items: flex-start; text-align: left; }
+    .fam-benefits { grid-template-columns: 1fr; }
+    .fam-section-head { flex-wrap: wrap; align-items: flex-start; }
+}

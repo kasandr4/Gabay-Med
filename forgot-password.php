@@ -1,7 +1,7 @@
 <?php
 // forgot-password.php
-// Step 1 of "Forgot password?": the person enters the mobile number (their
-// login ID) or the email on their account. If that account has an email on
+// Step 1 of "Forgot password?": the person enters their username (their
+// login ID since 2026-09-27) or the email on their account. If that account has an email on
 // file, a 6-digit code is sent through Gmail (includes/mailer.php), then they
 // are taken to reset-password.php to enter the code and a new password.
 //
@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $throttled = count($_SESSION['reset_sends']) >= 3;
 
     if ($identifier === '') {
-        $errors[] = "Please enter your mobile number or email.";
+        $errors[] = "Please enter your username or email.";
     } elseif (strlen($identifier) > 100) {
         $errors[] = "That doesn't look right. Please check and try again.";
     } elseif ($throttled) {
@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = find_resettable_user($conn, $identifier);
 
         if (!$user) {
-            $devNote = 'no active account matches that mobile number/email.';
+            $devNote = 'no active account matches that username/email.';
         } elseif (!filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL)) {
             $devNote = 'that account has no valid email address on file.';
         }
@@ -168,7 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <h1 class="auth-headline">Locked out? <span>We'll get you back in.</span></h1>
             <p class="auth-subtext">
-                Enter your mobile number or email and we'll send a 6-digit code
+                Enter your username or email and we'll send a 6-digit code
                 to the email address on your account.
             </p>
         </div>
@@ -193,8 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <?= csrf_field() ?>
 
                     <div class="form-group">
-                        <label for="identifier">Mobile Number or Email</label>
-                        <input type="text" id="identifier" name="identifier" placeholder="09171234567 or you@gmail.com"
+                        <label for="identifier">Username or Email</label>
+                        <input type="text" id="identifier" name="identifier" placeholder="juan.delacruz or you@gmail.com"
                             value="<?= htmlspecialchars($_POST['identifier'] ?? '') ?>" required autofocus>
                     </div>
 
@@ -210,6 +210,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script src="assets/js/page-transitions.js"></script>
+    <!-- Red outline on empty / invalid fields (2026-09-30). -->
+    <script src="assets/js/form-validate.js" defer></script>
+    <!-- No zoom-in on phone inputs (2026-10-18). -->
+    <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
 </body>
 
 </html>

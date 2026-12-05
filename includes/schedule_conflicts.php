@@ -174,10 +174,14 @@ function find_schedule_conflicts_for_doctor(mysqli $conn, int $doctorId): array
          JOIN users p ON p.user_id = a.patient_id
          WHERE o.doctor_id = ?
            AND o.override_date >= CURDATE()
-           AND o.status NOT IN ('no_change', 'available')
+           AND o.status <> 'no_change'
            AND (
                 o.status IN ('emergency_leave', 'training', 'meeting', 'unavailable')
                 OR (o.status = 'half_day' AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
+                -- 2026-10-10: changed hours (available + new hours) also
+                -- leave out anyone booked outside them
+                OR (o.status = 'available' AND o.start_time IS NOT NULL AND o.end_time IS NOT NULL
+                    AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
            )
          ORDER BY a.slot_start ASC"
     );

@@ -227,15 +227,425 @@ function perform_save_override_for_date(mysqli $conn, int $doctorId, string $ove
     return count($conflicts);
 }
 
+/* ======================================================================
+ * Guided "Update Availability" flow (2026-10-10)
+ * ----------------------------------------------------------------------
+ * The doctor sets the leave AND decides what happens to every affected
+ * patient in one 3-step window (my-schedule.php + doctor-availability-
+ * wizard.js). The SYSTEM picks the new time (the doctor may switch it to
+ * another open slot) - patients are only told the result, never asked to
+ * choose, so two patients can never grab the same slot. Front desk is not
+ * involved: no staff notification, rescheduling stays the doctor's job.
+ *   plan_availability       - read only: who is affected + suggested slots
+ *   apply_availability_plan - saves the leave + moves/cancels, on Confirm
+ * ====================================================================== */
+
+const AW_STATUS_LABELS = [
+    'available'       => 'Changed hours',
+    'half_day'        => 'Half Day',
+    'emergency_leave' => 'Emergency Leave',
+    'training'        => 'Training',
+    'meeting'         => 'Meeting',
+    'unavailable'     => 'Unavailable',
+];
+
+/**
+ * Reads + validates the leave fields shared by plan/apply. Responds with
+ * a 422 on bad input, so callers can trust what comes back.
+ */
+function aw_read_override_input(): array
+{
+    $from = trim($_POST['date_from'] ?? '');
+    $to = trim($_POST['date_to'] ?? '');
+    $status = trim($_POST['status'] ?? '');
+    $start = trim($_POST['start_time'] ?? '');
+    $end = trim($_POST['end_time'] ?? '');
+    $reason = mb_substr(trim($_POST['reason'] ?? ''), 0, 255);
+    $notes = trim($_POST['notes'] ?? '');
+
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+        respond(['success' => false, 'error' => 'Please choose a start date.'], 422);
+    }
+    if ($to === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $to = $from;
+    }
+    if ($from < date('Y-m-d')) {
+        respond(['success' => false, 'error' => "You can't change availability for a past date."], 422);
+    }
+    if ($to < $from) {
+        respond(['success' => false, 'error' => "The end date can't be before the start date."], 422);
+    }
+    if ((strtotime($to) - strtotime($from)) / 86400 + 1 > 31) {
+        respond(['success' => false, 'error' => 'Please keep it to 31 days or less at a time.'], 422);
+    }
+    if (!isset(AW_STATUS_LABELS[$status])) {
+        respond(['success' => false, 'error' => 'Please choose a status.'], 422);
+    }
+
+    $statusesWithHours = ['available', 'half_day', 'training', 'meeting'];
+    if (in_array($status, $statusesWithHours, true)) {
+        if ($start === '' || $end === '') {
+            respond(['success' => false, 'error' => 'Please set the start and end time.'], 422);
+        }
+        if ($end <= $start) {
+            respond(['success' => false, 'error' => 'The end time must be later than the start time.'], 422);
+        }
+    } else {
+        $start = '';
+        $end = '';
+    }
+
+    return [
+        'from' => $from,
+        'to' => $to,
+        'status' => $status,
+        'start' => $start === '' ? null : $start,
+        'end' => $end === '' ? null : $end,
+        'reason' => $reason,
+        'notes' => $notes,
+    ];
+}
+
+/** Every active appointment the proposed leave would leave without a doctor. */
+function aw_affected_for_override(mysqli $conn, int $doctorId, array $o): array
+{
+    $rows = [];
+    $cursor = new DateTime($o['from']);
+    $end = new DateTime($o['to']);
+    while ($cursor <= $end) {
+        // "Change my hours" (available + new hours) leaves out anyone
+        // booked outside those hours - same check as half_day.
+        $checkStatus = $o['status'] === 'available' ? 'half_day' : $o['status'];
+        foreach (find_conflicting_appointments_for_override($conn, $doctorId, $cursor->format('Y-m-d'), $checkStatus, $o['start'], $o['end']) as $c) {
+            $rows[] = [
+                'appointment_id' => (int) $c['appointment_id'],
+                'patient_id'     => (int) $c['patient_id'],
+                'patient_name'   => trim($c['first_name'] . ' ' . $c['last_name']),
+                'phone'          => $c['phone_number'] ?? '',
+                'slot_start'     => $c['slot_start'],
+                'reason'         => $o['reason'] !== '' ? $o['reason'] : AW_STATUS_LABELS[$o['status']],
+            ];
+        }
+        $cursor->modify('+1 day');
+    }
+    return $rows;
+}
+
+/** The doctor's already-saved conflicts (for "Resolve now"). */
+function aw_affected_existing(mysqli $conn, int $doctorId): array
+{
+    $rows = [];
+    foreach (find_schedule_conflicts_for_doctor($conn, $doctorId) as $c) {
+        $rows[] = [
+            'appointment_id' => (int) $c['appointment_id'],
+            'patient_id'     => (int) $c['patient_id'],
+            'patient_name'   => trim($c['patient_first'] . ' ' . $c['patient_last']),
+            'phone'          => $c['phone_number'] ?? '',
+            'slot_start'     => $c['slot_start'],
+            'reason'         => ($c['override_reason'] ?? '') !== '' ? $c['override_reason'] : (AW_STATUS_LABELS[$c['override_status']] ?? 'Doctor unavailable'),
+        ];
+    }
+    return $rows;
+}
+
+/**
+ * Open, bookable slots for this doctor from $searchFrom for $days days,
+ * skipping Sundays, off-duty days, booked/past slots and the dates in
+ * [$skipFrom, $skipTo] (the leave being planned, not saved yet).
+ * @return array<string, array{label:string, capacity:?int, slots:string[]}>
+ */
+function aw_open_slots(mysqli $conn, int $doctorId, string $searchFrom, int $days, ?string $skipFrom, ?string $skipTo): array
+{
+    $departmentId = get_doctor_department_id($conn, $doctorId);
+    $duration = $departmentId !== null ? get_department_duration_minutes($conn, $departmentId) : 30;
+    $windowEnd = date('Y-m-d', strtotime($searchFrom . " +{$days} days"));
+
+    $booked = [];
+    $perDay = [];
+    $stmt = $conn->prepare(
+        "SELECT slot_start FROM appointments
+         WHERE doctor_id = ? AND status IN ('pending', 'confirmed', 'completed')
+           AND slot_start >= ? AND slot_start < ?"
+    );
+    $stmt->bind_param("iss", $doctorId, $searchFrom, $windowEnd);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    while ($r = $res->fetch_assoc()) {
+        $booked[$r['slot_start']] = true;
+        $d = substr($r['slot_start'], 0, 10);
+        $perDay[$d] = ($perDay[$d] ?? 0) + 1;
+    }
+    $stmt->close();
+
+    $now = time();
+    $out = [];
+    $cursor = new DateTime($searchFrom);
+    for ($i = 0; $i < $days; $i++, $cursor->modify('+1 day')) {
+        if ($cursor->format('N') == 7) continue;
+        $date = $cursor->format('Y-m-d');
+        if ($skipFrom !== null && $date >= $skipFrom && $date <= $skipTo) continue;
+
+        $sched = resolve_effective_schedule($conn, $doctorId, $date);
+        if (!$sched['on_duty'] || !$sched['start'] || !$sched['end']) continue;
+
+        $capacity = $sched['max_patients'] ? max(0, (int) $sched['max_patients'] - ($perDay[$date] ?? 0)) : null;
+        if ($capacity === 0) continue;
+
+        $slots = [];
+        foreach (get_clinic_time_slots($duration, $sched['start'], $sched['end']) as $t) {
+            $dt = "$date $t";
+            if (isset($booked[$dt]) || strtotime($dt) <= $now) continue;
+            $slots[] = $dt;
+        }
+        if ($slots) {
+            $out[$date] = ['label' => date('D, M j', strtotime($date)), 'capacity' => $capacity, 'slots' => $slots];
+        }
+    }
+    return $out;
+}
+
+/**
+ * Gives each appointment (earliest first) the earliest open day that
+ * still has room, at the time closest to the original one. Never gives
+ * the same slot twice and respects each day's patient limit.
+ */
+function aw_suggest(array $appointments, array $open): array
+{
+    $suggested = [];
+    foreach ($appointments as $a) {
+        $pref = slot_minutes_since_midnight(substr($a['slot_start'], 11, 5));
+        $pick = null;
+        foreach ($open as $date => &$day) {
+            if ($day['capacity'] !== null && $day['capacity'] <= 0) continue;
+            if (!$day['slots']) continue;
+            $best = null;
+            foreach ($day['slots'] as $idx => $s) {
+                $diff = abs(slot_minutes_since_midnight(substr($s, 11, 5)) - $pref);
+                if ($best === null || $diff < $best[0]) $best = [$diff, $idx];
+            }
+            $pick = $day['slots'][$best[1]];
+            array_splice($day['slots'], $best[1], 1);
+            if ($day['capacity'] !== null) $day['capacity']--;
+            break;
+        }
+        unset($day);
+        $suggested[$a['appointment_id']] = $pick;
+    }
+    return $suggested;
+}
+
+function aw_when(string $dt): string
+{
+    return date('M j, Y \a\t g:i A', strtotime($dt));
+}
+
+function aw_notify(mysqli $conn, int $patientId, string $message): void
+{
+    if (mb_strlen($message) > 255) {
+        $message = mb_substr($message, 0, 252) . '...';
+    }
+    create_notification($conn, $patientId, $message, 'dashboard.php');
+}
+
 switch ($action) {
 
     // ------------------------------------------------------------
-    // Look up this doctor's own override + active-appointment count
-    // for an arbitrary date. Used so the header-level "Update
-    // Availability" button (not tied to any specific day row) still
-    // shows correct prefilled data / warnings even for a date outside
-    // whichever week is currently on screen.
+    // Step 2 data for the guided flow. mode=plan checks a leave that
+    // is NOT saved yet; mode=resolve lists the patients from leave
+    // that was saved earlier with "handle patients later".
     // ------------------------------------------------------------
+    case 'plan_availability': {
+            require_once '../includes/system_settings.php';
+            $mode = ($_POST['mode'] ?? 'plan') === 'resolve' ? 'resolve' : 'plan';
+            $lookahead = get_setting_int($conn, 'reschedule_lookahead_days', 15);
+
+            if ($mode === 'plan') {
+                $o = aw_read_override_input();
+                $affected = aw_affected_for_override($conn, $doctorId, $o);
+                $searchFrom = date('Y-m-d', strtotime($o['to'] . ' +1 day'));
+                $open = aw_open_slots($conn, $doctorId, $searchFrom, $lookahead, $o['from'], $o['to']);
+            } else {
+                $affected = aw_affected_existing($conn, $doctorId);
+                // From tomorrow - a same-day move is too short notice.
+                $searchFrom = date('Y-m-d', strtotime('+1 day'));
+                $open = aw_open_slots($conn, $doctorId, $searchFrom, $lookahead, null, null);
+            }
+
+            $suggested = aw_suggest($affected, $open);
+
+            $appointments = [];
+            foreach ($affected as $a) {
+                $s = $suggested[$a['appointment_id']] ?? null;
+                $appointments[] = [
+                    'appointment_id'  => $a['appointment_id'],
+                    'patient_name'    => $a['patient_name'],
+                    'phone'           => $a['phone'],
+                    'slot_start'      => $a['slot_start'],
+                    'slot_label'      => date('D, M j · g:i A', strtotime($a['slot_start'])),
+                    'reason'          => $a['reason'],
+                    'suggested'       => $s,
+                    'suggested_label' => $s ? date('D, M j · g:i A', strtotime($s)) : null,
+                ];
+            }
+
+            $openList = [];
+            foreach ($open as $date => $day) {
+                $openList[] = [
+                    'date'     => $date,
+                    'label'    => $day['label'],
+                    'capacity' => $day['capacity'],
+                    'slots'    => array_map(fn($s) => ['value' => $s, 'label' => date('g:i A', strtotime($s))], $day['slots']),
+                ];
+            }
+
+            respond([
+                'success'        => true,
+                'mode'           => $mode,
+                'appointments'   => $appointments,
+                'open_days'      => $openList,
+                'lookahead_days' => $lookahead,
+            ]);
+        }
+
+        // ------------------------------------------------------------
+        // Confirm button. Saves the leave (plan mode), then carries out
+        // each patient decision: move (system/doctor-chosen slot, patient
+        // told the new time), cancel (patient told the reason) or later
+        // (stays in the reminder on My Schedule).
+        // ------------------------------------------------------------
+    case 'apply_availability_plan': {
+            $mode = ($_POST['mode'] ?? 'plan') === 'resolve' ? 'resolve' : 'plan';
+            $decisionsRaw = json_decode($_POST['decisions'] ?? '[]', true);
+            $decisions = [];
+            if (is_array($decisionsRaw)) {
+                foreach ($decisionsRaw as $d) {
+                    $id = (int) ($d['appointment_id'] ?? 0);
+                    $act = $d['action'] ?? 'later';
+                    if ($id > 0 && in_array($act, ['move', 'cancel', 'later'], true)) {
+                        $decisions[$id] = [
+                            'action' => $act,
+                            'slot'   => trim((string) ($d['slot_start'] ?? '')),
+                            'reason' => mb_substr(trim((string) ($d['cancel_reason'] ?? '')), 0, 500),
+                        ];
+                    }
+                }
+            }
+
+            // Cancelling always needs a reason - the patient sees it.
+            foreach ($decisions as $d) {
+                if ($d['action'] === 'cancel' && $d['reason'] === '') {
+                    respond(['success' => false, 'error' => 'Please give a reason for every cancelled appointment - the patient will see it.'], 422);
+                }
+                if ($d['action'] === 'move' && $d['slot'] === '') {
+                    respond(['success' => false, 'error' => 'Please pick a new time for every patient you are moving.'], 422);
+                }
+            }
+
+            $daysSaved = 0;
+            if ($mode === 'plan') {
+                $o = aw_read_override_input();
+                // Worked out BEFORE saving, so it's exactly the list the
+                // doctor saw in step 2.
+                $affected = aw_affected_for_override($conn, $doctorId, $o);
+
+                $conn->begin_transaction();
+                try {
+                    $stmt = $conn->prepare(
+                        "INSERT INTO doctor_schedule_overrides
+                            (doctor_id, override_date, status, start_time, end_time, reason, notes, created_by)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE
+                            status = VALUES(status), start_time = VALUES(start_time), end_time = VALUES(end_time),
+                            reason = VALUES(reason), notes = VALUES(notes), created_by = VALUES(created_by)"
+                    );
+                    $cursor = new DateTime($o['from']);
+                    $end = new DateTime($o['to']);
+                    while ($cursor <= $end) {
+                        $dateStr = $cursor->format('Y-m-d');
+                        $stmt->bind_param("issssssi", $doctorId, $dateStr, $o['status'], $o['start'], $o['end'], $o['reason'], $o['notes'], $doctorId);
+                        $stmt->execute();
+                        $daysSaved++;
+                        $cursor->modify('+1 day');
+                    }
+                    $stmt->close();
+                    $conn->commit();
+                } catch (Exception $e) {
+                    $conn->rollback();
+                    respond(['success' => false, 'error' => 'Something went wrong while saving your availability. Nothing was changed.'], 500);
+                }
+            } else {
+                $affected = aw_affected_existing($conn, $doctorId);
+            }
+
+            $doctorName = findDoctorName($conn, $doctorId);
+            $moved = [];
+            $cancelled = [];
+            $later = [];
+            $failed = [];
+
+            foreach ($affected as $a) {
+                $id = $a['appointment_id'];
+                $d = $decisions[$id] ?? ['action' => 'later', 'slot' => '', 'reason' => ''];
+                $oldWhen = aw_when($a['slot_start']);
+
+                if ($d['action'] === 'move') {
+                    $r = perform_doctor_reschedule($conn, $id, $doctorId, $d['slot'], $a['reason']);
+                    if ($r['success']) {
+                        aw_notify($conn, $a['patient_id'], "Your appointment with Dr. {$doctorName} on {$oldWhen} has been moved to " . aw_when($r['new_slot_start']) . " because the doctor is not available at the original time. Please come at the new time.");
+                        $moved[] = ['patient_name' => $a['patient_name'], 'from' => $oldWhen, 'to' => aw_when($r['new_slot_start'])];
+                        continue;
+                    }
+                    // Slot was taken in the meantime - stays booked and in
+                    // the reminder, so the doctor can pick another time.
+                    $failed[] = ['patient_name' => $a['patient_name'], 'from' => $oldWhen, 'error' => $r['error']];
+                    if ($mode === 'plan') {
+                        aw_notify($conn, $a['patient_id'], "Dr. {$doctorName} is not available for your appointment on {$oldWhen}. Please don't come in at that time - you will be sent your new schedule soon.");
+                    }
+                    continue;
+                } elseif ($d['action'] === 'cancel') {
+                    $stmt = $conn->prepare(
+                        "UPDATE appointments SET status = 'cancelled', cancellation_reason = ?
+                         WHERE appointment_id = ? AND doctor_id = ? AND status IN ('pending', 'confirmed')"
+                    );
+                    $stmt->bind_param("sii", $d['reason'], $id, $doctorId);
+                    $stmt->execute();
+                    $ok = $stmt->affected_rows > 0;
+                    $stmt->close();
+                    if ($ok) {
+                        aw_notify($conn, $a['patient_id'], "Your appointment with Dr. {$doctorName} on {$oldWhen} was cancelled. Reason: " . rtrim($d['reason'], '. ') . ". Please book a new appointment.");
+                        $cancelled[] = ['patient_name' => $a['patient_name'], 'from' => $oldWhen];
+                        continue;
+                    }
+                    $failed[] = ['patient_name' => $a['patient_name'], 'from' => $oldWhen, 'error' => 'That appointment is no longer active.'];
+                    continue;
+                }
+
+                // "Later": still booked; listed in the reminder at the top
+                // of My Schedule. On a brand-new leave the patient gets a
+                // heads-up now and their new time once the doctor moves it.
+                if ($mode === 'plan') {
+                    aw_notify($conn, $a['patient_id'], "Dr. {$doctorName} is not available for your appointment on {$oldWhen}. Please don't come in at that time - you will be sent your new schedule soon.");
+                }
+                $later[] = ['patient_name' => $a['patient_name'], 'from' => $oldWhen];
+            }
+
+            respond([
+                'success'    => true,
+                'days_saved' => $daysSaved,
+                'moved'      => $moved,
+                'cancelled'  => $cancelled,
+                'later'      => $later,
+                'failed'     => $failed,
+            ]);
+        }
+
+        // ------------------------------------------------------------
+        // Look up this doctor's own override + active-appointment count
+        // for an arbitrary date. Used so the header-level "Update
+        // Availability" button (not tied to any specific day row) still
+        // shows correct prefilled data / warnings even for a date outside
+        // whichever week is currently on screen.
+        // ------------------------------------------------------------
     case 'get_override': {
             $lookupDate = trim($_POST['override_date'] ?? '');
             if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $lookupDate)) {
@@ -317,7 +727,7 @@ switch ($action) {
             // ("outside this window" is undefined without a window) -
             // just report nothing yet rather than erroring, since the
             // doctor is still mid-typing the hours in this case.
-            if ($status === 'half_day' && (!$startTime || !$endTime)) {
+            if (in_array($status, ['half_day', 'available'], true) && (!$startTime || !$endTime)) {
                 respond(['success' => true, 'count' => 0, 'appointments' => []]);
             }
 
@@ -336,7 +746,10 @@ switch ($action) {
             $end = new DateTime($dateTo);
             while ($cursor <= $end) {
                 $dateStr = $cursor->format('Y-m-d');
-                $conflicts = find_conflicting_appointments_for_override($conn, $doctorId, $dateStr, $status, $startTime, $endTime);
+                // available + new hours: anyone booked outside them is
+                // affected, same as half_day (guided flow, 2026-10-10).
+                $checkStatus = ($status === 'available' && $startTime && $endTime) ? 'half_day' : $status;
+                $conflicts = find_conflicting_appointments_for_override($conn, $doctorId, $dateStr, $checkStatus, $startTime, $endTime);
                 foreach ($conflicts as $c) {
                     $preview[] = [
                         'patient_name' => trim($c['first_name'] . ' ' . $c['last_name']),

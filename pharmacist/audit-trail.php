@@ -11,6 +11,12 @@
 // really is "show me everything for this user/date range", not just one
 // module at a time.
 //
+// STOCK BEFORE / AFTER (2026-09-29, panel revision; columns from
+// 046_dispense_stock_before_after.sql): the Dispensing tab shows the
+// medicine's total stock before and after each row, e.g. 101 -> 89 for 12
+// PCS. Recorded from that migration on; older rows show "-". Batch shows
+// the system's STK-##### reference, and PCS is never written "PCSs".
+//
 // DISPENSE LOG MERGED IN (2026-09-06): the Dispensing tab now reads from
 // medicine_exit_log directly instead of audit_log, absorbing what used
 // to be the separate pharmacist/dispense-log.php page (that file and its
@@ -43,8 +49,10 @@ require_once '../config/db.php';
 $allowedModules = [
     'inventory' => 'Inventory',
     'medicine_catalog' => 'Medicine Catalog',
+    'medicine_pricing' => 'Medicine Pricing',
     'prescribing' => 'Prescribing',
     'dispensing' => 'Dispensing',
+    'restocks' => 'Restocks',
     'reports' => 'Reports',
 ];
 
@@ -56,14 +64,129 @@ if ($tab !== 'all' && !array_key_exists($tab, $allowedModules)) {
 $fromDate = trim($_GET['from'] ?? '');
 $toDate = trim($_GET['to'] ?? '');
 $search = trim($_GET['search'] ?? '');
+
+// "Void" wording (2026-10-05, panel revision): what each stored action is
+// CALLED on this page. A prescription line the pharmacy couldn't give reads
+// "Not Available" when the medicine isn't in the catalog
+// (prescription_line_voided) and "Out of Stock" when it is in the catalog but
+// none is left or only expired stock remains (prescription_line_out_of_stock,
+// includes/rx_stock_log.php). Display only - stored audit records are never
+// edited. Anything not listed reads as its name with spaces.
+const AUDIT_ACTION_LABELS = [
+    'prescription_line_voided' => 'Not Available',
+    'prescription_line_out_of_stock' => 'Out of Stock',
+    // 2026-10-15: the pharmacy closed the line as Out of Stock (060_rx_out_of_stock.sql).
+    'prescription_line_marked_out_of_stock' => 'Marked Out of Stock',
+];
+function audit_action_label(string $action): string
+{
+    return AUDIT_ACTION_LABELS[$action] ?? ucwords(str_replace('_', ' ', $action));
+}
+/** Older entries said "voided" (and showed "\u2014" for the dash). */
+function audit_details_display(string $action, string $details): string
+{
+    $details = str_replace(['\\u2014', '\u2014'], '—', $details);
+    if ($action === 'prescription_line_voided') {
+        $details = preg_replace('/\bvoided\b/i', 'marked Not Available', $details);
+    }
+    // Readable wording for older entries (2026-10-16, pharmacy portal fixes):
+    //   "to staff user 36"  -> "to Juan Rogers" (the count batch log only kept the id)
+    //   "6 line(s)", "1 item(s)", "2 unit(s)" -> "6 lines", "1 item", "2 units"
+    //   "12 Piece"          -> "12 PCS" (the pharmacy's unit word)
+    $details = preg_replace_callback('/\bstaff user (\d+)\b/', function ($m) {
+        return audit_user_name((int) $m[1]) ?? 'a staff account that was since removed (#' . $m[1] . ')';
+    }, $details);
+    $details = preg_replace_callback('/\b(\d[\d,]*) (\w+)\(s\)/', function ($m) {
+        return $m[1] . ' ' . ($m[1] === '1' ? $m[2] : $m[2] . 's');
+    }, $details);
+    $details = preg_replace('/\b(\d[\d,]*) Pieces?\b/', '$1 PCS', $details);
+    return $details;
+}
+/** "Juan Rogers" for a user id, cached per request; null if not found. */
+function audit_user_name(int $userId): ?string
+{
+    global $conn;
+    static $cache = [];
+    if (!array_key_exists($userId, $cache)) {
+        $st = $conn->prepare("SELECT CONCAT(first_name, ' ', last_name) AS n FROM users WHERE user_id = ?");
+        $st->bind_param('i', $userId);
+        $st->execute();
+        $cache[$userId] = $st->get_result()->fetch_assoc()['n'] ?? null;
+        $st->close();
+    }
+    return $cache[$userId];
+}
+/** Actions whose LABEL matches the search ("not available", "out of stock"). */
+function audit_actions_matching_label(string $search): array
+{
+    $hits = [];
+    foreach (AUDIT_ACTION_LABELS as $action => $label) {
+        if ($search !== '' && stripos($label, $search) !== false) {
+            $hits[] = $action;
+        }
+    }
+    return $hits;
+}
 $datePattern = '/^\d{4}-\d{2}-\d{2}$/';
 if ($fromDate !== '' && !preg_match($datePattern, $fromDate)) $fromDate = '';
 if ($toDate !== '' && !preg_match($datePattern, $toDate)) $toDate = '';
 
 $rows = [];
 $dispenseRows = [];
+$batchRows = [];
 
-if ($tab === 'dispensing') {
+if ($tab === 'restocks') {
+    // One row per restock EVENT (Record Stock Batch submit, PR/PO
+    // receive-confirm, or bulk import confirm), not one row per medicine
+    // lot -- that's what distinguishes this from the per-lot detail
+    // medicine_batches already gives on the Dispensing tab's FEFO column.
+    // Approver is read live from purchase_requests via source_ref_id,
+    // never duplicated onto restock_batches -- see migrations/
+    // 033_restock_batches.sql's header comment.
+    $sql = "SELECT rb.restock_batch_id, rb.restock_no, rb.source_type, rb.source_ref_id, rb.restocked_at,
+                   COALESCE(CONCAT(u.first_name, ' ', u.last_name), '(legacy staff record)') AS added_by_name,
+                   COUNT(mb.batch_id) AS item_count,
+                   COALESCE(SUM(mb.units_received), 0) AS total_units,
+                   pr.pr_no, pr.approved_by_name AS pr_approved_by_name, pr.approved_at AS pr_approved_at,
+                   po.po_no
+            FROM restock_batches rb
+            LEFT JOIN users u ON u.user_id = rb.added_by
+            LEFT JOIN medicine_batches mb ON mb.restock_batch_id = rb.restock_batch_id
+            LEFT JOIN purchase_requests pr ON rb.source_type = 'pr' AND pr.pr_id = rb.source_ref_id
+            LEFT JOIN purchase_orders po ON rb.source_type = 'po' AND po.po_id = rb.source_ref_id
+            WHERE 1=1";
+    $types = '';
+    $params = [];
+    if ($search !== '') {
+        $sql .= " AND (CONCAT(u.first_name,' ',u.last_name) LIKE ? OR rb.restock_no LIKE ?
+                        OR pr.pr_no LIKE ? OR po.po_no LIKE ? OR pr.approved_by_name LIKE ?)";
+        $like = '%' . $search . '%';
+        $types .= 'sssss';
+        array_push($params, $like, $like, $like, $like, $like);
+    }
+    if ($fromDate !== '') {
+        $sql .= ' AND rb.restocked_at >= ?';
+        $types .= 's';
+        $params[] = $fromDate . ' 00:00:00';
+    }
+    if ($toDate !== '') {
+        $sql .= ' AND rb.restocked_at <= ?';
+        $types .= 's';
+        $params[] = $toDate . ' 23:59:59';
+    }
+    $sql .= ' GROUP BY rb.restock_batch_id ORDER BY rb.restocked_at DESC, rb.restock_batch_id DESC LIMIT 500';
+
+    $stmt = $conn->prepare($sql);
+    if ($types !== '') {
+        $stmt->bind_param($types, ...$params);
+    }
+    $stmt->execute();
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $batchRows[] = $row;
+    }
+    $stmt->close();
+} elseif ($tab === 'dispensing') {
     // Per-batch dispensing detail, absorbed from the former
     // pharmacist/dispense-log.php. LEFT JOINs both possible sources
     // (outpatient prescription / confinement discharge medication) to
@@ -82,6 +205,7 @@ if ($tab === 'dispensing') {
     // "(legacy staff record)" via the COALESCE below instead of silently
     // dropping the row or misattributing it.
     $sql = "SELECT mel.scanned_at, im.name AS medicine, im.unit, mel.units_deducted AS quantity,
+                   mel.stock_before, mel.stock_after,
                    COALESCE(CONCAT(u.first_name, ' ', u.last_name), '(legacy staff record)') AS staff_name,
                    mel.batch_id, mb.batch_no, mb.expiry_date,
                    mel.prescription_id, mel.confinement_discharge_medication_id,
@@ -136,7 +260,7 @@ if ($tab === 'dispensing') {
             FROM audit_log a
             LEFT JOIN users u ON u.user_id = a.user_id
             LEFT JOIN users pat ON pat.user_id = a.patient_id
-            WHERE a.module IN ('inventory', 'medicine_catalog', 'prescribing', 'dispensing', 'reports')";
+            WHERE a.module IN ('inventory', 'medicine_catalog', 'medicine_pricing', 'prescribing', 'dispensing', 'reports')";
     $types = '';
     $params = [];
     if ($tab !== 'all') {
@@ -155,7 +279,9 @@ if ($tab === 'dispensing') {
         $params[] = $toDate . ' 23:59:59';
     }
     if ($search !== '') {
-        $sql .= " AND (a.action LIKE ? OR a.details LIKE ? OR a.module LIKE ?
+        $labelHits = audit_actions_matching_label($search);
+        $sql .= " AND (a.action LIKE ? OR a.details LIKE ? OR a.module LIKE ?"
+            . ($labelHits ? " OR a.action IN ('" . implode("','", array_map(fn($a) => preg_replace('/[^a-z_]/', '', $a), $labelHits)) . "')" : '') . "
                         OR CONCAT(u.first_name, ' ', u.last_name) LIKE ?
                         OR CONCAT(pat.first_name, ' ', pat.last_name) LIKE ?)";
         $like = '%' . $search . '%';
@@ -208,6 +334,15 @@ function auditTrailUrl($overrides = [])
             gap: 4px;
             margin-bottom: 20px;
             border-bottom: 1px solid var(--border);
+            /* 2026-10-18: on smaller screens the tabs scroll sideways
+               instead of running off the page. */
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .rp-tabs::-webkit-scrollbar {
+            display: none;
         }
 
         .rp-tab {
@@ -224,6 +359,8 @@ function auditTrailUrl($overrides = [])
             border-bottom: 2px solid transparent;
             text-decoration: none;
             display: inline-block;
+            flex: none;
+            white-space: nowrap;
         }
 
         .rp-tab.is-active {
@@ -254,7 +391,7 @@ function auditTrailUrl($overrides = [])
             <section class="card">
                 <form method="get" class="toolbar-filters audit-toolbar">
                     <input type="hidden" name="tab" value="<?php echo htmlspecialchars($tab); ?>">
-                    <input class="filter-select" type="search" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : 'Search user, patient, action, or details'; ?>">
+                    <input class="filter-select" type="search" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-muted);">
                         From
                         <input class="filter-select" type="date" name="from" value="<?php echo htmlspecialchars($fromDate); ?>" aria-label="From date">
@@ -268,7 +405,82 @@ function auditTrailUrl($overrides = [])
                 </form>
             </section>
 
-            <?php if ($tab === 'dispensing'): ?>
+            <?php if ($tab === 'restocks'): ?>
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Restock Batches</h2><span class="card-subtitle"><?php echo count($batchRows); ?> batch<?php echo count($batchRows) === 1 ? '' : 'es'; ?>, newest first</span>
+                        </div>
+                    </div>
+                    <?php if (empty($batchRows)): ?>
+                        <div class="empty-state">
+                            <p>No restock batches match the current filters.</p>
+                        </div>
+                    <?php else: ?>
+                        <div class="table-wrap">
+                            <table class="data-table audit-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date / Time</th>
+                                        <th>Restock #</th>
+                                        <th>Added By</th>
+                                        <th>Source</th>
+                                        <th>Items</th>
+                                        <th>Total Units</th>
+                                        <th>Approved By</th>
+                                        <th>Report</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($batchRows as $row): ?>
+                                        <?php
+                                        switch ($row['source_type']) {
+                                            case 'pr':
+                                                $sourceLabel = $row['pr_no'] ?: ('PR #' . $row['source_ref_id']);
+                                                $reportUrl = 'print-purchase-request.php?pr_id=' . (int) $row['source_ref_id'];
+                                                break;
+                                            case 'po':
+                                                $sourceLabel = $row['po_no'] ?: ('PO #' . $row['source_ref_id']);
+                                                $reportUrl = 'print-purchase-order.php?po_id=' . (int) $row['source_ref_id'];
+                                                break;
+                                            case 'import':
+                                                $sourceLabel = 'Bulk Import';
+                                                $reportUrl = 'print-restock-batch.php?restock_batch_id=' . (int) $row['restock_batch_id'];
+                                                break;
+                                            default:
+                                                $sourceLabel = 'Manual';
+                                                $reportUrl = 'print-restock-batch.php?restock_batch_id=' . (int) $row['restock_batch_id'];
+                                        }
+                                        // Approved By only means anything for a PR-sourced batch -
+                                        // hidden entirely (not just blank) for manual/import/PO, per
+                                        // the earlier design decision to not show an empty column.
+                                        ?>
+                                        <tr>
+                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['restocked_at']))); ?></td>
+                                            <td><?php echo htmlspecialchars($row['restock_no']); ?></td>
+                                            <td><?php echo htmlspecialchars($row['added_by_name']); ?></td>
+                                            <td><?php echo htmlspecialchars($sourceLabel); ?></td>
+                                            <td><?php echo (int) $row['item_count']; ?></td>
+                                            <td><?php echo (int) $row['total_units']; ?></td>
+                                            <td>
+                                                <?php if ($row['source_type'] === 'pr' && $row['pr_approved_by_name']): ?>
+                                                    <?php echo htmlspecialchars($row['pr_approved_by_name']); ?>
+                                                    <?php if ($row['pr_approved_at']): ?>
+                                                        <small>(<?php echo htmlspecialchars(date('M j, Y', strtotime($row['pr_approved_at']))); ?>)</small>
+                                                    <?php endif; ?>
+                                                <?php else: ?>
+                                                    &mdash;
+                                                <?php endif; ?>
+                                            </td>
+                                            <td><a class="btn btn-secondary btn-sm" href="<?php echo htmlspecialchars($reportUrl); ?>" target="_blank" rel="noopener">View</a></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            <?php elseif ($tab === 'dispensing'): ?>
                 <section class="card">
                     <div class="card-header">
                         <div>
@@ -286,7 +498,9 @@ function auditTrailUrl($overrides = [])
                                     <tr>
                                         <th>Date / Time</th>
                                         <th>Medicine</th>
+                                        <th>Stock Before</th>
                                         <th>Quantity</th>
+                                        <th>Stock After</th>
                                         <th>Patient</th>
                                         <th>Dispensed By</th>
                                         <th>Source</th>
@@ -308,13 +522,15 @@ function auditTrailUrl($overrides = [])
                                         <tr>
                                             <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['scanned_at']))); ?></td>
                                             <td><?php echo htmlspecialchars($row['medicine']); ?></td>
-                                            <td><?php echo (int) $row['quantity']; ?> <?php echo htmlspecialchars($row['unit']); ?><?php echo (int) $row['quantity'] === 1 ? '' : 's'; ?></td>
+                                            <td><?php echo $row['stock_before'] !== null ? number_format((int) $row['stock_before']) : '—'; ?></td>
+                                            <td>&minus;<?php echo (int) $row['quantity']; ?> <?php echo htmlspecialchars($row['unit']); ?><?php echo ((int) $row['quantity'] === 1 || strcasecmp((string) $row['unit'], 'PCS') === 0) ? '' : 's'; ?></td>
+                                            <td><?php echo $row['stock_after'] !== null ? '<strong>' . number_format((int) $row['stock_after']) . '</strong>' : '—'; ?></td>
                                             <td><?php echo $patientName !== '' ? htmlspecialchars($patientName) : '—'; ?></td>
                                             <td><?php echo htmlspecialchars($row['staff_name']); ?></td>
                                             <td><?php echo htmlspecialchars($source); ?></td>
                                             <td>
                                                 <?php if ($row['batch_id'] !== null): ?>
-                                                    <?php echo htmlspecialchars($row['batch_no'] ?: ('BATCH-' . $row['batch_id'])); ?>
+                                                    <?php echo htmlspecialchars('STK-' . str_pad((string) $row['batch_id'], 5, '0', STR_PAD_LEFT)); ?>
                                                     <?php if ($row['expiry_date']): ?>
                                                         <small>(expires <?php echo htmlspecialchars(date('M j, Y', strtotime($row['expiry_date']))); ?>)</small>
                                                     <?php endif; ?>
@@ -357,11 +573,11 @@ function auditTrailUrl($overrides = [])
                                         <tr>
                                             <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['logged_at']))); ?></td>
                                             <td><?php echo htmlspecialchars($row['user_name'] ?: ('User #' . $row['user_id'])); ?><small><?php echo htmlspecialchars(ucfirst($row['user_role'])); ?></small></td>
-                                            <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $row['action']))); ?></td>
+                                            <td><?php echo htmlspecialchars(audit_action_label($row['action'])); ?></td>
                                             <?php if ($tab === 'all'): ?>
                                                 <td><span class="audit-module-pill"><?php echo htmlspecialchars($allowedModules[$row['module']] ?? $row['module']); ?></span></td>
                                             <?php endif; ?>
-                                            <td><?php echo htmlspecialchars($row['details'] ?? ''); ?></td>
+                                            <td><?php echo htmlspecialchars(audit_details_display($row['action'], (string) ($row['details'] ?? ''))); ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>

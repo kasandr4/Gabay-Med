@@ -11,6 +11,7 @@
 
 require_once __DIR__ . '/../../includes/notifications.php';
 require_once __DIR__ . '/../../includes/sidebar_collapse.php';
+require_once __DIR__ . '/../../includes/surgery.php';
 
 // Fetch unread notification count for the bell badge.
 // $conn is expected to already be available (every page including this
@@ -25,21 +26,34 @@ $doctorFirstName = $_SESSION['first_name'] ?? '';
 $doctorLastName = $_SESSION['last_name'] ?? '';
 $doctorFullName = "Dr. " . $doctorFirstName . " " . $doctorLastName;
 $doctorInitial = strtoupper(substr($doctorFirstName, 0, 1));
-$doctorSpecialty = $_SESSION['specialty'] ?? 'Internal Medicine';
+// The doctor's real department under their name (2026-10-16): sign-in never
+// set $_SESSION['specialty'], so every doctor used to show "Internal Medicine".
+$doctorSpecialty = $_SESSION['specialty'] ?? '';
+if ($doctorSpecialty === '' && isset($conn) && isset($_SESSION['user_id'])) {
+    $deptStmt = $conn->prepare("SELECT d.department_name FROM users u JOIN departments d ON d.department_id = u.department_id WHERE u.user_id = ?");
+    $deptUid = (int) $_SESSION['user_id'];
+    $deptStmt->bind_param('i', $deptUid);
+    $deptStmt->execute();
+    $doctorSpecialty = (string) ($deptStmt->get_result()->fetch_row()[0] ?? '');
+    $deptStmt->close();
+}
+if ($doctorSpecialty === '') {
+    $doctorSpecialty = 'Doctor';
+}
 
 // Navigation structure with grouped sections
 $navigation = [
     'main' => [
         'title' => 'Main',
         'items' => [
-            ['key' => 'dashboard', 'label' => 'Dashboard', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
+            ['key' => 'dashboard', 'label' => 'Home', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
             ['key' => 'my-schedule', 'label' => 'My Schedule', 'href' => 'my-schedule.php', 'icon' => 'calendar'],
         ],
     ],
     'patient_care' => [
         'title' => 'Patient Care',
         'items' => [
-            ['key' => 'todays-queue', 'label' => "Appointment", 'href' => 'todays-queue.php', 'icon' => 'clock'],
+            ['key' => 'todays-queue', 'label' => "Today's Patients", 'href' => 'todays-queue.php', 'icon' => 'clock'],
             ['key' => 'confined-patients', 'label' => 'Confined Patients', 'href' => 'confined-patients.php', 'icon' => 'bed'],
             ['key' => 'patient-records', 'label' => 'Patient Records', 'href' => 'patient-records.php', 'icon' => 'file'],
             ['key' => 'appointment-history', 'label' => 'Appointment History', 'href' => 'appointment-history.php', 'icon' => 'history'],
@@ -55,6 +69,8 @@ $navigation = [
         'title' => 'Reports',
         'items' => [
             ['key' => 'reports', 'label' => 'My Reports', 'href' => 'reports.php', 'icon' => 'chart'],
+            ['key' => 'diagnosis-suggestions', 'label' => 'Diagnosis Suggestions', 'href' => 'diagnosis-suggestions.php', 'icon' => 'file'],
+            ['key' => 'recommended-dosing', 'label' => 'Recommended Dosing', 'href' => 'recommended-dosing.php', 'icon' => 'file'],
         ],
     ],
     'account' => [
@@ -65,8 +81,38 @@ $navigation = [
     ],
 ];
 
+// Surgery Schedule (migrations/038): only for surgeons - active doctors
+// in the Surgery department (includes/surgery.php). The page itself
+// re-checks this, so hiding the link isn't the only guard.
+//
+// SURGEON PORTAL (2026-10-16, panel revisions): a surgeon doesn't see
+// outpatients (patients can't book Surgery), so their sidebar is only what
+// a surgeon uses - Surgery Schedule (their home), My Schedule (the hours
+// surgeries are booked within), Patient Records (look up a patient) and My
+// Profile. The outpatient pages also send a surgeon here
+// (redirect_surgeon_to_surgery_schedule() in includes/surgery.php).
+if (isset($conn) && isset($_SESSION['user_id']) && is_surgeon($conn, (int) $_SESSION['user_id'])) {
+    $navigation = [
+        'main' => [
+            'title' => 'Main',
+            'items' => [
+                ['key' => 'surgery-schedule', 'label' => 'Surgery Schedule', 'href' => 'surgery-schedule.php', 'icon' => 'scissors'],
+                ['key' => 'my-schedule', 'label' => 'My Schedule', 'href' => 'my-schedule.php', 'icon' => 'calendar'],
+            ],
+        ],
+        'patient_care' => [
+            'title' => 'Patients',
+            'items' => [
+                ['key' => 'patient-records', 'label' => 'Patient Records', 'href' => 'patient-records.php', 'icon' => 'file'],
+            ],
+        ],
+        'account' => $navigation['account'],
+    ];
+}
+
 // SVG icon templates
 $icons = [
+    'scissors' => '<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line>',
     'dashboard' => '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
     'clock' => '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>',
     'bed' => '<path d="M2 4v16"></path><path d="M2 8h18a2 2 0 0 1 2 2v10"></path><path d="M2 17h20"></path><path d="M6 8v9"></path>',
@@ -80,7 +126,10 @@ $icons = [
     'history' => '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>',
 ];
 ?>
-<?php sidebar_collapse_head('portal'); ?>
+<?php
+// Current module for the highlight (also what stays visible when the sidebar is collapsed).
+$sbActive = sidebar_active_key(sidebar_nav_keys($navigation), $current_page ?? '', ['priority-queue-preview' => 'todays-queue', 'confinement-record' => 'confined-patients', 'appointment-visits' => 'appointment-history', 'consultation' => 'todays-queue']);
+sidebar_collapse_head('portal'); ?>
 <!-- Mobile top navigation bar (hidden on desktop; shows hamburger + brand + notifications) -->
 <header class="mobile-topbar" id="mobileTopbar">
     <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
@@ -136,9 +185,9 @@ $icons = [
                 <div class="nav-section-title"><?php echo $section['title']; ?></div>
                 <ul class="nav-section-list">
                     <?php foreach ($section['items'] as $item) : ?>
-                        <?php $isActive = (isset($current_page) && $current_page === $item['key']) ? 'active' : ''; ?>
+                        <?php $isActive = ($sbActive !== '' && $sbActive === $item['key']) ? 'active' : ''; ?>
                         <li>
-                            <a href="<?php echo htmlspecialchars($item['href']); ?>" class="nav-link <?php echo $isActive; ?>" title="<?php echo htmlspecialchars($item['label']); ?>" aria-label="<?php echo htmlspecialchars($item['label']); ?>">
+                            <a href="<?php echo htmlspecialchars($item['href']); ?>" class="nav-link <?php echo $isActive; ?>" <?php echo $isActive ? ' aria-current="page"' : ''; ?> title="<?php echo htmlspecialchars($item['label']); ?>" aria-label="<?php echo htmlspecialchars($item['label']); ?>">
                                 <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <?php echo $icons[$item['icon']] ?? ''; ?>
                                 </svg>
@@ -170,97 +219,17 @@ $icons = [
     </div>
 </aside>
 
-<!-- Notification floating popover (reused markup/behavior from patient/includes/sidebar.php) -->
-<div class="notification-panel" id="notification-panel">
-    <div class="notification-panel-header">
-        <span>Notifications</span>
-        <button class="mark-all-read-btn" onclick="markAllNotificationsRead()">Mark all as read</button>
-    </div>
-    <div class="notification-list" id="notification-list">
-        <div class="notification-loading">Loading...</div>
-    </div>
-</div>
-<div class="notification-overlay" id="notification-overlay" onclick="toggleNotifications()"></div>
+<?php
+// Notification bell panel (2026-10-18 redesign) - shared by every portal:
+// includes/notification_panel.php + assets/css/notifications.css.
+require_once __DIR__ . '/../../includes/notification_panel.php';
+render_notification_panel();
+?>
 
 <?php sidebar_collapse_script(); ?>
 
-<script>
-    // Toggles the notification dropdown panel, loading its contents on open.
-    function toggleNotifications() {
-        const panel = document.getElementById('notification-panel');
-        const overlay = document.getElementById('notification-overlay');
-        const isOpening = !panel.classList.contains('panel-open');
 
-        panel.classList.toggle('panel-open');
-        overlay.classList.toggle('overlay-visible');
-
-        if (isOpening) {
-            loadNotifications();
-        }
-    }
-
-    function loadNotifications() {
-        fetch('includes/notifications_api.php?action=list')
-            .then(res => res.json())
-            .then(data => {
-                const list = document.getElementById('notification-list');
-                if (!data.notifications || data.notifications.length === 0) {
-                    list.innerHTML = '<div class="notification-empty">No notifications yet.</div>';
-                    return;
-                }
-                list.innerHTML = data.notifications.map((n, index) => `
-                    <div class="notification-item notification-item-animated ${n.is_read ? '' : 'unread'}"
-                         style="animation-delay: ${index * 70}ms"
-                         onclick="openNotification(${n.notification_id}, '${n.link || ''}')">
-                        <div class="notification-message">${escapeHtml(n.message)}</div>
-                        <div class="notification-time">${n.time_ago}</div>
-                    </div>
-                `).join('');
-            })
-            .catch(() => {
-                document.getElementById('notification-list').innerHTML = '<div class="notification-empty">Could not load notifications.</div>';
-            });
-    }
-
-    function openNotification(id, link) {
-        fetch('includes/notifications_api.php?action=mark_read&id=' + id)
-            .then(() => {
-                if (link) window.location.href = link;
-                else updateBellBadge();
-            });
-    }
-
-    function markAllNotificationsRead() {
-        fetch('includes/notifications_api.php?action=mark_all_read')
-            .then(() => {
-                loadNotifications();
-                updateBellBadge();
-            });
-    }
-
-    function updateBellBadge() {
-        fetch('includes/notifications_api.php?action=count')
-            .then(res => res.json())
-            .then(data => {
-                document.querySelectorAll('.bell-badge').forEach(b => b.remove());
-                if (data.count > 0) {
-                    document.querySelectorAll('.bell-btn').forEach(btn => {
-                        const badge = document.createElement('span');
-                        badge.className = 'bell-badge';
-                        badge.textContent = data.count > 9 ? '9+' : data.count;
-                        btn.appendChild(badge);
-                    });
-                }
-            });
-    }
-
-    function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
-    }
-
-    // Poll for new notifications every 30 seconds so the badge feels live
-    // without needing websockets.
-    setInterval(updateBellBadge, 30000);
-</script>
+<!-- Red outline on empty / invalid fields in every form (2026-09-30). -->
+<script src="../assets/js/form-validate.js" defer></script>
+<!-- Phone / tablet layout fixes: wide tables scroll inside their card, no zoom-in on inputs (2026-10-18). -->
+<script src="../assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/responsive-fixes.js') ?>" defer></script>

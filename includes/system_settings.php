@@ -58,6 +58,44 @@ function get_setting_decimal(mysqli $conn, string $key, float $default): float
 }
 
 /**
+ * Month-list setting (value_type 'months', e.g. "6,10") as a sorted list
+ * of month numbers 1-12. Anything malformed is skipped; if nothing valid
+ * is left (or the row is missing) $default is returned, so a bad value
+ * can never silently switch a feature off. Added 2026-09-24 for
+ * price_update_months (039_price_update_months_setting.sql).
+ *
+ * @param int[] $default
+ * @return int[]
+ */
+function get_setting_months(mysqli $conn, string $key, array $default): array
+{
+    $months = settings_parse_months(get_setting($conn, $key, implode(',', $default)));
+    return !empty($months) ? $months : $default;
+}
+
+/**
+ * "6,10" / ['6', '10'] / [6, 10] -> [6, 10]: whole numbers 1-12 only,
+ * de-duplicated and sorted. Returns [] if none are valid.
+ *
+ * @param string|array|null $raw
+ * @return int[]
+ */
+function settings_parse_months($raw): array
+{
+    $parts = is_array($raw) ? $raw : explode(',', (string) $raw);
+    $months = [];
+    foreach ($parts as $part) {
+        $part = trim((string) $part);
+        if ($part !== '' && ctype_digit($part) && (int) $part >= 1 && (int) $part <= 12) {
+            $months[(int) $part] = true;
+        }
+    }
+    $months = array_keys($months);
+    sort($months);
+    return $months;
+}
+
+/**
  * Every row in system_settings, grouped by category, in the order
  * admin/system-settings.php should render them (category insertion
  * order, then each category's rows by setting_key). Used ONLY by the
@@ -85,13 +123,20 @@ function get_all_settings_grouped(mysqli $conn): array
  * out-of-range values are clamped rather than rejected outright, and the
  * clamped keys are returned so the caller can flash a heads-up.
  *
- * @return array{updated:string[], clamped:string[]} which keys changed,
- *         and which of those were clamped into range
+ * 'months' settings (see get_setting_months()) arrive as an array of
+ * ticked month numbers. An empty selection is REJECTED rather than saved -
+ * the row is left as it was and the key is returned in 'rejected' - since
+ * "no months" would lock the feature it controls for good.
+ *
+ * @return array{updated:string[], clamped:string[], rejected:string[]}
+ *         which keys changed, which of those were clamped into range, and
+ *         which were refused and left unchanged
  */
 function update_settings(mysqli $conn, array $values, int $adminId): array
 {
     $updated = [];
     $clamped = [];
+    $rejected = [];
 
     $stmt = $conn->prepare(
         "SELECT setting_key, value_type, min_value, max_value FROM system_settings WHERE setting_key = ?"
@@ -111,7 +156,16 @@ function update_settings(mysqli $conn, array $values, int $adminId): array
             continue; // not a real setting key — ignore rather than insert blindly
         }
 
-        $value = trim((string) $rawValue);
+        if ($row['value_type'] === 'months') {
+            $months = settings_parse_months($rawValue);
+            if (empty($months)) {
+                $rejected[] = $key;
+                continue;
+            }
+            $value = implode(',', $months);
+        } else {
+            $value = is_array($rawValue) ? '' : trim((string) $rawValue);
+        }
 
         if ($row['value_type'] === 'int' || $row['value_type'] === 'decimal') {
             $numeric = $row['value_type'] === 'int' ? (int) $value : (float) $value;
@@ -139,5 +193,5 @@ function update_settings(mysqli $conn, array $values, int $adminId): array
     $stmt->close();
     $updateStmt->close();
 
-    return ['updated' => $updated, 'clamped' => array_unique($clamped)];
+    return ['updated' => $updated, 'clamped' => array_unique($clamped), 'rejected' => $rejected];
 }

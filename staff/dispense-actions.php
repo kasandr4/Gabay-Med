@@ -63,6 +63,12 @@ require_once '../includes/notifications.php';
 require_once '../includes/reorder_point.php';
 require_once '../includes/audit_log.php';
 require_once '../includes/reference_number.php';
+require_once '../includes/expiry_sweep.php';
+
+// Expired batches out of usable stock before anything is dispensed
+// (2026-09-27, includes/expiry_sweep.php), so current_stock and the batch
+// query below agree.
+run_expiry_sweep($conn);
 
 header('Content-Type: application/json');
 
@@ -110,7 +116,7 @@ switch ($action) {
                 respond(['success' => false, 'error' => 'Missing visit information. Please look it up again.'], 422);
             }
             if (!is_array($items) || count($items) === 0) {
-                respond(['success' => false, 'error' => 'Enter a piece count for at least one medicine before dispensing.'], 422);
+                respond(['success' => false, 'error' => 'Enter the number of PCS for at least one medicine before dispensing.'], 422);
             }
             if (count($items) > 50) {
                 respond(['success' => false, 'error' => 'Too many items in one dispense.'], 422);
@@ -182,7 +188,7 @@ switch ($action) {
                 $rxId = (int) ($item['prescription_id'] ?? 0);
                 $pieces = (int) ($item['pieces'] ?? 0);
                 if ($rxId <= 0 || $pieces <= 0) {
-                    respond(['success' => false, 'error' => 'Every medicine needs a valid piece count.'], 422);
+                    respond(['success' => false, 'error' => 'Every medicine needs a valid number of PCS.'], 422);
                 }
                 if (!isset($pendingByRxId[$rxId])) {
                     respond(['success' => false, 'error' => 'This prescription has changed since it was loaded. Please refresh and try again.'], 409);
@@ -220,7 +226,7 @@ switch ($action) {
                 if ($pieces > $stock) {
                     $name = $medicines[$medicineId]['name'];
                     $unit = $medicines[$medicineId]['unit'];
-                    respond(['success' => false, 'error' => "Only {$stock} {$unit}(s) of {$name} in stock \u2014 this exceeds what's available."], 409);
+                    respond(['success' => false, 'error' => "Not enough {$name} in stock for that amount. Refresh the page and give less."], 409); // no stock number at the counter (2026-10-16)
                 }
             }
 
@@ -250,6 +256,18 @@ switch ($action) {
                         throw new Exception('stock_changed');
                     }
 
+                    // Exact stock before/after for the audit trail
+                    // (046_dispense_stock_before_after.sql): the UPDATE
+                    // above holds this medicine's row lock until commit,
+                    // so this read can't be changed by anyone else.
+                    $stockStmt = $conn->prepare("SELECT current_stock FROM inventory_medicines WHERE medicine_id = ?");
+                    $stockStmt->bind_param("i", $medicineId);
+                    $stockStmt->execute();
+                    $stockAfter = (int) $stockStmt->get_result()->fetch_assoc()['current_stock'];
+                    $stockStmt->close();
+                    $stockBefore = $stockAfter + $pieces;
+                    $runningStock = $stockBefore;
+
                     // FEFO: soonest-expiry batch first, NULL-expiry
                     // batches last (see header comment). FOR UPDATE locks
                     // these rows for the rest of this transaction, so a
@@ -259,6 +277,7 @@ switch ($action) {
                         "SELECT batch_id, batch_no, units_remaining, expiry_date
                          FROM medicine_batches
                          WHERE medicine_id = ? AND units_remaining > 0
+                           AND (expiry_date IS NULL OR expiry_date >= CURDATE())
                          ORDER BY (expiry_date IS NULL) ASC, expiry_date ASC, batch_id ASC
                          FOR UPDATE"
                     );
@@ -309,11 +328,14 @@ switch ($action) {
                     foreach ($batchesUsed as $batchUsed) {
                         $batchId = (int) $batchUsed['batch_id'];
                         $batchPieces = (int) $batchUsed['pieces'];
+                        $rowBefore = $runningStock;
+                        $rowAfter = $runningStock - $batchPieces;
+                        $runningStock = $rowAfter;
                         $ins = $conn->prepare(
-                            "INSERT INTO medicine_exit_log (medicine_id, batch_id, prescription_id, boxes_scanned, units_deducted, staff_id, barcode, scanned_at)
-                             VALUES (?, ?, ?, ?, ?, ?, NULL, NOW())"
+                            "INSERT INTO medicine_exit_log (medicine_id, batch_id, prescription_id, boxes_scanned, units_deducted, stock_before, stock_after, staff_id, barcode, scanned_at)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NOW())"
                         );
-                        $ins->bind_param("iiiiii", $medicineId, $batchId, $rxId, $batchPieces, $batchPieces, $staffId);
+                        $ins->bind_param("iiiiiiii", $medicineId, $batchId, $rxId, $batchPieces, $batchPieces, $rowBefore, $rowAfter, $staffId);
                         $ins->execute();
                         $ins->close();
                     }
@@ -332,7 +354,8 @@ switch ($action) {
                         'medicine_name' => $medicines[$medicineId]['name'],
                         'unit'          => $medicines[$medicineId]['unit'],
                         'pieces'        => $pieces,
-                        'new_stock'     => (int) $medicines[$medicineId]['current_stock'] - $pieces,
+                        'stock_before'  => $stockBefore,
+                        'new_stock'     => $stockAfter,
                         'batches'       => $batchesUsed,
                     ];
                 }
@@ -342,7 +365,7 @@ switch ($action) {
                 $conn->rollback();
                 $msg = $e->getMessage();
                 if ($msg === 'stock_changed') {
-                    respond(['success' => false, 'error' => 'Stock changed before this could be applied \u2014 please re-check the current counts and try again.'], 409);
+                    respond(['success' => false, 'error' => 'Stock changed before this could be applied — please re-check the current counts and try again.'], 409);
                 }
                 if (str_starts_with($msg, 'batch_shortfall:')) {
                     $shortfallId = (int) substr($msg, strlen('batch_shortfall:'));
@@ -356,7 +379,7 @@ switch ($action) {
                             'critical'
                         );
                     }
-                    respond(['success' => false, 'error' => "{$shortfallName}'s batch records don't cover its current stock \u2014 run 005_backfill_legacy_batches.sql or check Reconciliation before dispensing."], 409);
+                    respond(['success' => false, 'error' => "{$shortfallName}'s batch records don't cover its current stock — run 005_backfill_legacy_batches.sql or check Reconciliation before dispensing."], 409);
                 }
                 respond(['success' => false, 'error' => 'Could not record this dispense. Please try again.'], 500);
             }
@@ -364,26 +387,39 @@ switch ($action) {
             // Notify admins on the reorder-point CROSSING only (not every
             // dispense of an already-low item) — see header comment above.
             $adminIds = all_admin_ids($conn);
+            // Pharmacists are told too since 2026-09-29 (critical-stock alerts).
+            $pharmacistIds = all_pharmacist_ids($conn);
+            // And inventory staff (2026-10-15): the pop-up shows once per
+            // sign-in, so a medicine that turns critical later reaches them here.
+            $inventoryIds = all_inventory_staff_ids($conn);
 
             foreach ($dispensed as $item) {
-                $beforeStock = (int) $medicines[$item['medicine_id']]['current_stock'];
+                $beforeStock = $item['stock_before'];
                 $afterStock = $item['new_stock'];
                 $reorder = compute_reorder_point_for_medicine($conn, $item['medicine_id']);
                 $reorderPoint = $reorder['reorder_point'];
 
                 if ($beforeStock > $reorderPoint && $afterStock <= $reorderPoint) {
-                    $message = "Critical stock: {$item['medicine_name']} is down to {$afterStock} {$item['unit']}(s) (reorder point: {$reorderPoint}).";
+                    $unitText = $item['unit'] . (strcasecmp($item['unit'], 'PCS') === 0 ? '' : '(s)');
+                    $message = "Critical stock: {$item['medicine_name']} is down to {$afterStock} {$unitText} (reorder point: {$reorderPoint}).";
                     if (strlen($message) > 255) {
                         $message = substr($message, 0, 252) . '...';
                     }
                     foreach ($adminIds as $adminId) {
                         create_notification($conn, $adminId, $message, 'inventory-procurement.php', 'warning');
                     }
+                    foreach ($pharmacistIds as $pharmacistId) {
+                        create_notification($conn, $pharmacistId, $message, '../pharmacist/reorder-insights.php?rec=reorder_now', 'warning');
+                    }
+                    foreach ($inventoryIds as $inventoryId) {
+                        create_notification($conn, $inventoryId, $message, 'restock-management.php', 'warning');
+                    }
                 }
             }
 
             $dispenseDetails = array_map(static function (array $item): string {
-                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . $item['unit'];
+                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . $item['unit']
+                    . ' (stock ' . $item['stock_before'] . ' → ' . $item['new_stock'] . ')';
             }, $dispensed);
             write_audit_log($conn, $staffId, 'staff', 'prescription_dispensed', 'dispensing', "Consultation #{$consultationId}: " . implode('; ', $dispenseDetails), (int) $pendingRows[0]['patient_id']);
 
@@ -454,10 +490,10 @@ switch ($action) {
             $stmt->close();
 
             if (!$line) {
-                respond(['success' => false, 'error' => 'This line could not be found, or has already been dispensed or voided. Please refresh and try again.'], 404);
+                respond(['success' => false, 'error' => 'This line could not be found, or has already been dispensed or marked Not Available. Please refresh and try again.'], 404);
             }
             if ($line['medicine_id'] !== null) {
-                respond(['success' => false, 'error' => 'Only medicines missing from the pharmacy catalog can be voided from this screen.'], 422);
+                respond(['success' => false, 'error' => 'Only medicines missing from the pharmacy catalog can be marked Not Available from this screen.'], 422);
             }
 
             $upd = $conn->prepare("UPDATE prescriptions SET status = 'void' WHERE prescription_id = ? AND status = 'pending'");
@@ -477,14 +513,14 @@ switch ($action) {
                 'staff',
                 'prescription_line_voided',
                 'dispensing',
-                "Prescription #{$prescriptionId} ({$medicineName}) voided \u2014 not in pharmacy catalog.",
+                "Prescription #{$prescriptionId} ({$medicineName}) marked Not Available — not in pharmacy catalog.",
                 (int) $line['patient_id']
             );
 
             // Let the pharmacist team know — a genuinely missing catalog
             // entry (vs. legacy free-text data) is something they may want
             // to add going forward.
-            $notifyMessage = "Prescription line voided: {$medicineName} isn't in the pharmacy catalog.";
+            $notifyMessage = "Prescription line marked Not Available: {$medicineName} isn't in the pharmacy catalog.";
             if (strlen($notifyMessage) > 255) {
                 $notifyMessage = substr($notifyMessage, 0, 252) . '...';
             }
@@ -519,7 +555,7 @@ switch ($action) {
                 respond(['success' => false, 'error' => 'Missing confinement information. Please look it up again.'], 422);
             }
             if (!is_array($items) || count($items) === 0) {
-                respond(['success' => false, 'error' => 'Enter a piece count for at least one medicine before dispensing.'], 422);
+                respond(['success' => false, 'error' => 'Enter the number of PCS for at least one medicine before dispensing.'], 422);
             }
             if (count($items) > 50) {
                 respond(['success' => false, 'error' => 'Too many items in one dispense.'], 422);
@@ -565,7 +601,7 @@ switch ($action) {
                 $dmId = (int) ($item['discharge_medication_id'] ?? 0);
                 $pieces = (int) ($item['pieces'] ?? 0);
                 if ($dmId <= 0 || $pieces <= 0) {
-                    respond(['success' => false, 'error' => 'Every medicine needs a valid piece count.'], 422);
+                    respond(['success' => false, 'error' => 'Every medicine needs a valid number of PCS.'], 422);
                 }
                 if (!isset($pendingByMedId[$dmId])) {
                     respond(['success' => false, 'error' => 'This medication list has changed since it was loaded. Please refresh and try again.'], 409);
@@ -601,7 +637,7 @@ switch ($action) {
                 if ($pieces > $stock) {
                     $name = $medicines[$medicineId]['name'];
                     $unit = $medicines[$medicineId]['unit'];
-                    respond(['success' => false, 'error' => "Only {$stock} {$unit}(s) of {$name} in stock \u2014 this exceeds what's available."], 409);
+                    respond(['success' => false, 'error' => "Not enough {$name} in stock for that amount. Refresh the page and give less."], 409); // no stock number at the counter (2026-10-16)
                 }
             }
 
@@ -626,10 +662,23 @@ switch ($action) {
                         throw new Exception('stock_changed');
                     }
 
+                    // Exact stock before/after for the audit trail
+                    // (046_dispense_stock_before_after.sql): the UPDATE
+                    // above holds this medicine's row lock until commit,
+                    // so this read can't be changed by anyone else.
+                    $stockStmt = $conn->prepare("SELECT current_stock FROM inventory_medicines WHERE medicine_id = ?");
+                    $stockStmt->bind_param("i", $medicineId);
+                    $stockStmt->execute();
+                    $stockAfter = (int) $stockStmt->get_result()->fetch_assoc()['current_stock'];
+                    $stockStmt->close();
+                    $stockBefore = $stockAfter + $pieces;
+                    $runningStock = $stockBefore;
+
                     $batchStmt = $conn->prepare(
                         "SELECT batch_id, batch_no, units_remaining, expiry_date
                          FROM medicine_batches
                          WHERE medicine_id = ? AND units_remaining > 0
+                           AND (expiry_date IS NULL OR expiry_date >= CURDATE())
                          ORDER BY (expiry_date IS NULL) ASC, expiry_date ASC, batch_id ASC
                          FOR UPDATE"
                     );
@@ -668,11 +717,14 @@ switch ($action) {
                     foreach ($batchesUsed as $batchUsed) {
                         $batchId = (int) $batchUsed['batch_id'];
                         $batchPieces = (int) $batchUsed['pieces'];
+                        $rowBefore = $runningStock;
+                        $rowAfter = $runningStock - $batchPieces;
+                        $runningStock = $rowAfter;
                         $ins = $conn->prepare(
-                            "INSERT INTO medicine_exit_log (medicine_id, batch_id, confinement_discharge_medication_id, boxes_scanned, units_deducted, staff_id, barcode, scanned_at)
-                             VALUES (?, ?, ?, ?, ?, ?, NULL, NOW())"
+                            "INSERT INTO medicine_exit_log (medicine_id, batch_id, confinement_discharge_medication_id, boxes_scanned, units_deducted, stock_before, stock_after, staff_id, barcode, scanned_at)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NOW())"
                         );
-                        $ins->bind_param("iiiiii", $medicineId, $batchId, $dmId, $batchPieces, $batchPieces, $staffId);
+                        $ins->bind_param("iiiiiiii", $medicineId, $batchId, $dmId, $batchPieces, $batchPieces, $rowBefore, $rowAfter, $staffId);
                         $ins->execute();
                         $ins->close();
                     }
@@ -688,7 +740,8 @@ switch ($action) {
                         'medicine_name' => $medicines[$medicineId]['name'],
                         'unit'          => $medicines[$medicineId]['unit'],
                         'pieces'        => $pieces,
-                        'new_stock'     => (int) $medicines[$medicineId]['current_stock'] - $pieces,
+                        'stock_before'  => $stockBefore,
+                        'new_stock'     => $stockAfter,
                         'batches'       => $batchesUsed,
                     ];
                 }
@@ -698,7 +751,7 @@ switch ($action) {
                 $conn->rollback();
                 $msg = $e->getMessage();
                 if ($msg === 'stock_changed') {
-                    respond(['success' => false, 'error' => 'Stock changed before this could be applied \u2014 please re-check the current counts and try again.'], 409);
+                    respond(['success' => false, 'error' => 'Stock changed before this could be applied — please re-check the current counts and try again.'], 409);
                 }
                 if (str_starts_with($msg, 'batch_shortfall:')) {
                     $shortfallId = (int) substr($msg, strlen('batch_shortfall:'));
@@ -712,31 +765,44 @@ switch ($action) {
                             'critical'
                         );
                     }
-                    respond(['success' => false, 'error' => "{$shortfallName}'s batch records don't cover its current stock \u2014 run 005_backfill_legacy_batches.sql or check Reconciliation before dispensing."], 409);
+                    respond(['success' => false, 'error' => "{$shortfallName}'s batch records don't cover its current stock — run 005_backfill_legacy_batches.sql or check Reconciliation before dispensing."], 409);
                 }
                 respond(['success' => false, 'error' => 'Could not record this dispense. Please try again.'], 500);
             }
 
             $adminIds = all_admin_ids($conn);
+            // Pharmacists are told too since 2026-09-29 (critical-stock alerts).
+            $pharmacistIds = all_pharmacist_ids($conn);
+            // And inventory staff (2026-10-15): the pop-up shows once per
+            // sign-in, so a medicine that turns critical later reaches them here.
+            $inventoryIds = all_inventory_staff_ids($conn);
             foreach ($dispensed as $item) {
-                $beforeStock = (int) $medicines[$item['medicine_id']]['current_stock'];
+                $beforeStock = $item['stock_before'];
                 $afterStock = $item['new_stock'];
                 $reorder = compute_reorder_point_for_medicine($conn, $item['medicine_id']);
                 $reorderPoint = $reorder['reorder_point'];
 
                 if ($beforeStock > $reorderPoint && $afterStock <= $reorderPoint) {
-                    $message = "Critical stock: {$item['medicine_name']} is down to {$afterStock} {$item['unit']}(s) (reorder point: {$reorderPoint}).";
+                    $unitText = $item['unit'] . (strcasecmp($item['unit'], 'PCS') === 0 ? '' : '(s)');
+                    $message = "Critical stock: {$item['medicine_name']} is down to {$afterStock} {$unitText} (reorder point: {$reorderPoint}).";
                     if (strlen($message) > 255) {
                         $message = substr($message, 0, 252) . '...';
                     }
                     foreach ($adminIds as $adminId) {
                         create_notification($conn, $adminId, $message, 'inventory-procurement.php', 'warning');
                     }
+                    foreach ($pharmacistIds as $pharmacistId) {
+                        create_notification($conn, $pharmacistId, $message, '../pharmacist/reorder-insights.php?rec=reorder_now', 'warning');
+                    }
+                    foreach ($inventoryIds as $inventoryId) {
+                        create_notification($conn, $inventoryId, $message, 'restock-management.php', 'warning');
+                    }
                 }
             }
 
             $dispenseDetails = array_map(static function (array $item): string {
-                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . $item['unit'];
+                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . $item['unit']
+                    . ' (stock ' . $item['stock_before'] . ' → ' . $item['new_stock'] . ')';
             }, $dispensed);
             write_audit_log($conn, $staffId, 'staff', 'confinement_medication_dispensed', 'dispensing', "Confinement #{$confinementId}: " . implode('; ', $dispenseDetails), (int) $confinement['patient_id']);
 
@@ -794,10 +860,10 @@ switch ($action) {
             $stmt->close();
 
             if (!$line) {
-                respond(['success' => false, 'error' => 'This line could not be found, or has already been dispensed or voided. Please refresh and try again.'], 404);
+                respond(['success' => false, 'error' => 'This line could not be found, or has already been dispensed or marked Not Available. Please refresh and try again.'], 404);
             }
             if ($line['medicine_id'] !== null) {
-                respond(['success' => false, 'error' => 'Only medicines missing from the pharmacy catalog can be voided from this screen.'], 422);
+                respond(['success' => false, 'error' => 'Only medicines missing from the pharmacy catalog can be marked Not Available from this screen.'], 422);
             }
 
             $upd = $conn->prepare("UPDATE confinement_discharge_medications SET status = 'void' WHERE discharge_medication_id = ? AND status = 'pending'");
@@ -817,11 +883,11 @@ switch ($action) {
                 'staff',
                 'prescription_line_voided',
                 'dispensing',
-                "Confinement #{$confinementId} discharge medication ({$medicineName}) voided \u2014 not in pharmacy catalog.",
+                "Confinement #{$confinementId} discharge medication ({$medicineName}) marked Not Available — not in pharmacy catalog.",
                 (int) $confinement['patient_id']
             );
 
-            $notifyMessage = "Discharge medication line voided: {$medicineName} isn't in the pharmacy catalog.";
+            $notifyMessage = "Discharge medication line marked Not Available: {$medicineName} isn't in the pharmacy catalog.";
             if (strlen($notifyMessage) > 255) {
                 $notifyMessage = substr($notifyMessage, 0, 252) . '...';
             }
@@ -833,6 +899,112 @@ switch ($action) {
                 'success'       => true,
                 'medicine_name' => $medicineName,
             ]);
+            break;
+        }
+
+        // ------------------------------------------------------------
+        // Mark Out of Stock (2026-10-15, Dispense Medicines redesign): a
+        // prescribed medicine that IS in the catalog but has nothing left to
+        // give is closed as 'out_of_stock' (060_rx_out_of_stock.sql), so the
+        // rest of the same prescription / discharge can be released now - the
+        // patient buys that one outside. Before, one out-of-stock line kept the
+        // whole visit waiting (dispense_* requires every pending line).
+        // Same checks as the Not Available actions above: the signed reference
+        // number is re-verified and the line must be pending and belong to that
+        // visit. On top of that the stock is re-read here - a line that has
+        // stock again can't be marked.
+        // ------------------------------------------------------------
+    case 'mark_out_of_stock': {
+            $kind = ($_POST['kind'] ?? '') === 'discharge' ? 'discharge' : 'prescription';
+            $referenceNumber = trim($_POST['reference_number'] ?? '');
+            $lineId = (int) ($_POST['line_id'] ?? 0);
+            $visitId = (int) ($_POST['visit_id'] ?? 0);
+
+            if ($visitId <= 0 || $lineId <= 0 || $referenceNumber === '') {
+                respond(['success' => false, 'error' => 'Missing visit information. Please refresh and try again.'], 422);
+            }
+
+            if ($kind === 'prescription') {
+                $stmt = $conn->prepare("SELECT appointment_id, created_at FROM appointments WHERE appointment_id = ? LIMIT 1");
+                $stmt->bind_param("i", $visitId);
+                $stmt->execute();
+                $visit = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$visit || !verify_appointment_reference($referenceNumber, $visit['appointment_id'], $visit['created_at'])) {
+                    respond(['success' => false, 'error' => 'That visit could not be verified. Please refresh and try again.'], 403);
+                }
+                $stmt = $conn->prepare(
+                    "SELECT p.prescription_id AS line_id, p.medicine_id, p.medicine_name, p.patient_id, im.current_stock
+                     FROM prescriptions p
+                     JOIN consultations c ON c.consultation_id = p.consultation_id
+                     LEFT JOIN inventory_medicines im ON im.medicine_id = p.medicine_id
+                     WHERE p.prescription_id = ? AND c.appointment_id = ? AND p.status = 'pending'
+                     LIMIT 1"
+                );
+            } else {
+                $stmt = $conn->prepare("SELECT confinement_id, created_at FROM confinements WHERE confinement_id = ? LIMIT 1");
+                $stmt->bind_param("i", $visitId);
+                $stmt->execute();
+                $visit = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$visit || !verify_confinement_reference($referenceNumber, $visit['confinement_id'], $visit['created_at'])) {
+                    respond(['success' => false, 'error' => 'That confinement could not be verified. Please refresh and try again.'], 403);
+                }
+                $stmt = $conn->prepare(
+                    "SELECT cdm.discharge_medication_id AS line_id, cdm.medicine_id, cdm.medicine_name, cf.patient_id, im.current_stock
+                     FROM confinement_discharge_medications cdm
+                     JOIN confinements cf ON cf.confinement_id = cdm.confinement_id
+                     LEFT JOIN inventory_medicines im ON im.medicine_id = cdm.medicine_id
+                     WHERE cdm.discharge_medication_id = ? AND cdm.confinement_id = ? AND cdm.status = 'pending'
+                     LIMIT 1"
+                );
+            }
+            $stmt->bind_param("ii", $lineId, $visitId);
+            $stmt->execute();
+            $line = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$line) {
+                respond(['success' => false, 'error' => 'This medicine was already given or marked. Please refresh and try again.'], 404);
+            }
+            if ($line['medicine_id'] === null) {
+                respond(['success' => false, 'error' => 'This medicine isn\'t in the pharmacy catalog - mark it Not Available instead.'], 422);
+            }
+            if ((int) $line['current_stock'] > 0) {
+                respond(['success' => false, 'error' => "{$line['medicine_name']} has stock again - give it instead. Please refresh the page."], 409);
+            }
+
+            $table = $kind === 'prescription' ? 'prescriptions' : 'confinement_discharge_medications';
+            $idCol = $kind === 'prescription' ? 'prescription_id' : 'discharge_medication_id';
+            $upd = $conn->prepare("UPDATE {$table} SET status = 'out_of_stock' WHERE {$idCol} = ? AND status = 'pending'");
+            $upd->bind_param("i", $lineId);
+            $upd->execute();
+            $applied = $upd->affected_rows > 0;
+            $upd->close();
+            if (!$applied) {
+                respond(['success' => false, 'error' => 'This medicine was already handled by someone else. Please refresh and try again.'], 409);
+            }
+
+            $medicineName = $line['medicine_name'];
+            $label = $kind === 'prescription' ? "Prescription #{$lineId}" : "Confinement #{$visitId} discharge medication";
+            write_audit_log(
+                $conn,
+                $staffId,
+                'staff',
+                'prescription_line_marked_out_of_stock',
+                'dispensing',
+                "{$label} ({$medicineName}) marked Out of Stock — none left to give; the patient was told to buy it outside.",
+                (int) $line['patient_id']
+            );
+
+            // The patient sees it on their Prescriptions page; tell them now too.
+            create_notification($conn, (int) $line['patient_id'], "{$medicineName} is out of stock at the hospital pharmacy - please buy it outside. The rest of your medicines can be given.", 'prescriptions.php', 'warning');
+            $notifyMessage = "Marked Out of Stock while dispensing: {$medicineName}.";
+            foreach (all_pharmacist_ids($conn) as $pharmacistId) {
+                create_notification($conn, $pharmacistId, mb_substr($notifyMessage, 0, 255), 'inventory.php', 'warning');
+            }
+
+            respond(['success' => true, 'medicine_name' => $medicineName]);
             break;
         }
 

@@ -42,6 +42,14 @@ if ($patientId <= 0) {
 if ($roomLocation === '') {
     backToAdmission($patientId, $appointmentId, "error", "Room / Location is required.");
 }
+// Length limits (2026-10-17): room is a 100-character column; the admission
+// note box allows 5,000 characters.
+if (mb_strlen($roomLocation) > 100) {
+    backToAdmission($patientId, $appointmentId, "error", "Room / Location can be up to 100 characters.");
+}
+if (mb_strlen($admissionNote) > 5000) {
+    backToAdmission($patientId, $appointmentId, "error", "The admission note can be up to 5,000 characters.");
+}
 
 if (!in_array($clinicalStatus, $validStatuses, true)) {
     $clinicalStatus = 'stable';

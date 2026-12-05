@@ -68,14 +68,17 @@ $current_page = 'submitted-inventory';
                     </div>
                 <?php else: ?>
                     <div class="table-wrap">
-                        <table class="data-table">
+                        <div class="list-search">
+                            <input type="search" data-list-search="#submittedTable" placeholder="Search batch number, status or date..." aria-label="Search batch number, status or date">
+                        </div>
+                        <table class="data-table" id="submittedTable">
                             <thead>
                                 <tr>
                                     <th>Batch #</th>
                                     <th>Items</th>
-                                    <th>Submitted</th>
+                                    <th data-filter-date>Submitted</th>
                                     <th>Confirmed</th>
-                                    <th>Status</th>
+                                    <th data-filter="All Statuses">Status</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -96,6 +99,7 @@ $current_page = 'submitted-inventory';
         </main>
     </div>
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script src="../assets/js/list-search.js"></script>
 </body>
 
 </html>

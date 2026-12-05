@@ -1,10 +1,17 @@
 <?php
 // patient/prescriptions.php
+//
+// REDESIGN 2026-10-15 (panel revisions): clickable panels with icons (To
+// pick up / Released / Out of stock - not available / All, ?show=) and one
+// card per prescription listing every medicine with its own status, the
+// doctor's notes - the old table + View Details
+// pop-up (assets/js/prescriptions.js) is no longer used here.
 
 require_once '../includes/auth_guard.php';
 require_role('patient');
 require_once '../config/db.php';
 require_once '../includes/status_labels.php';
+require_once '../includes/reference_number.php'; // pharmacy QR (2026-10-16)
 require_active_patient($conn);
 
 $active_page = 'prescriptions';
@@ -13,6 +20,14 @@ $active_page = 'prescriptions';
 // query string or a form field - so a patient can never view someone
 // else's prescriptions by guessing an ID.
 $patientId = (int) $_SESSION['user_id'];
+
+// Family members (2026-10-12): also the children in My Family; ?person=
+// picks one person, 0 / none = everyone.
+require_once '../includes/family.php';
+$family = family_people($conn, $patientId);
+$person = family_selected_person($family);
+$familyIdsSql = family_ids_sql($family, $person);
+$show_patient_col = count($family) > 1 && $person === 0;
 
 /**
  * Format a MySQL datetime/timestamp string for display.
@@ -50,24 +65,37 @@ function formatRxStatus($outcome)
  */
 function computeFillStatus($medicines)
 {
+    // 'out_of_stock' (2026-09-27) is a pending line with no stock left -
+    // see rx_display_status(). A group with something still dispensable
+    // reads Pending; if everything left is out of stock, Out of Stock.
+    //
+    // 2026-10-15 (060_rx_out_of_stock.sql): the pharmacy can also MARK a line
+    // Out of Stock (stored, closed - the patient buys it outside). Those
+    // count like Not Available here: a visit where the rest was given reads
+    // "Dispensed" (the medicine itself still shows "Out of Stock").
     $statuses = array_column($medicines, 'dispense_status');
+    $waiting = array_map(fn($m) => ($m['stored_status'] ?? $m['dispense_status']) === 'pending' ? $m['dispense_status'] : null, $medicines);
 
-    if (in_array('pending', $statuses, true)) {
+    if (in_array('pending', $waiting, true)) {
         return 'pending';
+    }
+    if (in_array('out_of_stock', $waiting, true)) {
+        return 'out_of_stock';
     }
     if (in_array('dispensed', $statuses, true)) {
         return 'dispensed';
+    }
+    if (in_array('out_of_stock', $statuses, true)) {
+        return 'out_of_stock';
     }
     return 'void';
 }
 
 function formatFillStatus($fillStatus)
 {
-    $map = [
-        "pending"   => "Pending",
-        "dispensed" => "Dispensed",
-        "void"      => "Void",
-    ];
+    // Same labels as everywhere else (includes/status_labels.php):
+    // void = "Not Available", out_of_stock = "Out of Stock".
+    $map = get_rx_status_labels();
     return $map[$fillStatus] ?? ucfirst($fillStatus);
 }
 
@@ -76,7 +104,10 @@ function formatFillStatus($fillStatus)
 // via the WHERE clause (prepared statement, no string concatenation).
 $sql = "SELECT
             c.consultation_id,
+            p.patient_id    AS rx_patient_id,
             c.created_at    AS consultation_date,
+            a.appointment_id,
+            a.created_at    AS appointment_created_at,
             c.findings      AS diagnosis,
             c.clinical_notes,
             c.outcome,
@@ -86,15 +117,18 @@ $sql = "SELECT
             p.medicine_name,
             p.quantity,
             p.instructions,
-            p.status        AS dispense_status
+            p.status        AS dispense_status,
+            p.medicine_id,
+            im.current_stock
         FROM prescriptions p
         INNER JOIN consultations c ON c.consultation_id = p.consultation_id
+        LEFT JOIN appointments a ON a.appointment_id = c.appointment_id
+        LEFT JOIN inventory_medicines im ON im.medicine_id = p.medicine_id
         INNER JOIN users u ON u.user_id = p.doctor_id
-        WHERE p.patient_id = ?
+        WHERE p.patient_id IN ($familyIdsSql)
         ORDER BY c.created_at DESC, p.prescription_id ASC";
 
 $stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $patientId);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -112,7 +146,11 @@ while ($row = $result->fetch_assoc()) {
         $prescriptionGroups[$cid] = [
             "source"          => "consultation",
             "id"              => (int) $cid,
+            "patient_id"      => (int) $row['rx_patient_id'],
             "consultation_id" => $cid,
+            // The visit's reference no. - what the pharmacy's Dispense
+            // Medicines page scans or types to find this prescription.
+            "reference"       => $row['appointment_id'] ? format_appointment_reference((int) $row['appointment_id'], $row['appointment_created_at']) : null,
             "date"            => formatRxDate($row['consultation_date']),
             "sort_ts"         => strtotime($row['consultation_date']),
             "doctor_name"     => "Dr. " . trim($row['doctor_first_name'] . " " . $row['doctor_last_name']),
@@ -133,7 +171,8 @@ while ($row = $result->fetch_assoc()) {
         // be dispensed through that screen (no medicine_id link) - shown
         // as "Pending" here too, since that's still an accurate statement
         // of what has/hasn't happened to the medicine itself.
-        "dispense_status" => $row['dispense_status'],
+        "dispense_status" => rx_display_status($row['dispense_status'], $row['medicine_id'], $row['current_stock']),
+        "stored_status"   => $row['dispense_status'],
     ];
 }
 $stmt->close();
@@ -151,7 +190,9 @@ $stmt->close();
 // that fix.
 $dischargeSql = "SELECT
             cf.confinement_id,
+            cf.patient_id     AS rx_patient_id,
             cf.discharge_date,
+            cf.created_at     AS confinement_created_at,
             cf.final_diagnosis,
             cf.discharge_medications AS notes,
             doc.first_name    AS doctor_first_name,
@@ -160,15 +201,17 @@ $dischargeSql = "SELECT
             cdm.medicine_name,
             cdm.quantity,
             cdm.instructions,
-            cdm.status        AS dispense_status
+            cdm.status        AS dispense_status,
+            cdm.medicine_id,
+            im.current_stock
         FROM confinement_discharge_medications cdm
         INNER JOIN confinements cf ON cf.confinement_id = cdm.confinement_id
+        LEFT JOIN inventory_medicines im ON im.medicine_id = cdm.medicine_id
         INNER JOIN users doc ON doc.user_id = cf.attending_doctor_id
-        WHERE cf.patient_id = ?
+        WHERE cf.patient_id IN ($familyIdsSql)
         ORDER BY cf.discharge_date DESC, cdm.discharge_medication_id ASC";
 
 $stmt = $conn->prepare($dischargeSql);
-$stmt->bind_param("i", $patientId);
 $stmt->execute();
 $result = $stmt->get_result();
 
@@ -180,7 +223,9 @@ while ($row = $result->fetch_assoc()) {
         $dischargeGroups[$fid] = [
             "source"          => "confinement",
             "id"              => (int) $fid,
+            "patient_id"      => (int) $row['rx_patient_id'],
             "confinement_id"  => $fid,
+            "reference"       => format_confinement_reference((int) $fid, $row['confinement_created_at']),
             "date"            => formatRxDate($row['discharge_date']),
             "sort_ts"         => strtotime($row['discharge_date']),
             "doctor_name"     => "Dr. " . trim($row['doctor_first_name'] . " " . $row['doctor_last_name']),
@@ -194,7 +239,8 @@ while ($row = $result->fetch_assoc()) {
         "name"             => $row['medicine_name'],
         "quantity"         => $row['quantity'],
         "instructions"     => $row['instructions'],
-        "dispense_status"  => $row['dispense_status'],
+        "dispense_status"  => rx_display_status($row['dispense_status'], $row['medicine_id'], $row['current_stock']),
+        "stored_status"    => $row['dispense_status'],
     ];
 }
 $stmt->close();
@@ -217,6 +263,25 @@ foreach ($prescriptions as &$rx) {
     $rx['fill_status_label'] = formatFillStatus($rx['fill_status']);
 }
 unset($rx);
+
+// Panels (2026-10-15 redesign): what's waiting at the pharmacy, what was
+// given, and what the pharmacy couldn't give (Out of Stock / Not
+// Available - buy it outside). ?show= picks one; the default is all.
+require_once 'includes/portal_ui.php';
+$rx_bucket = function (string $fill): string {
+    if ($fill === 'pending') return 'pending';
+    if ($fill === 'dispensed') return 'dispensed';
+    return 'unavailable';
+};
+$rx_counts = ['pending' => 0, 'dispensed' => 0, 'unavailable' => 0];
+foreach ($prescriptions as $rx) {
+    $rx_counts[$rx_bucket($rx['fill_status'])]++;
+}
+$show = pp_show(['pending', 'dispensed', 'unavailable']);
+$shown = $show === '' ? $prescriptions : array_values(array_filter($prescriptions, fn($rx) => $rx_bucket($rx['fill_status']) === $show));
+$rx_pill = ['pending' => 'is-amber', 'dispensed' => 'is-green', 'out_of_stock' => 'is-red', 'void' => 'is-red'];
+$rx_labels = get_rx_status_labels();
+$show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed' => 'Released', 'unavailable' => 'Not given by the pharmacy'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -226,192 +291,184 @@ unset($rx);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prescriptions - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/dashboard.css">
-    <link rel="stylesheet" href="../assets/css/prescriptions.css">
+    <link rel="stylesheet" href="../assets/css/family.css?v=<?= @filemtime(__DIR__ . '/../assets/css/family.css') ?>">
+    <link rel="stylesheet" href="../assets/css/patient-portal.css?v=<?= @filemtime(__DIR__ . '/../assets/css/patient-portal.css') ?>">
+    <style>
+        /* Pharmacy QR on prescriptions waiting to be claimed (2026-10-16) */
+        .pp-rxqr {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-top: 12px;
+            padding: 12px 14px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: #FAFCFC;
+        }
+
+        .pp-rxqr-code {
+            width: 110px;
+            height: 110px;
+            flex-shrink: 0;
+            background: #fff;
+        }
+
+        .pp-rxqr-code img,
+        .pp-rxqr-code canvas {
+            display: block;
+            width: 110px;
+            height: 110px;
+        }
+
+        .pp-rxqr-text {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 13px;
+            color: var(--text-muted);
+            min-width: 0;
+        }
+
+        .pp-rxqr-text b {
+            color: var(--text-dark);
+            font-size: 14px;
+        }
+
+        .pp-rxqr-text .pp-ref {
+            margin-top: 2px;
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 480px) {
+            .pp-rxqr {
+                align-items: flex-start;
+            }
+
+            .pp-rxqr-code,
+            .pp-rxqr-code img,
+            .pp-rxqr-code canvas {
+                width: 92px;
+                height: 92px;
+            }
+        }
+    </style>
 </head>
 
 <body>
     <div class="app-layout">
         <?php include 'includes/sidebar.php'; ?>
-        <main class="main-content">
+        <main class="main-content pp-page">
             <div class="page-header">
                 <h1 class="page-title">Prescriptions</h1>
-                <p class="page-subtitle">View your prescription history and medication details.</p>
+                <p class="page-subtitle"><?= count($family) > 1 ? 'Medicines prescribed to you and your family, and what the pharmacy has released.' : 'Medicines your doctor prescribed, and what the pharmacy has released.' ?></p>
             </div>
 
-            <div class="card">
-                <?php if (empty($prescriptions)): ?>
-                    <div class="empty-state">
-                        <p class="empty-state-text">No prescriptions found.</p>
-                        <a href="dashboard.php" class="btn btn-secondary">Back to Dashboard</a>
-                    </div>
-                <?php else: ?>
-                    <div class="table-wrap">
-                        <table class="rx-table">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Doctor</th>
-                                    <th>Diagnosis</th>
-                                    <th>Status</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($prescriptions as $rx): ?>
-                                    <tr>
-                                        <td><?php echo htmlspecialchars($rx['date']); ?></td>
-                                        <td><?php echo htmlspecialchars($rx['doctor_name']); ?></td>
-                                        <td><?php echo $rx['diagnosis'] !== null ? htmlspecialchars($rx['diagnosis']) : '<span class="rx-muted">Not available</span>'; ?></td>
-                                        <td>
-                                            <span class="status-chip status-chip-<?php echo htmlspecialchars($rx['fill_status']); ?>">
-                                                <?php echo htmlspecialchars($rx['fill_status_label']); ?>
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <button
-                                                type="button"
-                                                class="btn-view-rx"
-                                                data-source="<?php echo htmlspecialchars($rx['source']); ?>"
-                                                data-id="<?php echo (int) $rx['id']; ?>">
-                                                View Details
-                                            </button>
-                                            <?php if ($rx['source'] === 'confinement'): ?>
-                                                <?php if (!empty($rx['medicines'])): ?>
-                                                    <a
-                                                        href="print-pharmacy-slip.php?confinement_id=<?php echo (int) $rx['id']; ?>"
-                                                        target="_blank"
-                                                        class="btn-view-rx"
-                                                        style="margin-left: 8px; display: inline-block; text-decoration: none;">
-                                                        Print Pharmacy Slip
-                                                    </a>
-                                                <?php endif; ?>
-                                            <?php else: ?>
-                                                <?php if (!empty($rx['medicines'])): ?>
-                                                    <a
-                                                        href="print-pharmacy-slip.php?consultation_id=<?php echo (int) $rx['id']; ?>"
-                                                        target="_blank"
-                                                        class="btn-view-rx"
-                                                        style="margin-left: 8px; display: inline-block; text-decoration: none;">
-                                                        Print Pharmacy Slip
-                                                    </a>
-                                                <?php endif; ?>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                <?php endif; ?>
+            <?php family_render_person_filter($family, $person); ?>
+
+            <div class="pp-stats">
+                <?= stat_panel(pp_panel_href('pending', $show), 'amber', 'clock', $rx_counts['pending'], 'To pick up', $show === 'pending') ?>
+                <?= stat_panel(pp_panel_href('dispensed', $show), 'green', 'check', $rx_counts['dispensed'], 'Released', $show === 'dispensed') ?>
+                <?= stat_panel(pp_panel_href('unavailable', $show), 'red', 'alert', $rx_counts['unavailable'], 'Out of stock / not available', $show === 'unavailable') ?>
+                <?= stat_panel(pp_panel_href('', $show), 'teal', 'pill', count($prescriptions), 'All prescriptions', $show === '') ?>
             </div>
+
+            <?php if (empty($prescriptions)): ?>
+                <section class="pp-card">
+                    <div class="pp-empty">
+                        <div class="pp-empty-ic"><?= pp_icon('pill', 24) ?></div>
+                        <h3>No prescriptions yet</h3>
+                        <p>Medicines your doctor prescribes at a visit, or when you go home from a confinement, will show here.</p>
+                        <a href="dashboard.php" class="pp-btn">Back to Home</a>
+                    </div>
+                </section>
+            <?php else: ?>
+                <?php pp_toolbar($show_titles[$show], 'rxList', 'Search medicine, doctor, diagnosis…', $show, 'Show all', ['doctor' => 'All doctors', 'type' => 'All types'], true); ?>
+
+                <div class="pp-list" id="rxList">
+                    <?php if (!$shown): ?>
+                        <div class="pp-nomatch">Nothing here right now.</div>
+                    <?php endif; ?>
+                    <?php foreach ($shown as $rx):
+                        $isDischarge = $rx['source'] === 'confinement';
+                    ?>
+                        <article class="pp-item" data-f-doctor="<?= htmlspecialchars($rx['doctor_name']) ?>" data-f-type="<?= $isDischarge ? 'Take-home after confinement' : 'Outpatient visit' ?>" data-date="<?= date('Y-m-d', $rx['sort_ts']) ?>">
+                            <div class="pp-row">
+                                <?= pp_dateblk($rx['sort_ts']) ?>
+                                <div class="pp-main">
+                                    <div class="pp-title">
+                                        <?= $rx['diagnosis'] !== null ? htmlspecialchars($rx['diagnosis']) : 'Prescription' ?>
+                                        <span class="pp-tag <?= $isDischarge ? 'is-vio' : '' ?>"><?= $isDischarge ? 'Take-home after confinement' : 'Outpatient visit' ?></span>
+                                        <?php if ($show_patient_col): ?><?= family_person_tag($family, (int) ($rx['patient_id'] ?? 0)) ?><?php endif; ?>
+                                    </div>
+                                    <div class="pp-meta">
+                                        <span><?= pp_icon('user', 13) ?><?= htmlspecialchars($rx['doctor_name']) ?></span>
+                                        <span><?= pp_icon('pill', 13) ?><?= count($rx['medicines']) ?> medicine<?= count($rx['medicines']) === 1 ? '' : 's' ?></span>
+                                    </div>
+                                </div>
+                                <div class="pp-side">
+                                    <span class="pp-pill <?= $rx_pill[$rx['fill_status']] ?? '' ?>"><?= htmlspecialchars($rx['fill_status_label']) ?></span>
+                                </div>
+                            </div>
+                            <div class="pp-body">
+                                <?php foreach ($rx['medicines'] as $m): ?>
+                                    <div class="pp-line">
+                                        <span class="pp-line-ic"><?= pp_icon('pill', 15) ?></span>
+                                        <div class="pp-line-main">
+                                            <b><?= htmlspecialchars($m['name']) ?></b>
+                                            <?php if (!empty($m['instructions'])): ?><small><?= htmlspecialchars($m['instructions']) ?></small><?php endif; ?>
+                                        </div>
+                                        <?php if ($m['quantity'] !== null && $m['quantity'] !== ''): ?><span class="pp-qty"><?= htmlspecialchars($m['quantity']) ?><?= is_numeric($m['quantity']) ? ' PCS' : '' ?></span><?php endif; ?>
+                                        <span class="pp-pill is-sm <?= $rx_pill[$m['dispense_status']] ?? '' ?>"><?= htmlspecialchars($rx_labels[$m['dispense_status']] ?? ucfirst($m['dispense_status'])) ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                                <?php if (!empty($rx['notes'])): ?>
+                                    <div class="pp-note"><b><?= $isDischarge ? 'Discharge notes' : "Doctor's notes" ?></b><?= nl2br(htmlspecialchars($rx['notes'])) ?></div>
+                                <?php endif; ?>
+                                <?php if ($rx['fill_status'] === 'pending' && !empty($rx['reference'])): ?>
+                                    <!-- Pharmacy QR (2026-10-16): the pharmacy's Dispense Medicines
+                                         page scans this to open the prescription. -->
+                                    <div class="pp-rxqr">
+                                        <div class="pp-rxqr-code" data-qr="<?= htmlspecialchars($rx['reference']) ?>" aria-label="QR code for <?= htmlspecialchars($rx['reference']) ?>"></div>
+                                        <div class="pp-rxqr-text">
+                                            <b>Show this at the hospital pharmacy</b>
+                                            <span>The pharmacy scans it to find your medicines. You can also give the reference no.</span>
+                                            <span class="pp-ref"><?= htmlspecialchars($rx['reference']) ?></span>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="pp-foot">
+                                <?php if ($rx['fill_status'] === 'pending'): ?>
+                                    <span class="pp-foot-note is-amber"><?= pp_icon('info', 14) ?> Ready to claim at the hospital pharmacy — show the QR above or give your name.</span>
+                                <?php elseif ($rx_bucket($rx['fill_status']) === 'unavailable'): ?>
+                                    <span class="pp-foot-note"><?= pp_icon('info', 14) ?> The hospital pharmacy couldn't give this — you may buy it outside.</span>
+                                <?php else: ?>
+                                    <span class="pp-foot-note"><?= pp_icon('check-s', 14) ?> Released by the pharmacy.</span>
+                                <?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </main>
     </div>
 
-    <!-- Prescription Details Modal (single instance, populated via JS) -->
-    <div class="rx-modal-overlay" id="rxModalOverlay">
-        <div class="rx-modal" role="dialog" aria-modal="true" aria-labelledby="rxModalTitle">
-            <div class="rx-modal-header">
-                <div class="rx-modal-header-title">
-                    <span class="rx-modal-header-icon">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                            <polyline points="14 2 14 8 20 8"></polyline>
-                            <line x1="16" y1="13" x2="8" y2="13"></line>
-                            <line x1="16" y1="17" x2="8" y2="17"></line>
-                        </svg>
-                    </span>
-                    <h2 id="rxModalTitle">Prescription Details</h2>
-                </div>
-                <button type="button" class="rx-modal-close" id="rxModalClose" aria-label="Close">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
-                </button>
-            </div>
-
-            <div class="rx-modal-body">
-
-                <!-- Doctor / Date metadata -->
-                <div class="rx-meta-grid">
-                    <div class="rx-meta-item">
-                        <span class="rx-meta-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                <circle cx="12" cy="7" r="4"></circle>
-                            </svg>
-                        </span>
-                        <div class="rx-meta-text">
-                            <span class="rx-detail-label">Doctor</span>
-                            <span class="rx-detail-value" id="rxDetailDoctor">—</span>
-                        </div>
-                    </div>
-                    <div class="rx-meta-item">
-                        <span class="rx-meta-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                                <line x1="16" y1="2" x2="16" y2="6"></line>
-                                <line x1="8" y1="2" x2="8" y2="6"></line>
-                                <line x1="3" y1="10" x2="21" y2="10"></line>
-                            </svg>
-                        </span>
-                        <div class="rx-meta-text">
-                            <span class="rx-detail-label">Date</span>
-                            <span class="rx-detail-value" id="rxDetailDate">—</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Diagnosis (accent card) -->
-                <div class="rx-diagnosis-card">
-                    <span class="rx-detail-label">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M9 11l3 3L22 4"></path>
-                            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-                        </svg>
-                        Diagnosis
-                    </span>
-                    <p class="rx-diagnosis-text" id="rxDetailDiagnosis">—</p>
-                </div>
-
-                <!-- Notes / Instructions (bordered container) -->
-                <div class="rx-notes-card">
-                    <span class="rx-detail-label">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        Notes
-                    </span>
-                    <p class="rx-notes-text" id="rxDetailNotes">—</p>
-                </div>
-
-                <!-- Medications -->
-                <div class="rx-medicines-section">
-                    <h3 class="rx-section-title">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7Z"></path>
-                            <path d="m8.5 8.5 7 7"></path>
-                        </svg>
-                        Medications
-                    </h3>
-                    <div id="rxMedicinesList" class="rx-medicines-list">
-                        <!-- Populated via JS -->
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Prescription data for this patient only, already scoped server-side -->
+    <script src="../assets/js/patient-portal.js?v=<?= @filemtime(__DIR__ . '/../assets/js/patient-portal.js') ?>"></script>
+    <script src="../assets/js/qrcode.min.js"></script>
     <script>
-        var prescriptionsData = <?php echo json_encode($prescriptions, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-        // Single source of truth for these labels is includes/status_labels.php
-        // (get_rx_status_labels()) - embedded here rather than hardcoded in
-        // prescriptions.js, so the PHP side can't drift from the JS side. See
-        // that file's own header comment for the other half of this.
-        var rxStatusLabels = <?php echo json_encode(get_rx_status_labels(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+        // Draw each pharmacy QR (same library and colours as the appointment QR on Home).
+        document.querySelectorAll('.pp-rxqr-code[data-qr]').forEach(function(el) {
+            new QRCode(el, {
+                text: el.dataset.qr,
+                width: 220,
+                height: 220,
+                colorDark: '#1F2D2D',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+            });
+        });
     </script>
-    <script src="../assets/js/prescriptions.js"></script>
 </body>
 
 </html>

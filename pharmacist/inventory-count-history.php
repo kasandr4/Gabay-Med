@@ -127,18 +127,21 @@ $current_page = 'inventory-count-history';
                         </div>
                     <?php else: ?>
                         <div class="table-wrap">
-                            <table class="data-table">
+                            <div class="list-search">
+                                <input type="search" data-list-search="#countHistoryTable" placeholder="Search batch number, status or date..." aria-label="Search batch number, status or date">
+                            </div>
+                            <table class="data-table" id="countHistoryTable">
                                 <thead>
                                     <tr>
                                         <th>No.</th>
                                         <th>Batch #</th>
                                         <th>Items</th>
                                         <th>Progress</th>
-                                        <th>Assigned</th>
+                                        <th data-filter-date>Assigned</th>
                                         <th>Due</th>
                                         <th>Submitted</th>
                                         <th>Confirmed</th>
-                                        <th>Status</th>
+                                        <th data-filter="All Statuses">Status</th>
                                         <th>Action</th>
                                     </tr>
                                 </thead>
@@ -184,6 +187,7 @@ $current_page = 'inventory-count-history';
     </div>
 
     <script src="../assets/js/inventory-count-history.js"></script>
+    <script src="../assets/js/list-search.js"></script>
 </body>
 
 </html>

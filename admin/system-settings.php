@@ -11,6 +11,15 @@
 // instead, so a value changed here takes effect immediately, no
 // redeploy needed.
 //
+// TABS (2026-10-16): see the note above $categoryIcons below.
+//
+// MONTHS FIELDS (2026-09-24, 039_price_update_months_setting.sql): a
+// setting with value_type 'months' (e.g. price_update_months) renders as a
+// 12-month checklist instead of a number box. A hidden empty entry is
+// always posted alongside the checkboxes, so unticking every month still
+// reaches update_settings() - which refuses an empty selection and leaves
+// the saved value as it was (flashed as an error below).
+//
 // Same plain form-POST-to-self + $_SESSION flash pattern as
 // staff/check-in.php. Each category card below is its OWN <form> with
 // its own Save button — saving one category doesn't touch the others'
@@ -68,12 +77,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message .= ' Note: ' . implode(', ', $result['clamped']) . ' had a value outside the allowed range and was adjusted to fit.';
     }
 
+    // A months setting saved with nothing ticked is refused and kept as it
+    // was (see update_settings()).
+    if (!empty($result['rejected'])) {
+        $message = 'At least one month must stay ticked - the month selection was not changed.'
+            . (!empty($result['updated']) ? ' ' . $message : '');
+    }
+
     $_SESSION['settings_flash'] = [
-        'type' => empty($result['clamped']) ? 'success' : 'warning',
+        'type' => !empty($result['rejected']) ? 'error' : (empty($result['clamped']) ? 'success' : 'warning'),
         'message' => $message,
         'category' => $submittedCategory,
     ];
-    $redirect = 'system-settings.php' . ($submittedCategory !== '' ? '#cat-' . urlencode($submittedCategory) : '');
+    $redirect = 'system-settings.php' . ($submittedCategory !== '' ? '?tab=' . urlencode($submittedCategory) : '');
     header('Location: ' . $redirect);
     exit;
 }
@@ -85,7 +101,78 @@ $categoryLabels = [
     'security'   => 'Login Security',
     'inventory'  => 'Pharmacy & Inventory',
     'scheduling' => 'Scheduling & Booking',
+    'pricing'    => 'Medicine Pricing',
 ];
+
+// For 'months' settings (checklist).
+$monthNames = [
+    1 => 'January',
+    2 => 'February',
+    3 => 'March',
+    4 => 'April',
+    5 => 'May',
+    6 => 'June',
+    7 => 'July',
+    8 => 'August',
+    9 => 'September',
+    10 => 'October',
+    11 => 'November',
+    12 => 'December'
+];
+
+// TABS (2026-10-16, panel revisions): one tab per category instead of five
+// stacked cards. Each setting shows its unit, allowed range, WHERE in the
+// system it takes effect, and who changed it last; a tab warns before you
+// leave it with unsaved changes. Saving still posts only that tab's fields.
+$categoryIcons = [
+    'no_show'    => 'user-x',
+    'security'   => 'alert',
+    'inventory'  => 'pill',
+    'scheduling' => 'calendar',
+    'pricing'    => 'trending',
+];
+$categoryBlurbs = [
+    'no_show'    => 'When a patient counts as a no-show, when their account is blocked, and when a cancellation counts as late.',
+    'security'   => 'How many wrong passwords are allowed and how long the account and device must wait.',
+    'inventory'  => 'When a stock batch is flagged as near expiry, and how reorder points are worked out.',
+    'scheduling' => 'How far ahead patients can book, and how far ahead doctor-leave rescheduling looks.',
+    'pricing'    => 'Which months the pharmacist may run the bulk medicine price update.',
+];
+$settingUsedIn = [
+    'no_show_grace_minutes'            => 'Patient Admission (late window) · patient Home policy note · automatic no-show',
+    'no_show_strike_limit'             => 'Automatic account block · patient Home "x of 3" · Book Appointment · Blocked page',
+    'late_cancellation_window_minutes' => 'Patient cancellation · patient Home policy note',
+    'login_max_failed_attempts'        => 'Sign-in page',
+    'login_lockout_seconds'            => 'Sign-in page',
+    'expiry_warning_days'              => 'Expiry Tracking · Stock Batches · pharmacist Home & Reports',
+    'expiry_critical_days'             => 'Expiry Tracking · Stock Batches · Reports',
+    'reorder_default_lead_time_days'   => 'Reorder Insights · critical stock pop-up · restock quantities',
+    'reorder_safety_stock_percent'     => 'Reorder Insights · critical stock pop-up · restock quantities',
+    'booking_window_days'              => 'Book Appointment (how far ahead slots show)',
+    'reschedule_lookahead_days'        => 'Doctor leave → automatic rescheduling',
+    'price_update_months'              => 'Pharmacist → Medicine Price Update',
+];
+function settings_unit(string $key): string
+{
+    if (str_ends_with($key, '_minutes')) return 'minutes';
+    if (str_ends_with($key, '_seconds')) return 'seconds';
+    if (str_ends_with($key, '_days')) return 'days';
+    if (str_ends_with($key, '_percent')) return '%';
+    if (str_contains($key, 'attempts')) return 'attempts';
+    if (str_contains($key, 'strike')) return 'no-shows';
+    return '';
+}
+$updaterNames = [];
+foreach ($conn->query("SELECT DISTINCT s.updated_by, CONCAT(COALESCE(u.first_name,''),' ',COALESCE(u.last_name,'')) AS n FROM system_settings s LEFT JOIN users u ON u.user_id = s.updated_by WHERE s.updated_by IS NOT NULL")->fetch_all(MYSQLI_ASSOC) as $r) {
+    $updaterNames[(int) $r['updated_by']] = trim($r['n']);
+}
+// Tabs follow $categoryLabels' order (No-Show first), not the table's.
+$groups = array_merge(array_intersect_key(array_flip(array_keys($categoryLabels)), $groups), $groups);
+$tab = (string) ($_GET['tab'] ?? '');
+if (!isset($groups[$tab])) {
+    $tab = (string) array_key_first($groups);
+}
+require_once '../includes/stat_icons.php';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -135,10 +222,406 @@ $categoryLabels = [
             color: #9aa0a8;
         }
 
+        .settings-field.settings-field-months {
+            grid-column: 1 / -1;
+        }
+
+        .settings-months {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 8px;
+            max-width: 720px;
+            margin: 4px 0 2px;
+        }
+
+        .settings-month {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border: 1px solid #d9dde3;
+            border-radius: 8px;
+            font-size: 13.5px;
+            cursor: pointer;
+        }
+
+        .settings-month input {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            accent-color: var(--teal);
+        }
+
+        .settings-month:has(input:checked) {
+            border-color: var(--teal);
+            background: var(--teal-light, #E8F7F5);
+        }
+
         .settings-card-footer {
             display: flex;
             justify-content: flex-end;
             padding: 6px 20px 18px;
+        }
+
+        /* Months field split into a checklist column + a column showing
+           what's actually saved/active right now (i.e. what the
+           pharmacist portal is currently enforcing), so unsaved
+           checkbox clicks can't be mistaken for the live value
+           (2026-09-24). */
+        .settings-months-split {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: flex-start;
+        }
+
+        .settings-months {
+            flex: 1 1 420px;
+            max-width: 720px;
+        }
+
+        .settings-current {
+            flex: 0 0 220px;
+            border: 1px dashed #c7ccd3;
+            border-radius: 8px;
+            background: #f1f3f5;
+            padding: 12px 14px;
+            cursor: default;
+        }
+
+        .settings-current-label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #6b7280;
+            margin-bottom: 8px;
+        }
+
+        .settings-current-value {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary, #1a1a1a);
+            user-select: none;
+        }
+
+        .settings-current-empty {
+            font-size: 13px;
+            color: #9aa0a8;
+            font-style: italic;
+        }
+
+        @media (max-width: 720px) {
+            .settings-current {
+                flex-basis: 100%;
+            }
+        }
+
+        /* Save-confirmation toast (mirrors admin/user-management.php's
+           .um-toast so a settings save is as visible as a user-management
+           action) (2026-09-24). */
+        .settings-toast-host {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 2400;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 340px;
+        }
+
+        .settings-toast {
+            background: var(--surface, #fff);
+            border-left: 4px solid var(--teal, #14b8a6);
+            box-shadow: var(--shadow-lg, 0 10px 30px rgba(16, 24, 40, 0.08));
+            border-radius: var(--radius-sm, 10px);
+            padding: 12px 16px;
+            font-size: 13.5px;
+            color: var(--text-primary, #1c2733);
+            opacity: 0;
+            transform: translateX(20px);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        .settings-toast.settings-toast-show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .settings-toast.settings-toast-error {
+            border-left-color: var(--red, #ef4444);
+        }
+
+        /* Tabs layout (2026-10-16) */
+        .st-layout {
+            display: grid;
+            grid-template-columns: 260px minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        .st-nav {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            position: sticky;
+            top: 20px;
+        }
+
+        .st-nav-item {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 2px solid transparent;
+            background: var(--surface, #fff);
+            text-decoration: none;
+            color: inherit;
+            box-shadow: var(--shadow-md);
+        }
+
+        .st-nav-item:hover {
+            border-color: var(--teal-light, #ccefea);
+        }
+
+        .st-nav-item.is-on {
+            border-color: var(--teal);
+        }
+
+        .st-nav-ic {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: var(--teal-light, #e6f6f5);
+            color: var(--teal-dark, #0f766e);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .st-nav-txt b {
+            display: block;
+            font-size: 14px;
+        }
+
+        .st-nav-txt small {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .st-pane {
+            padding: 0;
+        }
+
+        .st-pane-head {
+            padding: 20px 24px 14px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .st-pane-head h2 {
+            margin: 0 0 4px;
+            font-size: 19px;
+        }
+
+        .st-pane-head p {
+            margin: 0;
+            font-size: 13.5px;
+            color: var(--text-secondary);
+        }
+
+        .st-rows {
+            padding: 0 24px;
+        }
+
+        .st-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 240px;
+            gap: 20px;
+            padding: 18px 0;
+            border-bottom: 1px solid var(--border);
+            align-items: start;
+        }
+
+        .st-row.is-wide {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .st-row:last-child {
+            border-bottom: 0;
+        }
+
+        .st-row.is-changed {
+            background: linear-gradient(90deg, rgba(245, 158, 11, .07), transparent 60%);
+        }
+
+        .st-row-info b {
+            font-size: 14.5px;
+        }
+
+        .st-row-info p {
+            margin: 4px 0 6px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            max-width: 620px;
+        }
+
+        .st-used {
+            display: block;
+            font-size: 12px;
+            color: var(--teal-dark, #0f766e);
+            font-weight: 600;
+        }
+
+        .st-changed {
+            display: block;
+            font-size: 11.5px;
+            color: #9aa0a8;
+            margin-top: 2px;
+        }
+
+        .st-num {
+            display: flex;
+            align-items: center;
+            border: 1px solid #d9dde3;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #fff;
+        }
+
+        .st-num:focus-within {
+            border-color: var(--teal);
+            box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+        }
+
+        .st-num input {
+            flex: 1;
+            min-width: 0;
+            border: 0;
+            padding: 10px 12px;
+            font: inherit;
+            font-size: 15px;
+            font-weight: 700;
+            outline: none;
+        }
+
+        .st-unit {
+            padding: 0 12px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            background: #f5f7f8;
+            align-self: stretch;
+            display: flex;
+            align-items: center;
+            border-left: 1px solid #e4e8eb;
+        }
+
+        .st-range {
+            display: block;
+            font-size: 11.5px;
+            color: #9aa0a8;
+            margin-top: 6px;
+        }
+
+        .st-row.is-wide .settings-months {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            max-width: 640px;
+        }
+
+        .st-saved {
+            display: block;
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            margin-top: 8px;
+        }
+
+        .st-foot {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            padding: 14px 24px;
+            border-top: 1px solid var(--border);
+            background: #fafcfc;
+            border-radius: 0 0 var(--radius-lg, 16px) var(--radius-lg, 16px);
+            position: sticky;
+            bottom: 0;
+        }
+
+        .st-foot [hidden] {
+            display: none !important;
+        }
+
+        .st-dirty {
+            margin-right: auto;
+            font-size: 13px;
+            font-weight: 600;
+            color: #b45309;
+        }
+
+        .st-foot .btn:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 480px) {
+            .st-nav {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .st-nav-txt small {
+                display: none;
+            }
+        }
+
+        @media (max-width: 960px) {
+            .st-layout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            /* Every tab visible at once on small screens - no sideways scrolling. */
+            .st-nav {
+                position: static;
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+                gap: 8px;
+            }
+
+            .st-nav-item {
+                padding: 10px;
+                gap: 10px;
+                min-width: 0;
+            }
+
+            .st-nav-ic {
+                width: 32px;
+                height: 32px;
+            }
+
+            .st-nav-txt {
+                min-width: 0;
+            }
+
+            .st-nav-txt b {
+                font-size: 13px;
+                line-height: 1.25;
+            }
+
+            .st-row {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .st-row.is-wide .settings-months {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        .settings-toast.settings-toast-warning {
+            border-left-color: #C98A00;
         }
     </style>
 </head>
@@ -161,67 +644,180 @@ $categoryLabels = [
                 </div>
             </header>
 
-            <?php if ($flash): ?>
-                <?php
-                $flashCategoryLabel = !empty($flash['category']) ? ($categoryLabels[$flash['category']] ?? ucfirst($flash['category'])) : null;
-                ?>
-                <section id="<?php echo $flashCategoryLabel ? 'cat-' . htmlspecialchars($flash['category']) . '-flash' : 'settings-flash'; ?>" class="card" style="border-left: 4px solid <?php echo $flash['type'] === 'error' ? 'var(--red)' : ($flash['type'] === 'warning' ? '#C98A00' : 'var(--teal)'); ?>; margin-bottom: 20px;">
-                    <p style="margin: 0; padding: 14px 20px; font-size: 14px; color: <?php echo $flash['type'] === 'error' ? 'var(--red)' : 'var(--text-primary)'; ?>;">
-                        <?php echo $flashCategoryLabel ? '<strong>' . htmlspecialchars($flashCategoryLabel) . ':</strong> ' : ''; ?><?php echo htmlspecialchars($flash['message']); ?>
-                    </p>
-                </section>
-            <?php endif; ?>
+            <?php
+            // Category label for the save-confirmation toast below — the
+            // inline banner that used to render here was removed
+            // (2026-09-24); the toast is now the only save confirmation.
+            $flashCategoryLabel = $flash && !empty($flash['category'])
+                ? ($categoryLabels[$flash['category']] ?? ucfirst($flash['category']))
+                : null;
+            ?>
 
-            <?php foreach ($groups as $category => $settings): ?>
-                <section id="cat-<?php echo htmlspecialchars($category); ?>" class="card" style="margin-bottom: 20px;">
-                    <form method="POST" action="system-settings.php">
+            <div class="st-layout">
+                <nav class="st-nav" aria-label="Setting categories">
+                    <?php foreach ($groups as $category => $settings): $icon = STAT_ICONS[$categoryIcons[$category] ?? 'list'] ?? ''; ?>
+                        <a class="st-nav-item<?php echo $tab === $category ? ' is-on' : ''; ?>" href="?tab=<?php echo urlencode($category); ?>" data-tab-link<?php echo $tab === $category ? ' aria-current="page"' : ''; ?>>
+                            <span class="st-nav-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><?php echo $icon; ?></svg></span>
+                            <span class="st-nav-txt"><b><?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?></b><small><?php echo count($settings); ?> setting<?php echo count($settings) === 1 ? '' : 's'; ?></small></span>
+                        </a>
+                    <?php endforeach; ?>
+                </nav>
+
+                <?php $settings = $groups[$tab] ?? [];
+                $category = $tab; ?>
+                <section class="card st-pane" id="cat-<?php echo htmlspecialchars($category); ?>">
+                    <form method="POST" action="system-settings.php?tab=<?php echo urlencode($category); ?>" id="stForm">
                         <?= csrf_field() ?>
                         <input type="hidden" name="category" value="<?php echo htmlspecialchars($category); ?>">
 
-                        <div class="card-header">
-                            <div>
-                                <h2><?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?></h2>
-                            </div>
+                        <div class="st-pane-head">
+                            <h2><?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?></h2>
+                            <p><?php echo htmlspecialchars($categoryBlurbs[$category] ?? ''); ?></p>
                         </div>
 
-                        <div class="settings-grid">
-                            <?php foreach ($settings as $s): ?>
-                                <div class="settings-field">
-                                    <label for="setting-<?php echo htmlspecialchars($s['setting_key']); ?>">
-                                        <?php echo htmlspecialchars($s['label']); ?>
-                                    </label>
-                                    <input
-                                        type="number"
-                                        id="setting-<?php echo htmlspecialchars($s['setting_key']); ?>"
-                                        name="settings[<?php echo htmlspecialchars($s['setting_key']); ?>]"
-                                        value="<?php echo htmlspecialchars($s['setting_value']); ?>"
-                                        <?php if ($s['min_value'] !== null): ?>min="<?php echo (int) $s['min_value']; ?>" <?php endif; ?>
-                                        <?php if ($s['max_value'] !== null): ?>max="<?php echo (int) $s['max_value']; ?>" <?php endif; ?>
-                                        step="<?php echo $s['value_type'] === 'decimal' ? '0.01' : '1'; ?>">
-                                    <?php if ($s['description']): ?>
-                                        <span class="settings-help"><?php echo htmlspecialchars($s['description']); ?></span>
-                                    <?php endif; ?>
-                                    <?php if ($s['min_value'] !== null || $s['max_value'] !== null): ?>
-                                        <span class="settings-bounds">
-                                            Allowed range: <?php echo $s['min_value'] !== null ? (int) $s['min_value'] : '—'; ?>
-                                            – <?php echo $s['max_value'] !== null ? (int) $s['max_value'] : '—'; ?>
-                                        </span>
-                                    <?php endif; ?>
+                        <div class="st-rows">
+                            <?php foreach ($settings as $s):
+                                $key = $s['setting_key'];
+                                $who = $s['updated_by'] ? ($updaterNames[(int) $s['updated_by']] ?? '') : '';
+                                $changed = $s['updated_at'] ? 'Last changed ' . date('M j, Y', strtotime($s['updated_at'])) . ($who !== '' ? ' by ' . $who : '') : '';
+                            ?>
+                                <?php if ($s['value_type'] === 'months'):
+                                    $tickedMonths = settings_parse_months($s['setting_value']);
+                                ?>
+                                    <div class="st-row is-wide">
+                                        <div class="st-row-info">
+                                            <b><?php echo htmlspecialchars($s['label']); ?></b>
+                                            <?php if ($s['description']): ?><p><?php echo htmlspecialchars($s['description']); ?></p><?php endif; ?>
+                                            <?php if (isset($settingUsedIn[$key])): ?><span class="st-used">Used in: <?php echo htmlspecialchars($settingUsedIn[$key]); ?></span><?php endif; ?>
+                                            <?php if ($changed): ?><span class="st-changed"><?php echo htmlspecialchars($changed); ?></span><?php endif; ?>
+                                        </div>
+                                        <div class="st-row-input">
+                                            <input type="hidden" name="settings[<?php echo htmlspecialchars($key); ?>][]" value="">
+                                            <div class="settings-months" role="group" aria-label="<?php echo htmlspecialchars($s['label']); ?>">
+                                                <?php foreach ($monthNames as $monthNum => $monthName): ?>
+                                                    <label class="settings-month">
+                                                        <input type="checkbox" name="settings[<?php echo htmlspecialchars($key); ?>][]" value="<?php echo $monthNum; ?>" <?php echo in_array($monthNum, $tickedMonths, true) ? 'checked' : ''; ?>>
+                                                        <?php echo substr($monthName, 0, 3); ?>
+                                                    </label>
+                                                <?php endforeach; ?>
+                                            </div>
+                                            <span class="st-saved">Saved now: <b><?php echo $tickedMonths ? htmlspecialchars(implode(', ', array_map(fn($m) => $monthNames[$m], $tickedMonths))) : 'none'; ?></b></span>
+                                        </div>
+                                    </div>
+                                    <?php continue; ?>
+                                <?php endif; ?>
+                                <div class="st-row">
+                                    <div class="st-row-info">
+                                        <label for="setting-<?php echo htmlspecialchars($key); ?>"><b><?php echo htmlspecialchars($s['label']); ?></b></label>
+                                        <?php if ($s['description']): ?><p><?php echo htmlspecialchars($s['description']); ?></p><?php endif; ?>
+                                        <?php if (isset($settingUsedIn[$key])): ?><span class="st-used">Used in: <?php echo htmlspecialchars($settingUsedIn[$key]); ?></span><?php endif; ?>
+                                        <?php if ($changed): ?><span class="st-changed"><?php echo htmlspecialchars($changed); ?></span><?php endif; ?>
+                                    </div>
+                                    <div class="st-row-input">
+                                        <div class="st-num">
+                                            <input type="number" id="setting-<?php echo htmlspecialchars($key); ?>" name="settings[<?php echo htmlspecialchars($key); ?>]"
+                                                value="<?php echo htmlspecialchars($s['setting_value']); ?>" data-saved="<?php echo htmlspecialchars($s['setting_value']); ?>"
+                                                <?php if ($s['min_value'] !== null): ?>min="<?php echo (int) $s['min_value']; ?>" <?php endif; ?>
+                                                <?php if ($s['max_value'] !== null): ?>max="<?php echo (int) $s['max_value']; ?>" <?php endif; ?>
+                                                step="<?php echo $s['value_type'] === 'decimal' ? '0.01' : '1'; ?>" required>
+                                            <?php if (settings_unit($key) !== ''): ?><span class="st-unit"><?php echo settings_unit($key); ?></span><?php endif; ?>
+                                        </div>
+                                        <?php if ($s['min_value'] !== null || $s['max_value'] !== null): ?>
+                                            <span class="st-range">Allowed: <?php echo $s['min_value'] !== null ? (int) $s['min_value'] : '—'; ?> – <?php echo $s['max_value'] !== null ? (int) $s['max_value'] : '—'; ?></span>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
                             <?php endforeach; ?>
                         </div>
 
-                        <div class="settings-card-footer">
-                            <button type="submit" class="btn btn-primary">
-                                Save <?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?>
-                            </button>
+                        <div class="st-foot">
+                            <span class="st-dirty" id="stDirty" hidden>You have unsaved changes.</span>
+                            <button type="button" class="btn btn-secondary" id="stUndo" hidden>Undo changes</button>
+                            <button type="submit" class="btn btn-primary" id="stSave" disabled>Save <?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?></button>
                         </div>
                     </form>
                 </section>
-            <?php endforeach; ?>
+            </div>
 
         </main>
     </div>
+
+    <script>
+        (function() {
+            'use strict';
+
+            /* ---- Unsaved changes (2026-10-16): Save is enabled only after a
+               change; leaving the tab with unsaved changes asks first. ---- */
+            var form = document.getElementById('stForm');
+            if (form) {
+                var start = new URLSearchParams(new FormData(form)).toString();
+                var save = document.getElementById('stSave'),
+                    undo = document.getElementById('stUndo'),
+                    dirtyNote = document.getElementById('stDirty');
+                var dirty = false;
+                var check = function() {
+                    dirty = new URLSearchParams(new FormData(form)).toString() !== start;
+                    save.disabled = !dirty;
+                    undo.hidden = !dirty;
+                    dirtyNote.hidden = !dirty;
+                    form.querySelectorAll('input[type=number]').forEach(function(i) {
+                        i.closest('.st-row').classList.toggle('is-changed', i.value !== i.dataset.saved);
+                    });
+                };
+                form.addEventListener('input', check);
+                form.addEventListener('change', check);
+                undo.addEventListener('click', function() {
+                    form.reset();
+                    check();
+                });
+                form.addEventListener('submit', function() {
+                    dirty = false;
+                });
+                document.querySelectorAll('[data-tab-link]').forEach(function(a) {
+                    a.addEventListener('click', function(e) {
+                        if (dirty && !window.confirm('You have unsaved changes on this tab. Leave without saving?')) e.preventDefault();
+                    });
+                });
+                window.addEventListener('beforeunload', function(e) {
+                    if (dirty) {
+                        e.preventDefault();
+                        e.returnValue = '';
+                    }
+                });
+            }
+
+            /* ---- Save-confirmation toast, same visual pattern as
+               admin/user-management.php's .um-toast (2026-09-24). Driven
+               by $_SESSION['settings_flash'] — this toast is the only
+               save confirmation now (the inline banner was removed). ---- */
+            <?php if ($flash): ?>
+                    (function() {
+                        var host = document.createElement('div');
+                        host.className = 'settings-toast-host';
+                        document.body.appendChild(host);
+
+                        var toast = document.createElement('div');
+                        toast.className = 'settings-toast' +
+                            (<?php echo json_encode($flash['type']); ?> === 'error' ? ' settings-toast-error' : '') +
+                            (<?php echo json_encode($flash['type']); ?> === 'warning' ? ' settings-toast-warning' : '');
+                        toast.textContent = <?php echo json_encode(
+                                                ($flashCategoryLabel ? $flashCategoryLabel . ': ' : '') . $flash['message']
+                                            ); ?>;
+                        host.appendChild(toast);
+
+                        requestAnimationFrame(function() {
+                            toast.classList.add('settings-toast-show');
+                        });
+                        setTimeout(function() {
+                            toast.classList.remove('settings-toast-show');
+                            setTimeout(function() {
+                                toast.remove();
+                            }, 250);
+                        }, 3200);
+                    })();
+            <?php endif; ?>
+        })();
+    </script>
 
 </body>
 

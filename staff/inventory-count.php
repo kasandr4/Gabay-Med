@@ -11,12 +11,23 @@
 // partial — staff can count a few lines, save, come back later) and
 // Submit (requires every line counted, locks the batch to 'submitted'
 // and hands it to the assigning Pharmacist for review).
+//
+// CLICKABLE PANELS + STATUS FILTER (2026-09-24): My Assignments has a
+// status dropdown (All / Not Started / Submitted / Confirmed) that filters
+// both tabs' rows in place and switches to the tab that status lives on
+// (Confirmed -> Completed, the others -> Active). The Not Started /
+// Submitted / Confirmed cards drive that dropdown (assets/js/panel-
+// filters.js) - click again to clear - and Recounts Requested jumps to its
+// panel. ?status=pending|submitted|confirmed opens the page pre-filtered;
+// that's where the Staff Dashboard's Pending Assignments card lands.
+// Clicking a tab yourself clears the status filter.
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
 require_staff_type('inventory');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
+require_once '../includes/inventory_count_rules.php'; // Overdue (2026-10-17)
 
 $staffId = (int) $_SESSION['user_id'];
 
@@ -59,6 +70,7 @@ while ($row = $rows->fetch_assoc()) {
         "id"            => (int) $row['batch_id'],
         "number"        => $row['batch_number'],
         "status"        => $row['status'],
+        "state"         => ic_state($row),
         "assigned_by"   => $row['assigned_by_name'],
         "assigned_at"   => date('M j, Y', strtotime($row['assigned_at'])),
         "due_date"      => $row['due_date'] ? date('M j, Y', strtotime($row['due_date'])) : '—',
@@ -89,6 +101,8 @@ $statusLabels = [
     'pending'   => 'Not Started',
     'submitted' => 'Submitted',
     'confirmed' => 'Confirmed',
+    'overdue'   => 'Overdue',
+    'stale'     => 'Submitted',
 ];
 
 $activeBatches = array_values(array_filter($batches, static function ($batch) {
@@ -120,22 +134,25 @@ function renderAssignmentTable(array $batches, array $statusLabels): void
             </thead>
             <tbody>
                 <?php foreach ($batches as $batch): ?>
-                    <tr>
+                    <tr data-status="<?php echo htmlspecialchars($batch['status']); ?>">
                         <td><strong><?php echo htmlspecialchars($batch['number']); ?></strong></td>
                         <td><?php echo htmlspecialchars($batch['assigned_by']); ?></td>
                         <td><?php echo $batch['total_items']; ?></td>
                         <td><?php echo $batch['counted_items']; ?> / <?php echo $batch['total_items']; ?> counted</td>
                         <td><?php echo htmlspecialchars($batch['due_date']); ?></td>
-                        <td><span class="status-pill status-ic-<?php echo htmlspecialchars($batch['status']); ?>"><?php echo htmlspecialchars($statusLabels[$batch['status']] ?? $batch['status']); ?></span></td>
+                        <td><span class="status-pill status-ic-<?php echo htmlspecialchars($batch['state'] === 'stale' ? 'submitted' : $batch['state']); ?>"><?php echo htmlspecialchars($statusLabels[$batch['state']] ?? $batch['status']); ?></span></td>
                         <td>
                             <button type="button" class="btn btn-primary btn-sm" data-open-count="<?php echo $batch['id']; ?>">
-                                <?php echo $batch['status'] === 'pending' ? 'Count Now' : 'View'; ?>
+                                <?php echo $batch['state'] === 'pending' ? 'Count Now' : 'View'; ?>
                             </button>
                         </td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
         </table>
+        <div class="empty-state ic-filter-empty" hidden>
+            <p>No batches with this status.</p>
+        </div>
     </div>
 <?php
 }
@@ -151,6 +168,17 @@ $current_page = 'inventory-count';
     <title>Inventory Count - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/inventory-count.css">
+    <style>
+        /* Boxes + loose pieces get their own line under the name (2026-10-06). */
+        .ic-count-row .pq {
+            grid-column: 1 / -1;
+            justify-content: flex-start;
+        }
+
+        .ic-count-row .pq input {
+            width: 70px;
+        }
+    </style>
 </head>
 
 <body>
@@ -165,37 +193,37 @@ $current_page = 'inventory-count';
                 </div>
             </header>
 
-            <section class="stats-grid">
-                <div class="stat-card stat-amber">
+            <section class="stats-grid" aria-label="Filter assignments by status">
+                <button type="button" class="stat-card stat-link stat-amber" data-filter="pending" aria-pressed="false" title="Show not started / in progress batches">
                     <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <circle cx="12" cy="12" r="10"></circle>
                             <path d="M12 6v6l4 2"></path>
                         </svg></div>
                     <div class="stat-info"><span class="stat-value"><?php echo $stats['pending']; ?></span><span class="stat-label">Not Started / In Progress</span></div>
-                </div>
-                <div class="stat-card stat-blue">
+                </button>
+                <button type="button" class="stat-card stat-link stat-blue" data-filter="submitted" aria-pressed="false" title="Show submitted batches">
                     <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                             <polyline points="14 2 14 8 20 8"></polyline>
                         </svg></div>
                     <div class="stat-info"><span class="stat-value"><?php echo $stats['submitted']; ?></span><span class="stat-label">Submitted</span></div>
-                </div>
-                <div class="stat-card stat-teal">
+                </button>
+                <button type="button" class="stat-card stat-link stat-teal" data-filter="confirmed" aria-pressed="false" title="Show confirmed batches">
                     <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M20 6L9 17l-5-5"></path>
                         </svg></div>
                     <div class="stat-info"><span class="stat-value"><?php echo $stats['confirmed']; ?></span><span class="stat-label">Confirmed</span></div>
-                </div>
-                <div class="stat-card stat-red">
+                </button>
+                <a class="stat-card stat-link stat-red" href="#recountsPanel" title="Go to recounts requested">
                     <div class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path d="M1 4v6h6"></path>
                             <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
                         </svg></div>
                     <div class="stat-info"><span class="stat-value"><?php echo $stats['recount_requested']; ?></span><span class="stat-label">Recounts Requested</span></div>
-                </div>
+                </a>
             </section>
 
-            <section class="card ic-recount-panel">
+            <section class="card ic-recount-panel" id="recountsPanel">
                 <div class="card-header">
                     <div>
                         <h2>Recounts Requested</h2>
@@ -234,10 +262,18 @@ $current_page = 'inventory-count';
                 <?php endif; ?>
             </section>
 
-            <section class="card">
+            <section class="card" id="myAssignmentsCard">
                 <div class="card-header">
-                    <h2>My Assignments</h2>
-                    <span class="card-subtitle"><?php echo count($batches); ?> batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
+                    <div>
+                        <h2>My Assignments</h2>
+                        <span class="card-subtitle"><?php echo count($batches); ?> batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
+                    </div>
+                    <select id="assignmentStatusFilter" class="filter-select" aria-label="Filter assignments by status">
+                        <option value="all">All Statuses</option>
+                        <option value="pending">Not Started</option>
+                        <option value="submitted">Submitted</option>
+                        <option value="confirmed">Confirmed</option>
+                    </select>
                 </div>
                 <div class="ic-tabs" role="tablist" aria-label="Assignment status">
                     <button class="ic-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="activeAssignments" data-assignment-tab="active">
@@ -279,7 +315,62 @@ $current_page = 'inventory-count';
     <div id="icToastHost" class="scan-toast-host"></div>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script src="../assets/js/pack-qty.js"></script>
     <script src="../assets/js/staff-inventory-count.js"></script>
+    <script src="../assets/js/panel-filters.js"></script>
+    <script>
+        // Status filter for My Assignments (see the header comment). Runs
+        // after staff-inventory-count.js, whose tab buttons it reuses.
+        (function() {
+            const select = document.getElementById('assignmentStatusFilter');
+            const tabs = {
+                active: document.querySelector('[data-assignment-tab="active"]'),
+                completed: document.querySelector('[data-assignment-tab="completed"]')
+            };
+            let switchingTab = false;
+
+            function showTab(name) {
+                switchingTab = true;
+                tabs[name].click();
+                switchingTab = false;
+            }
+
+            select.addEventListener('change', function() {
+                const status = select.value;
+                if (status === 'confirmed') showTab('completed');
+                else if (status !== 'all') showTab('active');
+
+                document.querySelectorAll('.ic-assignment-panel').forEach(function(panel) {
+                    const rows = panel.querySelectorAll('tbody tr[data-status]');
+                    let shown = 0;
+                    rows.forEach(function(row) {
+                        const match = status === 'all' || row.dataset.status === status;
+                        row.hidden = !match;
+                        if (match) shown++;
+                    });
+                    const empty = panel.querySelector('.ic-filter-empty');
+                    if (empty) empty.hidden = rows.length === 0 || shown > 0;
+                });
+            });
+
+            // Picking a tab yourself shows that tab's full list again.
+            Object.keys(tabs).forEach(function(name) {
+                tabs[name].addEventListener('click', function() {
+                    if (!switchingTab && select.value !== 'all') {
+                        select.value = 'all';
+                        select.dispatchEvent(new Event('change'));
+                    }
+                });
+            });
+
+            bindPanelFilter({
+                panels: '.stats-grid button.stat-link',
+                select: '#assignmentStatusFilter',
+                param: 'status',
+                scrollTo: '#myAssignmentsCard'
+            });
+        })();
+    </script>
 </body>
 
 </html>

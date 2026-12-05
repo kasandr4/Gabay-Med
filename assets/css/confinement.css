@@ -78,43 +78,137 @@
   line-height: 1.5;
 }
 
-/* Itemized "Medications to Continue" nested under a past confinement's
-   timeline entry - see patient/confinement-dashboard.php. Status badges
-   (.rx-chip-*) are shared with prescriptions.css rather than redefined
-   here. */
-.timeline-medications {
-  margin-top: 10px;
-  padding: 10px 12px;
-  background: var(--bg-subtle, #F7F8F6);
-  border-radius: 8px;
+/* ===== Past Confinements - card redesign (2026-09-22) =====
+   Replaces the old shared .timeline-* markup for this ONE section only -
+   the Progress Notes timeline above (active confinement) still uses
+   .timeline/.timeline-item/etc. unchanged; these are separate, unshared
+   classes so nothing else on the page is affected by this redesign. */
+.confinement-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.timeline-medications-title {
+.confinement-history-card {
+  background: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 20px 24px;
+}
+
+.confinement-history-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.confinement-history-date-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.confinement-history-icon {
+  flex: none;
+}
+
+.confinement-history-date {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.confinement-history-duration {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.confinement-history-badge {
+  flex: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.confinement-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--text-dark);
+}
+
+.confinement-history-doctor {
+  font-weight: 600;
+}
+
+.confinement-history-meta-sep {
+  color: var(--text-muted);
+}
+
+.confinement-history-meds {
+  background: var(--bg-light);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-top: 12px;
+}
+
+.confinement-history-meds-title {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--text-muted);
-  margin-bottom: 6px;
+  margin-bottom: 10px;
 }
 
-.timeline-medication-row {
+.confinement-history-med-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
-  padding: 4px 0;
+  font-size: 13.5px;
+  padding: 5px 0;
 }
 
-.timeline-medication-name {
+.confinement-history-med-name {
   font-weight: 600;
   color: var(--text-dark);
 }
 
-.timeline-medication-qty {
+.confinement-history-med-qty {
   color: var(--text-muted);
 }
 
-.timeline-medication-row .rx-chip {
+.confinement-history-med-badge {
   margin-left: auto;
+}
+
+.confinement-history-print-btn {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 8px 16px;
+  border: 1.5px solid var(--primary);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+  background: var(--white);
+}
+
+.confinement-history-print-btn:hover {
+  background: var(--bg-light);
+}
+
+@media (max-width: 640px) {
+  .confinement-history-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }

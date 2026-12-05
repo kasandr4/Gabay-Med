@@ -1,39 +1,43 @@
 <?php
 // pharmacist/purchase-orders.php
 //
-// REWORKED 2026-09-20: this page used to let the pharmacist create a PO
-// themselves (see capitol/purchase-orders.php's own header comment for
-// the full history). Per the business rule that Capitol - not the
-// pharmacist - owns PO creation, this is now read-only: a list of every
-// PO Capitol has actually SENT (sent_to_pharmacist_at IS NOT NULL - a
-// PO Capitol is still drafting/hasn't sent yet never appears here at
-// all, not even as a preview), with Print and Receive Delivery as the
-// only actions. Receiving itself (po-receiving.php) is completely
-// unchanged - it never created POs, only reconciled deliveries against
-// ones that already existed.
+// APPROVED PURCHASE REQUESTS: staff Purchase Requests the pharmacist has
+// already approved. Kept off purchase-requests.php (that page is only
+// the Pending/Returned working queue) so a decided PR still has
+// Print/Receive Stock/Export CSV somewhere reachable.
+//
+// The Purchase Orders list that used to sit below this was removed at
+// Kasandra's request, and the Provincial Capitol portal that created
+// those orders was removed on 2026-10-18 (064_remove_capitol.sql).
 
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
+require_once 'includes/pr_status_helpers.php';
 
 $pharmacistId = (int) $_SESSION['user_id'];
 
-$orders = [];
-$listQuery = $conn->query(
-    "SELECT po.po_id, po.po_no, po.supplier_name, po.order_date, po.status, po.created_at, po.pr_id,
-            po.sent_to_pharmacist_at,
-            pr.pr_no,
-            (SELECT COUNT(*) FROM purchase_order_items poi WHERE poi.po_id = po.po_id) AS item_count
-     FROM purchase_orders po
-     LEFT JOIN purchase_requests pr ON pr.pr_id = po.pr_id
-     WHERE po.sent_to_pharmacist_at IS NOT NULL
-     ORDER BY po.sent_to_pharmacist_at DESC, po.po_id DESC
+$approvedRequests = [];
+$prListQuery = $conn->query(
+    "SELECT pr.pr_id, pr.pr_no, pr.purpose, pr.status, pr.created_at,
+            pr.approved_by_name, pr.approved_at, pr.received_at,
+            (SELECT po.po_no FROM purchase_orders po
+              WHERE po.pr_id = pr.pr_id AND po.status <> 'cancelled'
+              ORDER BY po.po_id DESC LIMIT 1) AS linked_po_no,
+            CONCAT(COALESCE(u.first_name,''), ' ', COALESCE(u.last_name,'')) AS requested_by_name,
+            (SELECT COUNT(*) FROM purchase_request_items pri WHERE pri.pr_id = pr.pr_id) AS item_count,
+            (SELECT SUM(pri.unit_price_estimated * pri.qty_requested) FROM purchase_request_items pri
+              WHERE pri.pr_id = pr.pr_id AND pri.unit_price_estimated IS NOT NULL) AS estimated_total
+     FROM purchase_requests pr
+     LEFT JOIN users u ON u.user_id = pr.requested_by
+     WHERE pr.status = 'approved'
+     ORDER BY pr.approved_at DESC, pr.pr_id DESC
      LIMIT 100"
 );
-if ($listQuery) {
-    while ($row = $listQuery->fetch_assoc()) {
-        $orders[] = $row;
+if ($prListQuery) {
+    while ($row = $prListQuery->fetch_assoc()) {
+        $approvedRequests[] = $row;
     }
 }
 
@@ -64,52 +68,65 @@ $current_page = 'purchase-orders';
             <header class="page-header po-page-header">
                 <div>
                     <h1>Purchase Orders</h1>
-                    <p class="page-subtitle">What Capitol has sent in response to your requests. Stock is added on the Receiving screen once a delivery actually arrives.</p>
+                    <p class="page-subtitle">Approved Purchase Requests, ready to receive, print, or export.</p>
                 </div>
             </header>
 
-            <section class="card" style="margin-top: 20px;">
+            <section class="card">
                 <div class="card-header">
                     <div>
-                        <h2>Purchase Orders From Capitol</h2>
-                        <span class="card-subtitle">Most recently sent first</span>
+                        <h2>Approved Purchase Requests</h2>
+                        <span class="card-subtitle">Decided by you — ready to receive, print, or export. Most recent first.</span>
                     </div>
                 </div>
-                <?php if (empty($orders)): ?>
-                    <div class="po-empty">Nothing from Capitol yet. Check Purchase Requests to see what's still pending.</div>
+                <?php if (empty($approvedRequests)): ?>
+                    <div class="po-empty">No approved purchase requests yet.</div>
                 <?php else: ?>
                     <div class="table-wrap">
-                        <table class="data-table">
+                        <div class="list-search">
+                            <input type="search" data-list-search="#approvedPrTable" placeholder="Search PR number, requester or date..." aria-label="Search PR number, requester or date">
+                        </div>
+                        <table class="data-table" id="approvedPrTable">
                             <thead>
                                 <tr>
-                                    <th>PO No.</th>
-                                    <th>From PR</th>
-                                    <th>Supplier</th>
+                                    <th>PR No.</th>
+                                    <th>Purpose</th>
                                     <th>Items</th>
-                                    <th>Order Date</th>
-                                    <th>Sent</th>
-                                    <th>Status</th>
+                                    <th>Est. Total</th>
+                                    <th data-filter="All Requesters">Requested By</th>
+                                    <th data-filter-date>Date</th>
+                                    <th data-filter="All Statuses">Status</th>
                                     <th></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php foreach ($orders as $po): ?>
+                                <?php foreach ($approvedRequests as $req): ?>
                                     <tr>
-                                        <td><?php echo htmlspecialchars($po['po_no']); ?></td>
-                                        <td><?php echo $po['pr_no'] ? htmlspecialchars($po['pr_no']) : '—'; ?></td>
-                                        <td><?php echo htmlspecialchars($po['supplier_name'] ?: '—'); ?></td>
-                                        <td><?php echo (int) $po['item_count']; ?></td>
-                                        <td><?php echo $po['order_date'] ? htmlspecialchars(date('M j, Y', strtotime($po['order_date']))) : '—'; ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y', strtotime($po['sent_to_pharmacist_at']))); ?></td>
-                                        <td><span class="po-status-badge <?php echo htmlspecialchars($po['status']); ?>"><?php echo htmlspecialchars(ucfirst($po['status'])); ?></span></td>
+                                        <td><?php echo htmlspecialchars($req['pr_no']); ?></td>
+                                        <td><?php echo htmlspecialchars($req['purpose'] ?: '—'); ?></td>
+                                        <td><?php echo (int) $req['item_count']; ?></td>
+                                        <td><?php echo $req['estimated_total'] !== null ? '₱' . number_format((float) $req['estimated_total'], 2) : '—'; ?></td>
+                                        <td><?php echo htmlspecialchars(trim($req['requested_by_name']) ?: 'Unknown'); ?></td>
+                                        <td><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></td>
                                         <td>
-                                            <a href="print-purchase-order.php?po_id=<?php echo (int) $po['po_id']; ?>" target="_blank" class="btn btn-secondary" style="padding:6px 10px;font-size:12px;">Print</a>
-                                            <?php if ($po['status'] === 'open'): ?>
-                                                <a href="po-receiving.php?po_id=<?php echo (int) $po['po_id']; ?>" class="btn btn-primary" style="padding:6px 10px;font-size:12px;">Receive Delivery</a>
-                                                <button type="button" class="btn btn-secondary cancel-po-btn" data-po-id="<?php echo (int) $po['po_id']; ?>" style="padding:6px 10px;font-size:12px;">Cancel</button>
-                                            <?php elseif ($po['status'] === 'received'): ?>
-                                                <a href="po-receiving.php?po_id=<?php echo (int) $po['po_id']; ?>" class="btn btn-secondary" style="padding:6px 10px;font-size:12px;">View Receiving</a>
+                                            <?php $isReceived = $req['status'] === 'approved' && $req['received_at'] !== null; ?>
+                                            <span class="po-status-badge <?php echo $isReceived ? 'received' : htmlspecialchars($req['status']); ?>"><?php echo $isReceived ? 'Received' : htmlspecialchars(pr_status_label($req['status'])); ?></span>
+                                            <?php if ($isReceived): ?>
+                                                <div class="pr-status-note">Received <?php echo htmlspecialchars(date('M j, Y', strtotime($req['received_at']))); ?></div>
                                             <?php endif; ?>
+                                            <?php if ($req['approved_by_name']): ?>
+                                                <div class="pr-status-note">Approved by <?php echo htmlspecialchars($req['approved_by_name']); ?><?php echo $req['approved_at'] ? ', ' . htmlspecialchars(date('M j, Y', strtotime($req['approved_at']))) : ''; ?></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <a href="print-purchase-request.php?pr_id=<?php echo (int) $req['pr_id']; ?>" target="_blank" class="btn btn-secondary" style="padding:6px 10px;font-size:12px;">Print</a>
+                                            <?php if ($req['status'] === 'approved' && $req['received_at'] === null && empty($req['linked_po_no'])): ?>
+                                                <?php /* Deliveries are inspected by the Storage Inspector and confirmed in Receipts to Confirm (2026-10-07). */ ?>
+                                                <span class="pr-status-note">With the Storage Inspector</span>
+                                            <?php elseif (!empty($req['linked_po_no'])): ?>
+                                                <span class="pr-status-note" title="This request already has a Purchase Order — receive it from the Receiving screen instead.">On <?php echo htmlspecialchars($req['linked_po_no']); ?></span>
+                                            <?php endif; ?>
+                                            <a href="export-purchase-request.php?pr_id=<?php echo (int) $req['pr_id']; ?>" class="btn btn-primary" style="padding:6px 10px;font-size:12px;">Export CSV</a>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -120,32 +137,7 @@ $current_page = 'purchase-orders';
             </section>
         </main>
     </div>
-
-    <script>
-        document.querySelectorAll('.cancel-po-btn').forEach(function(btn) {
-            btn.addEventListener('click', async function() {
-                if (!confirm('Cancel this purchase order?')) return;
-                const csrfToken = '<?php echo csrf_token(); ?>';
-                const res = await fetch('purchase-order-actions.php', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        action: 'cancel',
-                        csrf_token: csrfToken,
-                        po_id: btn.dataset.poId
-                    })
-                });
-                const result = await res.json();
-                if (result.success) {
-                    window.location.reload();
-                } else {
-                    alert(result.error || 'Could not cancel this order.');
-                }
-            });
-        });
-    </script>
+    <script src="../assets/js/list-search.js"></script>
 </body>
 
 </html>

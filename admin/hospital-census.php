@@ -30,6 +30,8 @@ $today = date("F j, Y");
 // Active/Archived toggle. ----
 $currentTab = (($_GET['tab'] ?? '') === 'all-patients') ? 'all-patients' : 'confined';
 
+// Canonical "currently confined" = discharge_date IS NULL (2026-09-22,
+// Checkpoint 1) - was discharge_status IS NULL; see admin/dashboard.php.
 $confinedResult = $conn->query(
     "SELECT c.confinement_id, c.patient_id,
             p.first_name AS p_first, p.last_name AS p_last,
@@ -40,7 +42,7 @@ $confinedResult = $conn->query(
      JOIN users p ON p.user_id = c.patient_id
      JOIN users d ON d.user_id = c.attending_doctor_id
      LEFT JOIN departments dept ON dept.department_id = d.department_id
-     WHERE c.discharge_status IS NULL
+     WHERE c.discharge_date IS NULL
      ORDER BY c.date_confined ASC"
 );
 $confinedRows = $confinedResult ? $confinedResult->fetch_all(MYSQLI_ASSOC) : [];

@@ -1076,3 +1076,34 @@
         min-width: 0;
     }
 }
+
+/* Phones (2026-10-18): the 7 day columns must fit the screen - columns may
+   shrink below their content, and the status word gives way to the coloured
+   edge of each day (the legend above explains the colours). */
+.ds-calendar-grid,
+.ds-calendar-weekdays {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.ds-calendar-cell {
+    min-width: 0;
+}
+
+@media (max-width: 480px) {
+    .ds-calendar-weekdays,
+    .ds-calendar-grid {
+        gap: 4px;
+    }
+
+    .ds-calendar-cell {
+        min-height: 48px;
+        padding: 6px 4px;
+        align-items: center;
+        overflow: hidden;
+    }
+
+    .ds-calendar-cell .status-pill,
+    .ds-cell-today-badge {
+        display: none;
+    }
+}

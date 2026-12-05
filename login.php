@@ -3,18 +3,41 @@
 // ONE login form for everyone — Patient, Doctor, Admin/Pharmacist.
 // After checking the password, we look at the user's `role` column
 // and redirect them to the right dashboard.
+//
+// SIGN-IN ID (2026-09-27, panel revision): USERNAME or EMAIL in one box,
+// no longer the mobile number. find_login_user() (includes/username.php)
+// looks the account up by email when the text contains "@" (usernames
+// can't), otherwise by username. See 040_usernames.sql.
+//
+// SIGN-UPS IN PROGRESS (2026-10-14, includes/registration.php): an online
+// sign-up isn't an account until the front desk approves its valid ID. If
+// the username / email belongs to such a sign-up AND the password is right,
+// the person is told where it stands (email code not entered -> sent to
+// register-verify.php; waiting for the ID check -> told so) instead of
+// "No account found". A wrong password gets the normal message, so this
+// can't be used to find out who signed up.
 
 session_start(); // starts/resumes the session so we can store "who is logged in"
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/audit_log.php';
 require_once 'includes/system_settings.php';
+require_once 'includes/username.php';
+require_once 'includes/login_throttle.php';
+require_once 'includes/registration.php';
 
 // FORMERLY hardcoded literals (3 attempts / 60 seconds) — now
 // admin-editable via admin/system-settings.php (system_settings table,
-// category 'security').
+// category 'security'). 30 seconds since 2026-09-29 (panel revision).
+//
+// DEVICE LOCKOUT (2026-09-29, includes/login_throttle.php): the same rule
+// also applies per DEVICE, counting every failed attempt from it - wrong
+// password, unknown username, any account - so a new tab, an incognito
+// window or trying another username doesn't reset it. The page shows the
+// countdown even when simply reopened during the wait.
 $max_failed_attempts = get_setting_int($conn, 'login_max_failed_attempts', 3);
-$lockout_duration_seconds = get_setting_int($conn, 'login_lockout_seconds', 60);
+$lockout_duration_seconds = get_setting_int($conn, 'login_lockout_seconds', 30);
+$device_key = login_device_key();
 
 $errors = [];
 
@@ -26,6 +49,13 @@ if (!empty($_SESSION['login_flash'])) {
 
 $lockout_seconds_remaining = 0; // used to drive the JS countdown, 0 = not locked out
 
+// This device still waiting out a lockout? Show it even on a plain page load.
+$device_wait = login_device_wait_seconds($conn, $device_key);
+if ($device_wait > 0 && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    $lockout_seconds_remaining = $device_wait;
+    $errors[] = "Too many failed attempts. Please try again in " . $device_wait . " seconds.";
+}
+
 if (!empty($_SESSION['csrf_flash'])) {
     $errors[] = $_SESSION['csrf_flash']['message'];
     unset($_SESSION['csrf_flash']);
@@ -35,29 +65,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     require_csrf('login.php');
 
-    $phone_number = trim($_POST['phone_number'] ?? '');
-    $password     = $_POST['password'] ?? '';
+    $login_id = trim($_POST['login_id'] ?? '');
+    $password = $_POST['password'] ?? '';
 
-    if ($phone_number === '') {
-        $errors[] = "Mobile number is required.";
+    if ($login_id === '') {
+        $errors[] = "Enter your username or email.";
     }
     if ($password === '') {
         $errors[] = "Password is required.";
     }
 
-    if (empty($errors)) {
-        // Look up the account by phone number
-        $stmt = $conn->prepare("SELECT user_id, role, staff_type, password, first_name, last_name, is_active, account_status, failed_attempts, lockout_until FROM users WHERE phone_number = ?");
-        $stmt->bind_param("s", $phone_number);
-        $stmt->execute();
-        $result = $stmt->get_result();
-        $user = $result->fetch_assoc();
-        $stmt->close();
+    if (empty($errors) && $device_wait > 0) {
+        // This device is in its wait - don't even look the account up.
+        $lockout_seconds_remaining = $device_wait;
+        $errors[] = "Too many failed attempts. Please try again in " . $device_wait . " seconds.";
+    } elseif (empty($errors)) {
+        // Look up the account by username, or by email if it has an "@".
+        $user = find_login_user($conn, $login_id);
 
-        if (!$user) {
-            // Mobile number genuinely not found — safe to say so specifically,
-            // since this is no more revealing than "user not found" on most systems.
-            $errors[] = "This mobile number is not registered.";
+        $pendingSignup = (!$user || $user['account_status'] === 'guest') ? reg_login_message($conn, $login_id, $password) : null;
+        if ($pendingSignup === 'email_pending') {
+            header('Location: register-verify.php');
+            exit;
+        }
+        if ($pendingSignup !== null) {
+            $errors[] = $pendingSignup;
+        } elseif (!$user) {
+            // Unknown username/email still counts against the device.
+            $device = login_device_record_failure($conn, $device_key, $max_failed_attempts, $lockout_duration_seconds);
+            if ($device['locked'] > 0) {
+                $lockout_seconds_remaining = $device['locked'];
+                $errors[] = "Too many failed attempts. Please try again in " . $device['locked'] . " seconds.";
+            } else {
+                $errors[] = "No account found with that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
+            }
         } elseif ($user['account_status'] === 'guest') {
             // Guest accounts (created by staff for a walk-in patient) have no
             // real password yet - `password` is NULL until the patient signs
@@ -66,12 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Checking this BEFORE password_verify() avoids passing a null
             // hash to it and gives the person a message that actually
             // explains their situation.
-            $errors[] = "This account hasn't been set up for online access yet. You can create one at any time using this same mobile number.";
-        } elseif ($user['role'] === 'capitol') {
-            // Provincial Capitol accounts are retired: purchasing after an
-            // approved Purchase Request happens outside GabayMed, so there
-            // is no Capitol portal to sign in to.
-            $errors[] = "Provincial Capitol accounts are no longer used in GabayMed.";
+            $errors[] = "This account hasn't been set up for online access yet. You can create one at any time on the registration page, using the mobile number you gave the hospital.";
         } elseif (!$user['is_active']) {
             $errors[] = "This account has been deactivated. Please contact the hospital administrator.";
         } elseif ($user['lockout_until'] !== null && strtotime($user['lockout_until']) > time()) {
@@ -84,14 +120,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // We only ever say "Incorrect password" here — never reveal
             // anything more specific than that.
             $new_attempts = $user['failed_attempts'] + 1;
+            $device = login_device_record_failure($conn, $device_key, $max_failed_attempts, $lockout_duration_seconds);
 
-            if ($new_attempts >= $max_failed_attempts) {
+            if ($new_attempts >= $max_failed_attempts || $device['locked'] > 0) {
                 // Lock the account and reset the counter
-                $lockout_time = date('Y-m-d H:i:s', time() + $lockout_duration_seconds);
-                $stmt = $conn->prepare("UPDATE users SET failed_attempts = 0, lockout_until = ? WHERE user_id = ?");
-                $stmt->bind_param("si", $lockout_time, $user['user_id']);
-                $stmt->execute();
-                $stmt->close();
+                // (Either count reaching the limit locks both: the account,
+                // and - via login_device_record_failure() - the device.)
+                if ($new_attempts >= $max_failed_attempts) {
+                    $lockout_time = date('Y-m-d H:i:s', time() + $lockout_duration_seconds);
+                    $stmt = $conn->prepare("UPDATE users SET failed_attempts = 0, lockout_until = ? WHERE user_id = ?");
+                    $stmt->bind_param("si", $lockout_time, $user['user_id']);
+                    $stmt->execute();
+                    $stmt->close();
+                } else {
+                    $stmt = $conn->prepare("UPDATE users SET failed_attempts = ? WHERE user_id = ?");
+                    $stmt->bind_param("ii", $new_attempts, $user['user_id']);
+                    $stmt->execute();
+                    $stmt->close();
+                }
 
                 $lockout_seconds_remaining = $lockout_duration_seconds;
                 $errors[] = "Too many failed attempts. Please try again in " . $lockout_duration_seconds . " seconds.";
@@ -101,11 +147,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
                 $stmt->close();
 
-                $remaining = $max_failed_attempts - $new_attempts;
+                $remaining = min($max_failed_attempts - $new_attempts, $device['remaining']);
                 $errors[] = "Incorrect password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before lockout.";
             }
+        } elseif ($user['role'] === 'staff' && !in_array($user['staff_type'], ['front_desk', 'inventory', 'storage_inspector'], true)) {
+            // Right password, but the staff account has no (known) account
+            // type (2026-10-15): it used to sign in and land on a page that
+            // sent it straight back here with no message. Say why instead.
+            $errors[] = "This staff account has no account type set (Front Desk, Inventory or Storage Inspector). Ask the admin to set it in User Management.";
         } else {
-            // SUCCESS — reset failed attempts and store session info
+            // SUCCESS — reset failed attempts (account and device) and store session info
+            login_device_reset($conn, $device_key);
             $stmt = $conn->prepare("UPDATE users SET failed_attempts = 0, lockout_until = NULL WHERE user_id = ?");
             $stmt->bind_param("i", $user['user_id']);
             $stmt->execute();
@@ -119,6 +171,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // would silently become a valid authenticated session once they
             // log in. true = also destroy the old session data on the server.
             session_regenerate_id(true);
+            // A new sign-in shows the critical-stock pop-up once again
+            // (2026-10-15, includes/critical_stock.php) - even when someone
+            // signs in without signing out first.
+            unset($_SESSION['critical_stock_shown'], $_SESSION['critical_stock_seen']);
 
             $_SESSION['user_id']    = $user['user_id'];
             $_SESSION['role']       = $user['role'];
@@ -145,28 +201,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 case 'pharmacist':
                     header("Location: pharmacist/dashboard.php");
                     break;
-                case 'capitol':
-                    // New role (2026-09-20) - see
-                    // 027_capitol_role_and_po_handoff.sql. No dashboard
-                    // page for this portal (it's only ever two things:
-                    // review PRs, manage POs) - land straight on the
-                    // queue itself rather than an extra landing page
-                    // with nothing on it.
-                    header("Location: capitol/purchase-requests.php");
+                case 'laboratory':
+                    // Own role/portal since 2026-09-23 (035/036) - it
+                    // used to be staff_type='laboratory' under 'staff'
+                    // (that branch was removed from the 'staff' case below
+                    // in 037). No dashboard: the queue is the landing
+                    // page.
+                    header("Location: laboratory/queue.php");
                     break;
                 case 'staff':
-                    // Three unrelated jobs share the 'staff' role now (see
-                    // 013_staff_subtype.sql and 025_lab_order_queue.sql for
-                    // the newest one) — land each on their own portal's
-                    // actual landing page instead of always sending
-                    // inventory-counting/lab staff to the front-desk
+                    // Two unrelated jobs share the 'staff' role (see
+                    // 013_staff_subtype.sql) — land each on their own
+                    // portal's actual landing page instead of always
+                    // sending inventory-counting staff to the front-desk
                     // check-in screen they have no reason to be on.
+                    // (Laboratory was a third staff_type until it became
+                    // its own role - see the 'laboratory' case above.)
                     if ($user['staff_type'] === 'inventory') {
                         header("Location: staff/dashboard.php");
-                    } elseif ($user['staff_type'] === 'laboratory') {
-                        header("Location: staff/lab-queue.php");
+                    } elseif ($user['staff_type'] === 'storage_inspector') {
+                        // Storage Inspector (2026-10-07): own Home.
+                        header("Location: staff/inspector-dashboard.php");
                     } else {
-                        header("Location: staff/check-in.php");
+                        // Front desk lands on its own dashboard since
+                        // 2026-09-25 (staff/front-desk-dashboard.php).
+                        header("Location: staff/front-desk-dashboard.php");
                     }
                     break;
                 default:
@@ -185,6 +244,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sign In - GabayMed</title>
     <link rel="stylesheet" href="assets/css/auth.css">
+    <style>
+        /* "With your account you can" list on the left panel (2026-10-17). */
+        .auth-offers .auth-offers-title {
+            font-style: normal;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .auth-offers ul {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: grid;
+            gap: 8px;
+        }
+
+        .auth-offers li {
+            position: relative;
+            padding-left: 24px;
+            font-size: 14px;
+            line-height: 1.45;
+            color: var(--text-muted, #5b6b70);
+        }
+
+        .auth-offers li::before {
+            content: "";
+            position: absolute;
+            left: 3px;
+            top: 0.35em;
+            width: 10px;
+            height: 6px;
+            border-left: 2px solid var(--primary, #0B8FAC);
+            border-bottom: 2px solid var(--primary, #0B8FAC);
+            transform: rotate(-45deg);
+        }
+    </style>
     <noscript>
         <style>
             body {
@@ -211,15 +306,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 and stay connected with your care team.
             </p>
 
-            <div class="auth-testimonial">
-                <p>"Registering took less than five minutes. I could finally see my appointment history without asking the front desk every time."</p>
-                <div class="auth-testimonial-author">
-                    <div class="auth-testimonial-avatar"></div>
-                    <div>
-                        <div class="auth-testimonial-name">Maria Santos</div>
-                        <div class="auth-testimonial-role">Patient</div>
-                    </div>
-                </div>
+            <?php /* 2026-10-17: replaced a made-up patient testimonial ("Maria Santos")
+                     with what an account really lets you do. */ ?>
+            <div class="auth-testimonial auth-offers">
+                <p class="auth-offers-title">With your GabayMed account you can:</p>
+                <ul>
+                    <li>Book a doctor and get a reference number &amp; QR code</li>
+                    <li>See your prescriptions and claim them at the pharmacy</li>
+                    <li>View and print your released lab results</li>
+                    <li>Book visits for your children under 18</li>
+                </ul>
             </div>
         </div>
 
@@ -256,9 +352,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <?= csrf_field() ?>
 
                     <div class="form-group">
-                        <label for="phone_number">Mobile Number</label>
-                        <input type="tel" id="phone_number" name="phone_number" placeholder="09171234567"
-                            value="<?= htmlspecialchars($_POST['phone_number'] ?? '') ?>" required autofocus
+                        <label for="login_id">Username or Email</label>
+                        <input type="text" id="login_id" name="login_id" placeholder="e.g. juan.delacruz or juan@email.com"
+                            value="<?= htmlspecialchars($_POST['login_id'] ?? '') ?>" required autofocus
+                            autocomplete="username" autocapitalize="none" spellcheck="false"
                             <?= $lockout_seconds_remaining > 0 ? 'disabled' : '' ?>>
                     </div>
 
@@ -310,7 +407,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (secondsLeft > 0) {
             const countdownEl = document.getElementById('countdown');
             const submitBtn = document.getElementById('submit-btn');
-            const phoneField = document.getElementById('phone_number');
+            const loginField = document.getElementById('login_id');
             const passwordField = document.getElementById('password');
 
             const timer = setInterval(() => {
@@ -327,7 +424,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // without needing to manually refresh the page.
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Sign In';
-                    phoneField.disabled = false;
+                    loginField.disabled = false;
                     passwordField.disabled = false;
 
                     // Replace the lockout message with a friendlier prompt
@@ -342,6 +439,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     </script>
 
+    <!-- Red outline on empty / invalid fields (2026-09-30). -->
+    <script src="assets/js/form-validate.js" defer></script>
+    <!-- No zoom-in on phone inputs (2026-10-18). -->
+    <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
 </body>
 
 </html>

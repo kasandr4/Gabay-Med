@@ -1,0 +1,78 @@
+/* assets/css/my-account.css
+   My Profile / My Info for every staff-side account (2026-10-15,
+   includes/my_account.php). Loaded after doctor-dashboard.css and inspector.css. */
+
+.ma-page [hidden] { display: none !important; }
+.ma-muted { color: var(--text-secondary, #6b7785); font-weight: 400; font-size: 13px; margin: 0; }
+.ma-flash { background: #f0fdfa; border: 1px solid #99e3d8; color: #134e4a; border-radius: 11px; padding: 10px 14px; font-size: 13.5px; margin-bottom: 14px; }
+.ma-flash.is-error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+
+.ma-hero { display: flex; gap: 18px; align-items: center; background: linear-gradient(120deg, #0f766e, #14b8a6); color: #fff; border-radius: 18px; padding: 22px 24px; margin-bottom: 16px; }
+.ma-av { width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, .2); border: 2px solid rgba(255, 255, 255, .5); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; flex-shrink: 0; }
+.ma-who { min-width: 0; }
+.ma-who h2 { margin: 0; font-size: 22px; color: #fff; }
+.ma-who p { margin: 3px 0 0; opacity: .92; font-size: 14px; }
+.ma-chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.ma-chips span { background: rgba(255, 255, 255, .18); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.ma-meta { margin-left: auto; text-align: right; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.ma-meta b { font-size: 13.5px; }
+.ma-status { align-self: flex-end; background: #dcfce7; color: #166534; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.ma-status.ma-bad { background: #fde2e2; color: #991b1b; }
+
+.ma-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ma-card { padding: 18px 20px; margin-bottom: 16px; }
+.ma-ch { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.ma-ch h2 { margin: 0; font-size: 16px; }
+.ma-ch small { color: var(--text-secondary, #6b7785); font-size: 12.5px; }
+.ma-link { color: var(--teal-dark, #0f766e); font-weight: 600; font-size: 13px; text-decoration: none; }
+.ma-dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.ma-dl dt { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary, #6b7785); font-weight: 700; margin-bottom: 3px; }
+.ma-dl dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.ma-dl dd small { display: block; font-weight: 400; color: var(--text-secondary, #6b7785); font-size: 12px; }
+.ma-lock { font-size: 12px; color: var(--text-secondary, #6b7785); margin: 14px 0 0; border-top: 1px solid var(--border); padding-top: 12px; }
+
+.ma-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ma-f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #41545a; min-width: 0; }
+.ma-f em { font-style: normal; font-weight: 400; color: #9aa6ae; }
+.ma-f input { height: 40px; border: 1px solid #cfd6dc; border-radius: 9px; padding: 0 11px; font: inherit; font-size: 14px; font-weight: 400; width: 100%; }
+.ma-f input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(20, 184, 166, .12); }
+.ma-f input.is-invalid { border-color: #ef4444; }
+/* Locked email (2026-10-16): shown greyed, with a small note under it. */
+.ma-f input[disabled] { background: #f4f6f7; color: #5b6b75; cursor: not-allowed; }
+.ma-lock, .pf-lock-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #7a8790; }
+.ma-lock::before, .pf-lock-note::before { content: ""; width: 11px; height: 11px; flex-shrink: 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat; }
+.pf-lock-note { margin-top: 4px; }
+.ma-hint { font-size: 12px; font-weight: 500; color: #7a8790; }
+.ma-ferr { color: #b91c1c; font-size: 12px; font-weight: 500; }
+.ma-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+
+.ma-pw { display: flex; flex-direction: column; gap: 10px; }
+.ma-rules { list-style: none; padding: 0; margin: -2px 0 0; font-size: 12.5px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; color: var(--text-secondary, #6b7785); }
+.ma-rules li::before { content: "○ "; color: #aab4bb; }
+.ma-rules li.ok { color: #166534; }
+.ma-rules li.ok::before { content: "✓ "; color: #16a34a; }
+.ma-pw-btn { align-self: flex-start; }
+
+.ma-act { list-style: none; margin: 0; padding: 0; }
+.ma-act li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #f0f2f4; font-size: 13.5px; }
+.ma-act li:first-child { border-top: 0; }
+.ma-act i { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; flex-shrink: 0; }
+.ma-i-in { background: #dcfce7; } .ma-i-key { background: #fef3c7; } .ma-i-edit { background: #dbeafe; }
+.ma-act small { display: block; color: var(--text-secondary, #6b7785); font-size: 12px; }
+
+.ma-duty { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ma-duty td { padding: 9px 6px; border-top: 1px solid #f0f2f4; }
+.ma-duty tr:first-child td { border-top: 0; }
+.ma-duty td:first-child { font-weight: 600; width: 38%; }
+
+@media (max-width: 1100px) { .ma-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .ma-hero { flex-wrap: wrap; } .ma-meta { margin-left: 0; text-align: left; } .ma-status { align-self: flex-start; } .ma-dl, .ma-g2, .ma-rules { grid-template-columns: 1fr; } }
+
+/* patient My Profile (patient/profile.php) uses the password + activity parts */
+.ma-pw-patient .ma-g2 { margin-bottom: 4px; }
+.ma-pw-patient .ma-rules { margin: 6px 0 4px; }
+.profile-section-card .ma-flash { margin: 0 0 12px; }
+.ma-f input, .ma-act li { border-color: var(--border-color, #e7eaee); }
+/* profile.css's .btn {display:...} beat the hidden attribute, so Save / Cancel
+   showed before Edit Profile was pressed (found 2026-10-15). */
+.profile-actions [hidden] { display: none !important; }

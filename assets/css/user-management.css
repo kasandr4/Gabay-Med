@@ -907,6 +907,24 @@ body.modal-open {
     border-left-color: var(--red);
 }
 
+/* Filter confirmation toast: amber edge when nothing matches, and an
+   optional smaller second line (2026-09-24). */
+.um-toast.um-toast-warn {
+    border-left-color: var(--amber);
+}
+
+.um-toast-title {
+    display: block;
+    font-weight: 600;
+}
+
+.um-toast-detail {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
 /* ---------- Hover animations ---------- */
 
 .stat-card,
@@ -968,4 +986,20 @@ body.modal-open {
     .modal-backdrop {
         padding: 12px;
     }
+}
+
+/* First / Middle / Last on one row (2026-09-28, 043_middle_name.sql). */
+.um-form-row.um-form-row-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+    .um-form-row.um-form-row-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Department field: doctors only (2026-10-10) */
+.um-field[hidden] {
+    display: none !important;
 }

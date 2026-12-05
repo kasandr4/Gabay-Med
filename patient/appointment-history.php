@@ -26,15 +26,38 @@
 // being 'admitted' - is shown as part of the outcome text below. If
 // admission details per-visit are wanted, that needs a real column
 // (e.g. confinements.originating_appointment_id) added first.
+//
+// REDESIGN 2026-10-30 (pop-up UI): rows now have a visible "View" button
+// (patients missed that the whole card was clickable), and the details
+// pop-up is wider with the date badge + doctor/department in its header,
+// Date / Time / Doctor cards, a copyable reference number, and the visit
+// outcome (diagnosis, notes, prescriptions, laboratory). Prescriptions link
+// to the existing print-pharmacy-slip.php and laboratory to lab-result.php,
+// so nothing new is exposed beyond what those pages already allow.
+//
+// REDESIGN 2026-10-15 (panel revisions): clickable panels with icons
+// (Completed / Missed / Cancelled / All, ?show=) and one card per visit
+// (date, doctor, reference, and what came out of it) instead of the table;
+// clicking a card still opens the same details pop-up.
 
 require_once '../includes/auth_guard.php';
 require_role('patient');
 require_once '../config/db.php';
 require_active_patient($conn);
 require_once '../includes/reference_number.php';
+require_once '../includes/status_labels.php';
 
 $active_page = 'appointment-history';
 $patient_id = $_SESSION['user_id'];
+
+// Family members (2026-10-12): also the children in My Family. ?person=
+// picks one person (0 / none = everyone); the Patient column only shows
+// for "everyone" when there are children.
+require_once '../includes/family.php';
+$family = family_people($conn, (int) $patient_id);
+$person = family_selected_person($family);
+$familyIdsSql = family_ids_sql($family, $person);
+$show_patient_col = count($family) > 1 && $person === 0;
 
 // List view: all PAST appointments, most recent first, plus whatever
 // consultation resulted from each (LEFT JOIN - see header comment on why
@@ -53,7 +76,7 @@ $patient_id = $_SESSION['user_id'];
 // elsewhere in this app, guaranteeing exactly one row per appointment
 // regardless of how many consultation rows exist for it.
 $stmt = $conn->prepare("
-    SELECT a.appointment_id, a.slot_start, a.status, a.created_at, d.department_name,
+    SELECT a.appointment_id, a.patient_id, a.slot_start, a.status, a.created_at, d.department_name,
            doc.first_name AS doctor_first, doc.last_name AS doctor_last,
            c.consultation_id, c.findings, c.clinical_notes, c.outcome
     FROM appointments a
@@ -68,10 +91,9 @@ $stmt = $conn->prepare("
             GROUP BY appointment_id
         ) latest ON latest.appointment_id = c1.appointment_id AND latest.max_id = c1.consultation_id
     ) c ON c.appointment_id = a.appointment_id
-    WHERE a.patient_id = ? AND a.status IN ('completed', 'no_show', 'cancelled')
+    WHERE a.patient_id IN ($familyIdsSql) AND a.status IN ('completed', 'no_show', 'cancelled')
     ORDER BY a.slot_start DESC
 ");
-$stmt->bind_param("i", $patient_id);
 $stmt->execute();
 $history = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
@@ -88,10 +110,12 @@ if (!empty($consultationIds)) {
     $types = str_repeat('i', count($consultationIds));
 
     $stmt = $conn->prepare("
-        SELECT consultation_id, medicine_name, quantity, instructions, status
-        FROM prescriptions
-        WHERE consultation_id IN ($placeholders)
-        ORDER BY prescription_id ASC
+        SELECT p.consultation_id, p.medicine_name, p.quantity, p.instructions, p.status,
+               p.medicine_id, im.current_stock
+        FROM prescriptions p
+        LEFT JOIN inventory_medicines im ON im.medicine_id = p.medicine_id
+        WHERE p.consultation_id IN ($placeholders)
+        ORDER BY p.prescription_id ASC
     ");
     $stmt->bind_param($types, ...$consultationIds);
     $stmt->execute();
@@ -101,7 +125,7 @@ if (!empty($consultationIds)) {
     $stmt->close();
 
     $stmt = $conn->prepare("
-        SELECT consultation_id, test_name, notes, status
+        SELECT consultation_id, lab_request_id, test_name, notes, status
         FROM lab_orders
         WHERE consultation_id IN ($placeholders)
         ORDER BY lab_order_id ASC
@@ -134,8 +158,9 @@ function get_outcome_summary($status, $consultationOutcome = null)
     }
 }
 
-$rxStatusLabels = ['pending' => 'Pending', 'dispensed' => 'Dispensed', 'void' => 'Void'];
-$labStatusLabels = ['pending' => 'Pending', 'accepted' => 'In Progress', 'completed' => 'Results Ready'];
+// Shared labels (2026-09-27): void = "Not Available", plus "Out of Stock".
+$rxStatusLabels = get_rx_status_labels();
+$labStatusLabels = get_lab_status_labels(); // includes/status_labels.php (2026-10-14: was a copy here)
 
 // Pre-build the data for all appointments so JS can open the modal
 // without any extra network request — just read from a JS object.
@@ -150,13 +175,14 @@ foreach ($history as $row) {
             'quantity' => $rx['quantity'],
             'instructions' => $rx['instructions'],
             'status' => $rx['status'],
-            'status_label' => $rxStatusLabels[$rx['status']] ?? ucfirst($rx['status']),
+            'status_label' => $rxStatusLabels[rx_display_status($rx['status'], $rx['medicine_id'], $rx['current_stock'])] ?? ucfirst($rx['status']),
         ];
     }
 
     $labOrders = [];
     foreach ($labOrdersByConsultation[$consultationId] ?? [] as $lo) {
         $labOrders[] = [
+            'request_id' => (int) ($lo['lab_request_id'] ?? 0),
             'name' => $lo['test_name'],
             'notes' => $lo['notes'],
             'status' => $lo['status'],
@@ -164,14 +190,23 @@ foreach ($history as $row) {
         ];
     }
 
+    // Distinct lab requests behind this visit's tests (for the "View full results" links).
+    $labRequestIds = array_values(array_unique(array_filter(array_column($labOrders, 'request_id'))));
+
     $appointments_json[$row['appointment_id']] = [
         'reference'  => format_appointment_reference($row['appointment_id'], $row['created_at']),
         'date'       => date('l, F j, Y \a\t g:i A', strtotime($row['slot_start'])),
         'department' => $row['department_name'],
         'doctor'     => 'Dr. ' . $row['doctor_first'] . ' ' . $row['doctor_last'],
         'status'     => $row['status'],
-        'status_label' => ucwords(str_replace('_', ' ', $row['status'])),
+        'status_label' => $row['status'] === 'no_show' ? 'Missed (No Show)' : ucwords(str_replace('_', ' ', $row['status'])),
         'outcome'    => get_outcome_summary($row['status'], $row['outcome']),
+        'day'        => date('j', strtotime($row['slot_start'])),
+        'mon'        => date('M', strtotime($row['slot_start'])),
+        'date_long'  => date('l, F j, Y', strtotime($row['slot_start'])),
+        'time'       => date('g:i A', strtotime($row['slot_start'])),
+        'consultation_id' => $consultationId,
+        'lab_request_ids' => $labRequestIds,
         'has_consultation' => $consultationId !== null,
         'diagnosis'  => $row['findings'],
         'notes'      => $row['clinical_notes'],
@@ -182,6 +217,19 @@ foreach ($history as $row) {
 
 // If ?appointment_id= is in the URL, auto-open that appointment's modal on load
 $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : null;
+
+// Panels (2026-10-15 redesign): ?show=completed / no_show / cancelled,
+// default all past visits.
+require_once 'includes/portal_ui.php';
+$hist_counts = ['completed' => 0, 'no_show' => 0, 'cancelled' => 0];
+foreach ($history as $row) {
+    $hist_counts[$row['status']] = ($hist_counts[$row['status']] ?? 0) + 1;
+}
+$show = pp_show(['completed', 'no_show', 'cancelled']);
+$shown = $show === '' ? $history : array_values(array_filter($history, fn($r) => $r['status'] === $show));
+$hist_pill = ['completed' => 'is-green', 'no_show' => 'is-red', 'cancelled' => ''];
+$hist_label = ['completed' => 'Completed', 'no_show' => 'Missed', 'cancelled' => 'Cancelled'];
+$show_titles = ['' => 'All past visits', 'completed' => 'Completed visits', 'no_show' => 'Missed visits', 'cancelled' => 'Cancelled appointments'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -193,67 +241,95 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
     <link rel="stylesheet" href="../assets/css/dashboard.css">
     <link rel="stylesheet" href="../assets/css/booking.css">
     <link rel="stylesheet" href="../assets/css/history.css">
+    <link rel="stylesheet" href="../assets/css/family.css?v=<?= @filemtime(__DIR__ . '/../assets/css/family.css') ?>">
+    <link rel="stylesheet" href="../assets/css/patient-portal.css?v=<?= @filemtime(__DIR__ . '/../assets/css/patient-portal.css') ?>">
 </head>
 
 <body>
     <div class="app-layout">
         <?php include 'includes/sidebar.php'; ?>
-        <main class="main-content">
+        <main class="main-content pp-page">
 
             <div class="page-header">
                 <h1 class="page-title">Appointment History</h1>
-                <p class="page-subtitle">A record of your past visits.</p>
+                <p class="page-subtitle"><?= count($family) > 1 ? 'A record of past visits for you and your family.' : 'A record of your past visits.' ?></p>
+            </div>
+
+            <?php family_render_person_filter($family, $person); ?>
+
+            <div class="pp-stats">
+                <?= stat_panel(pp_panel_href('completed', $show), 'green', 'check', $hist_counts['completed'], 'Completed', $show === 'completed') ?>
+                <?= stat_panel(pp_panel_href('no_show', $show), 'red', 'user-x', $hist_counts['no_show'], 'Missed (no-show)', $show === 'no_show') ?>
+                <?= stat_panel(pp_panel_href('cancelled', $show), 'gray', 'x-circle', $hist_counts['cancelled'], 'Cancelled', $show === 'cancelled') ?>
+                <?= stat_panel(pp_panel_href('', $show), 'teal', 'calendar', count($history), 'All past visits', $show === '') ?>
             </div>
 
             <?php if (empty($history)): ?>
-                <div class="card">
-                    <div class="empty-state">
-                        <p class="empty-state-text">You haven't had any appointments yet.</p>
-                        <a href="dashboard.php" class="btn btn-secondary">Back to Dashboard</a>
+                <section class="pp-card">
+                    <div class="pp-empty">
+                        <div class="pp-empty-ic"><?= pp_icon('calendar', 24) ?></div>
+                        <h3><?= $person > 0 && !$family[$person]['is_self'] ? htmlspecialchars($family[$person]['first_name']) . " hasn't had any appointments yet" : "No past visits yet" ?></h3>
+                        <p>Once a visit is done, cancelled or missed, it shows here with the diagnosis, medicines and lab tests from that day.</p>
+                        <a href="book-appointment.php" class="pp-btn is-primary"><?= pp_icon('plus', 14) ?> Book an appointment</a>
                     </div>
-                </div>
+                </section>
             <?php else: ?>
-                <div class="card no-padding">
-                    <div class="table-wrap">
-                        <table class="history-table">
-                            <thead>
-                                <tr>
-                                    <th>Reference</th>
-                                    <th>Date</th>
-                                    <th>Department</th>
-                                    <th>Doctor</th>
-                                    <th>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($history as $row): ?>
-                                    <tr onclick="openDetailModal(<?= $row['appointment_id'] ?>)" class="history-row-clickable">
-                                        <td class="ref-cell"><?= htmlspecialchars(format_appointment_reference($row['appointment_id'], $row['created_at'])) ?></td>
-                                        <td><?= date('M j, Y', strtotime($row['slot_start'])) ?></td>
-                                        <td><?= htmlspecialchars($row['department_name']) ?></td>
-                                        <td>Dr. <?= htmlspecialchars($row['doctor_first'] . ' ' . $row['doctor_last']) ?></td>
-                                        <td>
-                                            <span class="status-chip status-chip-<?= htmlspecialchars($row['status']) ?>">
-                                                <?= ucwords(str_replace('_', ' ', $row['status'])) ?>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                <?php pp_toolbar($show_titles[$show], 'historyList', 'Search doctor, department, reference…', $show, 'Show all', ['doctor' => 'All doctors', 'dept' => 'All departments'], true); ?>
+
+                <div class="pp-list" id="historyList">
+                    <?php if (!$shown): ?>
+                        <div class="pp-nomatch">Nothing here right now.</div>
+                    <?php endif; ?>
+                    <?php foreach ($shown as $row):
+                        $ts = strtotime($row['slot_start']);
+                        $d = $appointments_json[$row['appointment_id']];
+                    ?>
+                        <article class="pp-item is-click" data-f-doctor="Dr. <?= htmlspecialchars($row['doctor_first'] . ' ' . $row['doctor_last']) ?>" data-f-dept="<?= htmlspecialchars($row['department_name']) ?>" data-date="<?= date('Y-m-d', $ts) ?>" onclick="openDetailModal(<?= (int) $row['appointment_id'] ?>)">
+                            <div class="pp-row">
+                                <?= pp_dateblk($ts) ?>
+                                <div class="pp-main">
+                                    <div class="pp-title">
+                                        <?= htmlspecialchars($row['department_name']) ?>
+                                        <?php if ($show_patient_col): ?><?= family_person_tag($family, (int) $row['patient_id']) ?><?php endif; ?>
+                                    </div>
+                                    <div class="pp-meta">
+                                        <span><?= pp_icon('user', 13) ?>Dr. <?= htmlspecialchars($row['doctor_first'] . ' ' . $row['doctor_last']) ?></span>
+                                        <span><?= pp_icon('clock-s', 13) ?><?= date('D, g:i A', $ts) ?></span>
+                                        <span class="pp-ref"><?= htmlspecialchars($d['reference']) ?></span>
+                                    </div>
+                                    <?php if ($row['status'] === 'completed' && ($row['findings'] || $d['prescriptions'] || $d['lab_orders'])): ?>
+                                        <div class="pp-meta" style="margin-top:6px;">
+                                            <?php if ($row['findings']): ?><span><?= pp_icon('clipboard', 13) ?><?= htmlspecialchars(mb_strimwidth($row['findings'], 0, 60, '…')) ?></span><?php endif; ?>
+                                            <?php if ($d['prescriptions']): ?><span><?= pp_icon('pill', 13) ?><?= count($d['prescriptions']) ?> medicine<?= count($d['prescriptions']) === 1 ? '' : 's' ?></span><?php endif; ?>
+                                            <?php if ($d['lab_orders']): ?><span><?= pp_icon('flask', 13) ?><?= count($d['lab_orders']) ?> lab test<?= count($d['lab_orders']) === 1 ? '' : 's' ?></span><?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="pp-side">
+                                    <span class="pp-pill <?= $hist_pill[$row['status']] ?? '' ?>"><?= $hist_label[$row['status']] ?? ucwords(str_replace('_', ' ', $row['status'])) ?></span>
+                                    <button type="button" class="pp-btn" onclick="event.stopPropagation(); openDetailModal(<?= (int) $row['appointment_id'] ?>)" aria-label="View details for <?= htmlspecialchars($d['reference']) ?>">View</button>
+                                    <span class="pp-chev"><?= pp_icon('chevron', 18) ?></span>
+                                </div>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
                 </div>
             <?php endif; ?>
 
         </main>
     </div>
 
-    <!-- ===== Appointment Detail Modal ===== -->
+    <!-- ===== Appointment Detail Modal (redesigned 2026-10-30) ===== -->
     <div class="modal-backdrop" id="modal-backdrop" onclick="closeDetailModal()"></div>
 
-    <div class="modal-card" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <div class="modal-header">
-            <h2 class="modal-title" id="modal-title">Appointment Details</h2>
+    <div class="modal-card modal-wide" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="apd-head">
+            <div class="apd-date" aria-hidden="true"><span id="modal-mon"></span><b id="modal-day"></b></div>
+            <div class="apd-headtext">
+                <h2 class="modal-title" id="modal-title">Appointment Details</h2>
+                <p class="apd-sub"><span id="modal-doctor-sub"></span> &middot; <span id="modal-department"></span></p>
+            </div>
+            <span class="status-chip" id="modal-status"></span>
             <button class="modal-close-btn" onclick="closeDetailModal()" aria-label="Close">
                 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -262,29 +338,18 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
         </div>
 
         <div class="modal-body">
-            <div class="confirmation-summary">
-                <div class="confirmation-row">
-                    <span class="confirmation-key">Reference No.</span>
-                    <span class="confirmation-value confirmation-value-mono" id="modal-reference"></span>
+            <div class="apd-facts">
+                <div class="apd-fact"><span class="apd-lbl">Date</span><b id="modal-date"></b></div>
+                <div class="apd-fact"><span class="apd-lbl">Time</span><b id="modal-time"></b></div>
+                <div class="apd-fact"><span class="apd-lbl">Doctor</span><b id="modal-doctor"></b></div>
+            </div>
+
+            <div class="apd-ref">
+                <div>
+                    <span class="apd-lbl">Reference No.</span>
+                    <code id="modal-reference"></code>
                 </div>
-                <div class="confirmation-row">
-                    <span class="confirmation-key">Date &amp; Time</span>
-                    <span class="confirmation-value" id="modal-date"></span>
-                </div>
-                <div class="confirmation-row">
-                    <span class="confirmation-key">Department</span>
-                    <span class="confirmation-value" id="modal-department"></span>
-                </div>
-                <div class="confirmation-row">
-                    <span class="confirmation-key">Doctor</span>
-                    <span class="confirmation-value" id="modal-doctor"></span>
-                </div>
-                <div class="confirmation-row">
-                    <span class="confirmation-key">Status</span>
-                    <span class="confirmation-value">
-                        <span class="status-chip" id="modal-status"></span>
-                    </span>
-                </div>
+                <button type="button" class="pp-btn" id="modal-copy">Copy</button>
             </div>
 
             <div class="outcome-box">
@@ -297,37 +362,46 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
             </div>
 
             <div id="modal-consultation-sections" hidden>
-                <div class="outcome-box">
-                    <div class="card-title">Diagnosis</div>
+                <div class="apd-card">
+                    <span class="apd-lbl">Diagnosis</span>
                     <p id="modal-diagnosis"></p>
+                    <div id="modal-notes-box" hidden>
+                        <span class="apd-lbl" style="margin-top:12px;">Doctor's Notes</span>
+                        <p id="modal-notes"></p>
+                    </div>
                 </div>
 
-                <div class="outcome-box" id="modal-notes-box" hidden>
-                    <div class="card-title">Doctor's Notes</div>
-                    <p id="modal-notes"></p>
-                </div>
+                <div class="apd-two">
+                    <div class="apd-card" id="modal-prescriptions-box" hidden>
+                        <span class="apd-lbl">Prescriptions</span>
+                        <ul class="history-detail-list" id="modal-prescriptions-list"></ul>
+                        <a class="pp-btn" id="modal-rx-link" target="_blank" rel="noopener">View prescription slip</a>
+                    </div>
 
-                <div class="outcome-box" id="modal-prescriptions-box" hidden>
-                    <div class="card-title">Prescriptions</div>
-                    <ul class="history-detail-list" id="modal-prescriptions-list"></ul>
-                </div>
-
-                <div class="outcome-box" id="modal-lab-orders-box" hidden>
-                    <div class="card-title">Laboratory</div>
-                    <ul class="history-detail-list" id="modal-lab-orders-list"></ul>
+                    <div class="apd-card" id="modal-lab-orders-box" hidden>
+                        <span class="apd-lbl">Laboratory</span>
+                        <ul class="history-detail-list" id="modal-lab-orders-list"></ul>
+                        <div class="apd-links" id="modal-lab-links"></div>
+                    </div>
                 </div>
             </div>
+        </div>
+
+        <div class="apd-foot">
+            <button type="button" class="pp-btn is-primary" onclick="closeDetailModal()">Close</button>
         </div>
     </div>
 
     <script>
         // All appointment data pre-loaded from PHP — no extra fetch needed
-        const appointments = <?= json_encode($appointments_json) ?>;
+        const appointments = <?= json_encode($appointments_json, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+        let lastFocus = null;
 
         function renderList(listEl, boxEl, items, formatter) {
             if (!items || items.length === 0) {
                 boxEl.hidden = true;
-                return;
+                return false;
             }
             boxEl.hidden = false;
             listEl.innerHTML = '';
@@ -336,17 +410,25 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
                 li.textContent = formatter(item);
                 listEl.appendChild(li);
             });
+            return true;
         }
 
         function openDetailModal(id) {
             const data = appointments[id];
             if (!data) return;
+            lastFocus = document.activeElement;
 
-            document.getElementById('modal-reference').textContent = data.reference;
-            document.getElementById('modal-date').textContent = data.date;
-            document.getElementById('modal-department').textContent = data.department;
-            document.getElementById('modal-doctor').textContent = data.doctor;
-            document.getElementById('modal-outcome').textContent = data.outcome;
+            const set = (el, text) => { document.getElementById(el).textContent = text; };
+            set('modal-mon', data.mon);
+            set('modal-day', data.day);
+            set('modal-doctor-sub', data.doctor);
+            set('modal-department', data.department);
+            set('modal-date', data.date_long);
+            set('modal-time', data.time);
+            set('modal-doctor', data.doctor);
+            set('modal-reference', data.reference);
+            set('modal-outcome', data.outcome);
+            document.getElementById('modal-copy').textContent = 'Copy';
 
             const chip = document.getElementById('modal-status');
             chip.textContent = data.status_label;
@@ -359,34 +441,45 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
             document.getElementById('modal-consultation-sections').hidden = !data.has_consultation;
 
             if (data.has_consultation) {
-                document.getElementById('modal-diagnosis').textContent = data.diagnosis || '—';
+                set('modal-diagnosis', data.diagnosis || '—');
 
                 const notesBox = document.getElementById('modal-notes-box');
-                if (data.notes) {
-                    notesBox.hidden = false;
-                    document.getElementById('modal-notes').textContent = data.notes;
-                } else {
-                    notesBox.hidden = true;
-                }
+                notesBox.hidden = !data.notes;
+                if (data.notes) set('modal-notes', data.notes);
 
-                renderList(
+                const hasRx = renderList(
                     document.getElementById('modal-prescriptions-list'),
                     document.getElementById('modal-prescriptions-box'),
                     data.prescriptions,
                     rx => rx.name + (rx.quantity ? ' — ' + rx.quantity : '') + (rx.instructions ? ' (' + rx.instructions + ')' : '') + ' [' + rx.status_label + ']'
                 );
+                if (hasRx) {
+                    document.getElementById('modal-rx-link').href = 'print-pharmacy-slip.php?consultation_id=' + encodeURIComponent(data.consultation_id);
+                }
 
-                renderList(
+                const hasLab = renderList(
                     document.getElementById('modal-lab-orders-list'),
                     document.getElementById('modal-lab-orders-box'),
                     data.lab_orders,
                     lo => lo.name + (lo.notes ? ' — ' + lo.notes : '') + ' [' + lo.status_label + ']'
                 );
+                const links = document.getElementById('modal-lab-links');
+                links.innerHTML = '';
+                if (hasLab) {
+                    (data.lab_request_ids || []).forEach((rid, i, all) => {
+                        const a = document.createElement('a');
+                        a.className = 'pp-btn';
+                        a.href = 'lab-result.php?lab_request_id=' + encodeURIComponent(rid);
+                        a.textContent = all.length > 1 ? 'View full results (' + (i + 1) + ')' : 'View full results';
+                        links.appendChild(a);
+                    });
+                }
             }
 
             document.getElementById('modal-backdrop').classList.add('modal-visible');
             document.getElementById('detail-modal').classList.add('modal-visible');
             document.body.classList.add('modal-open');
+            document.querySelector('#detail-modal .modal-close-btn').focus();
         }
 
         function closeDetailModal() {
@@ -397,7 +490,25 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
             if (window.location.search.includes('appointment_id')) {
                 history.replaceState(null, '', 'appointment-history.php');
             }
+            if (lastFocus && lastFocus.focus) lastFocus.focus();
         }
+
+        // Copy the reference number (clipboard API needs https/localhost; falls back to a hidden textarea).
+        document.getElementById('modal-copy').addEventListener('click', function () {
+            const text = document.getElementById('modal-reference').textContent;
+            const done = () => { this.textContent = 'Copied'; };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done, done);
+                return;
+            }
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            ta.remove();
+            done();
+        });
 
         // Close on Escape key
         document.addEventListener('keydown', e => {
@@ -410,6 +521,7 @@ $auto_open_id = isset($_GET['appointment_id']) ? (int)$_GET['appointment_id'] : 
         <?php endif; ?>
     </script>
 
+    <script src="../assets/js/patient-portal.js?v=<?= @filemtime(__DIR__ . '/../assets/js/patient-portal.js') ?>"></script>
 </body>
 
 </html>

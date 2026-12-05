@@ -1,0 +1,6 @@
+{
+    "intelephense.diagnostics.undefinedTypes": false,
+    "intelephense.diagnostics.undefinedConstants": false,
+    "intelephense.diagnostics.undefinedFunctions": false,
+    "intelephense.diagnostics.undefinedMethods": false
+}
