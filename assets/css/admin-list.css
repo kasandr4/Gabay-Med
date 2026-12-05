@@ -37,6 +37,10 @@
     color: inherit;
     border: 2px solid transparent;
     cursor: pointer;
+    /* Same size on every page (2026-12-05): a card whose label wraps to two
+       lines ("Discharge Medication") is no taller than the others. */
+    box-sizing: border-box;
+    min-height: 110px;
 }
 
 .al-metric:focus-visible {
