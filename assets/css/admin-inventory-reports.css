@@ -10,22 +10,22 @@
 
 .status-normal {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .status-low-stock {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-near-expiry {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .status-expired {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .status-out-of-stock {
@@ -37,24 +37,24 @@
 
 .status-match {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .status-mismatch {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 /* ---------- On-time / delayed delivery pills (new to this page) ---------- */
 
 .status-on-time {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .status-delayed {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 /* ---------- Back link to the Hospital Reports hub ---------- */
@@ -134,7 +134,7 @@
 
 .report-card-desc {
     margin: -4px 0 0;
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     line-height: 1.5;
     color: var(--text-secondary);
     flex: 1;

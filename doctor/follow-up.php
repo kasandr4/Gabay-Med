@@ -324,7 +324,7 @@ $current_page = 'follow-up';
                                         <button type="button" class="<?= $lab ? 'is-lab' : '' ?>" data-reason="<?= $h($text) ?>"><?= $h($text) ?></button>
                                     <?php endforeach; ?>
                                 </div>
-                                <textarea name="reason" id="fuReason" class="fu-ta" maxlength="255" required placeholder="e.g. Review lab results"><?= $h($pre['reason']) ?></textarea>
+                                <textarea aria-label="Reason for the follow-up" name="reason" id="fuReason" class="fu-ta" maxlength="255" required placeholder="e.g. Review lab results"><?= $h($pre['reason']) ?></textarea>
                                 <small class="fu-hint">The patient sees this on their Home page.</small>
                             </div>
                             <div class="fu-sum">
@@ -344,10 +344,10 @@ $current_page = 'follow-up';
                             <circle cx="11" cy="11" r="8"></circle>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
-                        <input type="text" id="followUpSearchInput" placeholder="Search patient name...">
+                        <input aria-label="Search patient name" type="text" id="followUpSearchInput" placeholder="Search patient name...">
                     </div>
                     <div class="toolbar-filters">
-                        <select class="filter-select" id="followUpStatusFilter">
+                        <select aria-label="Filter by status" class="filter-select" id="followUpStatusFilter">
                             <option value="all">All Statuses</option>
                             <?php foreach ($statusLabel as $k => $v): ?><option value="<?= $k ?>"><?= $v ?></option><?php endforeach; ?>
                         </select>

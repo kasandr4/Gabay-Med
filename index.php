@@ -138,11 +138,8 @@ $staffPortals = [
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Oriental Mindoro Central District Hospital — Patient Portal</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500;1,9..144,600&family=Inter:wght@400;500;600;700;800&display=swap"
-    rel="stylesheet" />
+  <!-- Fonts are self-hosted (assets/css/fonts.css, 2026-12-06) - no request to Google. -->
+  <link rel="stylesheet" href="assets/css/fonts.css" />
   <link rel="stylesheet" href="assets/css/style.css" />
   <link rel="stylesheet" href="assets/css/landing-features.css?v=<?= @filemtime(__DIR__ . '/assets/css/landing-features.css') ?>" />
   <noscript>

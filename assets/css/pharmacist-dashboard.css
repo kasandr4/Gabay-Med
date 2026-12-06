@@ -60,7 +60,7 @@
 
 .stat-green .stat-icon {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .dashboard-count-stats {
@@ -216,7 +216,7 @@
     padding: 4px 8px;
     border-radius: 999px;
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
@@ -224,7 +224,7 @@
 
 .dashboard-expiry-days.is-critical {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 /* BUG FIX (2026-08-28): .data-table's actual base rules (border, header/
@@ -317,7 +317,7 @@
     padding: 4px 8px;
     border-radius: 999px;
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
     font-size: 11.5px;
     font-weight: 700;
     white-space: nowrap;
@@ -398,7 +398,7 @@
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     font-size: 11.5px;
     font-weight: 700;
     white-space: nowrap;
@@ -643,7 +643,7 @@
     padding: 10px 14px;
     border-radius: var(--radius-sm);
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     font-size: 13.5px;
     font-weight: 600;
 }
@@ -771,7 +771,7 @@ th.sortable:hover {
     display: inline-block;
     margin-left: 4px;
     font-size: 10px;
-    color: var(--teal);
+    color: var(--teal-text, #0e7d71);
 }
 
 /* Status chip variants specific to medicines (Normal / Low Stock /
@@ -779,22 +779,22 @@ th.sortable:hover {
    .status-pill base rather than redefining it. */
 .status-normal {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .status-low-stock {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-near-expiry {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .status-expired {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .status-out-of-stock {
@@ -806,7 +806,7 @@ th.sortable:hover {
 
 .status-po-issued {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .btn-sm {
@@ -881,17 +881,17 @@ body.modal-open {
 
 .status-expiry-warning {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-expiry-critical {
     background: #fff0e0;
-    color: #c2540a;
+    color: #b44e09;
 }
 
 .status-expiry-expired {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .batch-source-badge {
@@ -932,12 +932,12 @@ body.modal-open {
 
 .status-reorder-now {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .status-reorder-monitor {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-reorder-ok {
@@ -1012,7 +1012,7 @@ body.modal-open {
 
 .fefo-batch-row:first-child .fefo-rank {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .fefo-batch-no {
@@ -1110,7 +1110,7 @@ body.modal-open {
     padding: 10px 12px;
     border-radius: var(--radius-sm);
     background: var(--amber-light);
-    color: #9a6c14;
+    color: #926613;
     font-size: 13px;
     font-weight: 600;
 }
@@ -1144,7 +1144,7 @@ body.modal-open {
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text-primary);
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     font-family: inherit;
 }
 
@@ -1181,12 +1181,12 @@ body.modal-open {
 
 .status-match {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .status-mismatch {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 @media (max-width: 900px) {
@@ -1229,12 +1229,12 @@ body.modal-open {
 
 .activity-icon-delivery {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .activity-icon-exit {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .activity-body {
@@ -1298,17 +1298,17 @@ body.modal-open {
 
 .priority-medium {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .priority-high {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .priority-critical {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 /* ---------- 12. Request Restock \u2014 status chips + form error ---------- */
@@ -1323,7 +1323,7 @@ body.modal-open {
 
 .status-pr-pending {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-pr-approved {
@@ -1333,12 +1333,12 @@ body.modal-open {
 
 .status-pr-revision_requested {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .status-pr-rejected {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .status-pr-completed {
@@ -1348,12 +1348,12 @@ body.modal-open {
 
 .status-pr-purchase_ordered {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .dr-form-error {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     border-radius: var(--radius-sm);
     padding: 10px 12px;
     font-size: 13px;
@@ -1394,12 +1394,12 @@ body.modal-open {
 
 .activity-icon-dispensed {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .activity-icon-expired {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .activity-qty {
@@ -1410,16 +1410,16 @@ body.modal-open {
 }
 
 .activity-qty-positive {
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 .activity-qty-negative {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .status-awaiting-delivery {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .modal-section-label {
@@ -1475,7 +1475,7 @@ body.modal-open {
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text-primary);
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     font-family: inherit;
     width: 100%;
     box-sizing: border-box;
@@ -1546,7 +1546,7 @@ body.modal-open {
 
 .report-card-desc {
     margin: -4px 0 0;
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     line-height: 1.5;
     color: var(--text-secondary);
     flex: 1;

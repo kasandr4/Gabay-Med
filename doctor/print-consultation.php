@@ -170,7 +170,7 @@ if ($patientName === '') {
             padding-top: 16px;
             border-top: 1px solid #ccc;
             font-size: 12px;
-            color: #777;
+            color: #767676;
         }
 
         @media print {

@@ -53,9 +53,8 @@ function legal_page_start(string $title, string $current): void
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><?= legal_h($title) ?> — GabayMed, Oriental Mindoro Central District Hospital</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Self-hosted fonts (assets/css/fonts.css) - no request to Google. -->
+  <link rel="stylesheet" href="assets/css/fonts.css" />
   <link rel="stylesheet" href="assets/css/style.css" />
   <link rel="stylesheet" href="assets/css/legal.css?v=<?= @filemtime(__DIR__ . '/../assets/css/legal.css') ?>" />
   <noscript>

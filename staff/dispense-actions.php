@@ -411,8 +411,11 @@ switch ($action) {
                     foreach ($pharmacistIds as $pharmacistId) {
                         create_notification($conn, $pharmacistId, $message, '../pharmacist/reorder-insights.php?rec=reorder_now', 'warning');
                     }
+                    // Pharmacy Staff count stock blind (2026-12-06): their copy
+                    // carries no stock or reorder-point number.
+                    $staffMessage = mb_substr("Critical stock: {$item['medicine_name']} is running low. See Restock Management.", 0, 255);
                     foreach ($inventoryIds as $inventoryId) {
-                        create_notification($conn, $inventoryId, $message, 'restock-management.php', 'warning');
+                        create_notification($conn, $inventoryId, $staffMessage, 'restock-management.php', 'warning');
                     }
                 }
             }
@@ -432,7 +435,9 @@ switch ($action) {
             respond([
                 'success'    => true,
                 'message'    => 'Prescription dispensed.',
-                'items'      => $dispensed,
+                // Blind counts (2026-12-06): no stock_before / new_stock in the
+                // response - Pharmacy Staff could read them in the browser.
+                'items'      => array_map(static fn(array $it): array => array_diff_key($it, ['stock_before' => 1, 'new_stock' => 1]), $dispensed),
                 'staff_name' => $staffName,
                 'time'       => date('M j, g:i A'),
             ]);
@@ -794,8 +799,11 @@ switch ($action) {
                     foreach ($pharmacistIds as $pharmacistId) {
                         create_notification($conn, $pharmacistId, $message, '../pharmacist/reorder-insights.php?rec=reorder_now', 'warning');
                     }
+                    // Pharmacy Staff count stock blind (2026-12-06): their copy
+                    // carries no stock or reorder-point number.
+                    $staffMessage = mb_substr("Critical stock: {$item['medicine_name']} is running low. See Restock Management.", 0, 255);
                     foreach ($inventoryIds as $inventoryId) {
-                        create_notification($conn, $inventoryId, $message, 'restock-management.php', 'warning');
+                        create_notification($conn, $inventoryId, $staffMessage, 'restock-management.php', 'warning');
                     }
                 }
             }
@@ -815,7 +823,9 @@ switch ($action) {
             respond([
                 'success'    => true,
                 'message'    => 'Discharge medications dispensed.',
-                'items'      => $dispensed,
+                // Blind counts (2026-12-06): no stock_before / new_stock in the
+                // response - Pharmacy Staff could read them in the browser.
+                'items'      => array_map(static fn(array $it): array => array_diff_key($it, ['stock_before' => 1, 'new_stock' => 1]), $dispensed),
                 'staff_name' => $staffName,
                 'time'       => date('M j, g:i A'),
             ]);

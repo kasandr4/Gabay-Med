@@ -48,15 +48,16 @@
         if (rest || !parts.length) parts.push(rest + ' ' + (/^pcs$/i.test(p.unit) || rest === 1 ? p.unit : p.unit + 's'));
         return parts.join(' + ');
     }
+    // Blind counts (2026-12-06): the page carries no stock number, so the
+    // box only checks for a whole number of 1 or more. More than is in stock
+    // is refused by dispense-actions.php, with a message that has no number.
     var inputs = Array.prototype.slice.call(document.querySelectorAll('.dm-pcs'));
     function showPack(input) {
         var out = input.parentNode.querySelector('.dm-pack-out');
         var p = JSON.parse(input.dataset.pack || '{}');
         var n = parseInt(input.value, 10);
-        var stock = parseInt(input.dataset.stock, 10);
-        input.classList.toggle('is-bad', !isNaN(n) && (n < 1 || n > stock));
+        input.classList.toggle('is-bad', !isNaN(n) && n < 1);
         if (isNaN(n) || n < 1) { out.textContent = p.unit || 'PCS'; return; }
-        if (n > stock) { out.textContent = 'only ' + stock + ' left'; return; }
         out.textContent = p.box ? '= ' + breakdown(n, p) : (p.unit || 'PCS');
     }
     inputs.forEach(function (i) { i.addEventListener('input', function () { showPack(i); }); showPack(i); });
@@ -68,14 +69,14 @@
             err.hidden = true;
             var g = D.group, items = [], bad = null;
             inputs.forEach(function (i) {
-                var n = parseInt(i.value, 10), stock = parseInt(i.dataset.stock, 10);
-                if (isNaN(n) || n < 1 || n > stock || String(n) !== String(i.value).trim()) { bad = bad || i; return; }
+                var n = parseInt(i.value, 10);
+                if (isNaN(n) || n < 1 || String(n) !== String(i.value).trim()) { bad = bad || i; return; }
                 var it = { medicine_id: parseInt(i.dataset.medicine, 10), pieces: n };
                 it[g.type === 'discharge' ? 'discharge_medication_id' : 'prescription_id'] = parseInt(i.dataset.line, 10);
                 items.push(it);
             });
             if (bad) {
-                err.textContent = 'Enter how many PCS to give for every medicine — a whole number from 1 up to what is in stock.';
+                err.textContent = 'Enter how many PCS you are handing over for every medicine — a whole number of 1 or more.';
                 err.hidden = false;
                 bad.focus();
                 return;

@@ -39,11 +39,11 @@ if (isset($conn) && isset($_SESSION['user_id'])) {
     $unread_count = get_unread_notification_count($conn, $_SESSION['user_id']);
 }
 
-$pharmacistFirstName = $_SESSION['first_name'] ?? 'Pharmacist';
+$pharmacistFirstName = $_SESSION['first_name'] ?? 'Head Pharmacist';
 $pharmacistLastName  = $_SESSION['last_name'] ?? 'User';
 $pharmacistFullName  = trim($pharmacistFirstName . ' ' . $pharmacistLastName);
 $pharmacistInitial   = strtoupper(substr($pharmacistFirstName, 0, 1));
-$pharmacistRoleLabel = $_SESSION['role_label'] ?? 'Pharmacist';
+$pharmacistRoleLabel = $_SESSION['role_label'] ?? 'Head Pharmacist';
 
 // Navigation grouped into titled sections, mirroring the Admin Portal
 // sidebar's Main / Operations / Reports / Management layout — grouped here
@@ -160,7 +160,7 @@ sidebar_collapse_head('portal'); ?>
 
     <div class="mobile-topbar-brand">
         <img src="../logo-icon.png" alt="GabayMed logo" class="mobile-topbar-logo">
-        <span class="mobile-topbar-title">Pharmacist Portal</span>
+        <span class="mobile-topbar-title">Head Pharmacist Portal</span>
     </div>
 
     <button class="bell-btn" onclick="toggleNotifications()" aria-label="Notifications">
@@ -184,7 +184,7 @@ sidebar_collapse_head('portal'); ?>
     <div class="sidebar-top">
         <div class="brand">
             <img src="../logo-icon.png" alt="GabayMed logo" class="brand-logo">
-            <span class="brand-name">Pharmacist Portal</span>
+            <span class="brand-name">Head Pharmacist Portal</span>
         </div>
         <button class="bell-btn bell-btn-desktop" onclick="toggleNotifications()" aria-label="Notifications">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -40,7 +40,7 @@
 const UM_ROLE_LABELS = [
     'patient'    => 'Patient',
     'doctor'     => 'Doctor',
-    'pharmacist' => 'Pharmacist',
+    'pharmacist' => 'Head Pharmacist',
     'admin'      => 'Administrator',
     'staff'      => 'Hospital Staff',
     'laboratory' => 'Laboratory',
@@ -207,4 +207,35 @@ function um_fetch_users_by_ids(mysqli $conn, array $ids): array
         }
     }
     return $out;
+}
+
+/**
+ * Archives one account - THE archive step (2026-12-06: moved here from
+ * user-management-actions.php's archive_user so an approved account-closure
+ * request (includes/account_closure.php) archives exactly the same way).
+ * NOT a DELETE: sets users.archived_at, so the account leaves the active
+ * roster and can't sign in, while every record that points at it
+ * (appointments, prescriptions, lab results, confinements ...) stays.
+ * Writes the audit log. Returns null on success or the error to show.
+ */
+function um_archive_user(mysqli $conn, int $userId, int $adminId, string $why = ''): ?string
+{
+    require_once __DIR__ . '/../../includes/audit_log.php';
+    $existing = um_fetch_user($conn, $userId);
+    if (!$existing) {
+        return 'User not found.';
+    }
+    if ($userId === $adminId) {
+        return "You can't archive your own account.";
+    }
+    if (!empty($existing['archived_at'])) {
+        return 'This user is already archived.';
+    }
+    $stmt = $conn->prepare("UPDATE users SET archived_at = NOW() WHERE user_id = ? AND archived_at IS NULL");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $stmt->close();
+
+    write_audit_log($conn, $adminId, 'admin', 'user_archived', 'accounts', "Archived {$existing['username']} (" . $existing['full_name'] . ')' . ($why !== '' ? ' - ' . $why : '') . '.', $existing['role'] === 'patient' ? $userId : null);
+    return null;
 }

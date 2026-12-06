@@ -219,7 +219,7 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
 
         .cdr-head p {
             margin: 0;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
             color: #5b6b6b;
             line-height: 1.5;
         }
@@ -235,7 +235,7 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
             font-size: 11.5px;
             text-transform: uppercase;
             letter-spacing: .04em;
-            color: #7a8a8a;
+            color: #697878;
             padding: 8px 10px;
             border-bottom: 1px solid #e3eaea;
         }
@@ -254,7 +254,7 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
             display: block;
             margin-top: 3px;
             font-size: 11.5px;
-            color: #7a8a8a;
+            color: #697878;
         }
 
         .cdr-pill {

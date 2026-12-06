@@ -371,7 +371,7 @@ $current_page = 'id-verification';
                                             <option value="">Choose a reason</option>
                                             <?php foreach (REG_REJECT_REASONS as $k => $l): ?><option value="<?php echo $k; ?>"><?php echo htmlspecialchars($l); ?></option><?php endforeach; ?>
                                         </select>
-                                        <textarea name="note" maxlength="180" placeholder="Anything to add (needed for &quot;Other reason&quot;)"></textarea>
+                                        <textarea aria-label="Note (needed for Other reason)" name="note" maxlength="180" placeholder="Anything to add (needed for &quot;Other reason&quot;)"></textarea>
                                         <button type="submit" class="btn btn-secondary idv-wide idv-reject-btn" onclick="return confirm('Reject this sign-up? They will be emailed the reason.');">Reject</button>
                                     </form>
                                 </div>

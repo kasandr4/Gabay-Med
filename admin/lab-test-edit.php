@@ -122,42 +122,42 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                     <table>
                         <tr>
                             <td>Name</td>
-                            <td><input type="text" name="test_name" required maxlength="150" value="<?php echo htmlspecialchars($t['test_name']); ?>" style="width:100%"></td>
+                            <td><input aria-label="Name" type="text" name="test_name" required maxlength="150" value="<?php echo htmlspecialchars($t['test_name']); ?>" style="width:100%"></td>
                         </tr>
                         <tr>
                             <td>Code</td>
-                            <td><input type="text" name="code" maxlength="20" value="<?php echo htmlspecialchars((string) $t['code']); ?>" style="width:120px;text-transform:uppercase" placeholder="e.g. CBC"></td>
+                            <td><input aria-label="Code" type="text" name="code" maxlength="20" value="<?php echo htmlspecialchars((string) $t['code']); ?>" style="width:120px;text-transform:uppercase" placeholder="e.g. CBC"></td>
                         </tr>
                         <tr>
                             <td>Section</td>
-                            <td><select name="section_id">
+                            <td><select aria-label="Section" name="section_id">
                                     <option value="">— none —</option><?php foreach ($sections as $s): ?><option value="<?php echo (int) $s['section_id']; ?>" <?php echo (int) $t['section_id'] === (int) $s['section_id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($s['name']); ?></option><?php endforeach; ?>
                                 </select></td>
                         </tr>
                         <tr>
                             <td>Form template</td>
-                            <td><select name="result_template"><?php foreach (LAB_TEMPLATES as $k => $tpl): ?><option value="<?php echo $k; ?>" <?php echo $t['result_template'] === $k ? 'selected' : ''; ?>><?php echo $tpl[0] . ' · ' . htmlspecialchars($tpl[1]); ?></option><?php endforeach; ?></select></td>
+                            <td><select aria-label="Form template" name="result_template"><?php foreach (LAB_TEMPLATES as $k => $tpl): ?><option value="<?php echo $k; ?>" <?php echo $t['result_template'] === $k ? 'selected' : ''; ?>><?php echo $tpl[0] . ' · ' . htmlspecialchars($tpl[1]); ?></option><?php endforeach; ?></select></td>
                         </tr>
                         <tr>
                             <td>Specimen</td>
-                            <td><input type="text" name="specimen" maxlength="60" value="<?php echo htmlspecialchars((string) $t['specimen']); ?>" style="width:100%" placeholder="e.g. Whole blood (EDTA)"></td>
+                            <td><input aria-label="Specimen" type="text" name="specimen" maxlength="60" value="<?php echo htmlspecialchars((string) $t['specimen']); ?>" style="width:100%" placeholder="e.g. Whole blood (EDTA)"></td>
                         </tr>
                         <tr>
                             <td>Display order</td>
-                            <td><input type="number" min="0" max="9999" step="1" name="sort_order" value="<?php echo (int) $t['sort_order']; ?>" style="width:100px"></td>
+                            <td><input aria-label="Display order" type="number" min="0" max="9999" step="1" name="sort_order" value="<?php echo (int) $t['sort_order']; ?>" style="width:100px"></td>
                         </tr>
                     </table>
                     <table>
                         <tr>
                             <td>Where it's done</td>
-                            <td><select name="performed_where">
+                            <td><select aria-label="Where it's done" name="performed_where">
                                     <option value="in_house" <?php echo $t['performed_where'] === 'in_house' ? 'selected' : ''; ?>>In-house</option>
                                     <option value="referred" <?php echo $t['performed_where'] === 'referred' ? 'selected' : ''; ?>>Referred out</option>
                                 </select></td>
                         </tr>
                         <tr>
                             <td>Usually referred to</td>
-                            <td><input type="text" name="referred_to" maxlength="120" value="<?php echo htmlspecialchars((string) $t['referred_to']); ?>" style="width:100%" placeholder="e.g. Pinamalayan RHU"></td>
+                            <td><input aria-label="Usually referred to" type="text" name="referred_to" maxlength="120" value="<?php echo htmlspecialchars((string) $t['referred_to']); ?>" style="width:100%" placeholder="e.g. Pinamalayan RHU"></td>
                         </tr>
                         <tr>
                             <td>Confidential result</td>

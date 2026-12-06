@@ -5,12 +5,13 @@
    booking.css 2026-10-12. */
 .symptom-picker { position: relative; margin-bottom: 8px; }
 .symptom-picker-field { min-height: 48px; border: 1px solid var(--border-color, #e0e4e8); border-radius: 12px; padding: 6px 40px 6px 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; cursor: text; background: #fff; transition: border-color .15s, box-shadow .15s; }
-.symptom-picker.is-open .symptom-picker-field { border-color: var(--primary, #14b8a6); box-shadow: 0 0 0 3px rgba(20, 184, 166, .12); }
+.symptom-picker.is-open .symptom-picker-field,
+.symptom-picker-field:focus-within { border-color: var(--primary, #14b8a6); box-shadow: 0 0 0 3px rgba(20, 184, 166, .12); }
 .symptom-picker-search { border: 0; outline: 0; font: inherit; font-size: 14px; flex: 1; min-width: 180px; height: 32px; background: transparent; color: var(--text-dark, #1c2733); }
 .symptom-picker-caret { position: absolute; right: 14px; top: 14px; color: var(--text-muted, #6b7785); pointer-events: none; transition: transform .15s; }
 .symptom-picker.is-open .symptom-picker-caret { transform: rotate(180deg); }
 .symptom-chip { display: inline-flex; align-items: center; gap: 6px; background: #E6FBF8; color: #0f766e; border-radius: 999px; padding: 4px 6px 4px 11px; font-size: 12.5px; font-weight: 600; }
-.symptom-chip button { border: 0; background: #C6F1EA; color: #0f766e; border-radius: 50%; width: 18px; height: 18px; line-height: 16px; font-size: 13px; cursor: pointer; padding: 0; }
+.symptom-chip button { border: 0; background: #C6F1EA; color: #0f736b; border-radius: 50%; width: 18px; height: 18px; line-height: 16px; font-size: 13px; cursor: pointer; padding: 0; }
 .symptom-chip button:hover { background: #a7e8de; }
 .symptom-picker-pop { display: none; position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; background: #fff; border: 1px solid var(--border-color, #e0e4e8); border-radius: 12px; box-shadow: 0 12px 30px rgba(15, 40, 50, .14); max-height: 360px; overflow: auto; padding: 6px; }
 .symptom-picker.is-open .symptom-picker-pop { display: block; }

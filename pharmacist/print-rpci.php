@@ -287,7 +287,7 @@ unset($l);
 
     <div class="fund"><b>Fund Cluster:</b> ______________________ &nbsp;&nbsp; <b>Entity:</b> <?php echo htmlspecialchars($hosp['name']); ?> &nbsp;&nbsp; <b>Count no.:</b> <?php echo htmlspecialchars($rep['batch_number'] ?: '—'); ?></div>
     <div class="accountable">
-        For which <u><?php echo htmlspecialchars($rep['confirmed_by'] ?: '____________________'); ?></u>, <u>Pharmacist</u>,
+        For which <u><?php echo htmlspecialchars($rep['confirmed_by'] ?: '____________________'); ?></u>, <u>Head Pharmacist</u>,
         <u><?php echo htmlspecialchars($hosp['short']); ?> Pharmacy</u> is accountable, having assumed such accountability on ____________________.
     </div>
 
@@ -361,7 +361,7 @@ unset($l);
             <h3>Certified Correct by:</h3>
             <div class="pair">
                 <div class="line"><?php echo htmlspecialchars($rep['counted_by'] ?: ''); ?><small>Inventory Staff (counted)</small></div>
-                <div class="line"><?php echo htmlspecialchars($rep['confirmed_by'] ?: ''); ?><small>Pharmacist</small></div>
+                <div class="line"><?php echo htmlspecialchars($rep['confirmed_by'] ?: ''); ?><small>Head Pharmacist</small></div>
             </div>
             <div style="text-align:center;margin-top:4px;font-size:10.5px">Signature over Printed Name of Inventory Committee Members</div>
         </div>

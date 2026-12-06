@@ -32,6 +32,7 @@ if (!function_exists('render_public_footer')) {
         $css = __DIR__ . '/../assets/css/public-footer.css';
         ?>
 <link rel="stylesheet" href="assets/css/public-footer.css?v=<?= @filemtime($css) ?>">
+<script src="assets/js/a11y-dialogs.js?v=<?= @filemtime(__DIR__ . "/../assets/js/a11y-dialogs.js") ?>" defer></script>
 <footer class="pf">
   <div class="pf-wrap">
     <div class="pf-grid">

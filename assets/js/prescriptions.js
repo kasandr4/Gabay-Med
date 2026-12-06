@@ -117,6 +117,7 @@
                 var disabledInput = document.createElement("input");
                 disabledInput.type = "number";
                 disabledInput.disabled = true;
+                disabledInput.setAttribute("aria-label", "Pieces to dispense for " + line.medicine_name + " (none available)");
                 disabledInput.style.width = "80px";
                 actionCell.appendChild(disabledInput);
             } else {
@@ -127,6 +128,7 @@
                 input.step = "1";
                 input.style.width = "80px";
                 input.className = "pq-pieces-input";
+                input.setAttribute("aria-label", "Pieces to dispense for " + line.medicine_name);
                 input.dataset.prescriptionId = line.prescription_id || "";
                 input.dataset.dischargeMedicationId = line.discharge_medication_id || "";
                 input.dataset.medicineId = line.medicine_id;

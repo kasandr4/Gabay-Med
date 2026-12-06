@@ -240,7 +240,7 @@
 
 .ds-status-pill-available { background: var(--teal-light); color: var(--teal-dark); }
 .ds-status-pill-off_duty { background: var(--bg); color: var(--text-muted); }
-.ds-status-pill-leave { background: var(--red-light); color: var(--red); }
+.ds-status-pill-leave { background: var(--red-light); color: var(--red-text, #c62828); }
 .ds-status-pill-half_day { background: var(--amber-light); color: #92650f; }
 
 .ds-status-pill-available,
@@ -708,7 +708,7 @@
 .wo-status-pill-no_change { background: var(--bg); color: var(--text-muted); }
 .wo-status-pill-available { background: var(--teal-light); color: var(--teal-dark); }
 .wo-status-pill-half_day { background: var(--amber-light); color: #92650f; }
-.wo-status-pill-emergency_leave { background: var(--red-light); color: var(--red); }
+.wo-status-pill-emergency_leave { background: var(--red-light); color: var(--red-text, #c62828); }
 .wo-status-pill-training { background: #e5edfd; color: #2f5fd6; }
 .wo-status-pill-meeting { background: #f0e9f9; color: #7c4fc7; }
 .wo-status-pill-unavailable { background: var(--sidebar-bg); color: #fff; }
@@ -731,7 +731,7 @@
    simpler on_duty summary rather than the raw override enum. */
 .da-status-pill-available { background: var(--teal-light); color: var(--teal-dark); }
 .da-status-pill-half_day { background: var(--amber-light); color: #92650f; }
-.da-status-pill-leave { background: var(--red-light); color: var(--red); }
+.da-status-pill-leave { background: var(--red-light); color: var(--red-text, #c62828); }
 .da-status-pill-off_duty { background: var(--bg); color: var(--text-muted); }
 
 .da-status-pill-available,

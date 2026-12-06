@@ -19,7 +19,10 @@
 // Restock Needs does NOT show each medicine's on-hand stock: inventory
 // staff work from blind counts and never see system quantities (same rule
 // as inventory-count). current_stock is still read above, but only
-// server-side to size the default Requested Qty - it is never printed.
+// server-side; it is never printed. Since 2026-12-06 the notes and the
+// pre-filled Requested Qty are blind too (includes/restock_defaults.php,
+// $blind = true): no on-hand / minimum / expiring numbers, and quantities
+// are the plain reorder or minimum amount, so stock can't be worked out.
 //
 // PHASE 5: once the Pharmacist has stocked in an approved PR, My Purchase
 // Requests shows it as "Received" (purchase_requests.received_at). Its
@@ -49,10 +52,10 @@ if ($medResult) {
         $medicines[] = $row;
     }
 }
-$defaultQty = restock_default_quantities($conn, $medicines);
+$defaultQty = restock_default_quantities($conn, $medicines, true); // blind (2026-12-06)
 
 // The same three Restock Needs categories the Pharmacist sees.
-$needsByCategory = restock_needs_by_category($conn, $medicines);
+$needsByCategory = restock_needs_by_category($conn, $medicines, true); // blind: no numbers in notes or quantities
 $medicinesById = [];
 foreach ($medicines as $m) {
     $medicinesById[(int) $m['medicine_id']] = $m;
@@ -262,7 +265,7 @@ $current_page = 'restock-management';
 
         .my-pr-bar p {
             margin: 0;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
             flex: 1 1 320px;
         }
@@ -275,7 +278,7 @@ $current_page = 'restock-management';
             border: 1px solid var(--border);
             border-radius: 10px;
             font: inherit;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
         }
 
         .my-pr .table-wrap {

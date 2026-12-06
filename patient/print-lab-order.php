@@ -301,7 +301,7 @@ $slipShowRequestColumn = count(array_unique(array_map(fn($r) => $r['request_no']
             padding-top: 16px;
             border-top: 1px solid #ccc;
             font-size: 12px;
-            color: #777;
+            color: #767676;
         }
 
         .reprint-note {

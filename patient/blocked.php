@@ -57,7 +57,7 @@ if ($status !== 'blocked') {
             width: 48px;
             height: 48px;
             margin: 0 auto 18px;
-            color: var(--amber);
+            color: var(--amber-text, #9b6207);
         }
 
         .blocked-title {

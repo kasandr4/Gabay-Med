@@ -260,7 +260,7 @@ function iar_render(mysqli $conn, int $inspectionId): void
                 <h3>ACCEPTANCE</h3>
                 Date received: <?php echo $confirmed ? date('F j, Y', strtotime($ins['confirmed_at'])) : '—'; ?><br>
                 <?php echo $confirmed && $ins['result'] === 'complete' ? '&#9745;' : '&#9744;'; ?> Complete &nbsp; <?php echo $confirmed && $ins['result'] === 'partial' ? '&#9745;' : '&#9744;'; ?> Partial
-                <div class="line"><?php echo htmlspecialchars($confirmed ? $who((int) $ins['confirmed_by']) : ''); ?><br>Pharmacist / Supply Officer</div>
+                <div class="line"><?php echo htmlspecialchars($confirmed ? $who((int) $ins['confirmed_by']) : ''); ?><br>Head Pharmacist / Supply Officer</div>
             </div>
         </div>
         <?php if (!empty($_GET['autoprint'])): ?><script>

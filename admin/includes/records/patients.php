@@ -14,6 +14,10 @@
 //     definition as the dashboard's Total Patients card and User
 //     Management's Patients tab. Archived accounts are excluded, matching
 //     um_fetch_users().
+//     EXCEPT (2026-12-06): a patient whose login was closed through an
+//     approved "Close my account" request (includes/account_closure.php) is
+//     archived but still listed here - only the login is closed, the medical
+//     records are kept (DOH retention). Status "Account closed".
 //
 //   * "Currently confined" = confinements.discharge_date IS NULL. Same
 //     condition the generated active_lock column enforces and the one
@@ -33,7 +37,7 @@ return [
     // No joins: every filter below is an EXISTS subquery, so one users row
     // stays one result row and counts need no DISTINCT.
     'from'       => 'users u',
-    'base_where' => ["u.role = 'patient'", 'u.archived_at IS NULL'],
+    'base_where' => ["u.role = 'patient'", "(u.archived_at IS NULL OR EXISTS (SELECT 1 FROM account_closure_requests acr WHERE acr.user_id = u.user_id AND acr.status = 'approved'))"],
     'id_column'  => 'u.user_id',
 
     'date_column' => 'u.created_at',
@@ -68,9 +72,11 @@ return [
                 'confined'    => 'Confined',
                 'deceased'    => 'Deceased',
                 'deactivated' => 'Deactivated',
+                'closed'      => 'Account closed',
             ],
             'where' => fn($v) => [
-                "CASE WHEN u.is_active = 0 THEN 'deactivated'
+                "CASE WHEN u.archived_at IS NOT NULL THEN 'closed'
+                  WHEN u.is_active = 0 THEN 'deactivated'
                       WHEN u.status <> 'active' THEN u.status
                       WHEN u.guardian_id IS NOT NULL AND u.password IS NULL THEN 'family'
                       WHEN u.account_status = 'guest' THEN 'guest'
@@ -209,7 +215,8 @@ return [
             'key' => 'status',
             'label' => 'Status',
             'sql' =>
-            "CASE WHEN u.is_active = 0 THEN 'deactivated'
+            "CASE WHEN u.archived_at IS NOT NULL THEN 'closed'
+                  WHEN u.is_active = 0 THEN 'deactivated'
                   WHEN u.status <> 'active' THEN u.status
                   WHEN u.guardian_id IS NOT NULL AND u.password IS NULL THEN 'family'
                   WHEN u.account_status = 'guest' THEN 'guest'
@@ -223,6 +230,7 @@ return [
                 'confined'    => ['Confined', 'blue'],
                 'deceased'    => ['Deceased', 'gray'],
                 'deactivated' => ['Deactivated', 'gray'],
+                'closed'      => ['Account closed', 'gray'],
             ]
         ],
         ['key' => 'registered', 'label' => 'Registered', 'sql' => 'u.created_at', 'type' => 'date'],
@@ -283,14 +291,14 @@ return [
 
         $stmt = $conn->prepare(
             "SELECT u.user_id, u.first_name, u.middle_name, u.last_name, u.sex, u.birthdate, u.phone_number,
-                    u.email, u.address, u.philhealth_id, u.status, u.account_status, u.is_active,
+                    u.email, u.address, u.philhealth_id, u.status, u.account_status, u.is_active, u.archived_at,
                     u.priority_type, u.priority_status, u.no_show_count, u.created_at,
                     u.guardian_id, u.guardian_relationship, u.password IS NULL AS no_login,
                     pp.blood_type, pp.civil_status, pp.emergency_contact_name,
                     pp.emergency_contact_number, pp.allergies, pp.current_medications
              FROM users u
              LEFT JOIN patient_profiles pp ON pp.patient_id = u.user_id
-             WHERE u.user_id = ? AND u.role = 'patient' AND u.archived_at IS NULL
+             WHERE u.user_id = ? AND u.role = 'patient' AND (u.archived_at IS NULL OR EXISTS (SELECT 1 FROM account_closure_requests acr WHERE acr.user_id = u.user_id AND acr.status = 'approved'))
              LIMIT 1"
         );
         $stmt->bind_param('i', $id);
@@ -342,7 +350,8 @@ return [
         // thing this page exists to surface. So users.status wins over
         // guest here, and the Status column, the Account Status filter and
         // this badge all use the identical CASE.
-        if (!(int) $p['is_active'])               $status = ['Deactivated', 'gray'];
+        if (!empty($p['archived_at']))            $status = ['Account closed', 'gray']; // 2026-12-06
+        elseif (!(int) $p['is_active'])           $status = ['Deactivated', 'gray'];
         elseif ($p['status'] === 'blocked')       $status = ['Blocked', 'red'];
         elseif ($p['status'] === 'confined')      $status = ['Confined', 'blue'];
         elseif ($p['status'] === 'deceased')      $status = ['Deceased', 'gray'];

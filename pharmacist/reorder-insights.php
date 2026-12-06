@@ -278,8 +278,8 @@ $current_page = 'reorder-insights';
                 </div>
 
                 <div class="toolbar-filters">
-                    <input type="text" id="reorderSearch" placeholder="Search medicine&hellip;" class="search-input">
-                    <select id="reorderFilter" class="filter-select">
+                    <input aria-label="Search medicine" type="text" id="reorderSearch" placeholder="Search medicine&hellip;" class="search-input">
+                    <select aria-label="Filter" id="reorderFilter" class="filter-select">
                         <option value="all">All Recommendations</option>
                         <option value="reorder_now">Reorder Now</option>
                         <option value="monitor">Monitor</option>

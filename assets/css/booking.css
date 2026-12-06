@@ -51,7 +51,7 @@ textarea:focus {
 .recommended-department {
   font-size: 28px;
   font-weight: 800;
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
   margin: 6px 0 8px;
 }
 
@@ -327,7 +327,7 @@ textarea:focus {
 }
 
 .link-back:hover {
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
 }
 
 /* ===== Confirmation summary ===== */
@@ -638,7 +638,7 @@ textarea:focus {
 .cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
 .cal-month{font-size:15px;font-weight:800}
 .cal-nav-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--border-color);background:var(--white);color:var(--text-dark);cursor:pointer;display:flex;align-items:center;justify-content:center}
-.cal-nav-btn:hover:not(:disabled){background:var(--bg-light);border-color:var(--primary);color:var(--primary)}
+.cal-nav-btn:hover:not(:disabled){background:var(--bg-light);border-color:var(--primary);color:var(--primary-text, #09758D)}
 .cal-nav-btn:disabled{opacity:.35;cursor:not-allowed}
 .cal-nav-btn svg{width:16px;height:16px}
 .cal-weekdays,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
@@ -664,7 +664,7 @@ textarea:focus {
 .cal-day.is-selected,.cal-day.is-selected:hover{background:var(--primary);border-color:var(--primary-dark);color:#fff;box-shadow:0 0 0 3px rgba(11,143,172,.35)}
 .cal-day.is-selected .cal-day-sub{color:#fff}
 .cal-day:focus-visible,.cal-slot:focus-visible,.cal-nav-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(11,143,172,.25)}
-.cal-next-link{background:none;border:none;color:var(--primary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0;margin-top:12px}
+.cal-next-link{background:none;border:none;color:var(--primary-text, #09758D);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0;margin-top:12px}
 .cal-next-link:hover{text-decoration:underline}
 
 /* --- time list --- */

@@ -45,12 +45,12 @@
 
 .dr-icon-red {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .dr-icon-blue {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .dr-section-title h2 {
@@ -62,7 +62,7 @@
 .dr-section-title p {
     margin: 3px 0 0;
     color: var(--text-secondary);
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     line-height: 1.4;
 }
 

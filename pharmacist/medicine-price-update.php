@@ -120,7 +120,7 @@ $current_page = 'medicine-price-update';
 
         .mpu-period-banner.active {
             background: var(--green-light);
-            color: var(--green);
+            color: var(--green-text, #1a7d53);
         }
 
         .mpu-period-banner.locked {
@@ -160,12 +160,12 @@ $current_page = 'medicine-price-update';
 
         .mpu-status-priced {
             background: var(--green-light);
-            color: var(--green);
+            color: var(--green-text, #1a7d53);
         }
 
         .mpu-status-unpriced {
             background: var(--amber-light);
-            color: var(--amber);
+            color: var(--amber-text, #9b6207);
         }
 
         .rsb-drop-wrap {
@@ -468,7 +468,7 @@ $current_page = 'medicine-price-update';
                                 <h2><?php echo $showTitles[$show]; ?></h2>
                                 <span class="card-subtitle"><?php echo count($shownMeds); ?> of <?php echo count($medicines); ?> medicines<?php if ($show !== ''): ?> · <a href="?#mpuList">Show all</a><?php endif; ?></span>
                             </div>
-                            <input class="mpu-search" id="mpuSearch" type="search" placeholder="Search medicine name">
+                            <input aria-label="Search medicine name" class="mpu-search" id="mpuSearch" type="search" placeholder="Search medicine name">
                         </div>
                         <?php if (empty($shownMeds)): ?>
                             <div class="empty-state">

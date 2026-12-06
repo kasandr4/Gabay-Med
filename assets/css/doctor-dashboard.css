@@ -6,7 +6,7 @@
 
 :root {
     --teal: #14b8a6;
-    --teal-dark: #0f9c8d;
+    --teal-dark: #0c7e72; /* was #0f9c8d - 3.2:1 on --teal-light; now 4.6:1 (WCAG AA, 2026-12-06) */
     --teal-light: #e6fbf8;
     --blue: #2f6fed;
     --blue-light: #eaf1ff;
@@ -20,8 +20,18 @@
     --border: #e7eaee;
 
     --text-primary: #1c2733;
-    --text-secondary: #6b7785;
-    --text-muted: #98a2ae;
+    --text-secondary: #626d7a; /* was #6b7785 - 4.3:1 on --bg; now 4.65:1 */
+    --text-muted: #616d7c; /* was #98a2ae - 2.4:1 on --bg (hints, Barangay column, placeholders); now 4.65:1 */
+
+    /* Text-only shades of the brand colours (2026-12-06): used where the
+       colour is TEXT on white or on its own light tint (status pills, chip
+       values, links). Fills, borders and icons keep the colours above. */
+    --teal-text: #0e7d71;
+    --amber-text: #9b6207;
+    --red-text: #c62828;
+    --green-text: #1a7d53;
+    --blue-text: #1c62eb;
+    --purple-text: #7a44f5;
 
     --sidebar-bg: #16232b;
     --sidebar-surface: #1d2e38;
@@ -217,7 +227,7 @@ button {
 .mark-all-read-btn {
     background: none;
     border: none;
-    color: var(--teal);
+    color: var(--teal-text, #0e7d71);
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
@@ -260,7 +270,7 @@ button {
 }
 
 .notification-icon-info {
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .notification-icon-success {
@@ -269,15 +279,15 @@ button {
        redefines shared utility classes locally" convention used
        throughout this codebase) — fallback matches their exact value so
        this still renders correctly wherever --green isn't in scope. */
-    color: var(--green, #22a06b);
+    color: var(--green-text, #1a7d53);
 }
 
 .notification-icon-warning {
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .notification-icon-critical {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .notification-item-animated {
@@ -306,7 +316,7 @@ button {
 }
 
 .notification-message {
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     color: var(--text-primary);
     margin-bottom: 4px;
     line-height: 1.4;
@@ -638,17 +648,17 @@ button {
 
 .stat-amber .stat-icon {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .stat-blue .stat-icon {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .stat-red .stat-icon {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .stat-info {
@@ -786,12 +796,12 @@ button {
 
 .status-waiting {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-in-progress {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .btn-view-consult {
@@ -1024,10 +1034,10 @@ button {
 }
 
 .status-chip-checked-in .status-chip-value { color: var(--teal-dark); }
-.status-chip-waiting .status-chip-value { color: var(--amber); }
-.status-chip-in-progress .status-chip-value { color: var(--blue); }
+.status-chip-waiting .status-chip-value { color: var(--amber-text, #9b6207); }
+.status-chip-in-progress .status-chip-value { color: var(--blue-text, #1c62eb); }
 .status-chip-completed .status-chip-value { color: var(--text-primary); }
-.status-chip-no-show .status-chip-value { color: var(--red); }
+.status-chip-no-show .status-chip-value { color: var(--red-text, #c62828); }
 
 .queue-full-card {
     padding: 24px;
@@ -1054,6 +1064,12 @@ button {
     border: 1px solid var(--border);
     background: var(--bg);
     color: var(--text-muted);
+}
+
+/* The box shows focus instead of the input (WCAG 2.4.7, 2026-12-06). */
+.search-field:focus-within {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.18);
 }
 
 .search-field input {
@@ -1120,7 +1136,7 @@ button {
 
 .status-no-show {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .no-results {
@@ -1168,7 +1184,7 @@ button {
 }
 
 .breadcrumb a:hover {
-    color: var(--teal);
+    color: var(--teal-text, #0e7d71);
     text-decoration: underline;
 }
 
@@ -1181,7 +1197,7 @@ button {
 
 .status-stable {
     background: #e0f7f5;
-    color: #06a89a;
+    color: #047b70;
 }
 
 .status-improving {
@@ -1499,12 +1515,12 @@ button {
 
 .status-active {
     background: #e0f9f5;
-    color: #0a7f6c;
+    color: #0a7c6a;
 }
 
 .status-confined {
     background: #fef1d7;
-    color: #b8860b;
+    color: #8d6608;
 }
 
 .status-discharged {
@@ -1544,7 +1560,7 @@ button {
 }
 
 .tab-btn.active {
-    color: var(--teal);
+    color: var(--teal-text, #0e7d71);
     border-bottom-color: var(--teal);
 }
 
@@ -1707,7 +1723,7 @@ button {
 
 .status-walkin {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .tag-followup {
@@ -1838,7 +1854,7 @@ button {
 }
 
 .required {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .form-textarea {
@@ -1931,7 +1947,7 @@ button {
 
 .action-content p {
     margin: 0;
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     color: var(--text-muted);
 }
 
@@ -1983,7 +1999,7 @@ button {
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text-primary);
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     font-family: inherit;
 }
 
@@ -2008,7 +2024,7 @@ button {
     border-radius: var(--radius-sm);
     border: 1px solid var(--red-light);
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -2126,7 +2142,7 @@ button {
 
 .status-missed {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .status-cancelled {
@@ -2137,7 +2153,7 @@ button {
 /* Guest vs active account status, used in walk-in.php's patient search results */
 .status-guest {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-active {
@@ -2194,7 +2210,7 @@ button {
 
 
 .action-complete-text {
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     color: var(--text-muted);
     font-style: italic;
 }
@@ -2251,7 +2267,7 @@ select.form-input {
     border-radius: var(--radius-sm);
     background: var(--teal-light);
     color: var(--teal-dark);
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     font-weight: 600;
     opacity: 0;
     max-height: 0;
@@ -2529,7 +2545,7 @@ body.modal-open {
     height: 56px;
     border-radius: 50%;
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2576,12 +2592,12 @@ body.modal-open {
 
 .priority-senior {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .priority-pwd {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .priority-ip {

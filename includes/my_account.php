@@ -26,7 +26,7 @@ require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/input_rules.php';
 require_once __DIR__ . '/password_reset.php';
 
-const MA_ROLE_LABEL = ['doctor' => 'Doctor', 'staff' => 'Hospital Staff', 'admin' => 'Administrator', 'pharmacist' => 'Pharmacist', 'laboratory' => 'Laboratory', 'patient' => 'Patient'];
+const MA_ROLE_LABEL = ['doctor' => 'Doctor', 'staff' => 'Hospital Staff', 'admin' => 'Administrator', 'pharmacist' => 'Head Pharmacist', 'laboratory' => 'Laboratory', 'patient' => 'Patient'];
 const MA_STAFF_TYPE = ['front_desk' => 'Front Desk', 'inventory' => 'Pharmacy Staff', 'storage_inspector' => 'Storage Inspector'];
 const MA_ACTIVITY = [
     'login' => ['Signed in', 'in'],

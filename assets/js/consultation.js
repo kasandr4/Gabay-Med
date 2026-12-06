@@ -122,15 +122,15 @@ function initConsultationOutcome() {
         row.innerHTML =
             '<div>' +
             '<label>Medicine</label>' +
-            '<select name="medicine_id[]" required>' + optionsHtml + '</select>' +
+            '<select aria-label="Medicine" name="medicine_id[]" required>' + optionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Quantity</label>' +
-            '<input type="text" name="quantity[]" placeholder="e.g. 30 tablets">' +
+            '<input aria-label="Quantity" type="text" name="quantity[]" placeholder="e.g. 30 tablets">' +
             '</div>' +
             '<div>' +
             '<label>Instructions</label>' +
-            '<input type="text" name="instructions[]" placeholder="e.g. Twice daily after meals">' +
+            '<input aria-label="Instructions" type="text" name="instructions[]" placeholder="e.g. Twice daily after meals">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove medicine">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -227,15 +227,15 @@ function initLabTests() {
         row.innerHTML =
             '<div>' +
             '<label>Test</label>' +
-            '<select name="labTestName[]" required>' + optionsHtml + '</select>' +
+            '<select aria-label="Test" name="labTestName[]" required>' + optionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Section</label>' +
-            '<select name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
+            '<select aria-label="Section" name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Notes</label>' +
-            '<input type="text" name="labTestNotes[]" placeholder="e.g. Fasting required">' +
+            '<input aria-label="Notes" type="text" name="labTestNotes[]" placeholder="e.g. Fasting required">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove lab test">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +

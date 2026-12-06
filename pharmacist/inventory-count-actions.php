@@ -711,7 +711,7 @@ switch ($action) {
                 $conn->rollback();
                 respond(['success' => false, 'error' => 'Could not cancel this count. Please try again.'], 500);
             }
-            create_notification($conn, (int) $batch['assigned_to'], "{$batch['batch_number']} was cancelled by the pharmacist - you don't need to count it.", 'inventory-count.php', 'info');
+            create_notification($conn, (int) $batch['assigned_to'], "{$batch['batch_number']} was cancelled by the Head Pharmacist - you don't need to count it.", 'inventory-count.php', 'info');
             write_audit_log($conn, $pharmacistId, 'pharmacist', 'count_cancelled', 'inventory', "Cancelled {$batch['batch_number']} before it was submitted.");
             respond(['success' => true, 'message' => "{$batch['batch_number']} cancelled."]);
             break;

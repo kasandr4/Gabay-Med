@@ -153,7 +153,7 @@ $current_page = 'receive-donations';
                         </div>
                     </div>
                     <div class="don-pick-head"><span>Medicine catalog</span><span class="don-count" id="selCount">0 selected</span></div>
-                    <input type="search" class="don-search" id="medSearch" placeholder="Search medicine name...">
+                    <input aria-label="Search medicine name" type="search" class="don-search" id="medSearch" placeholder="Search medicine name...">
                     <div class="don-list" id="medList">
                         <?php foreach ($medicines as $m): ?>
                             <label class="don-med" data-name="<?php echo htmlspecialchars(mb_strtolower($m['name'])); ?>">

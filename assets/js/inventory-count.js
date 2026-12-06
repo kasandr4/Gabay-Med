@@ -234,13 +234,13 @@
     function remarksCellHtml(itemId, existingRemarks) {
         const parts = splitRemarks(existingRemarks);
         let html = '<div class="ic-remarks-cell" data-item="' + itemId + '">';
-        html += '<select class="ic-remarks-reason">';
+        html += '<select aria-label="Remarks reason" class="ic-remarks-reason">';
         html += '<option value="">Select a reason (optional)</option>';
         REMARK_REASONS.forEach(function (reason) {
             html += '<option value="' + escapeHtml(reason) + '"' + (parts.reason === reason ? ' selected' : '') + '>' + escapeHtml(reason) + '</option>';
         });
         html += '</select>';
-        html += '<input class="ic-count-input ic-remarks-detail" type="text" maxlength="200" placeholder="Add details (optional)" value="' + escapeHtml(parts.detail) + '">';
+        html += '<input aria-label="Remarks details" class="ic-count-input ic-remarks-detail" type="text" maxlength="200" placeholder="Add details (optional)" value="' + escapeHtml(parts.detail) + '">';
         html += '<input type="hidden" class="ic-remarks-hidden" name="remarks[' + itemId + ']" value="' + escapeHtml(existingRemarks || '') + '">';
         html += '</div>';
         return html;
@@ -314,7 +314,7 @@
             html += '<td>' + staffCount + '</td>';
             html += '<td>' + systemCount + '</td>';
             if (editable) {
-                html += '<td><input class="ic-count-input" type="number" min="0" step="1" name="final_count[' + itemId + ']" value="' + finalCount + '" required></td>';
+                html += '<td><input aria-label="Final count" class="ic-count-input" type="number" min="0" step="1" name="final_count[' + itemId + ']" value="' + finalCount + '" required></td>';
             } else {
                 html += '<td>' + finalCount + '</td>';
             }

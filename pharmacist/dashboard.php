@@ -32,7 +32,7 @@ run_expiry_sweep($conn);
 require_once '../includes/system_settings.php';
 require_role('pharmacist');
 
-$pharmacistFirstName = $_SESSION['first_name'] ?? 'Pharmacist';
+$pharmacistFirstName = $_SESSION['first_name'] ?? 'Head Pharmacist';
 $pharmacistId = (int) $_SESSION['user_id'];
 $today = date("F j, Y");
 $todaySql = date("Y-m-d");

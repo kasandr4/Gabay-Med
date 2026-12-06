@@ -316,7 +316,7 @@ if ($consultationId > 0) {
         .ref-note {
             margin-top: 28px;
             font-size: 11px;
-            color: #777;
+            color: #767676;
             text-align: right;
         }
 

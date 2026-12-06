@@ -423,7 +423,7 @@ $current_page = 'inventory-count';
 
                 <div class="ic-field ic-assignment-panel is-active" data-assignment-panel="selection">
                     <span>Select Medicines to Count</span>
-                    <input type="text" id="medicineSearch" class="ic-medicine-search" placeholder="Search medicine name&hellip;">
+                    <input aria-label="Search medicine name" type="text" id="medicineSearch" class="ic-medicine-search" placeholder="Search medicine name&hellip;">
                     <div class="ic-medicine-list" id="medicineList">
                         <?php foreach ($medicines as $m): ?>
                             <label class="ic-medicine-row" data-name="<?php echo htmlspecialchars(strtolower($m['name'] . ' ' . $m['id'])); ?>">

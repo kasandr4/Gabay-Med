@@ -147,7 +147,7 @@ function um_records_module(bool $archived): array
             ['key' => 'total', 'label' => 'Total Users', 'preset' => [], 'accent' => 'teal', 'icon' => 'users'],
             ['key' => 'patients', 'label' => 'Patients', 'preset' => ['role' => 'patient'], 'accent' => 'blue', 'icon' => 'user'],
             ['key' => 'doctors', 'label' => 'Doctors', 'preset' => ['role' => 'doctor'], 'accent' => 'purple', 'icon' => 'user-md'],
-            ['key' => 'pharmacists', 'label' => 'Pharmacists', 'preset' => ['role' => 'pharmacist'], 'accent' => 'green', 'icon' => 'box'],
+            ['key' => 'pharmacists', 'label' => 'Head Pharmacists', 'preset' => ['role' => 'pharmacist'], 'accent' => 'green', 'icon' => 'box'],
             ['key' => 'staff', 'label' => 'Hospital Staff', 'preset' => ['role' => 'staff'], 'accent' => 'amber', 'icon' => 'user'],
         ],
 

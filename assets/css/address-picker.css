@@ -26,7 +26,7 @@
 }
 
 .addr-status.is-error {
-    color: var(--red, #D64545);
+    color: var(--red-text, #c62828);
 }
 
 .addr-grid {
@@ -58,7 +58,7 @@
 
 .addr-req {
     margin-left: 2px;
-    color: var(--red, #D64545);
+    color: var(--red-text, #c62828);
 }
 
 .addr-field select,

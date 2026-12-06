@@ -14,7 +14,7 @@
 //   lab_results, prescriptions, confinements (+ notes, orders, discharge
 //   medicines), follow_ups, notifications, audit_log, login_device_attempts,
 //   password_resets, sms_log; includes/mailer.php (Gmail SMTP),
-//   includes/sms.php (iProg SMS), index.php (Google Fonts),
+//   includes/sms.php (iProg SMS) - fonts are self-hosted since 2026-12-06,
 //   assets/js/address-picker.js (PSGC API), assets/js/location-finder.js
 //   (OpenStreetMap + cdnjs). If any of these change, update this page.
 
@@ -141,11 +141,6 @@ legal_page_start('Privacy Notice', 'privacy.php');
                 <td data-label="Service"><b>iProg SMS</b></td>
                 <td data-label="For">Text messages, only when the hospital turns them on</td>
                 <td data-label="Receives">Your mobile number and the message (a sign-up or password reset code).</td>
-              </tr>
-              <tr>
-                <td data-label="Service"><b>Google Fonts</b></td>
-                <td data-label="For">The lettering on the home page and on this page</td>
-                <td data-label="Receives">Your device's internet address, as with any website. No personal details.</td>
               </tr>
               <tr>
                 <td data-label="Service"><b>PSGC address lists</b> (psgc.gitlab.io)</td>

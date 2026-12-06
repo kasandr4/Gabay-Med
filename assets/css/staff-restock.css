@@ -245,7 +245,7 @@
 }
 
 .rm-remove:hover {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .rm-empty {

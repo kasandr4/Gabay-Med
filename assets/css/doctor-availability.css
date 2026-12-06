@@ -23,7 +23,7 @@
 .da-datebar h2 { margin: 0; font-size: 19px; }
 .da-today { font-size: 11.5px; background: #d5f5ef; color: var(--da-teal-d); border-radius: 999px; padding: 2px 9px; font-weight: 700; }
 .da-grow { flex: 1; }
-.da-jump input { height: 36px; border: 1px solid var(--border); border-radius: 9px; padding: 0 8px; font: inherit; font-size: 13px; }
+.da-jump input { height: 36px; border: 1px solid var(--border); border-radius: 9px; padding: 0 8px; font: inherit; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ }
 .da-nav { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #fff; }
 .da-nav a { padding: 8px 12px; font-size: 13px; color: var(--text-primary); text-decoration: none; }
 .da-nav a + a { border-left: 1px solid var(--border); }
@@ -40,7 +40,7 @@
 .da-cnt { display: block; font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
 .da-filters { display: grid; grid-template-columns: 2fr 1fr auto; gap: 10px; align-items: end; margin-top: 14px; }
 .da-filters label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.da-filters input, .da-filters select { height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; font: inherit; font-size: 13.5px; background: #fff; }
+.da-filters input, .da-filters select { height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; font: inherit; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ background: #fff; }
 .da-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; height: 38px; }
 .da-seg a { display: flex; align-items: center; padding: 0 16px; font-size: 13px; font-weight: 600; color: var(--text-muted); text-decoration: none; background: #fff; }
 .da-seg a + a { border-left: 1px solid var(--border); }
@@ -97,7 +97,7 @@
 .da-cell { display: block; border-radius: 9px; padding: 6px 8px; font-size: 12px; font-weight: 600; line-height: 1.3; text-decoration: none; }
 .da-cell span { display: block; font-weight: 500; font-size: 11px; opacity: .85; min-height: 14px; }
 .c-av { background: #dcfce7; color: #166534; } .c-half { background: #fef3c7; color: #92400e; }
-.c-leave { background: #fde2e2; color: #991b1b; } .c-off { background: #f3f5f7; color: #8a979e; font-weight: 500; }
+.c-leave { background: #fde2e2; color: #991b1b; } .c-off { background: #f3f5f7; color: #637178; font-weight: 500; }
 
 /* side panel */
 .da-shade { position: fixed; inset: 0; background: rgba(15, 27, 32, .35); z-index: 900; }

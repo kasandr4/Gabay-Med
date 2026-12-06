@@ -13,6 +13,9 @@
 // "Account created" / "Password reset" pop-up, and email them when the user
 // has an email. preview_username shows the admin what the username will be.
 // Create / reset / archive / restore are written to the audit log.
+// 2026-12-06: closure_approve / closure_reject decide a patient's "Close my
+// account" request (includes/account_closure.php); approving archives the
+// account with um_archive_user(), the same step as archive_user.
 
 require_once '../includes/auth_guard.php';
 require_role('admin');
@@ -26,6 +29,7 @@ require_once '../includes/password_reset.php'; // password_rule_issues(), genera
 require_once '../includes/mailer.php';
 require_once '../includes/audit_log.php';
 require_once '../includes/registration.php'; // reg_base_url() for the sign-in link in emails
+require_once '../includes/account_closure.php'; // closure_approve / closure_reject
 
 /**
  * The username a new account gets (2026-12-05): firstname.lastname for a
@@ -662,24 +666,14 @@ switch ($action) {
         // isn't something this system does.
         // ------------------------------------------------------------
     case 'archive_user': {
+            // The archive step itself is um_archive_user()
+            // (includes/user-management-data.php), shared with an approved
+            // account-closure request below.
             $userId = (int) ($_POST['user_id'] ?? 0);
-            $existing = um_fetch_user($conn, $userId);
-            if (!$existing) {
-                respond(['success' => false, 'error' => 'User not found.'], 404);
+            $err = um_archive_user($conn, $userId, $adminId);
+            if ($err !== null) {
+                respond(['success' => false, 'error' => $err], $err === 'User not found.' ? 404 : 422);
             }
-            if ($userId === $adminId) {
-                respond(['success' => false, 'error' => "You can't archive your own account."], 422);
-            }
-            if (!empty($existing['archived_at'])) {
-                respond(['success' => false, 'error' => 'This user is already archived.'], 422);
-            }
-
-            $stmt = $conn->prepare("UPDATE users SET archived_at = NOW() WHERE user_id = ?");
-            $stmt->bind_param("i", $userId);
-            $stmt->execute();
-            $stmt->close();
-
-            write_audit_log($conn, $adminId, 'admin', 'user_archived', 'accounts', "Archived {$existing['username']} (" . $existing['full_name'] . ').', $existing['role'] === 'patient' ? $userId : null);
             respond(['success' => true, 'message' => 'User archived.']);
         }
 
@@ -703,6 +697,75 @@ switch ($action) {
 
             write_audit_log($conn, $adminId, 'admin', 'user_restored', 'accounts', "Restored {$existing['username']} (" . $existing['full_name'] . ').', $existing['role'] === 'patient' ? $userId : null);
             respond(['success' => true, 'message' => 'User restored.']);
+        }
+
+        // ------------------------------------------------------------
+        // Account closure requests (2026-12-06, includes/account_closure.php).
+        // Approve = archive the login with um_archive_user() (records stay);
+        // Reject = the account stays open, with a reason. The patient is
+        // emailed either way. The request row is locked so two admins can't
+        // decide the same request.
+        // ------------------------------------------------------------
+    case 'closure_approve':
+    case 'closure_reject': {
+            $requestId = (int) ($_POST['request_id'] ?? 0);
+            $approve = $action === 'closure_approve';
+            $reviewNote = trim((string) ($_POST['review_note'] ?? ''));
+            if (mb_strlen($reviewNote) > AC_NOTE_MAX) {
+                respond(['success' => false, 'error' => 'The reason can be at most ' . AC_NOTE_MAX . ' characters.'], 422);
+            }
+            if (!$approve && $reviewNote === '') {
+                respond(['success' => false, 'error' => 'Please give the patient a reason for rejecting the request.'], 422);
+            }
+
+            $conn->begin_transaction();
+            $stmt = $conn->prepare("SELECT status, user_id FROM account_closure_requests WHERE id = ? FOR UPDATE");
+            $stmt->bind_param('i', $requestId);
+            $stmt->execute();
+            $locked = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$locked) {
+                $conn->rollback();
+                respond(['success' => false, 'error' => 'Request not found.'], 404);
+            }
+            if ($locked['status'] !== 'pending') {
+                $conn->rollback();
+                respond(['success' => false, 'error' => 'This request was already ' . strtolower(AC_STATUS_LABELS[$locked['status']] ?? $locked['status']) . '. Refresh the page.'], 409);
+            }
+            $patientId = (int) $locked['user_id'];
+
+            if ($approve) {
+                // Checked again here: something may have been booked since the request.
+                if ($blockers = ac_blockers($conn, $patientId)) {
+                    $conn->rollback();
+                    $msg = str_replace(['You have', 'You are', 'your account'], ['The patient has', 'The patient is', 'their account'], implode(' ', $blockers));
+                    respond(['success' => false, 'error' => "Can't close this account yet. " . $msg], 422);
+                }
+                if ($err = um_archive_user($conn, $patientId, $adminId, 'account closure request #' . $requestId)) {
+                    $conn->rollback();
+                    respond(['success' => false, 'error' => $err], 422);
+                }
+            }
+
+            $newStatus = $approve ? 'approved' : 'rejected';
+            $noteVal = $reviewNote !== '' ? $reviewNote : null;
+            $stmt = $conn->prepare("UPDATE account_closure_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW(), review_note = ? WHERE id = ?");
+            $stmt->bind_param('sisi', $newStatus, $adminId, $noteVal, $requestId);
+            $stmt->execute();
+            $stmt->close();
+            if (!$approve) {
+                write_audit_log($conn, $adminId, 'admin', 'closure_rejected', 'accounts', 'Rejected account closure request #' . $requestId . ': ' . $reviewNote, $patientId);
+            }
+            $conn->commit();
+
+            $req = ac_load($conn, $requestId);
+            $emailed = $req ? ac_email_result($req, $approve, $reviewNote) : false;
+            $done = $approve ? 'Request approved - the account is archived.' : 'Request rejected - the account stays open.';
+            respond([
+                'success' => true,
+                'message' => $done . ($emailed ? ' The patient was emailed.' : ' No email was sent (no email on file, or mail is not set up).'),
+                'emailed' => $emailed,
+            ]);
         }
 
     default:

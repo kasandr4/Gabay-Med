@@ -282,11 +282,11 @@ a.al-page:hover {
 
 /* ---------- 4. Pill tones ---------- */
 .al-pill-teal   { background: var(--teal-light);  color: var(--teal-dark); }
-.al-pill-blue   { background: var(--blue-light);  color: var(--blue); }
-.al-pill-amber  { background: var(--amber-light); color: #b26b00; }
-.al-pill-red    { background: var(--red-light);   color: var(--red); }
-.al-pill-green  { background: var(--green-light, #e7f7f0);  color: var(--green, #22a06b); }
-.al-pill-purple { background: var(--purple-light, #f2edfe); color: var(--purple, #8b5cf6); }
+.al-pill-blue   { background: var(--blue-light);  color: var(--blue-text, #1c62eb); }
+.al-pill-amber  { background: var(--amber-light); color: var(--amber-text, #9b6207); }
+.al-pill-red    { background: var(--red-light);   color: var(--red-text, #c62828); }
+.al-pill-green  { background: var(--green-light, #e7f7f0);  color: var(--green-text, #1a7d53); }
+.al-pill-purple { background: var(--purple-light, #f2edfe); color: var(--purple-text, #7a44f5); }
 .al-pill-gray   { background: #eef1f4; color: var(--text-secondary); }
 
 /* ---------- 5. Floating details panel (2026-12-05) ----------
@@ -462,13 +462,13 @@ body.al-panel-open {
 /* Page actions sent in the detail payload (`actions`, tone "danger"):
    e.g. Archive on User Management. */
 .al-panel-btn.al-panel-btn-danger {
-    color: var(--red);
+    color: var(--red-text, #c62828);
     border-color: #f1c4c4;
 }
 
 .al-panel-btn.al-panel-btn-danger:hover {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 /* Several header buttons (User Management): let them wrap. */
@@ -577,7 +577,7 @@ body.al-panel-open {
 }
 
 .al-fcard-warn .al-fcard-title {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .al-fcard-title {
@@ -620,7 +620,7 @@ body.al-panel-open {
 
 .al-fcard .al-panel-text {
     padding: 6px 0 0;
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     color: var(--text-secondary);
 }
 
@@ -789,7 +789,7 @@ body.al-panel-open {
 }
 
 .al-panel-message.al-error {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .al-print-only {
@@ -1809,7 +1809,7 @@ body.al-panel-open {
 
 .al-photo-big-none b {
     font-size: 42px;
-    color: var(--teal);
+    color: var(--teal-text, #0e7d71);
 }
 
 .al-photo-right .al-fcard {

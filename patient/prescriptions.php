@@ -324,7 +324,7 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
             display: flex;
             flex-direction: column;
             gap: 4px;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
             min-width: 0;
         }
@@ -336,7 +336,7 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
 
         .pp-rxqr-text .pp-ref {
             margin-top: 2px;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             overflow-wrap: anywhere;
         }
 

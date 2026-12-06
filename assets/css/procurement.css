@@ -61,11 +61,6 @@
     color: #991b1b;
 }
 
-.po-status-badge.sent_to_capitol {
-    background: #fef3c7;
-    color: #92400e;
-}
-
 .po-status-badge.converted {
     background: #ede9fe;
     color: #5b21b6;
@@ -180,7 +175,7 @@
     flex: none;
     background: none;
     border: none;
-    color: var(--red, #ef4444);
+    color: var(--red-text, #c62828);
     cursor: pointer;
     padding: 4px;
     display: flex;
@@ -215,7 +210,7 @@
     border-radius: 7px;
     padding: 6px 8px;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
 }
 
 @media (max-width: 640px) {
@@ -385,7 +380,7 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
 }
 
 .po-item-grid input[readonly] {
@@ -441,7 +436,7 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     font: inherit;
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
 }
 
 .po-source-select {

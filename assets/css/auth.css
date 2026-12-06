@@ -9,9 +9,10 @@
   --sage: #7BC1B7;
   --bg-light: #F4FAFA;
   --text-dark: #1F2D2D;
-  --text-muted: #6B7B7B;
+  --text-muted: #657474; /* was #6B7B7B - 4.4:1 on --bg-light (WCAG AA, 2026-12-06) */
   --border-color: #DCE6E6;
-  --error: #D64545;
+  --error: #CC2D2D; /* was #D64545 - 4.3:1 on the pink error banner (WCAG AA, 2026-12-06) */
+  --primary-text: #09758D; /* --primary as TEXT was 3.9:1 */
   --white: #FFFFFF;
 }
 
@@ -49,7 +50,7 @@ body {
   gap: 8px;
   font-size: 20px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
   margin-bottom: 80px;
   position: absolute;
   top: 40px;
@@ -72,7 +73,7 @@ body {
 }
 
 .auth-headline span {
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
 }
 
 .auth-subtext {
@@ -206,7 +207,7 @@ select {
 }
 
 input::placeholder {
-  color: #A8B5B5;
+  color: #667878;
 }
 
 input:focus,
@@ -262,7 +263,7 @@ select:focus {
 }
 
 .auth-footer-text a {
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
   font-weight: 600;
   text-decoration: none;
 }
@@ -306,7 +307,7 @@ select:focus {
 }
 
 .toggle-password:hover {
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
 }
 
 .toggle-password .eye-icon {
@@ -316,7 +317,7 @@ select:focus {
 
 /* When password is visible, show a "slashed eye" style by dimming the circle (pupil) */
 .toggle-password.is-visible {
-  color: var(--primary);
+  color: var(--primary-text, #09758D);
 }
 
 /* Hide the browser's own built-in password reveal/clear icons - we
@@ -346,7 +347,7 @@ input[type="password"]::-webkit-textfield-decoration-container {
 }
 
 .password-checklist li {
-  font-size: 12.5px;
+  font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
   color: var(--text-muted);
   padding-left: 22px;
   position: relative;

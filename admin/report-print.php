@@ -97,7 +97,7 @@ $generatedBy = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_nam
 if ($alReportPortal === 'doctor') {
     $generatedBy = $generatedBy !== '' ? 'Dr. ' . $generatedBy : 'Doctor';
 } elseif ($alReportPortal === 'pharmacist') {
-    $generatedBy = $generatedBy !== '' ? $generatedBy . ', Pharmacist' : 'Pharmacist';
+    $generatedBy = $generatedBy !== '' ? $generatedBy . ', Head Pharmacist' : 'Head Pharmacist';
 } elseif ($generatedBy === '') {
     $generatedBy = 'Administrator';
 }

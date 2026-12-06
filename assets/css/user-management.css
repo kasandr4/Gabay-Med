@@ -300,9 +300,9 @@
     flex-shrink: 0;
 }
 
-.um-avatar.um-avatar-doctor { background: var(--blue-light); color: var(--blue); }
-.um-avatar.um-avatar-pharmacist { background: var(--green-light); color: var(--green); }
-.um-avatar.um-avatar-admin { background: var(--purple-light); color: var(--purple); }
+.um-avatar.um-avatar-doctor { background: var(--blue-light); color: var(--blue-text, #1c62eb); }
+.um-avatar.um-avatar-pharmacist { background: var(--green-light); color: var(--green-text, #1a7d53); }
+.um-avatar.um-avatar-admin { background: var(--purple-light); color: var(--purple-text, #7a44f5); }
 .um-avatar.um-avatar-staff { background: var(--amber-light); color: #92650f; }
 
 .um-name-cell strong {
@@ -330,10 +330,10 @@
 
 .status-um-active { background: var(--teal-light); color: var(--teal-dark); }
 .status-um-inactive { background: #eef1f4; color: var(--text-secondary); }
-.status-um-blocked { background: var(--red-light); color: var(--red); }
+.status-um-blocked { background: var(--red-light); color: var(--red-text, #c62828); }
 .status-um-pending { background: var(--amber-light); color: #92650f; }
-.status-um-deactivated { background: var(--purple-light); color: var(--purple); }
-.status-um-confined { background: var(--blue-light); color: var(--blue); }
+.status-um-deactivated { background: var(--purple-light); color: var(--purple-text, #7a44f5); }
+.status-um-confined { background: var(--blue-light); color: var(--blue-text, #1c62eb); }
 .status-um-deceased { background: #eef1f4; color: var(--text-secondary); }
 .status-um-archived { background: #eef1f4; color: var(--text-muted); }
 
@@ -460,7 +460,7 @@
 }
 
 .um-kebab-menu button.um-danger {
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .um-kebab-menu button.um-danger:hover {
@@ -798,7 +798,7 @@ body.modal-open {
 
 .um-confirm-icon.um-confirm-danger {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .um-confirm-icon.um-confirm-warn {
@@ -975,7 +975,7 @@ body.modal-open {
 
 .um-form-error {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     border-radius: var(--radius-sm);
     padding: 10px 12px;
     font-size: 13.5px;
@@ -1395,5 +1395,71 @@ body.modal-open {
     /* Stacked from / to: the 200px wrap width above must not become a height. */
     .alg-date [data-al-range-group="month_range"] .al-month-pick {
         flex: none;
+    }
+}
+/* ---------- Closure requests view (2026-12-06) ---------- */
+
+.um-view-dd.um-view-closures {
+    flex-basis: 214px;
+    width: 214px;
+    --um-view-dot: var(--red);
+}
+
+.um-view-item-closures .um-view-dot { background: var(--red); }
+
+.um-view-item-closures.is-selected {
+    background: var(--red-light, #fef2f2);
+    color: #991b1b;
+}
+
+.um-closures-heading {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 12px 4px;
+    font-size: 13.5px;
+    color: var(--text-secondary, #5b6b75);
+}
+
+.um-closures-heading strong {
+    color: var(--text-primary);
+}
+
+/* "N closure requests are waiting" link on the Active / Archived views. */
+.um-closures-alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 14px;
+    padding: 9px 12px;
+    border: 1px solid #fecaca;
+    border-radius: var(--radius-sm);
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: 13.5px;
+}
+
+.um-closures-alert a {
+    margin-left: auto;
+    color: #991b1b;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+#umClosureRejectNote {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 80px;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    resize: vertical;
+}
+
+@media (max-width: 720px) {
+    .um-view-dd.um-view-closures {
+        flex-basis: 100%;
+        width: 100%;
     }
 }

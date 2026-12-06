@@ -23,6 +23,13 @@
 // save; both are shown ONCE in the "Account created" pop-up and emailed when
 // the user has an email. Reset Password works the same way. The user must
 // choose their own password at next sign-in (change-password.php).
+//
+// Closure requests (2026-12-06): a third choice in the view dropdown
+// (?view=closures, module 'user-closures', admin/includes/records/user-closures.php)
+// lists patients' "Close my account" requests (includes/account_closure.php)
+// with the same filter bar and floating panel. Approve archives the account
+// with um_archive_user(); Reject keeps it open with a reason. The dropdown's
+// number on that option is how many are pending.
 
 require_once '../includes/auth_guard.php';
 require_role('admin');
@@ -40,9 +47,13 @@ if (isset($get['tab']) && !isset($get['role'])) {
 }
 unset($get['tab']);
 
-$currentView = (($get['view'] ?? '') === 'archived') ? 'archived' : 'active';
+$currentView = in_array($get['view'] ?? '', ['archived', 'closures'], true) ? $get['view'] : 'active';
 $activeModule = al_load_module('users');
-$module = $currentView === 'archived' ? al_load_module('users-archived') : $activeModule;
+$module = ['active' => $activeModule, 'archived' => al_load_module('users-archived'), 'closures' => al_load_module('user-closures')][$currentView];
+$isClosuresView = $currentView === 'closures';
+if ($isClosuresView) {
+    unset($get['role']); // closure requests are all patients
+}
 if (!$module || !$activeModule) {
     http_response_code(500);
     exit('The User Management module is not installed.');
@@ -54,8 +65,9 @@ $pages = max(1, (int) ceil($total / AL_PER_PAGE));
 if ($state['page'] > $pages) {
     $state['page'] = $pages;
 }
-$pageIds = array_column(al_rows($conn, $module, $state, AL_PER_PAGE, ($state['page'] - 1) * AL_PER_PAGE), '_id');
-$users = um_fetch_users_by_ids($conn, $pageIds);
+$pageRows = al_rows($conn, $module, $state, AL_PER_PAGE, ($state['page'] - 1) * AL_PER_PAGE);
+// The closures view draws the engine's own table; the user views their own.
+$users = $isClosuresView ? [] : um_fetch_users_by_ids($conn, array_column($pageRows, '_id'));
 
 $csrfToken = csrf_token();
 $today = date('F j, Y');
@@ -65,17 +77,18 @@ $departments = $conn->query("SELECT department_id, department_name FROM departme
 $labSections = $conn->query("SELECT section_id, name FROM lab_sections WHERE is_active = 1 ORDER BY sort_order, name")->fetch_all(MYSQLI_ASSOC);
 
 // Role tabs: links that keep the other filters; counts use the same query.
-$baseParams = al_state_params($state);
+$baseParams = $isClosuresView ? [] : al_state_params($state);
 unset($baseParams['role']);
 $tabs = [['role' => '', 'label' => 'All Users']];
-foreach (['patient' => 'Patients', 'doctor' => 'Doctors', 'pharmacist' => 'Pharmacists', 'admin' => 'Administrators', 'staff' => 'Hospital Staff', 'laboratory' => 'Laboratory'] as $r => $l) {
+foreach (['patient' => 'Patients', 'doctor' => 'Doctors', 'pharmacist' => 'Head Pharmacists', 'admin' => 'Administrators', 'staff' => 'Hospital Staff', 'laboratory' => 'Laboratory'] as $r => $l) {
     $tabs[] = ['role' => $r, 'label' => $l];
 }
 foreach ($tabs as &$t) {
     $params = $baseParams + ($t['role'] !== '' ? ['role' => $t['role']] : []);
-    $t['href'] = al_page_url($module, $params);
-    $t['count'] = al_count($conn, $module, al_state($conn, $module, $params));
-    $t['active'] = ($state['filters']['role'] ?? '') === $t['role'];
+    $tabModule = $isClosuresView ? $activeModule : $module;
+    $t['href'] = al_page_url($tabModule, $params);
+    $t['count'] = al_count($conn, $tabModule, al_state($conn, $tabModule, $params));
+    $t['active'] = !$isClosuresView && ($state['filters']['role'] ?? '') === $t['role'];
 }
 unset($t);
 
@@ -83,13 +96,23 @@ unset($t);
 // as the old tabs. Each option keeps the selected role tab, search and
 // filters, and counts the current role tab (with those filters) in that view.
 $archivedModule = al_load_module('users-archived');
-$viewParams = al_state_params($state);
+$viewParams = $isClosuresView ? [] : al_state_params($state);
 $viewOptions = [];
 foreach (['active' => $activeModule, 'archived' => $archivedModule] as $vKey => $vModule) {
     $viewOptions[$vKey] = [
         'label' => $vKey === 'archived' ? 'Archived' : 'Active',
         'href'  => al_page_url($vModule, $viewParams),
         'count' => $vKey === $currentView ? $total : al_count($conn, $vModule, al_state($conn, $vModule, $viewParams)),
+    ];
+}
+// Closure requests: opens on its own (no role / filters carried over);
+// the number is the PENDING requests.
+$closuresModule = al_load_module('user-closures');
+if ($closuresModule) {
+    $viewOptions['closures'] = [
+        'label' => 'Closure requests',
+        'href'  => al_page_url($closuresModule, []),
+        'count' => al_count($conn, $closuresModule, al_state($conn, $closuresModule, ['status' => 'pending'])),
     ];
 }
 $isArchivedView = $currentView === 'archived';
@@ -180,6 +203,9 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
             <section class="card al-card">
 
                 <div class="tabs-container um-tabs">
+                    <?php if ($isClosuresView): ?>
+                        <p class="um-closures-heading"><strong>Account closure requests</strong> &middot; patients who asked for their login to be closed. Approving archives the account; medical records are kept.</p>
+                    <?php else: ?>
                     <nav class="tabs-nav" aria-label="Role">
                         <?php foreach ($tabs as $t): ?>
                             <a class="tab-btn<?= $t['active'] ? ' active' : '' ?>" href="<?= $x($t['href']) ?>" <?= $t['active'] ? 'aria-current="page"' : '' ?>>
@@ -187,6 +213,7 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                             </a>
                         <?php endforeach; ?>
                     </nav>
+                    <?php endif; ?>
                     <!-- Active / Archived. <details> opens without JS;
                          user-management.js adds Esc / click-outside / arrow keys. -->
                     <details class="um-view-dd um-view-<?= $x($currentView) ?>" id="umViewDd">
@@ -211,6 +238,14 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                     </details>
                 </div>
 
+                <?php if (!$isClosuresView && !empty($viewOptions["closures"]["count"])): $pc = (int) $viewOptions["closures"]["count"]; ?>
+                    <p class="um-closures-alert" role="status">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                        <span><?= $pc ?> account closure request<?= $pc === 1 ? " is" : "s are" ?> waiting for review.</span>
+                        <a href="<?= $x($viewOptions["closures"]["href"]) ?>">Review</a>
+                    </p>
+                <?php endif; ?>
+
                 <?= al_render_toolbar_grid($conn, $module, $state) ?>
                 <?= al_render_result_bar($conn, $module, $state, $total) ?>
 
@@ -221,7 +256,21 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                     </p>
                 <?php endif; ?>
 
-                <?php if ($users): ?>
+                <?php if ($isClosuresView): ?>
+                    <?php if ($pageRows): ?>
+                        <?= al_render_table($module, $pageRows) ?>
+                    <?php else: ?>
+                        <div class="empty-state al-empty">
+                            <div class="empty-illustration"><?= al_icon('search', 36) ?></div>
+                            <?php if (!$state['q'] && !$state['filters'] && $state['range']['mode'] === 'all'): ?>
+                                <p>No account closure requests yet.</p>
+                            <?php else: ?>
+                                <p>No closure requests match your search or filters.</p>
+                                <p class="al-empty-hint">Try a different search term, a wider date range, or clear the filters.</p>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                <?php elseif ($users): ?>
                     <div class="table-wrap um-table-wrap">
                         <table class="queue-table al-table" id="umUserTable">
                             <thead>
@@ -297,7 +346,7 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                     <div class="empty-state al-empty">
                         <div class="empty-illustration"><?= al_icon('search', 36) ?></div>
                         <?php if ($currentView === 'archived' && !$state['q'] && !array_diff_key($state['filters'], ['role' => 1]) && $state['range']['mode'] === 'all'): ?>
-                            <p>No archived <?= $x(['patient' => 'patients', 'doctor' => 'doctors', 'pharmacist' => 'pharmacists', 'admin' => 'administrators', 'staff' => 'hospital staff', 'laboratory' => 'laboratory staff'][$state['filters']['role'] ?? ''] ?? 'users') ?>.</p>
+                            <p>No archived <?= $x(['patient' => 'patients', 'doctor' => 'doctors', 'pharmacist' => 'head pharmacists', 'admin' => 'administrators', 'staff' => 'hospital staff', 'laboratory' => 'laboratory staff'][$state['filters']['role'] ?? ''] ?? 'users') ?>.</p>
                         <?php else: ?>
                             <p>No users match your search or filters.</p>
                             <p class="al-empty-hint">Try a different search term, a wider date range, or clear the filters.</p>
@@ -701,6 +750,56 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
             <div class="um-modal-actions um-modal-actions-pad">
                 <button type="button" class="btn btn-secondary" data-close-modal="umRestoreModal">Cancel</button>
                 <button type="button" class="btn btn-primary" data-confirm-action="restore">Restore User</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: Approve closure request ===================== -->
+    <div class="modal-backdrop" id="umClosureApproveModal" aria-hidden="true">
+        <div class="modal-box um-modal-box um-modal-box-sm" role="dialog" aria-modal="true" aria-labelledby="umClosureApproveTitle">
+            <div class="um-modal-header">
+                <h3 id="umClosureApproveTitle">Approve and close account</h3>
+                <button type="button" class="um-modal-close" data-close-modal="umClosureApproveModal" aria-label="Close">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="um-confirm-body">
+                <p>The login of <strong class="um-closure-who"></strong> will be archived, so they can no longer sign in. Their medical records are kept and still show in Patient Records and the reports. You can restore the account later from the Archived view.</p>
+                <p class="um-help">The patient is emailed that the account was closed.</p>
+                <div class="um-form-error" id="umClosureApproveError" role="alert" hidden></div>
+            </div>
+            <div class="um-modal-actions um-modal-actions-pad">
+                <button type="button" class="btn btn-secondary" data-close-modal="umClosureApproveModal">Cancel</button>
+                <button type="button" class="btn btn-primary um-btn-danger" id="umClosureApproveBtn">Approve &amp; close account</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== MODAL: Reject closure request ===================== -->
+    <div class="modal-backdrop" id="umClosureRejectModal" aria-hidden="true">
+        <div class="modal-box um-modal-box um-modal-box-sm" role="dialog" aria-modal="true" aria-labelledby="umClosureRejectTitle">
+            <div class="um-modal-header">
+                <h3 id="umClosureRejectTitle">Reject closure request</h3>
+                <button type="button" class="um-modal-close" data-close-modal="umClosureRejectModal" aria-label="Close">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+            <div class="um-confirm-body">
+                <p>The account of <strong class="um-closure-who"></strong> stays open. Tell the patient why; they see this in the email and on their profile.</p>
+                <label class="um-field"><span>Reason</span>
+                    <textarea id="umClosureRejectNote" rows="3" maxlength="500" placeholder="e.g. Please settle your pending laboratory request first." required></textarea>
+                </label>
+                <div class="um-form-error" id="umClosureRejectError" role="alert" hidden></div>
+            </div>
+            <div class="um-modal-actions um-modal-actions-pad">
+                <button type="button" class="btn btn-secondary" data-close-modal="umClosureRejectModal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="umClosureRejectBtn">Reject request</button>
             </div>
         </div>
     </div>

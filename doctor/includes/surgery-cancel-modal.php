@@ -16,7 +16,7 @@
         </div>
         <h3 id="surgeryCancelTitle">Cancel this surgery?</h3>
         <p id="surgeryCancelLabel"></p>
-        <textarea class="form-textarea" id="surgeryCancelReason" rows="3" maxlength="255" placeholder="Reason for cancelling (required) - e.g. patient condition improved, moved to another date" style="width:100%; margin-top:8px;"></textarea>
+        <textarea aria-label="Reason for cancelling" class="form-textarea" id="surgeryCancelReason" rows="3" maxlength="255" placeholder="Reason for cancelling (required) - e.g. patient condition improved, moved to another date" style="width:100%; margin-top:8px;"></textarea>
         <p id="surgeryCancelError" style="color:var(--red); font-size:13px; margin:6px 0 0;" hidden></p>
         <div class="confirm-modal-actions">
             <button type="button" class="btn btn-secondary" id="surgeryCancelBack">Keep Surgery</button>

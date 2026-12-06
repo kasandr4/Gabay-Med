@@ -146,7 +146,7 @@ $reportsData = [
     ],
     'reconciliation-discrepancy' => [
         'title' => 'Reconciliation Discrepancy Report',
-        'columns' => ['Date', 'Medicine', 'Pharmacist', 'System Stock', 'Physical Count', 'Difference'],
+        'columns' => ['Date', 'Medicine', 'Head Pharmacist', 'System Stock', 'Physical Count', 'Difference'],
         'dateColumnIndex' => 0,
         'rows' => $reconciliationRows,
     ],
@@ -435,9 +435,9 @@ $current_page = 'reports';
     .pdf-meta { font-size:12px; color:#6b7785; margin-bottom:22px; }
     table { width:100%; border-collapse:collapse; font-size:12.5px; }
     th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #e7eaee; }
-    th { background:#e6fbf8; color:#0f9c8d; font-weight:700; }
+    th { background:#e6fbf8; color:#0c7e72; font-weight:700; }
     ${PDF_STATUS_PILL_CSS}
-    .pdf-footer { margin-top:26px; font-size:11px; color:#98a2ae; }
+    .pdf-footer { margin-top:26px; font-size:11px; color:#626d7a; }
 </style>
 </head>
 <body>

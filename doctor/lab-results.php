@@ -186,7 +186,7 @@ $decisionLabels = ['agree' => 'Agree', 'changes' => 'Agree, with changes', 'na' 
                                         <td><?php echo $f['critical'] ? '<b>' : ''; ?><?php echo htmlspecialchars($f['text']); ?><?php echo $f['critical'] ? '</b>' : ''; ?><span class="lab-test-sub"><?php echo htmlspecialchars($f['test']); ?></span></td>
                                         <td class="lab-ref" style="white-space:normal;"><?php echo htmlspecialchars($f['basis']); ?></td>
                                         <td>
-                                            <select form="labInterpForm" name="decisions[<?php echo htmlspecialchars($key); ?>]" data-finding="<?php echo htmlspecialchars($f['text']); ?>" <?php echo $canConfirm ? '' : 'disabled'; ?>>
+                                            <select aria-label="Your decision on this finding" form="labInterpForm" name="decisions[<?php echo htmlspecialchars($key); ?>]" data-finding="<?php echo htmlspecialchars($f['text']); ?>" <?php echo $canConfirm ? '' : 'disabled'; ?>>
                                                 <?php foreach ($decisionLabels as $v => $l): ?><option value="<?php echo $v; ?>"><?php echo $l; ?></option><?php endforeach; ?>
                                             </select>
                                         </td>

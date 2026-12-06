@@ -33,16 +33,16 @@
 
 .ma-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .ma-f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #41545a; min-width: 0; }
-.ma-f em { font-style: normal; font-weight: 400; color: #9aa6ae; }
+.ma-f em { font-style: normal; font-weight: 400; color: #687781; }
 .ma-f input { height: 40px; border: 1px solid #cfd6dc; border-radius: 9px; padding: 0 11px; font: inherit; font-size: 14px; font-weight: 400; width: 100%; }
 .ma-f input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(20, 184, 166, .12); }
 .ma-f input.is-invalid { border-color: #ef4444; }
 /* Locked email (2026-10-16): shown greyed, with a small note under it. */
 .ma-f input[disabled] { background: #f4f6f7; color: #5b6b75; cursor: not-allowed; }
-.ma-lock, .pf-lock-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #7a8790; }
+.ma-lock, .pf-lock-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #6a777f; }
 .ma-lock::before, .pf-lock-note::before { content: ""; width: 11px; height: 11px; flex-shrink: 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat; }
 .pf-lock-note { margin-top: 4px; }
-.ma-hint { font-size: 12px; font-weight: 500; color: #7a8790; }
+.ma-hint { font-size: 12px; font-weight: 500; color: #6a777f; }
 .ma-ferr { color: #b91c1c; font-size: 12px; font-weight: 500; }
 .ma-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
@@ -54,7 +54,7 @@
 .ma-pw-btn { align-self: flex-start; }
 
 .ma-act { list-style: none; margin: 0; padding: 0; }
-.ma-act li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #f0f2f4; font-size: 13.5px; }
+.ma-act li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #f0f2f4; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ }
 .ma-act li:first-child { border-top: 0; }
 .ma-act i { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; flex-shrink: 0; }
 .ma-i-in { background: #dcfce7; } .ma-i-key { background: #fef3c7; } .ma-i-edit { background: #dbeafe; }

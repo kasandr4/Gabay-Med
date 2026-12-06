@@ -279,7 +279,7 @@ $current_page = 'receipts-to-confirm';
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="inspection_id" value="<?php echo (int) $detail['inspection_id']; ?>">
                                 <input type="hidden" name="action" value="return">
-                                <input type="text" name="note" maxlength="255" required placeholder="What should the inspector fix? (e.g. recount the Ranitidine)">
+                                <input aria-label="What should the inspector fix?" type="text" name="note" maxlength="255" required placeholder="What should the inspector fix? (e.g. recount the Ranitidine)">
                                 <button type="submit" class="btn btn-secondary">Return to inspector</button>
                             </form>
                         </div>

@@ -244,7 +244,7 @@
 
 .cr-expired,
 .cr-expired small {
-    color: var(--red) !important;
+    color: var(--red-text, #c62828) !important;
 }
 
 .cr-table mark {

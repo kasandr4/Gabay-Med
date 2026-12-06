@@ -47,7 +47,7 @@
     height: 40px;
     border-radius: 50%;
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     margin-bottom: 10px;
 }
 
@@ -59,7 +59,7 @@
 }
 
 .br-scope-desc {
-    font-size: 12.5px;
+    font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
     color: var(--text-secondary);
     line-height: 1.45;
 }
@@ -77,7 +77,7 @@
 
 .br-warning-icon {
     flex-shrink: 0;
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .br-warning-text strong {
@@ -89,7 +89,7 @@
 }
 
 .br-warning-text p {
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     color: var(--text-secondary);
     line-height: 1.5;
     margin: 0;
@@ -136,7 +136,7 @@
 }
 
 .br-inline-error {
-    color: var(--red);
+    color: var(--red-text, #c62828);
     font-size: 13px;
     margin-top: 10px;
 }

@@ -129,7 +129,7 @@ $current_page = 'recommended-dosing';
         }
 
         #rxClassTable td.rx-note {
-            font-size: 12px;
+            font-size: 14px; /* was 12px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
         }
 
@@ -146,12 +146,12 @@ $current_page = 'recommended-dosing';
         }
 
         #doseTable td.dose-summary {
-            font-size: 12.5px;
+            font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
             max-width: 520px;
         }
 
         #doseTable td.dose-reviewed {
-            font-size: 12px;
+            font-size: 14px; /* was 12px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
             white-space: nowrap;
         }
@@ -186,7 +186,7 @@ $current_page = 'recommended-dosing';
             border: 1px solid var(--border);
             border-radius: 8px;
             font: inherit;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
         }
 
         .dose-help {

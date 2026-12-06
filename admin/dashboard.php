@@ -263,7 +263,7 @@ if ($activityResult) {
     while ($row = $activityResult->fetch_assoc()) {
         switch ($row['type']) {
             case 'user_added':
-                $text = "New " . ucfirst($row['extra']) . " account created — " . $row['subject'];
+                $text = "New " . ($row['extra'] === 'pharmacist' ? 'Head Pharmacist' : ucfirst($row['extra'])) . " account created — " . $row['subject'];
                 $icon = "user-plus";
                 break;
             case 'stock_received':
@@ -328,13 +328,13 @@ $current_page = 'dashboard';
 
         .schedule-gap-body p {
             margin: 0 0 8px;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
         }
 
         .schedule-gap-body ul {
             margin: 0 0 10px;
             padding-left: 20px;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
         }
 
         .schedule-gap-body li {

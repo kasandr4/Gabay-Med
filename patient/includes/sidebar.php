@@ -224,7 +224,7 @@ render_notification_panel();
             width: 40px;
             height: 40px;
             margin: 0 auto 14px;
-            color: var(--amber);
+            color: var(--amber-text, #9b6207);
         }
 
         .confined-warning-title {

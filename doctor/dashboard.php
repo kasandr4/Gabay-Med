@@ -468,7 +468,7 @@ unset($_SESSION['consultation_flash']);
             .lab-review-table td:nth-child(3),
             .lab-review-table td:nth-child(4) {
                 grid-column: 1 / -1;
-                font-size: 12.5px;
+                font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
                 color: var(--text-secondary);
             }
 

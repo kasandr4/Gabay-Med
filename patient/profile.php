@@ -17,6 +17,60 @@ require_once '../includes/profile_photos.php';
 
 $active_page = 'profile';
 
+// Close my account (2026-12-06, includes/account_closure.php): the patient
+// asks, an admin approves or rejects in User Management. Only the login is
+// closed (archived); the medical records are never deleted. Normal form POST
+// with its own flash, like Change Password below.
+require_once '../includes/account_closure.php';
+require_once '../includes/audit_log.php';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['closure_action'])) {
+    require_csrf('profile.php#close-account', 'ac_flash');
+    $acUid = (int) $_SESSION['user_id'];
+    $acBack = function (string $type, string $msg, array $old = []) {
+        $_SESSION['ac_flash'] = ['type' => $type, 'message' => $msg, 'old' => $old];
+        header('Location: profile.php#close-account');
+        exit;
+    };
+    if ($_POST['closure_action'] === 'cancel') {
+        if (ac_cancel($conn, $acUid)) {
+            write_audit_log($conn, $acUid, 'patient', 'closure_cancelled', 'accounts', 'Cancelled their account closure request.', $acUid);
+            $acBack('success', 'Your request was cancelled. Your account stays open.');
+        }
+        $acBack('error', 'There was no pending request to cancel.');
+    }
+    if ($_POST['closure_action'] === 'request') {
+        $acReason = (string) ($_POST['closure_reason'] ?? '');
+        $acNote = trim((string) ($_POST['closure_note'] ?? ''));
+        $acOld = ['reason' => $acReason, 'note' => mb_substr($acNote, 0, AC_NOTE_MAX)];
+        // Wrong passwords: 5 tries, then a 5-minute wait (this session).
+        $acTries = $_SESSION['ac_pw_tries'] ?? ['n' => 0, 'until' => 0];
+        if ($acTries['until'] > time()) {
+            $acBack('error', 'Too many wrong passwords. Please wait ' . ceil(($acTries['until'] - time()) / 60) . ' minute(s) and try again.', $acOld);
+        }
+        $pwStmt = $conn->prepare("SELECT password FROM users WHERE user_id = ?");
+        $pwStmt->bind_param('i', $acUid);
+        $pwStmt->execute();
+        $acHash = (string) ($pwStmt->get_result()->fetch_row()[0] ?? '');
+        $pwStmt->close();
+        if ($acHash === '' || !password_verify((string) ($_POST['closure_password'] ?? ''), $acHash)) {
+            $acTries['n']++;
+            if ($acTries['n'] >= 5) {
+                $acTries = ['n' => 0, 'until' => time() + 300];
+            }
+            $_SESSION['ac_pw_tries'] = $acTries;
+            $acBack('error', 'The password is not correct.', $acOld + ['field' => 'password']);
+        }
+        unset($_SESSION['ac_pw_tries']);
+        if ($acErr = ac_request($conn, $acUid, $acReason, $acNote)) {
+            $acBack('error', $acErr, $acOld);
+        }
+        write_audit_log($conn, $acUid, 'patient', 'closure_requested', 'accounts', 'Asked for their account to be closed (' . (AC_REASONS[$acReason] ?? $acReason) . ').', $acUid);
+        $acBack('success', 'Your request was sent. An administrator will review it, and you will get an email with the result.');
+    }
+    $acBack('error', 'Unknown request.');
+}
+$acFlash = $_SESSION['ac_flash'] ?? null;
+unset($_SESSION['ac_flash']);
 // Change password + recent account activity (2026-10-15, includes/my_account.php -
 // the same as every staff-side profile page). Normal form POST, not the AJAX
 // profile save below.
@@ -358,6 +412,14 @@ $ppPending = $ppReq && $ppReq['status'] === 'pending' ? $ppReq : null;
 // A rejection is shown until the patient sends another photo.
 $ppRejected = $ppReq && $ppReq['status'] === 'rejected' ? $ppReq : null;
 
+// Close my account card: a pending request, what blocks closing now, and
+// the last rejection (shown until the patient asks again).
+$acPending = ac_pending($conn, (int) $_SESSION['user_id']);
+$acBlockers = $acPending ? [] : ac_blockers($conn, (int) $_SESSION['user_id']);
+$acLast = $acPending ? null : ac_latest_decided($conn, (int) $_SESSION['user_id']);
+$acRejected = ($acLast && $acLast['status'] === 'rejected') ? $acLast : null;
+$acOld = $acFlash['old'] ?? [];
+
 // Full name
 $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_name'] . ' ' . ($patient['middle_name'] ?? '') . ' ' . $patient['last_name'])));
 ?>
@@ -406,7 +468,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
 
         .pf-view .empty,
         .profile-input:disabled::placeholder {
-            color: #9aa6ae;
+            color: #687781;
             font-style: italic;
             opacity: 1;
         }
@@ -419,6 +481,124 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
             display: none;
         }
 
+        /* Close my account (2026-12-06) */
+        .ac-text {
+            margin: 0 0 14px;
+            font-size: 14px;
+            color: var(--text-dark, #1f2d2d);
+        }
+
+        .ac-form {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .ac-select,
+        .ac-note-field textarea {
+            border: 1px solid #cfd6dc;
+            border-radius: 9px;
+            padding: 0 11px;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 400;
+            width: 100%;
+            background: #fff;
+        }
+
+        .ac-select {
+            height: 40px;
+        }
+
+        .ac-note-field textarea {
+            padding: 9px 11px;
+            resize: vertical;
+            min-height: 70px;
+        }
+
+        .ac-select:focus,
+        .ac-note-field textarea:focus {
+            outline: none;
+            border-color: var(--teal);
+            box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+        }
+
+        .ac-btn-danger,
+        .ac-btn-secondary {
+            align-self: flex-start;
+            border-radius: 9px;
+            padding: 10px 18px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .ac-btn-danger {
+            background: #fff;
+            color: #b91c1c;
+            border: 1px solid #fca5a5;
+        }
+
+        .ac-btn-danger:hover {
+            background: #fef2f2;
+        }
+
+        .ac-btn-secondary {
+            background: #fff;
+            color: #41545a;
+            border: 1px solid #cfd6dc;
+        }
+
+        .ac-btn-secondary:hover {
+            background: #f4f6f7;
+        }
+
+        .ac-pending,
+        .ac-blocked,
+        .ac-note-box {
+            border-radius: 11px;
+            padding: 12px 14px;
+            font-size: 13.5px;
+            line-height: 1.5;
+            margin: 0 0 14px;
+        }
+
+        .ac-pending {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #78350f;
+        }
+
+        .ac-pending p {
+            margin: 0 0 10px;
+        }
+
+        .ac-blocked {
+            background: #f4f6f7;
+            border: 1px solid #dde3e6;
+            color: #41545a;
+        }
+
+        .ac-blocked p,
+        .ac-blocked ul {
+            margin: 0;
+        }
+
+        .ac-blocked ul {
+            padding-left: 18px;
+            margin-top: 6px;
+        }
+
+        .ac-note-box {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+
+        @media (max-width: 640px) {
+            .ac-card .ma-g2 {
+                grid-template-columns: 1fr;
+            }
+        }
         /* Profile photo (2026-12-05) */
         .profile-avatar.has-photo { padding: 0; overflow: hidden; background: #e6f4f1; }
         .profile-avatar.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -443,7 +623,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         .pp-input:focus-visible + label { outline: 2px solid #0f766e; outline-offset: 2px; }
         .pp-chosen { display: flex; gap: 12px; align-items: center; margin-top: 10px; font-size: 13.5px; }
         .pp-chosen[hidden] { display: none; }
-        .pp-cam-msg { margin: 8px 0 0; font-size: 13px; color: #b42318; }
+        .pp-cam-msg { margin: 8px 0 0; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ color: #b42318; }
         .pp-cam-msg[hidden] { display: none; }
         .pp-chosen .bad { color: #b42318; }
         .pp-rules, .pp-who { margin: 10px 0; padding-left: 18px; font-size: 13px; color: var(--text-muted, #7a8a8a); }
@@ -476,7 +656,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                 <!-- ── Header Card ────────────────────────────────────────── -->
                 <div class="profile-card profile-header-card">
                     <div class="profile-avatar<?= $ppSrc ? ' has-photo' : '' ?>" id="profileAvatar" aria-hidden="true">
-                        <?php if ($ppSrc): ?><img src="<?= htmlspecialchars($ppSrc) ?>" alt=""><?php else: ?><?= htmlspecialchars($initials) ?><?php endif; ?>
+                        <?php if ($ppSrc): ?><img src="<?= htmlspecialchars($ppSrc) ?>" alt="Photo of <?= $full_name ?>"><?php else: ?><?= htmlspecialchars($initials) ?><?php endif; ?>
                     </div>
                     <div class="profile-header-info">
                         <p class="profile-header-name" id="profileFullName"><?= $full_name ?></p>
@@ -505,7 +685,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                         <div class="pp-current">
                             <div class="pp-photo<?= $ppSrc ? '' : ' pp-photo-none' ?>">
                                 <?php if ($ppSrc): ?>
-                                    <img src="<?= htmlspecialchars($ppSrc) ?>" alt="Your profile photo">
+                                    <img src="<?= htmlspecialchars($ppSrc) ?>" alt="Photo of <?= $full_name ?> (your current profile photo)">
                                 <?php else: ?>
                                     <b><?= htmlspecialchars($initials) ?></b><span>No photo yet</span>
                                 <?php endif; ?>
@@ -832,6 +1012,64 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                                 </li>
                             <?php endforeach; ?>
                         </ul>
+                    <?php endif; ?>
+                </div>
+
+                <!-- ── Close my account (2026-12-06) ───────────────────── -->
+                <div class="profile-card profile-section-card ac-card" id="close-account">
+                    <div class="profile-section-header">
+                        <h2 class="profile-section-title">Close my account</h2>
+                    </div>
+                    <?php if ($acFlash): ?>
+                        <div class="ma-flash <?= $acFlash['type'] === 'error' ? 'is-error' : '' ?>" role="<?= $acFlash['type'] === 'error' ? 'alert' : 'status' ?>"><?= htmlspecialchars($acFlash['message']) ?></div>
+                    <?php endif; ?>
+                    <p class="ac-text">Your login will be closed. Your medical records stay with the hospital as the law requires.</p>
+
+                    <?php if ($acPending): ?>
+                        <div class="ac-pending">
+                            <p><strong>Request sent on <?= htmlspecialchars(date('F j, Y', strtotime($acPending['requested_at']))) ?>.</strong>
+                                Reason: <?= htmlspecialchars(AC_REASONS[$acPending['reason']] ?? $acPending['reason']) ?>.
+                                An administrator will review it, and you will get an email with the result.</p>
+                            <form method="POST" action="profile.php#close-account">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="closure_action" value="cancel">
+                                <button type="submit" class="btn ac-btn-secondary">Cancel request</button>
+                            </form>
+                        </div>
+                    <?php else: ?>
+                        <?php if ($acRejected): ?>
+                            <p class="ac-note-box">Your request of <?= htmlspecialchars(date('F j, Y', strtotime($acRejected['requested_at']))) ?> was not approved<?= $acRejected['review_note'] ? ': ' . htmlspecialchars($acRejected['review_note']) : '.' ?></p>
+                        <?php endif; ?>
+                        <?php if ($acBlockers): ?>
+                            <div class="ac-blocked" role="note">
+                                <p><strong>You can't close your account right now.</strong></p>
+                                <ul>
+                                    <?php foreach ($acBlockers as $b): ?><li><?= htmlspecialchars($b) ?></li><?php endforeach; ?>
+                                </ul>
+                            </div>
+                        <?php else: ?>
+                            <form method="POST" action="profile.php#close-account" class="ac-form" autocomplete="off">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="closure_action" value="request">
+                                <div class="ma-g2">
+                                    <label class="ma-f">Reason
+                                        <select name="closure_reason" class="ac-select" required>
+                                            <option value="" disabled <?= empty($acOld['reason']) ? 'selected' : '' ?>>Choose a reason…</option>
+                                            <?php foreach (AC_REASONS as $rk => $rl): ?>
+                                                <option value="<?= htmlspecialchars($rk) ?>" <?= ($acOld['reason'] ?? '') === $rk ? 'selected' : '' ?>><?= htmlspecialchars($rl) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </label>
+                                    <label class="ma-f">Your password
+                                        <input type="password" name="closure_password" autocomplete="current-password" required <?= ($acOld['field'] ?? '') === 'password' ? 'class="is-invalid" aria-invalid="true" autofocus' : '' ?>>
+                                    </label>
+                                </div>
+                                <label class="ma-f ac-note-field"><span>Note <em>(optional)</em></span>
+                                    <textarea name="closure_note" rows="3" maxlength="<?= AC_NOTE_MAX ?>" placeholder="Anything you want the hospital to know"><?= htmlspecialchars($acOld['note'] ?? '') ?></textarea>
+                                </label>
+                                <button type="submit" class="btn ac-btn-danger">Send request</button>
+                            </form>
+                        <?php endif; ?>
                     <?php endif; ?>
                 </div>
 

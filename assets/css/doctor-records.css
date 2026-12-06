@@ -19,12 +19,12 @@
 
 .stat-purple .stat-icon {
     background: var(--purple-light);
-    color: var(--purple);
+    color: var(--purple-text, #7a44f5);
 }
 
 .stat-green .stat-icon {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 /* Appointment History tabs (My Patients / All Visits, 2026-09-25): the

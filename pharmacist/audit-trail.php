@@ -364,7 +364,7 @@ function auditTrailUrl($overrides = [])
         }
 
         .rp-tab.is-active {
-            color: var(--teal);
+            color: var(--teal-text, #0e7d71);
             border-bottom-color: var(--teal);
         }
     </style>
@@ -391,7 +391,7 @@ function auditTrailUrl($overrides = [])
             <section class="card">
                 <form method="get" class="toolbar-filters audit-toolbar">
                     <input type="hidden" name="tab" value="<?php echo htmlspecialchars($tab); ?>">
-                    <input class="filter-select" type="search" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
+                    <input aria-label="Search" class="filter-select" type="search" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-muted);">
                         From
                         <input class="filter-select" type="date" name="from" value="<?php echo htmlspecialchars($fromDate); ?>" aria-label="From date">
@@ -572,7 +572,7 @@ function auditTrailUrl($overrides = [])
                                     <?php foreach ($rows as $row): ?>
                                         <tr>
                                             <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['logged_at']))); ?></td>
-                                            <td><?php echo htmlspecialchars($row['user_name'] ?: ('User #' . $row['user_id'])); ?><small><?php echo htmlspecialchars(ucfirst($row['user_role'])); ?></small></td>
+                                            <td><?php echo htmlspecialchars($row['user_name'] ?: ('User #' . $row['user_id'])); ?><small><?php echo htmlspecialchars($row['user_role'] === 'pharmacist' ? 'Head Pharmacist' : ucfirst($row['user_role'])); ?></small></td>
                                             <td><?php echo htmlspecialchars(audit_action_label($row['action'])); ?></td>
                                             <?php if ($tab === 'all'): ?>
                                                 <td><span class="audit-module-pill"><?php echo htmlspecialchars($allowedModules[$row['module']] ?? $row['module']); ?></span></td>

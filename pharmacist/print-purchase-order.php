@@ -161,7 +161,7 @@ function po_item_description(array $item): string
         }
 
         .cost-blank {
-            color: #999;
+            color: #767676;
         }
 
         tr.total-row td {

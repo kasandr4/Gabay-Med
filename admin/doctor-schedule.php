@@ -990,8 +990,8 @@ $current_page = 'doctor-schedule';
                                 <tr class="pb-day-row" data-day-of-week="<?php echo $num; ?>">
                                     <td><?php echo htmlspecialchars($name); ?></td>
                                     <td><input type="checkbox" class="pb-day-enabled" aria-label="<?php echo htmlspecialchars($name); ?> on duty"></td>
-                                    <td><input type="time" class="pb-day-start" value="08:00"></td>
-                                    <td><input type="time" class="pb-day-end" value="17:00"></td>
+                                    <td><input aria-label="<?php echo htmlspecialchars($name); ?> start time" type="time" class="pb-day-start" value="08:00"></td>
+                                    <td><input aria-label="<?php echo htmlspecialchars($name); ?> end time" type="time" class="pb-day-end" value="17:00"></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>

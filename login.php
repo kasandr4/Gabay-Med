@@ -108,6 +108,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // hash to it and gives the person a message that actually
             // explains their situation.
             $errors[] = "This account hasn't been set up for online access yet. You can create one at any time on the registration page, using the mobile number you gave the hospital.";
+        } elseif (!empty($user['archived_at'])) {
+            // Archived (2026-12-06): by an admin, or a patient's approved
+            // "Close my account" request (includes/account_closure.php). The
+            // records are kept; only the sign-in is closed. Before this the
+            // archive did not stop sign-in at all.
+            $errors[] = "This account has been closed. Your records are kept by the hospital. Please contact the hospital if you need it opened again.";
         } elseif (!$user['is_active']) {
             $errors[] = "This account has been deactivated. Please contact the hospital administrator.";
         } elseif ($user['lockout_until'] !== null && strtotime($user['lockout_until']) > time()) {

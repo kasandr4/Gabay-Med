@@ -224,25 +224,25 @@ $current_page = 'hospital-census';
                                 <circle cx="11" cy="11" r="8"></circle>
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
-                            <input type="text" id="censusSearchInput" placeholder="Search patient name...">
+                            <input aria-label="Search patient name" type="text" id="censusSearchInput" placeholder="Search patient name...">
                         </div>
 
                         <div class="toolbar-filters">
-                            <select id="departmentFilter" class="filter-select">
+                            <select aria-label="Filter by department" id="departmentFilter" class="filter-select">
                                 <option value="all">All Departments</option>
                                 <?php foreach ($departments as $dept): ?>
                                     <option value="<?php echo htmlspecialchars($dept); ?>"><?php echo htmlspecialchars($dept); ?></option>
                                 <?php endforeach; ?>
                             </select>
 
-                            <select id="statusFilter" class="filter-select">
+                            <select aria-label="Filter by status" id="statusFilter" class="filter-select">
                                 <option value="all">All Statuses</option>
                                 <option value="stable">Stable</option>
                                 <option value="improving">Improving</option>
                                 <option value="critical">Critical</option>
                             </select>
 
-                            <select id="sortSelect" class="filter-select">
+                            <select aria-label="Sort by" id="sortSelect" class="filter-select">
                                 <option value="admission-desc">Newest Admission</option>
                                 <option value="admission-asc">Oldest Admission</option>
                                 <option value="days-desc">Most Days Confined</option>
@@ -317,7 +317,7 @@ $current_page = 'hospital-census';
                     <form method="GET" action="hospital-census.php" class="search-section">
                         <input type="hidden" name="tab" value="all-patients">
                         <div class="search-input-wrapper">
-                            <input
+                            <input aria-label="Search by patient name or ID"
                                 type="text"
                                 id="patientSearchInput"
                                 name="q"

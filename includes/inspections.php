@@ -5,9 +5,10 @@
 // for the inspector's pages, the pharmacist's "Receipts to confirm" and the
 // sidebar badge.
 //
-// Flow: inventory staff create the PR -> pharmacist approves -> Capitol
-// issues the PO -> the inspector inspects the delivery (or a donation) ->
-// the pharmacist confirms -> stock goes in.
+// Flow: inventory staff create the PR -> pharmacist approves -> the
+// inspector inspects the delivery against the approved PR (or a donation) ->
+// the pharmacist confirms -> stock goes in. (The Capitol PO step was removed
+// on 2026-10-18; its leftover capitol/ folder was deleted on 2026-12-06.)
 //
 // 2026-10-09 (053_inspection_variance_conditions.sql): PO deliveries are
 // checked as Requested / Received / Variance with a Condition per line
@@ -438,7 +439,7 @@ function inspection_confirm(mysqli $conn, int $inspectionId, int $pharmacistId):
         'inspection',
         "{$ins['iar_no']} confirmed - {$credited} item(s) added to stock" . ($poClosed ? '; the purchase request is fully received.' : '.')
     );
-    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was confirmed by the pharmacist - the stock is in.", 'inspection-history.php', 'success');
+    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was confirmed by the Head Pharmacist - the stock is in.", 'inspection-history.php', 'success');
     return ['ok' => true, 'error' => '', 'iar_no' => $ins['iar_no'], 'po_closed' => $poClosed];
 }
 
@@ -463,6 +464,6 @@ function inspection_return(mysqli $conn, int $inspectionId, int $pharmacistId, s
     require_once __DIR__ . '/audit_log.php';
     require_once __DIR__ . '/notifications.php';
     write_audit_log($conn, $pharmacistId, 'pharmacist', 'receipt_returned', 'inspection', "{$ins['iar_no']} returned to the inspector: {$note}");
-    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was returned by the pharmacist: \"{$note}\"", 'inspector-dashboard.php', 'warning');
+    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was returned by the Head Pharmacist: \"{$note}\"", 'inspector-dashboard.php', 'warning');
     return ['ok' => true, 'error' => '', 'iar_no' => $ins['iar_no']];
 }

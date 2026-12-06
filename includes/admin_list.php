@@ -65,6 +65,7 @@ function al_registry(string $portal = 'admin'): array
         'restock-requests',
         'users',          // User Management (2026-12-05) - admin/includes/user-management-module.php
         'users-archived', // its Archived view
+        'user-closures',  // its Closure requests view (2026-12-06, includes/account_closure.php)
         'my-patients', // doctor portal only (doctor/includes/records/my-patients.php) - no admin file
         'expired-medicines', // pharmacist portal only (pharmacist/includes/records/expired-medicines.php)
     ];

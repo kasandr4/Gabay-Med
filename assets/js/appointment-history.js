@@ -288,7 +288,7 @@ const GabayBooking = (function () {
                 } else if (isBooked) {
                     row += '<td' + cellCls + '><button type="button" class="slot-btn slot-disabled" disabled title="Already booked"></button></td>';
                 } else {
-                    row += '<td' + cellCls + '><button type="button" class="slot-btn" data-datetime="' + slotDatetime + '"></button></td>';
+                    row += '<td' + cellCls + '><button type="button" class="slot-btn" data-datetime="' + slotDatetime + '" aria-label="' + escapeHtml('Choose ' + day.label + ', ' + hourLabel) + '"></button></td>';
                 }
             });
 

@@ -178,7 +178,7 @@ $current_page = 'medicine-catalog';
         }
 
         #rxClassTable td.rx-note {
-            font-size: 12px;
+            font-size: 14px; /* was 12px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
         }
 
@@ -216,7 +216,7 @@ $current_page = 'medicine-catalog';
         }
 
         .mc-tabs button.active {
-            color: var(--teal);
+            color: var(--teal-text, #0e7d71);
             border-bottom-color: var(--teal);
         }
 
@@ -249,7 +249,7 @@ $current_page = 'medicine-catalog';
             border-radius: 8px;
             padding: 0 9px;
             font: inherit;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
         }
 
         #shelfTable .shelf-months {
@@ -322,7 +322,7 @@ $current_page = 'medicine-catalog';
                              used to print all <?php echo count($batches); ?> batches on one page. -->
                         <span class="card-subtitle" id="mcInfo"><?php echo count($batches); ?> batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
                     </div>
-                    <input class="mc-search" id="medicineCatalogSearch" type="search" placeholder="Search medicine, brand, or ID">
+                    <input aria-label="Search medicine, brand, or ID" class="mc-search" id="medicineCatalogSearch" type="search" placeholder="Search medicine, brand, or ID">
                 </div>
                 <div class="mc-legend" id="medicineCatalogSourceFilter">
                     <button type="button" class="mc-legend-item mc-legend-item-all active" data-source="all">All Sources</button>
@@ -470,7 +470,7 @@ $current_page = 'medicine-catalog';
                     </div>
                     <form class="mc-reference-form" data-reference-form>
                         <input type="hidden" name="action" value="add_unit">
-                        <input name="name" maxlength="30" placeholder="Add unit" required>
+                        <input aria-label="New unit name" name="name" maxlength="30" placeholder="Add unit" required>
                         <button class="btn btn-secondary btn-sm" type="submit">Add</button>
                     </form>
                     <ul class="mc-reference-list">

@@ -238,7 +238,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
     </table>
     <div class="sig">
         <div>Prepared by: <?php echo htmlspecialchars($inspector); ?><br>Storage Inspector</div>
-        <div>Noted by:<br>Pharmacist</div>
+        <div>Noted by:<br>Head Pharmacist</div>
     </div>
     <?php if (!empty($_GET['autoprint'])): ?><script>
             window.onload = function() {

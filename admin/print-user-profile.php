@@ -43,10 +43,10 @@ if (!$user) {
     <style>
         :root {
             --teal: #14b8a6;
-            --teal-dark: #0f9c8d;
+            --teal-dark: #0c7e72; /* was #0f9c8d - 3.4:1 as text (WCAG AA, 2026-12-06) */
             --border: #e0e4e8;
             --text: #1c2733;
-            --muted: #6b7785;
+            --muted: #626d7a;
         }
 
         * {

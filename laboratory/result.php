@@ -120,7 +120,7 @@ unset($_SESSION['lab_flash']);
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="action" value="return">
                                 <input type="hidden" name="lab_order_id" value="<?php echo $orderId; ?>">
-                                <input type="text" name="reason" maxlength="255" placeholder="Reason (required to return)" required style="width:320px;">
+                                <input aria-label="Reason for returning" type="text" name="reason" maxlength="255" placeholder="Reason (required to return)" required style="width:320px;">
                                 <button type="submit" class="lab-btn warn">Return to <?php echo htmlspecialchars($order['entered_name'] ? explode(' ', $order['entered_name'])[0] : 'RMT'); ?></button>
                             </form>
                             <form method="POST" action="result-actions.php" style="margin:0;">
@@ -165,7 +165,7 @@ unset($_SESSION['lab_flash']);
                         <input type="hidden" name="action" value="upload_outside">
                         <input type="hidden" name="lab_order_id" value="<?php echo $orderId; ?>">
                         <div class="lab-two">
-                            <div class="lab-upload">The outside laboratory's <b>signed result</b> (PDF, JPG or PNG · up to 5 MB)<br><input type="file" name="attachment" accept="application/pdf,image/jpeg,image/png" required></div>
+                            <div class="lab-upload">The outside laboratory's <b>signed result</b> (PDF, JPG or PNG · up to 5 MB)<br><input aria-label="Outside laboratory's signed result (PDF, JPG or PNG)" type="file" name="attachment" accept="application/pdf,image/jpeg,image/png" required></div>
                             <label class="lab-field">Remarks (optional)<textarea name="remarks" rows="3" maxlength="2000" placeholder="e.g. Received Oct 15 from the RHU."></textarea></label>
                         </div>
                         <div class="lab-row end" style="margin-top:12px;"><button type="submit" class="lab-btn primary">Upload &amp; release</button></div>

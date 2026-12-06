@@ -150,7 +150,7 @@ $settingUsedIn = [
     'reorder_safety_stock_percent'     => 'Reorder Insights · critical stock pop-up · restock quantities',
     'booking_window_days'              => 'Book Appointment (how far ahead slots show)',
     'reschedule_lookahead_days'        => 'Doctor leave → automatic rescheduling',
-    'price_update_months'              => 'Pharmacist → Medicine Price Update',
+    'price_update_months'              => 'Head Pharmacist → Medicine Price Update',
 ];
 function settings_unit(string $key): string
 {
@@ -238,7 +238,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .settings-field .settings-bounds {
             font-size: 11px;
-            color: #9aa0a8;
+            color: #6e7580;
         }
 
         .settings-field.settings-field-months {
@@ -327,7 +327,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .settings-current-empty {
             font-size: 13px;
-            color: #9aa0a8;
+            color: #6e7580;
             font-style: italic;
         }
 
@@ -448,7 +448,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .st-pane-head p {
             margin: 0;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
         }
 
@@ -483,7 +483,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .st-row-info p {
             margin: 4px 0 6px;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
             line-height: 1.5;
             max-width: 620px;
@@ -499,7 +499,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         .st-changed {
             display: block;
             font-size: 11.5px;
-            color: #9aa0a8;
+            color: #6e7580;
             margin-top: 2px;
         }
 
@@ -542,7 +542,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         .st-range {
             display: block;
             font-size: 11.5px;
-            color: #9aa0a8;
+            color: #6e7580;
             margin-top: 6px;
         }
 
@@ -701,12 +701,12 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .sms-pill.is-on {
             background: #e3f6ec;
-            color: #15803d;
+            color: #157d3c;
         }
 
         .sms-pill.is-off {
             background: #eef0f2;
-            color: #6b7280;
+            color: #656c79;
         }
 
         .sms-credits b {
@@ -909,7 +909,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .sms-st-sent {
             background: #e3f6ec;
-            color: #15803d;
+            color: #157d3c;
         }
 
         .sms-st-failed {
@@ -920,7 +920,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .sms-st-test {
             background: #eef0f2;
-            color: #6b7280;
+            color: #656c79;
         }
 
         @media (max-width: 1200px) {
@@ -1075,7 +1075,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                                     <h3>Send a test SMS</h3>
                                 </div>
                                 <form id="smsTestForm" class="sms-test">
-                                    <input type="tel" class="sms-input" id="smsTestPhone" placeholder="0917 123 4567" maxlength="20" <?php echo $smsStatus['on'] ? '' : 'disabled'; ?>>
+                                    <input aria-label="Mobile number for the test SMS" type="tel" class="sms-input" id="smsTestPhone" placeholder="0917 123 4567" maxlength="20" <?php echo $smsStatus['on'] ? '' : 'disabled'; ?>>
                                     <button type="submit" class="btn btn-primary btn-sm" id="smsTestBtn" <?php echo $smsStatus['on'] ? '' : 'disabled'; ?>>Send test</button>
                                 </form>
                                 <p class="sms-muted" id="smsTestNote"><?php echo $smsStatus['on'] ? 'Uses 1 credit.' : 'Turn SMS on (with an API token) to send a test.'; ?></p>

@@ -168,8 +168,8 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                         <div><span>Age / Sex</span><?php echo htmlspecialchars(lab_age_sex_label($order['birthdate'], $order['sex']) ?: '—'); ?></div>
                         <div><span><?php echo $guardianLine ? 'Parent / guardian' : 'Ordered'; ?></span><?php echo htmlspecialchars($guardianLine ?: date('M j, Y g:i A', strtotime($order['created_at']))); ?></div>
                         <div><span>Ordered by</span><?php echo htmlspecialchars($order['doctor_name']); ?><?php echo $order['doctor_department'] ? ' · ' . htmlspecialchars($order['doctor_department']) : ''; ?></div>
-                        <div><span>Specimen</span><input type="text" name="specimen" value="<?php echo htmlspecialchars((string) $specimen); ?>" maxlength="60" style="width:100%;"></div>
-                        <div><span>Collected</span><input type="datetime-local" name="collected_at" value="<?php echo htmlspecialchars($collectedAt); ?>" max="<?php echo date('Y-m-d\TH:i'); ?>" style="width:100%;"></div>
+                        <div><span>Specimen</span><input aria-label="Specimen" type="text" name="specimen" value="<?php echo htmlspecialchars((string) $specimen); ?>" maxlength="60" style="width:100%;"></div>
+                        <div><span>Collected</span><input aria-label="Collected" type="datetime-local" name="collected_at" value="<?php echo htmlspecialchars($collectedAt); ?>" max="<?php echo date('Y-m-d\TH:i'); ?>" style="width:100%;"></div>
                         <div style="grid-column: span 2;"><span>Doctor's note</span><?php echo $order['notes'] ? '<i>' . htmlspecialchars($order['notes']) . '</i>' : '<span class="lab-muted">—</span>'; ?></div>
                     </div>
                 </div>
@@ -243,7 +243,7 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                                     <div style="margin-bottom:6px;">Attached: <a class="lab-file-link" href="lab-file.php?id=<?php echo $orderId; ?>" target="_blank"><?php echo htmlspecialchars($order['attachment_name'] ?: 'file'); ?></a> <span class="lab-muted">— choose a new file to replace it</span></div>
                                 <?php endif; ?>
                                 PDF, JPG or PNG · up to 5 MB
-                                <input type="file" name="attachment" accept="application/pdf,image/jpeg,image/png" <?php echo $requiresAttachment && empty($order['attachment_path']) ? 'data-required-file="1"' : ''; ?>>
+                                <input aria-label="Attach the result file (PDF, JPG or PNG)" type="file" name="attachment" accept="application/pdf,image/jpeg,image/png" <?php echo $requiresAttachment && empty($order['attachment_path']) ? 'data-required-file="1"' : ''; ?>>
                             </div>
                         </div>
                     </div>

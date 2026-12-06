@@ -2,8 +2,8 @@
 // includes/legal_links.php
 //
 // The one small "Privacy Notice · Terms of Use" line at the bottom of every
-// portal sidebar (patient, doctor, staff, laboratory, pharmacist, admin,
-// capitol), 2026-12-06. The portals get only this line - the full footer is
+// portal sidebar (patient, doctor, staff, laboratory, pharmacist, admin),
+// 2026-12-06. The portals get only this line - the full footer is
 // for the public pages (includes/public_footer.php).
 // Links open in a new tab so a signed-in person doesn't lose their page.
 // Every portal sidebar is dark, so the line is light grey (the sidebars' own
@@ -57,6 +57,8 @@ if (!function_exists('render_legal_links')) {
     &middot;
     <a href="<?= $b ?>terms.php" target="_blank" rel="noopener">Terms of Use</a>
 </p>
+<?php // Keyboard support for pop-ups (Escape, focus kept inside, focus returned) - WCAG AA, 2026-12-06 ?>
+<script src="<?= $b ?>assets/js/a11y-dialogs.js?v=<?= @filemtime(__DIR__ . "/../assets/js/a11y-dialogs.js") ?>" defer></script>
         <?php
     }
 }

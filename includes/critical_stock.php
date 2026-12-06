@@ -22,6 +22,11 @@
 // (staff/dispense-actions.php: admins, pharmacists and inventory staff), and
 // the full list is always on Reorder Insights / Restock Management. Signing
 // out and in again shows the pop-up once more. "Close" just closes it.
+//
+// BLIND (2026-12-06): Pharmacy Staff count stock blind, so with $blind = true
+// (staff/includes/sidebar.php) the pop-up shows a status pill (Out of stock /
+// Running low) instead of the quantity, and no Reorder Point or Runs Out
+// column (days left is stock divided by usage).
 
 require_once __DIR__ . '/system_settings.php';
 require_once __DIR__ . '/pack_units.php';
@@ -80,9 +85,9 @@ function get_critical_medicines(mysqli $conn): array
  * Prints the pop-up if there's a critical medicine this user hasn't been
  * shown yet in this sign-in. $actionHref / $actionLabel: where the main
  * button goes (Reorder Insights for pharmacists, Restock Management for
- * inventory staff).
+ * inventory staff). $blind: no stock quantity, reorder point or days left (Pharmacy Staff).
  */
-function render_critical_stock_popup(mysqli $conn, string $actionHref, string $actionLabel): void
+function render_critical_stock_popup(mysqli $conn, string $actionHref, string $actionLabel, bool $blind = false): void
 {
     try {
         $critical = get_critical_medicines($conn);
@@ -129,15 +134,17 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
                 <thead>
                     <tr>
                         <th>Medicine</th>
-                        <th>In Stock</th>
-                        <th>Reorder Point</th>
-                        <th>Runs Out</th>
+                        <th><?php echo $blind ? 'Status' : 'In Stock'; ?></th>
+                        <?php if (!$blind): ?><th>Reorder Point</th><th>Runs Out</th><?php endif; ?>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($shown as $c): ?>
                         <tr class="<?php echo in_array($c['medicine_id'], $new, true) && $isNewOnly ? 'crit-new' : ''; ?>">
                             <td><?php echo htmlspecialchars($c['name']); ?></td>
+                            <?php if ($blind): ?>
+                            <td><span class="crit-pill <?php echo $c['current_stock'] <= 0 ? 'crit-pill-out' : 'crit-pill-low'; ?>"><?php echo $c['current_stock'] <= 0 ? 'Out of stock' : 'Running low'; ?></span></td>
+                            <?php else: ?>
                             <td class="<?php echo $c['current_stock'] <= 0 ? 'crit-zero' : ''; ?>">
                                 <?php echo $c['current_stock'] <= 0 ? 'Out of stock' : number_format($c['current_stock']) . ' ' . $unitLabel($c, $c['current_stock']); ?><?php if ($c['current_stock'] > 0 && $c['pack']['box']): ?><span style="display:block;font-size:11.5px;color:#7a8a8a;font-weight:400;"><?php echo htmlspecialchars(pack_breakdown($c['current_stock'], $c['pack'])); ?></span><?php endif; ?>
                             </td>
@@ -155,6 +162,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
                                 }
                                 ?>
                             </td>
+                            <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>
@@ -217,7 +225,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
 
         .crit-head p {
             margin: 0;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
             color: #5b6b6b;
         }
 
@@ -232,7 +240,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
             font-size: 11.5px;
             text-transform: uppercase;
             letter-spacing: .04em;
-            color: #7a8a8a;
+            color: #697878;
             padding: 8px 10px;
             border-bottom: 1px solid #e3eaea;
         }
@@ -247,8 +255,27 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
         }
 
         .crit-zero {
-            color: #D64545;
+            color: #CC2D2D;
             font-weight: 700;
+        }
+
+        .crit-pill {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .crit-pill-out {
+            background: #FDECEC;
+            color: #B42318;
+        }
+
+        .crit-pill-low {
+            background: #FEF3DC;
+            color: #8A5A00;
         }
 
         .crit-new td {

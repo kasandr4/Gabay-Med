@@ -287,7 +287,7 @@ $current_page = 'purchase-requests';
             margin: 0;
             padding: 0 12px 10px 12px;
             font-size: 12px;
-            color: var(--red, #ef4444);
+            color: var(--red-text, #c62828);
         }
 
         /* Tabs (2026-10-16): panels + one tab bar instead of separate

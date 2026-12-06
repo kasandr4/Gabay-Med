@@ -197,11 +197,20 @@ function require_staff_type($allowed_type)
  */
 function require_active_patient(mysqli $conn)
 {
-    $stmt = $conn->prepare("SELECT status FROM users WHERE user_id = ?");
+    $stmt = $conn->prepare("SELECT status, archived_at FROM users WHERE user_id = ?");
     $stmt->bind_param("i", $_SESSION['user_id']);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
+
+    // Archived / closed account (2026-12-06, includes/account_closure.php):
+    // end a session that was open when the account was archived.
+    if ($row && !empty($row['archived_at'])) {
+        $_SESSION = [];
+        session_destroy();
+        header("Location: " . login_redirect_path());
+        exit;
+    }
 
     if ($row && $row['status'] === 'blocked') {
         header("Location: blocked.php");

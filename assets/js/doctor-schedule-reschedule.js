@@ -172,9 +172,9 @@
                 } else if (!withinDutyHours) {
                     row += '<td' + cellCls + '><button type="button" class="slot-btn slot-disabled" disabled title="Outside your duty hours this day"></button></td>';
                 } else if (isBooked || isPast) {
-                    row += '<td' + cellCls + '><button type="button" class="slot-btn slot-disabled" disabled></button></td>';
+                    row += '<td' + cellCls + '><button type="button" class="slot-btn slot-disabled" disabled title="Not available"></button></td>';
                 } else {
-                    row += '<td' + cellCls + '><button type="button" class="slot-btn" data-datetime="' + slotDatetime + '"></button></td>';
+                    row += '<td' + cellCls + '><button type="button" class="slot-btn" data-datetime="' + slotDatetime + '" aria-label="' + escapeHtml('Choose ' + day.label + ', ' + hourLabel) + '"></button></td>';
                 }
             });
 

@@ -194,7 +194,7 @@ if (($_GET['export'] ?? '') === 'report') {
         . ' &middot; Units dispensed: <strong>' . number_format($totalUnits) . '</strong>'
         . ' &middot; Medicines: <strong>' . number_format(count($meds)) . '</strong>'
         . ' &middot; Dispenses: <strong>' . number_format($totalDispenses) . '</strong>';
-    rs_open($rTitle, $periodLabel, $facts, $me !== '' ? $me . ', Pharmacist' : 'Pharmacist');
+    rs_open($rTitle, $periodLabel, $facts, $me !== '' ? $me . ', Head Pharmacist' : 'Head Pharmacist');
     echo '<h2>Medicines dispensed</h2>';
     if (!$meds) {
         echo '<p class="empty">No medicines were dispensed in this period.</p>';
@@ -373,7 +373,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table td.zero {
-            color: #c3cccc;
+            color: #667878;
         }
 
         .cr-table td.total {
@@ -386,7 +386,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table th a:hover {
-            color: var(--teal);
+            color: var(--teal-text, #0e7d71);
         }
 
         .cr-name {

@@ -15,9 +15,14 @@
 //   * amounts in boxes + PCS (includes/pack_units.php; strips removed 2026-12-03)
 //   * STOCK NUMBERS HIDDEN (2026-10-16, panel revisions): the counter only
 //     sees whether a medicine is Available / Low / Not enough for the full
-//     amount - never how many are left. The PCS box still can't go above
-//     what's in stock (checked again in dispense-actions.php), and the
-//     pharmacist still sees stock before -> after in the Audit Trail.
+//     amount - never how many are left. The pharmacist still sees stock
+//     before -> after in the Audit Trail.
+//   * BLIND COUNTS (2026-12-06): Pharmacy Staff count stock blind, so the
+//     page source carries no stock number either - no max= / data-stock= on
+//     the PCS box, no stock text in the line data, and a short line keeps
+//     the prescribed amount (the staff types what they really hand over).
+//     More than is in stock is refused by dispense-actions.php with a
+//     message that has no number.
 //   * "Mark Out of Stock" for a medicine in the catalog with none left
 //     (060_rx_out_of_stock.sql), so the rest of the prescription can be given
 //     now; "Mark Not Available" stays for a medicine not in the catalog
@@ -154,7 +159,6 @@ $addLine = function (array $row, string $kind) use (&$groups, $conn) {
         'low' => $linked && $stock > 0 && $stock <= (int) $row['minimum_stock'],
         'pack' => $pack,
         'pack_text' => $linked ? pack_description($pack) : '',
-        'stock_text' => $linked ? pack_breakdown(max(0, (int) $stock), $pack) : '',
         'blocked' => $blocked,
         // Recorded once in the audit trail the first time it's found blocked.
         'blocked_text' => $blocked === 'catalog'
@@ -259,7 +263,7 @@ if (!$selected && $q === '') {
 $released = [];
 $res = $conn->query(
     "SELECT mel.scanned_at AS at, im.name AS medicine, im.unit, im.units_per_box, im.box_label,
-            mel.units_deducted, mel.boxes_scanned, mel.stock_before, mel.stock_after,
+            mel.units_deducted, mel.boxes_scanned,
             CONCAT(u.first_name, ' ', u.last_name) AS staff_name,
             COALESCE(pat.first_name, cpat.first_name) AS pf, COALESCE(pat.last_name, cpat.last_name) AS pl,
             a.appointment_id, a.created_at AS a_created, cf.confinement_id, cf.created_at AS cf_created
@@ -288,8 +292,6 @@ foreach ($res ? $res->fetch_all(MYSQLI_ASSOC) : [] as $r) {
         'medicine' => $r['medicine'],
         'given' => number_format($pieces) . ' ' . pack_unit_word($pieces, $pack['unit']),
         'given_pack' => $pack['box'] ? pack_breakdown($pieces, $pack) : '',
-        'before' => $r['stock_before'],
-        'after' => $r['stock_after'],
         'by' => $r['staff_name'],
     ];
 }
@@ -491,12 +493,13 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                                                     <td><span class="insp-pill <?= $short ? 'bad' : ($l['low'] ? 'warn' : 'ok') ?>"><?= $short ? 'Not enough' : ($l['low'] ? 'Low' : 'Available') ?></span></td>
                                                     <td>
                                                         <div class="dm-give">
-                                                            <input type="number" min="1" step="1" max="<?= (int) $l['stock'] ?>" class="dm-pcs" value="<?= $l['parsed_qty'] !== null ? (int) min($l['parsed_qty'], $l['stock']) : '' ?>"
-                                                                data-line="<?= $l['line_id'] ?>" data-medicine="<?= (int) $l['medicine_id'] ?>" data-stock="<?= (int) $l['stock'] ?>"
+                                                            <?php /* Blind (2026-12-06): no max= / data-stock=, and the box keeps the PRESCRIBED amount even when stock is short - never the stock figure. dispense-actions.php refuses more than is in stock, without a number. */ ?>
+                                                            <input type="number" min="1" step="1" class="dm-pcs" value="<?= $l['parsed_qty'] !== null ? (int) $l['parsed_qty'] : '' ?>"
+                                                                data-line="<?= (int) $l['line_id'] ?>" data-medicine="<?= (int) $l['medicine_id'] ?>"
                                                                 data-pack="<?= $h(json_encode($l['pack'])) ?>" aria-label="PCS of <?= $h($l['name']) ?> to give" required>
                                                             <em class="dm-pack-out"></em>
                                                         </div>
-                                                        <?php if ($short): ?><span class="dm-s dm-warn-t">Not enough for all <?= (int) $l['parsed_qty'] ?> prescribed &mdash; give the amount filled in</span><?php endif; ?>
+                                                        <?php if ($short): ?><span class="dm-s dm-warn-t">Not enough in stock. Dispense only what is on the shelf.</span><?php endif; ?>
                                                     </td>
                                                 <?php endif; ?>
                                             </tr>

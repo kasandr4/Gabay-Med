@@ -22,9 +22,9 @@
 .insp-flash.bad { background: #FDECEC; border: 1px solid #F3C6C2; color: #A32A21; }
 .insp-head-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 12px; margin: 4px 0 14px; }
 .insp-head-fields label, .insp-check label { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
-.insp-head-fields input { display: block; width: 100%; margin-top: 5px; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13.5px; }
-.req { color: #D64545; }
-.insp-items input, .insp-items select { height: 34px; border: 1px solid var(--border); border-radius: 7px; padding: 0 7px; font: inherit; font-size: 13px; background: #fff; }
+.insp-head-fields input { display: block; width: 100%; margin-top: 5px; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ }
+.req { color: #CC2D2D; }
+.insp-items input, .insp-items select { height: 34px; border: 1px solid var(--border); border-radius: 7px; padding: 0 7px; font: inherit; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ background: #fff; }
 .insp-items .ii-received { width: 96px; font-weight: 700; } .insp-items .ii-expiry { width: 128px; }
 .insp-items .ii-condition { min-width: 0; width: 186px; }
 .ok-t { color: #166534; } .warn-t { color: #92400E; font-weight: 600; } .bad-t { color: #A32A21; font-weight: 600; }
@@ -32,25 +32,25 @@
 .insp-check { display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
 .insp-check label { font-weight: 400; color: var(--text-primary); display: flex; gap: 8px; align-items: flex-start; }
 .insp-result { display: flex; flex-direction: column; gap: 10px; }
-.insp-msg { background: #FDECEC; border: 1px solid #F3C6C2; color: #A32A21; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 0; }
+.insp-msg { background: #FDECEC; border: 1px solid #F3C6C2; color: #A32A21; border-radius: 8px; padding: 8px 10px; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ margin: 0; }
 .insp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .insp-note { font-size: 12px; background: #F1F5F9; border-radius: 8px; padding: 8px 10px; color: #41545a; margin-top: 10px; }
 .insp-act { white-space: nowrap; }
 .insp-act small { color: var(--text-muted); white-space: normal; }
 .insp-items-wrap { overflow-x: auto; }
 .insp-add { display: flex; gap: 8px; margin: 12px 0 4px; max-width: 640px; }
-.insp-add input { flex: 1; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13.5px; }
+.insp-add input { flex: 1; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ }
 .insp-rm { border: 0; background: #FDECEC; color: #A32A21; border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 16px; }
 .insp-decide { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .insp-return { display: flex; gap: 8px; flex: 1; min-width: 320px; }
-.insp-return input { flex: 1; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 13.5px; }
+.insp-return input { flex: 1; height: 38px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ }
 /* minmax(0, ...) + min-width: 0 (2026-10-16): the date boxes have a wide
    minimum size, so on a 1366px screen the last filter (Supplier / donor)
    was pushed past the card's right edge. Now every column can shrink. */
 .insp-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, .9fr) minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .insp-filters label { min-width: 0; }
 .insp-filters label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.insp-filters input, .insp-filters select { min-width: 0; width: 100%; box-sizing: border-box; height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; font: inherit; font-size: 13px; background: #fff; }
+.insp-filters input, .insp-filters select { min-width: 0; width: 100%; box-sizing: border-box; height: 38px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; font: inherit; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ background: #fff; }
 .insp-filterbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--text-muted); }
 .insp-filterbar > span:last-child { display: flex; gap: 6px; flex-wrap: wrap; }
 .insp-stat em { display: block; font-style: normal; font-size: 11.5px; color: #0f766e; margin-top: 6px; opacity: 0; transition: opacity .15s; }
@@ -67,7 +67,7 @@
 .insp-table .insp-cmp.first { border-left: 2px solid #14b8a6; }
 .insp-table .insp-cmp.last { border-right: 2px solid #14b8a6; }
 .insp-var { display: inline-block; font-style: normal; font-weight: 700; font-size: 12px; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
-.insp-var.none { background: #EEF1F4; color: #6b7785; }
+.insp-var.none { background: #EEF1F4; color: #626d7a; }
 .insp-var.ok { background: #DCFCE7; color: #166534; }
 .insp-var.bad { background: #FDE8E6; color: #A32A21; }
 .insp-var.warn { background: #FEF3C7; color: #b45309; }
@@ -154,7 +154,7 @@
 .exp-toast .exp-link-row button { border: 1px solid #FDBA74; background: #fff; color: #7c2d12; border-radius: 999px; padding: 4px 11px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .exp-toast .exp-link-row button:hover { background: #FFEDD5; }
 .exp-my { display: flex; gap: 5px; }
-.exp-my select { height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; font: inherit; font-size: 13px; background: #fff; }
+.exp-my select { height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0 6px; font: inherit; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ background: #fff; }
 .insp-items .ii-exp-ro { width: 122px; height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; background: #F4F7F8; color: #24343a; }
 .insp-items .ii-lot { width: 112px; height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; }
 .insp-items .ii-lot[readonly] { background: #F4F7F8; color: #24343a; }
@@ -165,7 +165,7 @@
 .exp-src.src-scan { background: #E0F2FE; color: #075985; }
 .exp-src.src-pick { background: #EEF2F5; color: #41545a; }
 .exp-src.src-none { background: #FDE2E2; color: #991b1b; }
-.exp-src.src-typed { background: #F4F4F5; color: #71717a; }
+.exp-src.src-typed { background: #F4F4F5; color: #6d6d76; }
 .exp-block { background: #FFF7ED; border: 1px solid #FED7AA; border-radius: 12px; padding: 10px 14px; font-size: 13px; color: #7c2d12; margin: 12px 0 0; }
 .exp-block ul { margin: 6px 0 0; padding-left: 18px; }
 .exp-block li + li { margin-top: 2px; }
@@ -173,13 +173,13 @@
 .insp-items tr.exp-just td { animation: expJust 1.4s ease-out; }
 @keyframes expJust { from { background: #CCFBF1; } to { background: transparent; } }
 .insp-table th small.th-sub { display: inline; text-transform: none; letter-spacing: 0; font-weight: 500; }
-.insp-table td .muted-t { color: #98a2ae; }
+.insp-table td .muted-t { color: #626d7a; }
 .exp-cam-overlay { position: fixed; inset: 0; background: rgba(9, 18, 22, .62); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .exp-cam { background: #0b1418; color: #e6f2f5; border-radius: 16px; padding: 16px; width: min(560px, 100%); }
 .exp-cam-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .exp-cam-view { min-height: 260px; border-radius: 12px; overflow: hidden; background: #25343b; }
 .exp-cam-view video { width: 100% !important; display: block; }
-.exp-cam-msg { font-size: 12.5px; color: #b6cbd1; margin: 10px 0 0; line-height: 1.5; }
+.exp-cam-msg { font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */ color: #b6cbd1; margin: 10px 0 0; line-height: 1.5; }
 .exp-cam-msg b { color: #fff; }
 .insp-items .ii-src-box { margin-bottom: 5px; }
 .insp-items td.ii-exp-cell { min-width: 150px; }

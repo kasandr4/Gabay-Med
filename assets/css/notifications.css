@@ -6,6 +6,7 @@
 
 .gmn-panel {
     --gmn-accent: var(--teal, var(--primary, #0f9c8d));
+    --gmn-accent-text: var(--teal-text, var(--primary-text, #0e7d71)); /* accent as TEXT (WCAG AA, 2026-12-06) */
     --gmn-accent-soft: #e8f6f4;
     --gmn-ink: #1b2a2a;
     --gmn-muted: #697a7a;
@@ -79,7 +80,7 @@
     font: inherit;
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--gmn-accent);
+    color: var(--gmn-accent-text);
     cursor: pointer;
     white-space: nowrap;
 }
@@ -198,14 +199,14 @@
 }
 
 .gmn-tone-info { background: #e8f3fb; color: #2f6fb3; }
-.gmn-tone-success { background: #e6f6ec; color: #1f8a4c; }
-.gmn-tone-warning { background: #fff3dc; color: #b26a00; }
+.gmn-tone-success { background: #e6f6ec; color: #1c7d45; }
+.gmn-tone-warning { background: #fff3dc; color: #a05f00; }
 .gmn-tone-critical { background: #fdeaea; color: #c8312b; }
 
 .gmn-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
 .gmn-msg {
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     line-height: 1.45;
     color: #4a5a5a;
     overflow-wrap: anywhere;
@@ -227,7 +228,7 @@
 .gmn-open {
     margin-left: auto;
     font-weight: 600;
-    color: var(--gmn-accent);
+    color: var(--gmn-accent-text);
     opacity: 0;
     transition: opacity 0.12s;
 }

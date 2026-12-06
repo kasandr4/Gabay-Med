@@ -694,9 +694,74 @@
     });
 
     // Buttons in the details panel header.
+    /* ===================== Closure requests (2026-12-06) ===================== */
+    // ?view=closures: the panel's "Approve & close account" / "Reject"
+    // buttons. Approve archives the login (um_archive_user on the server);
+    // Reject needs a reason. The patient is emailed either way.
+    const closureApproveModal = document.getElementById('umClosureApproveModal');
+    const closureRejectModal = document.getElementById('umClosureRejectModal');
+    let closureRequestId = null;
+
+    function closureError(id, message) {
+        const box = document.getElementById(id);
+        if (!box) return;
+        box.textContent = message || '';
+        box.hidden = !message;
+    }
+
+    function openClosureModal(action, id, data) {
+        closureRequestId = String(id);
+        const modal = action === 'closure_approve' ? closureApproveModal : closureRejectModal;
+        if (!modal) return;
+        modal.querySelectorAll('.um-closure-who').forEach(function (n) { n.textContent = (data && (data.patient || data.title)) || 'this patient'; });
+        closureError('umClosureApproveError', '');
+        closureError('umClosureRejectError', '');
+        const note = document.getElementById('umClosureRejectNote');
+        if (note) note.value = '';
+        openModal(modal);
+        if (note && action === 'closure_reject') setTimeout(function () { note.focus(); }, 40);
+    }
+
+    function sendClosureDecision(action, btn, errorId, reviewNote) {
+        if (!closureRequestId) return;
+        btn.disabled = true;
+        postAction({ action: action, request_id: closureRequestId, review_note: reviewNote || '' }).then(function (result) {
+            btn.disabled = false;
+            if (!result.data || !result.data.success) {
+                closureError(errorId, (result.data && result.data.error) || 'Something went wrong. Please try again.');
+                return;
+            }
+            queueToastAndReload(result.data.message || 'Done.', action === 'closure_reject');
+        });
+    }
+
+    const closureApproveBtn = document.getElementById('umClosureApproveBtn');
+    if (closureApproveBtn) {
+        closureApproveBtn.addEventListener('click', function () {
+            sendClosureDecision('closure_approve', closureApproveBtn, 'umClosureApproveError', '');
+        });
+    }
+    const closureRejectBtn = document.getElementById('umClosureRejectBtn');
+    if (closureRejectBtn) {
+        closureRejectBtn.addEventListener('click', function () {
+            const note = document.getElementById('umClosureRejectNote');
+            const text = note ? note.value.trim() : '';
+            if (!text) {
+                closureError('umClosureRejectError', 'Please give the patient a reason.');
+                if (note) note.focus();
+                return;
+            }
+            sendClosureDecision('closure_reject', closureRejectBtn, 'umClosureRejectError', text);
+        });
+    }
+
     document.addEventListener('al:action', function (e) {
         const det = e.detail || {};
         if (!det.id) return;
+        if (currentView === 'closures') {
+            if (det.action === 'closure_approve' || det.action === 'closure_reject') openClosureModal(det.action, det.id, det.data);
+            return;
+        }
         if (currentView === 'archived' && det.action !== 'restore') return;
         runAction(det.action, String(det.id), null, det.data);
     });
@@ -706,7 +771,7 @@
     // opens Add User with that role picked.
     (function handleQueryParams() {
         const params = new URLSearchParams(window.location.search);
-        if (params.get('action') !== 'add' || currentView === 'archived') return;
+        if (params.get('action') !== 'add' || currentView !== 'active') return;
         const roleMap = { patients: 'patient', doctors: 'doctor', pharmacists: 'pharmacist', administrators: 'admin', staff: 'staff', laboratory: 'laboratory' };
         const role = params.get('role') || roleMap[params.get('tab')] || '';
         openUserModal('add', null, role);

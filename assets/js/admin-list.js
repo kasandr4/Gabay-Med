@@ -339,7 +339,7 @@
             var btn = el('button', 'al-photo-btn' + (has ? '' : ' al-photo-none'));
             btn.type = 'button';
             btn.setAttribute('data-al-photo', '');
-            btn.setAttribute('aria-label', has ? 'Open patient photo and ID' : 'No photo yet. Open patient photo and ID');
+            btn.setAttribute('aria-label', has ? 'Photo of ' + (d.title || 'the patient') + '. Open patient photo and ID' : 'No photo yet. Open patient photo and ID');
             if (has) {
                 var img = el('img');
                 img.alt = '';

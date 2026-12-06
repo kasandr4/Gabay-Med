@@ -2,8 +2,8 @@
 // includes/sidebar_collapse.php
 //
 // One shared implementation of the collapsible sidebar, used by every
-// portal's includes/sidebar.php (pharmacist, admin, doctor, staff, capitol
-// and patient), so the behaviour and the look can't drift apart between
+// portal's includes/sidebar.php (pharmacist, admin, doctor, staff,
+// laboratory and patient), so the behaviour and the look can't drift apart between
 // portals.
 //
 // What it gives a sidebar:
@@ -28,7 +28,7 @@
 //
 // $family picks the class names and the desktop breakpoint to match the
 // portal's stylesheet:
-//   'portal'  doctor / admin / pharmacist / staff / capitol
+//   'portal'  doctor / admin / pharmacist / staff / laboratory
 //             (assets/css/doctor-dashboard.css; desktop = wider than 768px)
 //   'patient' patient portal (assets/css/dashboard.css; desktop = wider
 //             than 900px)
@@ -231,7 +231,7 @@ if (!function_exists('sidebar_collapse_head')) {
 
             <?php else: ?>
 
-            /* ---- Doctor / admin / pharmacist / staff / capitol ---- */
+            /* ---- Doctor / admin / pharmacist / staff / laboratory ---- */
             /* The menu list scrolls when the window is shorter than the menu, but the
        scrollbar itself is hidden. */
             .sidebar .sidebar-nav {

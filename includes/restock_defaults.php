@@ -9,14 +9,23 @@
 // what the Pharmacist would see for the same medicine. Unlike that panel
 // this returns a number for EVERY medicine (Restock Management lists all
 // of them, not just low-stock ones), so the fallback is always at least 1.
+//
+// BLIND (2026-12-06): Pharmacy Staff count stock blind, so both helpers take
+// $blind = true from staff/restock-management.php: no stock / minimum /
+// expiring numbers in the notes and no "target minus stock" quantities.
+// The default (false) is unchanged.
 
 require_once __DIR__ . '/system_settings.php';
 
 /**
  * @param array $medicines rows with medicine_id, current_stock, minimum_stock
+ * @param bool  $blind     true for Pharmacy Staff (blind counts, 2026-12-06):
+ *                         the quantity is the plain reorder / minimum amount,
+ *                         never "target minus stock", so the system stock
+ *                         can't be worked out from it.
  * @return array medicine_id => default requested quantity (int >= 1)
  */
-function restock_default_quantities(mysqli $conn, array $medicines): array
+function restock_default_quantities(mysqli $conn, array $medicines, bool $blind = false): array
 {
     $leadTimeDays = get_setting_int($conn, 'reorder_default_lead_time_days', 5);
     $safetyPercent = get_setting_int($conn, 'reorder_safety_stock_percent', 20);
@@ -47,9 +56,11 @@ function restock_default_quantities(mysqli $conn, array $medicines): array
         if (isset($avgDailyUsage[$id]) && $avgDailyUsage[$id] > 0) {
             $base = $avgDailyUsage[$id] * $leadTimeDays;
             $reorderPoint = (int) ceil($base + $base * ($safetyPercent / 100));
-            $qty = max($reorderPoint - $currentStock, $minimumStock - $currentStock);
+            $qty = $blind
+                ? max($reorderPoint, $minimumStock)
+                : max($reorderPoint - $currentStock, $minimumStock - $currentStock);
         } elseif ($minimumStock > 0) {
-            $qty = $minimumStock - $currentStock;
+            $qty = $blind ? $minimumStock : $minimumStock - $currentStock;
         }
 
         $defaults[$id] = max(1, (int) $qty);
@@ -66,10 +77,15 @@ function restock_default_quantities(mysqli $conn, array $medicines): array
  * suggested quantities for the same medicine.
  *
  * @param array $medicines rows with medicine_id, name, unit, current_stock, minimum_stock
+ * @param bool  $blind     true for Pharmacy Staff (blind counts, 2026-12-06):
+ *                         notes carry no stock, minimum or expiring-quantity
+ *                         numbers, suggested quantities are the plain reorder /
+ *                         minimum amount (never "target minus stock"), and each
+ *                         list is sorted by name instead of by stock.
  * @return array ['critical' => [...], 'fast-moving' => [...], 'near-expiry' => [...]]
  *               each entry: medicine_id, note, suggested_qty (int|null), plus a sort key
  */
-function restock_needs_by_category(mysqli $conn, array $medicines): array
+function restock_needs_by_category(mysqli $conn, array $medicines, bool $blind = false): array
 {
     $leadTimeDays = get_setting_int($conn, 'reorder_default_lead_time_days', 5);
     $safetyPercent = get_setting_int($conn, 'reorder_safety_stock_percent', 20);
@@ -144,21 +160,26 @@ function restock_needs_by_category(mysqli $conn, array $medicines): array
                 $bulkQty = $usage * $leadTimeDays;
                 $suggested = max(1, (int) ceil($bulkQty + $bulkQty * ($safetyPercent / 100)));
                 if ($minimumStock > 0) {
-                    $suggested = max($suggested, $minimumStock - $currentStock);
+                    // Blind: the plain minimum, never "minimum minus stock".
+                    $suggested = max($suggested, $blind ? $minimumStock : $minimumStock - $currentStock);
                 }
             } elseif ($minimumStock > 0) {
-                $suggested = max(1, $minimumStock - $currentStock);
+                $suggested = max(1, $blind ? $minimumStock : $minimumStock - $currentStock);
             } else {
                 $suggested = null;
+            }
+            if ($blind) {
+                $note = $currentStock <= 0 ? 'Out of stock.' : 'Critical — below half of its minimum.';
+            } else {
+                $note = $currentStock <= 0
+                    ? 'Out of stock.'
+                    : "Critical — {$currentStock} {$unit} on hand, below half of the {$minimumStock} minimum.";
             }
             $out['critical'][] = [
                 'medicine_id' => $id,
                 'suggested_qty' => $suggested,
-                'sort' => $currentStock,
-                'note' => ($currentStock <= 0
-                    ? 'Out of stock.'
-                    : "Critical — {$currentStock} {$unit} on hand, below half of the {$minimumStock} minimum.")
-                    . ($suggested === null ? ' No usage history to size a quantity from — set one manually.' : ''),
+                'sort' => $blind ? (string) $m['name'] : $currentStock,
+                'note' => $note . ($suggested === null ? ' No usage history to size a quantity from — set one manually.' : ''),
             ];
         }
 
@@ -168,14 +189,20 @@ function restock_needs_by_category(mysqli $conn, array $medicines): array
             $reorderPoint = (int) ceil($base + $base * ($safetyPercent / 100));
             if ($currentStock <= $reorderPoint) {
                 $daysLeft = $usage > 0 ? (int) floor($currentStock / $usage) : null;
-                $suggested = max(1, $reorderPoint - $currentStock);
+                $suggested = max(1, $blind ? $reorderPoint : $reorderPoint - $currentStock);
+                if ($blind) {
+                    // "Days of stock left" is stock divided by usage - left out.
+                    $note = 'Fast-moving — at or below its reorder point.';
+                } else {
+                    $note = $daysLeft !== null
+                        ? "Fast-moving — about {$daysLeft} day(s) of stock left at current usage."
+                        : 'Fast-moving — at or below its velocity-based reorder point.';
+                }
                 $out['fast-moving'][] = [
                     'medicine_id' => $id,
                     'suggested_qty' => $suggested,
-                    'sort' => $suggested,
-                    'note' => $daysLeft !== null
-                        ? "Fast-moving — about {$daysLeft} day(s) of stock left at current usage."
-                        : 'Fast-moving — at or below its velocity-based reorder point.',
+                    'sort' => $blind ? (string) $m['name'] : $suggested,
+                    'note' => $note,
                 ];
             }
         }
@@ -186,12 +213,21 @@ function restock_needs_by_category(mysqli $conn, array $medicines): array
             $projected = $currentStock - $expiringQty;
             if ($projected < $minimumStock) {
                 $daysLeft = (int) $today->diff(new DateTime($exp['soonest_expiry']))->format('%r%a');
-                $expiryPhrase = $daysLeft < 0 ? 'already expired' : "expiring in {$daysLeft} day(s)";
+                if ($blind) {
+                    // No expiring quantity and no minimum: with the suggested
+                    // quantity they would give the stock away.
+                    $note = $daysLeft < 0
+                        ? 'Some stock has already expired — replace it to stay above the minimum.'
+                        : "Some stock expires in {$daysLeft} day(s) — replace it to stay above the minimum.";
+                } else {
+                    $expiryPhrase = $daysLeft < 0 ? 'already expired' : "expiring in {$daysLeft} day(s)";
+                    $note = "{$expiringQty} {$unit} {$expiryPhrase} — replacing keeps stock above the {$minimumStock} minimum once they're gone.";
+                }
                 $out['near-expiry'][] = [
                     'medicine_id' => $id,
-                    'suggested_qty' => max(1, $minimumStock - $projected),
-                    'sort' => $daysLeft,
-                    'note' => "{$expiringQty} {$unit} {$expiryPhrase} — replacing keeps stock above the {$minimumStock} minimum once they're gone.",
+                    'suggested_qty' => $blind ? max(1, $minimumStock) : max(1, $minimumStock - $projected),
+                    'sort' => $blind ? (string) $m['name'] : $daysLeft,
+                    'note' => $note,
                 ];
             }
         }

@@ -142,7 +142,7 @@ function find_login_user(mysqli $conn, string $identifier): ?array
 
     $stmt = $conn->prepare(
         "SELECT user_id, role, staff_type, password, first_name, last_name, is_active, account_status,
-                failed_attempts, lockout_until, must_change_password
+                failed_attempts, lockout_until, must_change_password, archived_at
          FROM users WHERE {$column} = ? LIMIT 1"
     );
     $stmt->bind_param('s', $value);

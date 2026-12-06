@@ -103,7 +103,7 @@ $current_page = 'packaging';
         }
 
         #packTable td.pk-means {
-            font-size: 12.5px;
+            font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
             min-width: 170px;
         }
