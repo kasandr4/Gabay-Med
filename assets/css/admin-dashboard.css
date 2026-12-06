@@ -118,3 +118,23 @@
     background: var(--red);
     color: #ffffff;
 }
+/* ---------- 4. Clickable stat cards (Checkpoint 7, 2026-09-23) ---------- */
+/* The dashboard's stat tiles are now links into their records module with
+   the card's own filter applied, so they need link resets plus the same
+   hover lift .stat-card already has. */
+.stat-link {
+    text-decoration: none;
+    color: inherit;
+    border: 2px solid transparent;
+    cursor: pointer;
+}
+
+.stat-link:hover {
+    border-color: var(--teal);
+}
+
+.stat-link:focus-visible {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: var(--shadow-lg);
+}

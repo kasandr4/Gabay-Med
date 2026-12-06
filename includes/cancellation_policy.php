@@ -52,6 +52,23 @@ require_once __DIR__ . '/system_settings.php';
  * already passed — cancelling after the appointment time was due is at
  * least as late as cancelling 5 minutes before it.
  */
+/**
+ * The late-cancellation window as words, from System Settings
+ * (late_cancellation_window_minutes): "10 minutes", "2 hours",
+ * "1 hour 30 minutes". (2026-10-16: the patient pop-up and notification
+ * said "within 2 hours" no matter what the admin had set.)
+ */
+function late_cancellation_window_text(mysqli $conn): string
+{
+    $m = max(0, get_setting_int($conn, 'late_cancellation_window_minutes', 120));
+    $h = intdiv($m, 60);
+    $r = $m % 60;
+    $parts = [];
+    if ($h > 0) $parts[] = $h . ' hour' . ($h === 1 ? '' : 's');
+    if ($r > 0 || $h === 0) $parts[] = $r . ' minute' . ($r === 1 ? '' : 's');
+    return implode(' ', $parts);
+}
+
 function is_late_cancellation(mysqli $conn, string $slot_start): bool
 {
     $windowMinutes = get_setting_int($conn, 'late_cancellation_window_minutes', 120);
@@ -126,7 +143,7 @@ function cancel_patient_appointment(mysqli $conn, int $appointmentId, int $patie
     }
 
     $patientMessage = $wasLate
-        ? "Your appointment has been cancelled. Since this was within 2 hours of your scheduled time, it's been logged as a late cancellation."
+        ? "Your appointment has been cancelled. Since this was within " . late_cancellation_window_text($conn) . " of your scheduled time, it's been logged as a late cancellation."
         : "Your appointment has been cancelled.";
     create_notification($conn, $patientId, $patientMessage, 'dashboard.php');
 

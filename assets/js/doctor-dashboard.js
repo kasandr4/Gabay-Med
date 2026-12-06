@@ -20,7 +20,10 @@ function initSidebarToggle() {
     var sidebar = document.getElementById("sidebar");
     var overlay = document.getElementById("sidebarOverlay");
 
-    if (!toggleBtn || !sidebar || !overlay) return;
+    // Already wired by the sidebar include (sidebar_collapse_script); binding
+    // a second handler would open and immediately close the menu.
+    if (!toggleBtn || !sidebar || !overlay || toggleBtn.dataset.gmMenu) return;
+    toggleBtn.dataset.gmMenu = "1";
 
     function openSidebar() {
         sidebar.classList.add("active");

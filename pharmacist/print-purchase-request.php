@@ -29,12 +29,13 @@
 require_once '../includes/auth_guard.php';
 // Readable by the pharmacist, and by the inventory Staff member who
 // submitted the PR once it has been approved (Staff/Pharmacy forwards
-// the printed PR manually - there is no Capitol account).
+// the printed PR manually, outside GabayMed).
 require_role(['pharmacist', 'staff']);
 if ($_SESSION['role'] === 'staff') {
     require_staff_type('inventory');
 }
 require_once '../config/db.php';
+require_once '../includes/pack_units.php';
 
 $prId = (int) ($_GET['pr_id'] ?? 0);
 if ($prId <= 0) {
@@ -63,7 +64,7 @@ if (!$pr) {
 
 // Staff may only print their own PRs, and only once approved.
 if ($_SESSION['role'] === 'staff') {
-    $approvedStatuses = ['approved', 'sent_to_capitol', 'converted'];
+    $approvedStatuses = ['approved'];
     if ((int) $pr['requested_by'] !== (int) $_SESSION['user_id'] || !in_array($pr['status'], $approvedStatuses, true)) {
         http_response_code(403);
         exit('You can only print your own approved purchase requests.');
@@ -71,8 +72,11 @@ if ($_SESSION['role'] === 'staff') {
 }
 
 $itemsStmt = $conn->prepare(
-    'SELECT generic_name, brand, strength, unit, qty_requested, unit_price_estimated, funding_source, notes
-     FROM purchase_request_items WHERE pr_id = ? ORDER BY pri_id ASC'
+    'SELECT pri.generic_name, pri.brand, pri.strength, pri.unit, pri.qty_requested, pri.unit_price_estimated, pri.funding_source, pri.notes,
+            pri.units_per_box, COALESCE(im.box_label, \'Box\') AS box_label
+     FROM purchase_request_items pri
+     LEFT JOIN inventory_medicines im ON im.medicine_id = pri.medicine_id
+     WHERE pri.pr_id = ? ORDER BY pri.pri_id ASC'
 );
 $itemsStmt->bind_param('i', $prId);
 $itemsStmt->execute();
@@ -308,6 +312,12 @@ function pri_item_description(array $item): string
                 display: none;
             }
         }
+
+        .qty-boxes {
+            font-size: 10px;
+            color: #444;
+            white-space: nowrap;
+        }
     </style>
 </head>
 
@@ -377,7 +387,13 @@ function pri_item_description(array $item): string
             ?>
                 <tr>
                     <td class="center"><?php echo $i + 1; ?></td>
-                    <td class="num"><?php echo (int) $item['qty_requested']; ?></td>
+                    <td class="num">
+                        <?php echo (int) $item['qty_requested']; ?>
+                        <?php if ((int) $item['units_per_box'] > 1): ?>
+                            <?php /* In boxes too (2026-10-06): the box size remembered on the item. */ ?>
+                            <div class="qty-boxes">(<?php echo htmlspecialchars(pack_breakdown((int) $item['qty_requested'], pack_of(['units_per_box' => (int) $item['units_per_box'], 'units_per_strip' => null, 'box_label' => $item['box_label'], 'strip_label' => 'Strip', 'unit' => $item['unit'] ?: 'PCS']))); ?>)</div>
+                        <?php endif; ?>
+                    </td>
                     <td class="center"><?php echo htmlspecialchars($item['unit'] ?: '—'); ?></td>
                     <td><?php echo htmlspecialchars(pri_item_description($item)); ?></td>
                     <?php if ($unitCost !== null): ?>
@@ -421,7 +437,7 @@ function pri_item_description(array $item): string
         </tr>
     </table>
 
-    <?php if (in_array($pr['status'], ['approved', 'rejected', 'sent_to_capitol', 'converted'], true)): ?>
+    <?php if (in_array($pr['status'], ['approved', 'rejected'], true)): ?>
         <div class="tracking-box">
             <div class="tracking-title">GabayMed Record (not part of the official form)</div>
             <?php if ($pr['approved_at']): ?>

@@ -1,0 +1,434 @@
+<title>View Details Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a clickable prototype of GabayMed's own admin screens
+   IDEA the real admin record page; clicking View opens the proposed floating panel
+   PICTURE the panel itself, live, over a mock list page
+   COLOUR GabayMed's own: dark sidebar, white surfaces, teal actions
+   TYPE Inter (the app's font)
+   LAYOUT controls bar on top, mock admin page below; panel floats over it; phone: panel fills screen */
+:root{color-scheme:light dark;--bg:light-dark(#eef3f4,#0f1619);--surface:light-dark(#ffffff,#172227);--soft:light-dark(#f5f8f9,#1c2a30);--line:light-dark(#e2e8ea,#2a3a41);--ink:light-dark(#18232a,#e8eef0);--muted:light-dark(#5b6a72,#9fb0b7);--teal:light-dark(#0f8f84,#2cc3b3);--teal-ink:#fff;--teal-soft:light-dark(#e2f5f2,#16352f);--side:#152229;--amber:light-dark(#fff3cf,#3b3216);--amber-ink:light-dark(#7a5400,#f3d27a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+.top{position:relative;z-index:30;padding:14px max(4vw,16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:20px;letter-spacing:-.01em}
+.top p{margin:0;color:var(--muted);font-size:13px;flex-basis:100%}
+.types{display:flex;flex-wrap:wrap;gap:6px}
+.chipbtn{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500}
+.chipbtn[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--teal-ink)}
+.mode{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.mode button{border:0;background:var(--surface);color:var(--muted);padding:7px 14px;font-weight:600;font-size:13px}
+.mode button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100% - 96px)}
+.side{background:var(--side);color:#c9d6db;padding:20px 14px;font-size:14px}
+.side b{display:block;color:#fff;font-size:17px;margin:0 8px 18px}
+.side span{display:block;padding:9px 10px;border-radius:9px;margin-bottom:2px}
+.side span.on{background:#1594a8;color:#fff;font-weight:600}
+.side span.off{opacity:.45;cursor:default}
+.side small{display:block;margin:16px 10px 6px;font-size:11px;letter-spacing:.06em;color:#7d939b}
+.main{padding:24px max(3vw,16px)}
+.main h2{margin:0;font-size:26px;letter-spacing:-.02em}
+.main .lede{margin:2px 0 18px;color:var(--muted)}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px 18px 10px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:12px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 8px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+.view{border:1px solid var(--teal);color:var(--teal);background:transparent;border-radius:8px;padding:6px 14px;font-weight:600;font-size:13px}
+.hint{margin:14px 2px 0;font-size:13px;color:var(--muted)}
+/* ---- floating panel (after) ---- */
+.dim{position:fixed;inset:0;top:var(--topH,0px);background:rgba(10,22,26,.5);display:flex;align-items:center;justify-content:center;padding:24px;z-index:20}
+.fp{width:min(1180px,100%);height:min(780px,100%);background:var(--surface);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden}
+.fh{display:flex;gap:14px;align-items:flex-start;padding:18px 22px;border-bottom:1px solid var(--line)}
+.av{flex:none;width:50px;height:50px;border-radius:50%;background:var(--teal-soft);color:var(--teal);font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center}
+.ft{flex:1}
+.ft h3{margin:0;font-size:20px;letter-spacing:-.01em}
+.ft .sub{font-size:13px;color:var(--muted)}
+.pill{display:inline-block;margin-left:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--teal-soft);color:var(--teal)}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.facts i{font-style:normal;font-size:12px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:3px 9px;color:var(--muted);white-space:nowrap}
+.facts i b{color:var(--ink);font-weight:600}
+.fa{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;padding:8px 14px;font-weight:600;font-size:13px;white-space:nowrap}
+.btn.p{background:var(--teal);border-color:var(--teal);color:var(--teal-ink)}
+.x{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:9px;width:38px;height:38px;font-size:20px;line-height:1}
+.fb{flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;padding:18px 22px;overflow:auto;overscroll-behavior:contain}
+.fb>.cards{flex:none}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.card{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card h4{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:600}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
+.kv:last-child{border:0}
+.kv span{color:var(--muted)}
+.kv span{flex:1 1 50%}
+.kv b{flex:0 1 auto;font-weight:600;text-align:right;overflow-wrap:normal}
+.lists{flex:1;min-height:170px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line);overflow-x:auto;background:var(--soft)}
+.tab{border:0;background:none;color:var(--muted);font-weight:600;font-size:13px;padding:11px 12px;border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--teal);border-bottom-color:var(--teal)}
+.tab em{font-style:normal;font-size:11px;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--line);color:var(--ink)}
+.tab[aria-selected=true] em{background:var(--teal-soft);color:var(--teal)}
+.listhead{padding:10px 14px;font-size:12px;font-weight:600;color:var(--muted);border-bottom:1px solid var(--line);background:var(--soft)}
+.tbody{flex:1;overflow:auto;padding:2px 14px 10px}
+.tbody td,.tbody th{font-size:13px;padding:9px 8px}
+.empty{color:var(--muted);font-size:13px;padding:18px 4px}
+.note{white-space:pre-line;font-size:14px;padding:12px 4px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:10px;font-size:13px;z-index:40}
+.card.wide{grid-column:span 2}
+.card.wide .rows{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}
+.pill.red{background:light-dark(#fde7e7,#3a1a1a);color:light-dark(#b42318,#ff9b8f)}
+.pill.amber{background:var(--amber);color:var(--amber-ink)}
+.ids{display:flex;gap:10px;margin-top:4px}
+.idc{flex:1;aspect-ratio:1.58;border-radius:10px;border:1px solid var(--line);background:linear-gradient(135deg,light-dark(#e3f0f2,#1f3238),light-dark(#cfe4e8,#284047));display:flex;flex-direction:column;justify-content:space-between;padding:8px 10px;font-size:11px;color:var(--muted)}
+.idc i{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:4px;width:70%}
+.idc i+i{width:45%}
+.fp .scroll{flex:1;overflow:auto;padding:16px 22px 30px}
+.fp .scroll h5{margin:18px 0 6px;font-size:12px;color:var(--muted)}
+#portals{margin-left:0}
+.av.ph{position:relative;width:68px;height:68px;padding:0;border:2px solid var(--surface);box-shadow:0 0 0 2px var(--teal);overflow:visible;cursor:pointer;background:var(--teal-soft)}
+.av.ph svg{width:100%;height:100%;border-radius:50%;display:block}
+.av.ph .cam{position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:var(--teal);color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid var(--surface)}
+.av.ph:hover,.av.ph:focus-visible{box-shadow:0 0 0 4px var(--teal);outline:none}
+.av.ph.none{box-shadow:0 0 0 2px var(--line);border-style:dashed}
+.pvdim{position:fixed;inset:0;z-index:45;background:rgba(10,22,26,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.pv{width:min(860px,100%);max-height:100%;overflow:auto;background:var(--surface);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.pvh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line)}
+.pvh{position:relative;padding-right:66px!important}
+.pvh .x{position:absolute;right:16px;top:12px}
+.pvh h3{margin:0;font-size:18px}
+.seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;color:var(--muted)}
+.seg button{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:999px;padding:4px 10px;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.pvb{display:grid;grid-template-columns:260px minmax(0,1fr);gap:22px;padding:20px}
+.big{aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:var(--teal-soft);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+.big svg{width:100%;height:100%;display:block}
+.big.none{flex-direction:column;gap:8px;color:var(--muted);font-size:13px;text-align:center;padding:16px;border-style:dashed}
+.big.none b{font-size:42px;color:var(--teal)}
+.cap{font-size:12.5px;color:var(--muted);margin:8px 2px 10px}
+.pvb .card{margin-bottom:12px}
+.idgone{background:var(--soft);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--muted)}
+.how{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.how li{margin:4px 0}
+.pvnote{font-size:12.5px;color:var(--muted);margin:0}
+@media(max-width:600px){.pvdim{padding:0}.pv{border-radius:0;height:100%}.pvb{grid-template-columns:1fr}.big{max-width:220px;margin:0 auto}}
+.flow{display:grid;gap:16px}
+.fcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.fcard h3{margin:0 0 4px;font-size:18px}
+.fcard .muted{color:var(--muted);font-size:13px;margin:0 0 14px}
+.stepbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.stepbar span{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);color:var(--muted)}
+.stepbar span.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.stepbar span.done{background:var(--teal-soft);color:var(--teal);border-color:transparent}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.shot{aspect-ratio:1;max-width:260px;border-radius:16px;border:2px dashed var(--line);background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--muted);font-size:13px;overflow:hidden}
+.shot.has{border:2px solid var(--teal);padding:0}
+.shot svg{width:100%;height:100%;display:block}
+.rules{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted)}
+.rules li{margin:4px 0}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:10px 0}
+.chk input{width:18px;height:18px;margin-top:2px;accent-color:var(--teal)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.idcard{aspect-ratio:1.58;max-width:340px;border-radius:12px;background:linear-gradient(135deg,#e7f1ea,#cfe3d6);border:1px solid #b9d3c2;padding:12px;display:grid;grid-template-columns:34% 1fr;gap:10px;color:#24402f;font-size:11px}
+.idcard .pic{border-radius:6px;overflow:hidden;background:#cfe8e4}
+.idcard .pic svg{width:100%;height:100%;display:block}
+.idcard b{display:block;font-size:12px;margin-bottom:4px}
+.idcard i{display:block;height:6px;border-radius:3px;background:#a9c8b4;margin:6px 0;width:80%}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.cmp figure{margin:0}
+.cmp figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+.ok{background:var(--teal-soft);color:var(--teal);border-radius:10px;padding:10px 12px;font-size:13.5px;font-weight:600}
+.warnbox{background:light-dark(#fde7e7,#3a1a1a);color:light-dark(#b42318,#ff9b8f);border-radius:10px;padding:10px 12px;font-size:13.5px}
+.subtabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-4px 0 16px}
+.subtabs button{border:0;background:none;padding:10px 12px;font-weight:600;font-size:13px;color:var(--muted);border-bottom:3px solid transparent}
+.subtabs button[aria-pressed=true]{color:var(--teal);border-bottom-color:var(--teal)}
+.prof{display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;align-items:start}
+.pphoto{position:relative;width:180px;aspect-ratio:1;border-radius:50%;overflow:hidden;border:3px solid var(--teal-soft)}
+.pphoto svg{width:100%;height:100%;display:block}
+.pend{display:flex;gap:12px;align-items:center;background:var(--amber);color:var(--amber-ink);border-radius:12px;padding:10px 12px;font-size:13.5px}
+.pend .mini{width:52px;height:52px;border-radius:50%;overflow:hidden;flex:none}
+.pend .mini svg{width:100%;height:100%;display:block}
+@media(max-width:700px){.two,.cmp,.prof{grid-template-columns:1fr}.pphoto{margin:0 auto}}
+/* ---- side drawer (before) ---- */
+.dim.drawer{justify-content:flex-end;padding:0}
+.dr{width:min(460px,100%);height:100%;background:var(--surface);display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(0,0,0,.25)}
+.dr .fh{padding:16px 18px}
+.dr .scroll{flex:1;overflow:auto;padding:14px 18px 30px}
+.dr .card{margin-bottom:12px}
+.dr h5{margin:14px 0 6px;font-size:12px;color:var(--muted)}
+.scrollcue{padding:8px 18px;font-size:12px;background:var(--amber);color:var(--amber-ink);font-weight:600}
+@media(max-width:900px){.card.wide{grid-column:auto}.card.wide .rows{grid-template-columns:1fr}.app{grid-template-columns:1fr}.side{display:none}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.fa .btn{display:none}}
+@media(max-width:600px){.dim{padding:0}.fp{height:100%;border-radius:0}.cards{grid-template-columns:1fr}.mode{margin-left:0}.fh{padding:14px 16px}.fb{padding:14px 16px;overflow:auto}.lists{min-height:320px}}
+@media(max-width:600px){
+.dim{top:0;padding:0;z-index:35}
+.fp{height:100%;border-radius:0;display:block;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.fp .fh{position:sticky;top:0;z-index:2;background:var(--surface)}
+.facts{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}
+.facts i,.tab{flex:none}
+.fb{display:block;overflow:visible;padding:14px 16px 28px}
+.fb>.cards{margin-bottom:14px}
+.lists{min-height:0;flex:none}
+.tbody{flex:none;overflow-x:auto;overflow-y:hidden}
+.fp .scroll{overflow:visible}
+}
+</style>
+
+<header class="top">
+  <h1>View details: floating panel</h1>
+  <div class="mode" id="portals" role="group" aria-label="Portal"></div>
+  <div class="types" id="types" role="group" aria-label="Record type"></div>
+  <div class="mode" role="group" aria-label="Compare">
+    <button type="button" id="mBefore" aria-pressed="false">Before (today)</button>
+    <button type="button" id="mAfter" aria-pressed="true">After (proposed)</button>
+  </div>
+  <p>Pick a portal and a record, then click <b>View</b> on any row. Switch tabs inside the panel, and flip Before / After to compare it with today&rsquo;s drawer. Names and numbers are sample data; section names are taken from GabayMed.</p>
+</header>
+
+<div class="app">
+  <nav class="side" id="side" aria-label="Mock sidebar"></nav>
+  <main class="main">
+    <h2 id="pTitle"></h2>
+    <p class="lede" id="pLede"></p>
+    <div class="list"><table><thead id="lHead"></thead><tbody id="lBody"></tbody></table></div>
+    <p class="hint">Each View here opens the same sample record for this type.</p>
+    <div id="flow" class="flow" hidden></div>
+  </main>
+</div>
+
+<div id="layer"></div>
+
+<script>
+{
+const R={
+patient:{menu:'Patients',page:'Patient Records',lede:'Search, filter and report on every patient in the hospital.',cols:['Patient ID','Patient','Age','Classification','Status'],list:[['363','Sample Patient A','36','Regular','Active'],['362','Sample Patient B','28','Senior Citizen','Active'],['361','Sample Child C','6','Regular','Family member']],
+ av:'SA',name:'Sample Patient A',sub:'Patient #363',status:'Active',facts:[['Age','36'],['Sex','Male'],['Classification','Regular'],['PhilHealth','12-987654321-0'],['Phone','+639189753124']],actions:['Open in User Management'],
+ cards:[['Personal Information',[['Birthdate','Sep 12, 1990'],['Civil Status','Married'],['Blood Type','O+'],['Classification','Regular']]],['Contact',[['Email','patient.a@example.com'],['Address','Purok 1, Lumambayan, Pinamalayan'],['Emergency Contact','Maria A.'],['Emergency Number','+639171112222']]],['Medical Notes',[['Allergies','Penicillin'],['Current Medications','None']]]],
+ tabs:[['Appointment History',['Reference','Date & time','Doctor','Department','Status'],[['GM-2026-000123','Sep 20, 2026 6:14 PM','Dr. Birung','Internal Medicine','Completed'],['GM-2026-000118','Sep 7, 2026 9:00 AM','Dr. Birung','Internal Medicine','Completed'],['GM-2026-000101','Jul 9, 2026 8:30 AM','Dr. Reyes','Pediatrics','Cancelled']]],['Laboratory',['LR No.','Test','Ordered','Status'],[['LR-0012','Fasting Blood Sugar (FBS)','Sep 20, 2026','Results Ready']]],['Confinement History',['Admitted','Room','Doctor','Outcome'],[]],['Attending Doctors',['Doctor','Department','Visits'],[['Dr. Jefferson Birung','Internal Medicine','2'],['Dr. Jose Reyes','Pediatrics','1']]],['Family',['Patient ID','Name','Relationship','Age'],[]]]},
+doctor:{menu:'Doctors',page:'Doctor Records',lede:"Every doctor, including today's schedule.",cols:['Doctor','Department','Today','Status'],list:[['Dr. Jefferson Birung','Internal Medicine','On duty','Active'],['Dr. Jose Reyes','Pediatrics','Off today','Active']],
+ av:'JB',name:'Dr. Jefferson Birung',sub:'Doctor #6',status:'On duty',facts:[['Department','Internal Medicine'],['Today','8:00 AM – 5:00 PM'],['Booked today','5 of 12'],['License','0123456']],actions:['Open in Doctor Schedules'],
+ cards:[['Today',[['Schedule','8:00 AM – 5:00 PM'],['Slots','12'],['Booked','5']]],['Contact',[['Phone','+639170000006'],['Email','dr.birung@example.com'],['Room','OPD 3'],['Department','Internal Medicine']]],['Appointment Totals',[['All time','21'],['Completed','11'],['Cancelled','6'],['No-show','3'],['Upcoming','1']]]],
+ tabs:[["Today's Queue",['Time','Patient','Status'],[]],['Weekly Schedule',['Day','Hours','Slots'],[['Monday','8:00 AM – 12:00 PM','6'],['Monday','1:00 PM – 5:00 PM','6'],['Tuesday','8:00 AM – 12:00 PM','6'],['Tuesday','1:00 PM – 5:00 PM','6'],['Wednesday','8:00 AM – 12:00 PM','6'],['Wednesday','1:00 PM – 5:00 PM','6'],['Thursday','8:00 AM – 12:00 PM','6'],['Thursday','1:00 PM – 5:00 PM','6'],['Friday','8:00 AM – 12:00 PM','6'],['Friday','1:00 PM – 5:00 PM','6'],['Saturday','8:00 AM – 12:00 PM','6']]],['Schedule Exceptions',['Date','Change','Reason'],[]],['Confined Patients',['Admitted','Patient','Room','Status'],[['Dec 2, 2026','Sample Patient D','Ward 2, Bed 4','Stable']]]]},
+appointment:{menu:'Appointments',page:'Appointment Records',lede:'Every appointment in the hospital.',cols:['ID','Schedule','Patient','Department','Status'],list:[['33','Sep 21, 2026 10:00 AM','Sample Patient E','Internal Medicine','No-Show'],['30','Sep 20, 2026 6:14 PM','Sample Patient A','Internal Medicine','Completed']],
+ av:'SA',name:'Sample Patient A',sub:'Appointment #30 · GM-2026-000123',status:'Completed',facts:[['Date','Sep 20, 2026 6:14 PM'],['Doctor','Dr. Birung'],['Department','Internal Medicine'],['Booked by','Online']],actions:['Print slip'],
+ cards:[['Visit',[['Reference','GM-2026-000123'],['Date','Sep 20, 2026'],['Time','6:14 PM'],['Doctor','Dr. Birung'],['Department','Internal Medicine'],['Visit type','New'],['Booked by','Online'],['Status','Completed']]],['Patient',[['Name','Sample Patient A'],['Age','36'],['Sex','Male'],['Phone','+639189753124']]]],
+ tabs:[['Symptoms & Consultation',null,'Reported symptoms: fatigue, mild fever for 3 days.\n\nConsultation: viral syndrome. Advised rest and fluids; FBS requested.'],['Laboratory Orders',['Test','Ordered','Status'],[['Fasting Blood Sugar (FBS)','Sep 20, 2026','Results Ready']]],['Prescriptions',['Medicine','Dose','Qty'],[['Paracetamol 500 mg','1 tab every 6 hrs','10'],['Vitamin C 500 mg','1 tab daily','7']]],['Reschedule History',['From','To','By'],[]]]},
+lab:{menu:'Laboratory',page:'Laboratory Records',lede:'Every laboratory request in the hospital.',cols:['LR No.','Test','Patient','Status'],list:[['LR-0012','Fasting Blood Sugar (FBS)','Sample Patient A','Results Ready'],['LR-0011','Complete Blood Count','Sample Patient B','Results Ready']],
+ av:'LR',name:'Fasting Blood Sugar (FBS)',sub:'LR-0012',status:'Results Ready',facts:[['Patient','Sample Patient A'],['Ordered by','Dr. Birung'],['Ordered','Sep 20, 2026'],['Section','Clinical Chemistry']],actions:['Print result'],
+ cards:[['Request',[['LR No.','LR-0012'],['Test','FBS'],['Category','Blood chemistry'],['Section','Clinical Chemistry'],['Ordered','Sep 20, 2026'],['Status','Results Ready']]],['Patient',[['Name','Sample Patient A'],['Age','36'],['Sex','Male']]],['Ordered From',[['Source','Consultation'],['Doctor','Dr. Birung'],['Department','Internal Medicine'],['Visit','GM-2026-000123']]]],
+ tabs:[['Processing Timeline',['Step','When','By'],[['Ordered','Sep 20, 6:20 PM','Dr. Birung'],['Paid','Sep 20, 6:35 PM','Cashier'],['Specimen collected','Sep 20, 6:50 PM','Lab staff'],['Received in lab','Sep 20, 7:00 PM','Lab staff'],['In progress','Sep 20, 7:05 PM','Med tech'],['Result encoded','Sep 20, 7:40 PM','Med tech'],['Sent for verification','Sep 20, 7:41 PM','Med tech'],['Verified','Sep 20, 8:00 PM','Pathologist'],['Released','Sep 20, 8:02 PM','System'],['Patient notified','Sep 20, 8:02 PM','System'],['Viewed by doctor','Sep 21, 9:15 AM','Dr. Birung']]],['Other Tests From This Visit',['Test','Status'],[]],["Patient's Other Requests",['LR No.','Test','Status'],[['LR-0004','Urinalysis','Results Ready'],['LR-0002','CBC','Results Ready']]]]},
+medicine:{menu:'Medicine Stock',page:'Medicine Stock',lede:'Every medicine in the pharmacy.',cols:['Medicine','PCS left','Boxes left','Status'],list:[['Amoxicillin 500mg','432','4','In Stock'],['Paracetamol 500mg','40','—','Low Stock']],
+ av:'Rx',name:'Amoxicillin 500mg',sub:'Medicine #12',status:'In Stock',facts:[['PCS left','432'],['Boxes left','4'],['Reorder level','200'],['Nearest expiry','Mar 2027']],actions:['Open in Stock Batches'],
+ cards:[['Stock',[['PCS / Box','100'],['PCS left','432 (4 boxes + 32 PCS)'],['Reorder level','200'],['Status','In Stock']]],['Medicine',[['Generic name','Amoxicillin'],['Form','Capsule'],['Strength','500 mg'],['Barcode','4801234567890']]],['Current Price',[['Unit cost','₱2.50'],['Selling price','₱3.00'],['Updated','Nov 28, 2026']]]],
+ tabs:[['Batches',['Batch No.','Received','Expiry','PCS left','Source'],[['B-2026-031','Oct 2, 2026','Mar 2027','200','DOH'],['B-2026-044','Nov 5, 2026','Jun 2027','132','LGU'],['B-2026-050','Nov 20, 2026','Sep 2027','100','Donation'],['B-2026-012','Jul 1, 2026','Jan 2027','0','DOH']]],['Recent Stock Out',['Date','Stock Before','Units Out','Stock After','Reason','Staff'],[['Dec 3, 2026','446','−14','432','Prescription','Pharmacist A'],['Sep 7, 2026','—','−10','—','Discharge medication','Juan Rogers']]],['Restock Requests',['PR No.','Date','PCS','Status'],[['PR-2026-0009','Dec 1, 2026','500','Approved'],['PR-2026-0007','Nov 12, 2026','300','Received'],['PR-2026-0004','Oct 20, 2026','300','Received'],['PR-2026-0002','Sep 30, 2026','200','Received'],['PR-2026-0001','Sep 2, 2026','200','Received']]]]},
+batch:{menu:'Stock Batches',page:'Stock Batches',lede:'Every stock batch received, with funding source, expiry and units remaining.',cols:['Batch No.','Medicine','Expiry','PCS left'],list:[['B-2026-031','Amoxicillin 500mg','Mar 2027','200'],['B-2026-044','Amoxicillin 500mg','Jun 2027','132']],
+ av:'B',name:'Amoxicillin 500mg',sub:'Batch B-2026-031',status:'Active',facts:[['Expiry','Mar 2027'],['PCS left','200 of 500'],['Source','DOH'],['Received','Oct 2, 2026']],actions:['Open in Medicine Stock'],
+ cards:[['Batch',[['Batch No.','B-2026-031'],['Lot','LT-88213'],['Received','Oct 2, 2026'],['Expiry','Mar 2027'],['Source','DOH'],['Supplier','Sample Pharma Inc.'],['Received by','Staff A'],['Status','Active']]],['Quantities',[['Received','500'],['Issued','300'],['Left','200']]],['Cost',[['Unit cost','₱2.40'],['Total','₱1,200.00'],['Funding','DOH allocation']]],['Medicine',[['Generic','Amoxicillin'],['Form','Capsule'],['Strength','500 mg'],['PCS / Box','100']]]],
+ tabs:[['Other Batches of This Medicine',['Batch No.','Expiry','PCS left'],[['B-2026-044','Jun 2027','132'],['B-2026-050','Sep 2027','100'],['B-2026-012','Jan 2027','0']]]]},
+issued:{menu:'Stock Issued',page:'Stock Issued',lede:'Every unit of stock released from the pharmacy, and why.',cols:['Date','Medicine','PCS','Reason'],list:[['Dec 3, 2026','Allopurinol 100mg','30','Prescription'],['Dec 2, 2026','Amoxicillin 500mg','14','Prescription']],
+ av:'SI',name:'Allopurinol 100mg (Tablet)',sub:'Stock issue #5',status:'Prescription',facts:[['PCS','30'],['Date','Dec 3, 2026'],['Released by','Pharmacist'],['Batch','B-2026-019']],actions:['Open in Medicine Stock'],
+ cards:[['Issue',[['Date','Dec 3, 2026 10:12 AM'],['PCS','30'],['Reason','Prescription'],['Released by','Pharmacist'],['Counter','Pharmacy 1']]],['Destination',[['Patient','Sample Patient A'],['Reference','GM-2026-000140'],['Doctor','Dr. Birung'],['Department','Internal Medicine'],['Type','Outpatient'],['Slip','PS-0031']]],['Batch',[['Batch No.','B-2026-019'],['Expiry','Aug 2027'],['Left after','170'],['Source','LGU']]],['Medicine',[['Generic','Allopurinol'],['Form','Tablet'],['Strength','100 mg']]]],tabs:[]},
+restock:{menu:'Restock Requests',page:'Restock Requests',lede:'Purchase requests raised by inventory staff, and where each one stands.',cols:['PR No.','Date','Items','Status'],list:[['PR-2026-0001','Sep 2, 2026','11','Received'],['PR-2026-0002','Sep 30, 2026','4','Received']],
+ av:'PR',name:'PR-2026-0001',sub:'Restock request',status:'Received',facts:[['Items','11'],['Requested','Sep 2, 2026'],['Requested by','Staff A'],['Received','Sep 18, 2026']],actions:['Print request'],
+ cards:[['Request',[['PR No.','PR-2026-0001'],['Requested by','Staff A'],['Items','11'],['Priority','Normal'],['Status','Received']]],['Timeline',[['Requested','Sep 2, 2026'],['Approved','Sep 4, 2026'],['Ordered','Sep 6, 2026'],['Received','Sep 18, 2026']]]],
+ tabs:[['Requested Items',['Medicine','PCS','Received'],[['Amoxicillin 500mg','200','200'],['Paracetamol 500mg','500','500'],['Cetirizine 10mg','100','100'],['Losartan 50mg','300','300'],['Metformin 500mg','300','300'],['Amlodipine 5mg','300','300'],['Omeprazole 20mg','100','100'],['Salbutamol neb','50','50'],['ORS sachet','200','200'],['Mefenamic acid 500mg','200','200'],['Allopurinol 100mg','200','200']]]]}
+};
+R.patient.beforeModal=true;
+const ID_INFO={type:"Driver's License",number:'N04-12-345678',verified:'Oct 15, 2026 by Staff A',approved:'Oct 15, 2026',deleted:'Nov 14, 2026'};
+R.patient.photo=true;
+const pid=[['Sign-up ID','id']];
+const D={
+dpat:{menu:'Patient Records',page:'Patient Records',lede:'Look up any patient in the hospital (read-only).',cols:['Patient ID','Patient','Age','Classification','Status'],list:[['19','Sample Patient B','21','Regular','Active'],['17','Sample Patient C','24','Regular','Active']],beforeModal:true,
+ av:'SB',name:'Sample Patient B',sub:'Patient #19',status:'Active',facts:[['Age','21'],['Sex','Male'],['Classification','Regular'],['PhilHealth','12-555123456-7'],['Phone','+639924409516']],actions:[],
+ cards:[['Personal Information',[['Birthdate','May 17, 2005'],['Civil Status','Single'],['Blood Type','A+'],['Classification','Regular']]],['Contact',[['Email','patient.b@example.com'],['Address','Brgy. Zone 2, Pinamalayan'],['Emergency Contact','Ana B.'],['Emergency Number','+639175553333']]],['Medical Notes',[['Allergies','None'],['Current Medications','None']]],['Valid ID',pid,'id']],
+ tabs:[['Appointment History',['Reference','Date & time','Doctor','Status'],[['GM-2026-000122','Sep 20, 2026 5:44 PM','Dr. Birung','Cancelled'],['GM-2026-000109','Sep 7, 2026 9:30 AM','Dr. Birung','Completed'],['GM-2026-000090','Aug 30, 2026 2:00 PM','Dr. Reyes','Completed']]],['Laboratory',['LR No.','Test','Status'],[['LR-0009','Urinalysis','Results Ready']]],['Confinement History',['Admitted','Room','Outcome'],[['Aug 31, 2026','Ward 1, Bed 2','Recovered']]]]},
+dmine:{menu:'My Patients',page:'Appointment History: My Patients',lede:'Everyone who has had an appointment with you.',cols:['Patient','Visits','Last visit','Next appointment'],list:[['Sample Patient B','3','Sep 7, 2026','—'],['Sample Patient C','3','Sep 20, 2026','—']],beforeModal:true,
+ av:'SB',name:'Sample Patient B',sub:'Patient #19',status:'Active',facts:[['Age','21'],['Sex','Male'],['Classification','Regular'],['Visits with me','3'],['Last visit','Sep 7, 2026']],actions:['Open these visits in All Visits'],
+ cards:null,tabs:[['Visits With Me',['Reference','Date & time','Status'],[['GM-2026-000122','Sep 20, 2026 5:44 PM','Cancelled'],['GM-2026-000109','Sep 7, 2026 9:30 AM','Completed'],['GM-2026-000095','Sep 1, 2026 10:00 AM','Completed']]],['Laboratory',['LR No.','Test','Status'],[['LR-0009','Urinalysis','Results Ready']]],['Confinement History',['Admitted','Room','Outcome'],[]]]},
+dvisit:{menu:'All Visits',page:'Appointment History: All Visits',lede:'Every appointment booked with you.',cols:['ID','Schedule','Patient','Status'],list:[['33','Sep 21, 2026 10:00 AM','Sample Patient E','No-Show'],['30','Sep 20, 2026 6:14 PM','Sample Patient A','Completed']],
+ av:'SE',name:'Sample Patient E',sub:'Appointment #33 · Internal Medicine',status:'No-Show',tone:'amber',facts:[['Scheduled','Sep 21, 2026 10:00 AM'],['Visit type','Follow-up'],['Booked by','Walk-in'],['Classification','Regular']],actions:['Print slip'],
+ cards:[['Visit',[['Scheduled','Sep 21, 2026 10:00 AM'],['Ends','10:20 AM'],['Department','Internal Medicine'],['Doctor','Dr. Birung'],['Visit type','Follow-up'],['Booked by','Walk-in'],['Booked on','Sep 20, 2026'],['Time admitted','—']]],['Patient',[['Name','Sample Patient E'],['Patient ID','20'],['Phone','+639382639502'],['Classification','Regular']]]],
+ tabs:[['Symptoms & Consultation',null,'Reported symptoms: test entry for a next-day visit.\n\nConsultation: none (patient did not arrive).'],['Laboratory Orders',['Test','Status'],[]],['Prescriptions',['Medicine','Qty'],[]],['Reschedule History',['From','To','By'],[]]]}
+};
+D.dpat.cards=D.dpat.cards.filter(c=>c[2]!=='id');
+D.dpat.photo=true;D.dmine.photo=true;
+D.dmine.cards=D.dpat.cards;
+const PH={
+pmed:{menu:'Inventory View',page:'Inventory View',lede:'Every medicine in the pharmacy: stock, boxes left and nearest expiry.',cols:['Medicine','PCS left','Boxes left','Status'],list:[['Amoxicillin 500mg','432','4','In stock'],['Paracetamol 500mg','40','—','Low stock']],
+ av:'Rx',name:'Amoxicillin 500mg',sub:'500mg',status:'In stock',facts:[['On hand','432 PCS'],['Boxes left','4'],['Minimum level','200'],['Expiring in 30 days','0']],actions:['Open in Expiry Tracking'],
+ cards:[['Stock',[['On hand','432 PCS'],['Boxes left','4'],['Packaging','1 box = 100 PCS'],['Minimum level','200'],['Expired units still held','0'],['Units expiring within 30 days','0']]],['Medicine',[['Manufacturer','Sample Pharma Inc.'],['Strength','500 mg'],['Unit','PCS'],['Barcode','4801234567890'],['Added','Jun 2, 2026']]],['Current Price',[['Unit price','₱2.50'],['Selling price','₱3.00'],['Last updated','Nov 28, 2026']]]],
+ tabs:R.medicine.tabs},
+pbatch:{menu:'Expiry Tracking',page:'Expiry Tracking',lede:'Every batch by expiry date, with its funding source and units remaining.',cols:['Batch No.','Medicine','Expiry','PCS left'],list:[['BN-001-2027','Amoxicillin 500mg','Mar 15, 2027','200'],['BN-002-2027','Amoxicillin 500mg','Jun 30, 2027','132']],
+ av:'B',name:'Amoxicillin 500mg',sub:'BN-001-2027',status:'OK · 100 days left',facts:[['Expiry','Mar 15, 2027'],['Remaining','200 of 500'],['Funding','DOH'],['Received','Oct 2, 2026']],actions:['Open in Medicine Stock'],
+ cards:[['Batch',[['Received','Oct 2, 2026'],['Funding source','DOH'],['Brand','Amoxil'],['Lot number (manufacturer)','LT-88213'],['Expiry date','Mar 15, 2027'],['Expiry from','Box label'],['Recorded by','Staff A'],['Donor notes','—']]],['Quantities',[['Units received','500'],['Units remaining','200'],['Units used','300']]],['Cost',[['Unit price','₱2.40'],['Selling price','₱3.00'],['Batch value (remaining)','₱480.00']]],['Medicine',[['Medicine','Amoxicillin 500mg'],['Generic','Amoxicillin'],['Total stock on hand','432'],['Minimum level','200']]]],
+ tabs:[['Other Batches of This Medicine',['Batch No.','Expiry','PCS left'],[['BN-002-2027','Jun 30, 2027','132'],['BN-003-2027','Sep 30, 2027','100'],['BN-009-2026','Jan 10, 2027','0']]]]},
+pissued:{menu:'Stock Issued',page:'Stock Issued',lede:'Every unit released from the pharmacy, and why. Opened from Home, Reports, Consumption Report or Audit Trail.',cols:['Date','Medicine','PCS','Reason'],list:[['Sep 20, 2026','Allopurinol 100mg','10','Prescription'],['Sep 18, 2026','Amoxicillin 500mg','14','Prescription']],
+ av:'SI',name:'Allopurinol 100mg (Tablet)',sub:'Stock issue #7 · 10 PCS',status:'Sep 20, 2026',facts:[['Units','10'],['Reason','Prescription'],['Released by','Pharmacist'],['Batch','BN-019-2027']],actions:['Open in Medicine Stock'],
+ cards:[['Issue',[['Issued','Sep 20, 2026 6:40 PM'],['Units deducted','10'],['Boxes scanned','0'],['Released by','Pharmacist'],['Barcode','4800987654321']]],['Destination',[['Reason','Prescription'],['Patient','Sample Patient A'],['Prescribed by','Dr. Birung'],['Prescribed quantity','10'],['Instructions','1 tab daily'],['Prescription status','Released']]],['Batch',[['Batch number','BN-019-2027'],['Brand','Zyloric'],['Batch expiry','Aug 2027'],['Units left in batch','170']]],['Medicine',[['Medicine','Allopurinol 100mg'],['Generic','Allopurinol'],['Stock on hand now','310']]]],tabs:[]},
+pexp:{menu:'Expired Medicines',page:'Expired Medicines',lede:'Batches past their expiry date, and what was removed from stock.',cols:['Batch No.','Medicine','Expired','PCS'],list:[['STK-00002','Paracetamol 500mg','Nov 2, 2026','40'],['STK-00005','Cetirizine 10mg','Oct 15, 2026','12']],
+ av:'EX',name:'Paracetamol 500mg',sub:'STK-00002 · Expired',status:'Expired 33 days ago',tone:'red',facts:[['Quantity expired','40'],['Removed from stock','Yes'],['Expiry date','Nov 2, 2026'],['Funding','LGU']],actions:['Open in Medicine Stock'],
+ cards:[['Batch',[['Quantity expired','40'],['Removed from stock','Yes, Nov 3, 2026'],['Received','May 4, 2026'],['Funding source','LGU'],['Brand','Biogesic'],['Lot number (manufacturer)','LT-44120'],['Expiry date','Nov 2, 2026'],['Expiry from','Box label'],['Recorded by','Staff B'],['Donor notes','—']]],['Quantities',[['Units received','200'],['Units remaining','0'],['Units used','160']]],['Cost',[['Unit price','₱1.20'],['Selling price','₱1.50'],['Batch value (remaining)','₱0.00']]],['Medicine',[['Medicine','Paracetamol 500mg'],['Generic','Paracetamol'],['Total stock on hand','40'],['Minimum level','100']]]],
+ tabs:[['Other Batches of This Medicine',['Batch No.','Expiry','PCS left'],[]]]}
+};
+const PORTALS={
+ admin:{label:'Admin',brand:'Admin Portal',rec:R,groups:[['RECORDS',['patient','doctor','appointment','lab']],['INVENTORY',['medicine','batch','issued','restock']]]},
+ doctor:{label:'Doctor',brand:'Doctor Portal',rec:D,groups:[['PATIENT CARE',['dpat']],['APPOINTMENT HISTORY',['dmine','dvisit']]]},
+ pharmacist:{label:'Pharmacist',brand:'Pharmacist Portal',rec:PH,groups:[['INVENTORY',['pmed','pbatch','pexp','!Reorder Insights']],['OPENED FROM HOME / REPORTS',['pissued']]]}
+};
+PORTALS.flow={label:'Photo flow',brand:'Patient photo flow',flow:true,rec:{f1:{menu:'1 · Sign-up selfie',page:'Sign-up: your photo',lede:'Patient side. Step 3 of 4 of online registration.'},f2:{menu:'2 · ID Verification',page:'ID Verification',lede:'Front desk / admin side. Compare the selfie with the ID before approving.'},f3:{menu:'3 · My Profile',page:'My Profile',lede:'Patient side. Changing the photo later needs staff review.'}},groups:[['STEP 1 · PATIENT',['f1']],['STEP 2 · STAFF',['f2']],['STEP 3 · PATIENT',['f3']]]};
+const FS={selfie:false,consent:false,sent:false,match:false,info:false,decided:'',tab:'new',change:'',prof:'approved'};
+let portal='admin',cur='patient',mode='after',tabIx=0,lastFocus=null,photoState='kept',photoOpen=false;
+const rec=()=>PORTALS[portal].rec[cur];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const table=(cols,rows)=>rows.length?'<table><thead><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<p class="empty">Nothing on record.</p>';
+const tabBody=t=>t[1]===null?'<p class="note">'+esc(t[2])+'</p>':table(t[1],t[2]);
+const count=t=>t[1]===null?'':t[2].length;
+const card=c=>c[2]==='id'
+  ?'<div class="card"><h4>'+esc(c[0])+'</h4><div class="ids"><div class="idc">Front<span><i></i><i></i></span></div><div class="idc">Back<span><i></i><i></i></span></div></div></div>'
+  :'<div class="card'+(c[1].length>6?' wide':'')+'"><h4>'+esc(c[0])+'</h4><div class="rows">'+c[1].map(r=>'<div class="kv"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>').join('')+'</div></div>';
+const units=cards=>Math.min(5,cards.reduce((n,c)=>n+(c[2]!=='id'&&c[1].length>6?2:1),0));
+function face(v){
+  const shirt=v===2?'#7a4e9b':'#2f6f8f',hair=v===2?'#5a3b2a':'#2b2320';
+  return '<svg viewBox="0 0 100 125" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="125" fill="#cfe8e4"/><circle cx="50" cy="55" r="34" fill="#bfe0db"/>'
+   +'<path d="M14 125c2-24 17-36 36-36s34 12 36 36z" fill="'+shirt+'"/><path d="M40 84h20v12c0 6-20 6-20 0z" fill="#c98b62"/>'
+   +'<ellipse cx="50" cy="58" rx="20" ry="24" fill="#d99a6c"/><path d="M29 54c0-18 9-28 21-28s22 9 21 27c-4-7-10-11-15-12-7 6-18 9-27 13z" fill="'+hair+'"/>'
+   +'<circle cx="42.5" cy="60" r="2.2" fill="#2b2320"/><circle cx="57.5" cy="60" r="2.2" fill="#2b2320"/><path d="M44 71c4 3 8 3 12 0" stroke="#8a4f34" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+}
+function avatar(d,isFloat){
+  if(!(d.photo&&isFloat))return '<div class="av">'+esc(d.av)+'</div>';
+  return photoState==='none'
+    ?'<button type="button" class="av ph none" data-photo aria-label="No photo yet. Open patient photo and ID">'+esc(d.av)+'<span class="cam" aria-hidden="true">+</span></button>'
+    :'<button type="button" class="av ph" data-photo aria-label="Open patient photo and ID">'+face()+'<span class="cam" aria-hidden="true">&#8599;</span></button>';
+}
+function renderPhoto(){
+  const d=rec(),none=photoState==='none',recent=photoState==='recent';
+  const canEdit=portal!=='doctor';
+  const states=[['kept','Photo · ID scan deleted'],['recent','Photo · ID scan still kept'],['none','No photo yet']];
+  const html='<div class="pvdim" data-pdim><div class="pv" role="dialog" aria-modal="true" aria-labelledby="pvT">'
+   +'<div class="pvh"><h3 id="pvT">Patient photo &amp; ID</h3><div class="seg">Sample:'+states.map(st=>'<button type="button" data-pstate="'+st[0]+'" aria-pressed="'+(st[0]===photoState)+'">'+st[1]+'</button>').join('')+'</div><button type="button" class="x" data-pclose aria-label="Close photo">&times;</button></div>'
+   +'<div class="pvb"><div>'
+   +(none?'<div class="big none"><b>'+esc(d.av)+'</b>No photo on file yet.</div>':'<div class="big">'+face()+'</div>')
+   +'<p class="cap">'+(none?'Added at the patient&rsquo;s next visit by the front desk.':'Profile photo since '+ID_INFO.approved+' · taken at ID approval by Staff A. Kept with the account.')+'</p>'
+   +(canEdit?'<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn p" data-act>'+(none?'Take photo':'Replace photo')+'</button>'+(none?'':'<button type="button" class="btn" data-act>Remove</button>')+'</div>'
+            :'<p class="pvnote">Doctors can view the photo. Only front-desk staff and the admin can change it.</p>')
+   +'</div><div>'
+   +'<div class="card"><h4>'+esc(d.name)+'</h4><div class="rows"><div class="kv"><span>Patient</span><b>'+esc(d.sub)+'</b></div><div class="kv"><span>Age · Sex</span><b>'+esc((d.facts[0]||['',''])[1])+' · '+esc((d.facts[1]||['',''])[1])+'</b></div></div></div>'
+   +'<div class="card"><h4>Sign-up ID</h4><div class="rows"><div class="kv"><span>ID type</span><b>'+esc(ID_INFO.type)+'</b></div><div class="kv"><span>ID number</span><b>'+esc(ID_INFO.number)+'</b></div><div class="kv"><span>Verified</span><b>'+esc(ID_INFO.verified)+'</b></div></div>'
+   +(recent?'<div class="ids"><div class="idc">Front<span><i></i><i></i></span></div><div class="idc">Back<span><i></i><i></i></span></div></div><p class="cap">ID scan kept until '+ID_INFO.deleted+' (30 days after approval), then deleted. The profile photo stays.</p>'
+           :'<div class="idgone">ID scan deleted '+ID_INFO.deleted+', 30 days after approval (Data Privacy Act). The details above and the profile photo stay.</div>')
+   +'</div>'
+   +'<div class="card"><h4>Where the photo comes from</h4><ol class="how"><li>Online sign-up: when staff approve the ID, they crop the face from it (or take a new photo). That becomes the profile photo.</li><li>Walk-in: the front desk takes a photo with the webcam at registration.</li><li>Patients from before this change: added at their next visit.</li></ol></div>'
+   +'</div></div></div></div>';
+  const old=$('layer').querySelector('[data-pdim]');if(old)old.remove();
+  $('layer').insertAdjacentHTML('beforeend',html);
+  const c=$('layer').querySelector('[data-pclose]');if(c)c.focus();
+}
+function closePhoto(){const o=$('layer').querySelector('[data-pdim]');if(o)o.remove();photoOpen=false;const a=$('layer').querySelector('[data-photo]');if(a)a.focus();}
+function head(d,isFloat){
+  return '<div class="fh">'+avatar(d,isFloat)+'<div class="ft"><h3 id="dlgT">'+esc(d.name)+'</h3><div class="sub">'+esc(d.sub)+'<span class="pill'+(d.tone?' '+d.tone:'')+'">'+esc(d.status)+'</span></div>'
+   +(isFloat?'<div class="facts">'+d.facts.map(f=>'<i>'+esc(f[0])+' <b>'+esc(f[1])+'</b></i>').join('')+'</div>':'')+'</div>'
+   +'<div class="fa">'+(isFloat?d.actions.map(a=>'<button type="button" class="btn" data-act>'+esc(a)+'</button>').join('')+'<button type="button" class="btn p" data-act>Print</button>':'')+'<button type="button" class="x" data-close aria-label="Close">&times;</button></div></div>';
+}
+function stepbar(at){const st=['Account','Your details','Your photo','Valid ID'];return '<div class="stepbar">'+st.map((t,i)=>'<span class="'+(i<at?'done':i===at?'on':'')+'">'+(i+1)+'. '+t+'</span>').join('')+'</div>';}
+function idCard(){return '<div class="idcard" aria-label="Sample driver&rsquo;s license"><div class="pic">'+face()+'</div><div><b>DRIVER&rsquo;S LICENSE</b>SAMPLE PATIENT B<br>N04-12-345678<br>Born 17 MAY 2005<i></i><i style="width:55%"></i></div></div>';}
+function renderFlow(){
+  const f=$('flow');let h='';
+  if(cur==='f1'){
+    h='<div class="fcard">'+stepbar(2)+'<h3>Take a photo of your face</h3><p class="muted">This becomes your profile photo after the hospital checks it against your ID. It helps doctors and staff recognise you.</p>'
+     +'<div class="two"><div><div class="shot'+(FS.selfie?' has':'')+'">'+(FS.selfie?face(2):'<span style="font-size:34px">&#128247;</span>No photo yet')+'</div>'
+     +'<div class="row"><button type="button" class="btn p" data-f="snap">'+(FS.selfie?'Retake photo':'Open camera')+'</button><button type="button" class="btn" data-f="snap">Upload a file</button></div></div>'
+     +'<div><b style="font-size:14px">Photo rules</b><ul class="rules"><li>Your whole face, looking at the camera</li><li>No sunglasses, mask, cap or filters</li><li>Plain, bright background</li><li>JPG or PNG, up to 5 MB; cropped to a square</li></ul>'
+     +'<label class="chk"><input type="checkbox" data-f="consent"'+(FS.consent?' checked':'')+'> I agree that my photo is kept with my hospital record so staff can identify me (Data Privacy Act of 2012).</label>'
+     +(FS.sent?'<div class="ok">Sent. Next: upload your valid ID. Your photo is checked together with it.</div>':'<div class="row"><button type="button" class="btn" data-f="back">Back</button><button type="button" class="btn p" data-f="next"'+(FS.selfie&&FS.consent?'':' disabled')+'>Continue to Valid ID</button></div>')
+     +'</div></div></div>';
+  }else if(cur==='f2'){
+    const tabs='<div class="subtabs"><button type="button" data-f="tab-new" aria-pressed="'+(FS.tab==='new')+'">New sign-ups (1)</button><button type="button" data-f="tab-chg" aria-pressed="'+(FS.tab==='chg')+'">Photo changes (1)</button></div>';
+    if(FS.tab==='new'){
+      h='<div class="fcard">'+tabs+'<h3>REG-2026-0014 · Sample Patient B</h3><p class="muted">Signed up Dec 5, 2026 9:12 AM · email verified</p>'
+       +'<div class="cmp"><figure>'+idCard()+'<figcaption>Driver&rsquo;s License (front). Deleted 30 days after your decision.</figcaption></figure><figure><div class="shot has" style="max-width:220px">'+face(2)+'</div><figcaption>Selfie. Kept as the profile photo if approved.</figcaption></figure></div>'
+       +(FS.decided==='ok'?'<div class="ok" style="margin-top:14px">Approved. The account is created and the selfie is now the profile photo.</div>':FS.decided==='no'?'<div class="warnbox" style="margin-top:14px">Rejected: "Photo does not match the ID." The patient is asked to sign up again with a clear photo.</div>'
+       :'<label class="chk"><input type="checkbox" data-f="match"'+(FS.match?' checked':'')+'> The selfie shows the same person as the ID photo</label><label class="chk"><input type="checkbox" data-f="info"'+(FS.info?' checked':'')+'> Name and birthdate on the ID match the form</label>'
+         +'<div class="row"><button type="button" class="btn" data-f="reject">Reject: photo does not match</button><button type="button" class="btn p" data-f="approve"'+(FS.match&&FS.info?'':' disabled')+'>Approve account</button></div>')
+       +'</div>';
+    }else{
+      h='<div class="fcard">'+tabs+'<h3>Sample Patient A · Patient #363</h3><p class="muted">Asked to change their profile photo on Dec 4, 2026</p>'
+       +'<div class="cmp"><figure><div class="shot has" style="max-width:200px">'+face()+'</div><figcaption>Current photo (since Oct 15, 2026)</figcaption></figure><figure><div class="shot has" style="max-width:200px;border-color:#d9a400">'+face(2)+'</div><figcaption>New photo (pending)</figcaption></figure></div>'
+       +(FS.change==='ok'?'<div class="ok" style="margin-top:14px">Approved. The new photo replaces the old one everywhere.</div>':FS.change==='no'?'<div class="warnbox" style="margin-top:14px">Rejected: "Face not clear." The current photo stays; the patient sees the reason.</div>'
+       :'<p class="muted" style="margin-top:12px">Check it against the patient in person at their next visit, or against the ID while it is still on file.</p><div class="row"><button type="button" class="btn" data-f="chg-no">Reject: face not clear</button><button type="button" class="btn p" data-f="chg-ok">Approve new photo</button></div>')
+       +'</div>';
+    }
+  }else{
+    const pend=FS.prof==='pending',rej=FS.prof==='rejected';
+    h='<div class="fcard"><div class="seg" style="margin-bottom:14px">Sample:'+[['approved','Photo approved'],['pending','Change pending'],['rejected','Change rejected']].map(x=>'<button type="button" data-f="prof-'+x[0]+'" aria-pressed="'+(FS.prof===x[0])+'">'+x[1]+'</button>').join('')+'</div>'
+     +'<div class="prof"><div><div class="pphoto">'+face()+'</div><div class="row"><button type="button" class="btn p" data-f="prof-pending"'+(pend?' disabled':'')+'>Change photo</button></div></div>'
+     +'<div><h3>Sample Patient A</h3><p class="muted">Patient #363 · Regular · +639189753124</p>'
+     +(pend?'<div class="pend"><div class="mini">'+face(2)+'</div><div><b>New photo waiting for review.</b><br>Your current photo stays until the front desk approves it, usually at your next visit. <button type="button" class="btn" style="margin-top:6px" data-f="prof-approved">Cancel request</button></div></div>'
+      :rej?'<div class="warnbox">Your new photo was not approved: "Face not clear." Please upload a photo that follows the rules. Your current photo is unchanged.</div>'
+      :'<div class="ok">Your photo is verified. Doctors and staff see it on your record.</div>')
+     +'<ul class="rules" style="margin-top:12px"><li>Only you, front-desk staff and the admin can change this photo.</li><li>Doctors can see it when they open your record.</li></ul></div></div></div>';
+  }
+  f.innerHTML=h;
+}
+function renderPage(){
+  const P=PORTALS[portal],d=rec(),ks=P.groups.flatMap(g=>g[1]).filter(k=>k[0]!=='!');
+  $('portals').innerHTML=Object.keys(PORTALS).map(k=>'<button type="button" data-portal="'+k+'" aria-pressed="'+(k===portal)+'">'+esc(PORTALS[k].label)+'</button>').join('');
+  $('types').innerHTML=ks.map(k=>'<button type="button" class="chipbtn" data-type="'+k+'" aria-pressed="'+(k===cur)+'">'+esc(P.rec[k].menu)+'</button>').join('');
+  $('side').innerHTML='<b>'+esc(P.brand)+'</b>'+P.groups.map(g=>'<small>'+esc(g[0])+'</small>'+g[1].map(k=>k[0]==='!'?'<span class="off" title="No View button on this page">'+esc(k.slice(1))+'</span>':'<span data-k="'+k+'" class="'+(k===cur?'on':'')+'">'+esc(P.rec[k].menu)+'</span>').join('')).join('');
+  $('pTitle').textContent=d.page;$('pLede').textContent=d.lede;
+  const isFlow=!!P.flow;document.querySelector('.list').hidden=isFlow;document.querySelector('.hint').hidden=isFlow;$('flow').hidden=!isFlow;
+  document.querySelector('.mode:not(#portals)').style.visibility=isFlow?'hidden':'';
+  if(isFlow){renderFlow();return;}
+  $('lHead').innerHTML='<tr>'+d.cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'<th></th></tr>';
+  $('lBody').innerHTML=d.list.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'<td><button type="button" class="view" data-view>View</button></td></tr>').join('');
+}
+function renderPanel(){
+  const d=rec();
+  if(mode==='after'){
+    const lists=d.tabs.length===0?'':d.tabs.length===1
+      ?'<div class="lists"><div class="listhead">'+esc(d.tabs[0][0])+' · '+count(d.tabs[0])+'</div><div class="tbody">'+tabBody(d.tabs[0])+'</div></div>'
+      :'<div class="lists"><div class="tabs" role="tablist">'+d.tabs.map((t,i)=>'<button type="button" class="tab" role="tab" data-tab="'+i+'" aria-selected="'+(i===tabIx)+'">'+esc(t[0])+(count(t)!==''?'<em>'+count(t)+'</em>':'')+'</button>').join('')+'</div><div class="tbody" role="tabpanel">'+tabBody(d.tabs[tabIx])+'</div></div>';
+    $('layer').innerHTML='<div class="dim" data-dim><div class="fp" role="dialog" aria-modal="true" aria-labelledby="dlgT">'+head(d,true)+'<div class="fb"><div class="cards" style="--n:'+units(d.cards)+'">'+d.cards.map(card).join('')+'</div>'+lists+'</div></div></div>';
+  }else if(d.beforeModal){
+    $('layer').innerHTML='<div class="dim" data-dim><div class="fp" role="dialog" aria-modal="true" aria-labelledby="dlgT">'+head(d,false)
+      +'<div class="scrollcue">Today: the pop-up scrolls as one long page. The history tabs sit at the bottom, under every section.</div>'
+      +'<div class="scroll"><div class="cards" style="--n:3">'+d.cards.map(card).join('')+'</div>'+d.tabs.map(t=>'<h5>'+esc(t[0])+' ('+count(t)+')</h5>'+tabBody(t)).join('')+'</div></div></div>';
+  }else{
+    $('layer').innerHTML='<div class="dim drawer" data-dim><aside class="dr" role="dialog" aria-modal="true" aria-labelledby="dlgT">'+head(d,false)
+      +'<div class="scrollcue">Today: one long column. Scroll to reach '+(d.tabs.length?esc(d.tabs[d.tabs.length-1][0]):'the last section')+'.</div>'
+      +'<div class="scroll">'+d.cards.map(card).join('')+d.tabs.map(t=>'<h5>'+esc(t[0])+'</h5>'+tabBody(t)).join('')+'</div></aside></div>';
+  }
+}
+function open(){lastFocus=document.activeElement;tabIx=0;document.body.style.overflow='hidden';renderPanel();const x=$('layer').querySelector('[data-close]');if(x)x.focus();}
+function close(){$('layer').innerHTML='';document.body.style.overflow='';if(lastFocus&&lastFocus.focus)lastFocus.focus();}
+function toast(t){const n=document.createElement('div');n.className='toast';n.textContent=t;document.body.appendChild(n);setTimeout(()=>n.remove(),2200);}
+function setMode(m){mode=m;$('mBefore').setAttribute('aria-pressed',m==='before');$('mAfter').setAttribute('aria-pressed',m==='after');if($('layer').innerHTML)renderPanel();}
+document.addEventListener('click',e=>{
+  const pt=e.target.closest('[data-portal]');if(pt){portal=pt.dataset.portal;cur=PORTALS[portal].groups[0][1][0];close();renderPage();topH();return;}
+  const t=e.target.closest('[data-type]');if(t){cur=t.dataset.type;close();renderPage();return;}
+  const s=e.target.closest('.side span[data-k]');if(s){cur=s.dataset.k;close();renderPage();return;}
+  const fb=e.target.closest('[data-f]');if(fb&&fb.tagName!=='INPUT'){const a=fb.dataset.f;
+    if(a==='snap')FS.selfie=true;else if(a==='next')FS.sent=true;else if(a==='back')toast('Prototype only: goes back to Your details.');
+    else if(a==='approve')FS.decided='ok';else if(a==='reject')FS.decided='no';else if(a==='tab-new')FS.tab='new';else if(a==='tab-chg')FS.tab='chg';
+    else if(a==='chg-ok')FS.change='ok';else if(a==='chg-no')FS.change='no';else if(a.indexOf('prof-')===0)FS.prof=a.slice(5);
+    renderFlow();return;}
+  if(e.target.closest('[data-view]')){open();return;}
+  if(e.target.closest('[data-photo]')){photoOpen=true;renderPhoto();return;}
+  const ps=e.target.closest('[data-pstate]');if(ps){photoState=ps.dataset.pstate;renderPanel();renderPhoto();return;}
+  if(e.target.closest('[data-pclose]')||e.target.matches('[data-pdim]')){closePhoto();return;}
+  const tb=e.target.closest('[data-tab]');if(tb){tabIx=+tb.dataset.tab;renderPanel();const n=$('layer').querySelector('[data-tab="'+tabIx+'"]');if(n)n.focus();return;}
+  if(e.target.closest('[data-close]')||e.target.matches('[data-dim]')){close();return;}
+  if(e.target.closest('[data-act]')){toast('Prototype only: in the real panel this button works.');}
+});
+document.addEventListener('change',e=>{const c=e.target.closest('input[data-f]');if(!c)return;FS[c.dataset.f]=c.checked;renderFlow();});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('layer').querySelector('[data-pdim]')){closePhoto();return;}if($('layer').innerHTML)close();});
+$('mBefore').onclick=()=>setMode('before');$('mAfter').onclick=()=>setMode('after');
+function topH(){document.documentElement.style.setProperty('--topH',document.querySelector('.top').offsetHeight+'px');}
+addEventListener('resize',topH);
+renderPage();topH();open();
+}
+</script>

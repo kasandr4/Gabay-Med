@@ -14,6 +14,37 @@
 
 session_start();
 
+// Server-side safety net for every form (2026-10-17, panel revision: "check
+// all the input restrictions"): no single field may send more than 20,000
+// characters - far more than any real field needs (the longest typed fields
+// are 5,000), so anything bigger is a tampered request. The few fields that
+// carry a whole form as JSON ('payload', 'items' - e.g. a delivery with many
+// lines) may be up to 1,000,000. Each page still checks its own fields'
+// exact limits.
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $gmTooLong = false;
+    foreach ($_POST as $gmKey => $gmVal) {
+        $gmLimit = in_array($gmKey, ['payload', 'items'], true) ? 1000000 : 20000;
+        if (is_array($gmVal)) {
+            array_walk_recursive($gmVal, function ($v) use (&$gmTooLong, $gmLimit) {
+                if (is_string($v) && strlen($v) > $gmLimit) {
+                    $gmTooLong = true;
+                }
+            });
+        } elseif (is_string($gmVal) && strlen($gmVal) > $gmLimit) {
+            $gmTooLong = true;
+        }
+    }
+    unset($gmKey, $gmVal, $gmLimit);
+    if ($gmTooLong) {
+        http_response_code(413);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'ok' => false, 'error' => 'One of the fields is far too long. Please shorten it and try again.']);
+        exit;
+    }
+    unset($gmTooLong);
+}
+
 /**
  * Builds a working relative path back to the project root's login.php,
  * regardless of how deep the calling script lives (e.g. 'patient/dashboard.php'
@@ -86,6 +117,32 @@ function require_role($allowed_role)
         header("Location: " . login_redirect_path());
         exit;
     }
+
+    require_password_changed();
+}
+
+/**
+ * Forced password change (2026-12-05, sql/must_change_password_2026-12-05.sql).
+ * An account given a temporary password by an admin (Add User / Reset
+ * Password) signs in with $_SESSION['must_change_password'] set by
+ * login.php. Until change-password.php saves a new password and clears it,
+ * every page that calls require_role() sends the user there, and JSON
+ * endpoints answer 403 - so the temporary password can't be used for
+ * anything else. change-password.php itself doesn't call require_role().
+ */
+function require_password_changed()
+{
+    if (empty($_SESSION['must_change_password'])) {
+        return;
+    }
+    if (is_json_action_endpoint()) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Please set a new password first.']);
+        exit;
+    }
+    header('Location: ' . substr(login_redirect_path(), 0, -strlen('login.php')) . 'change-password.php');
+    exit;
 }
 
 /**

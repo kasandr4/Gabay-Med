@@ -13,6 +13,8 @@ require_once '../includes/csrf.php';
 require_once '../includes/audit_log.php';
 require_once '../includes/excel_helper.php';
 require_once '../includes/xlsx_helper.php';
+require_once '../includes/notifications.php';
+require_once '../includes/doc_numbers.php';
 
 $pharmacistId = (int) $_SESSION['user_id'];
 
@@ -109,7 +111,7 @@ if ($action === 'parse_upload') {
             $warnings[] = "Row {$lineNo}: missing medicine name, skipped";
             continue;
         }
-        if ($qty <= 0) {
+        if ($qty <= 0 || $qty > 9999999) { // 1 - 9,999,999 (2026-10-17)
             $warnings[] = "Row {$lineNo}: invalid quantity, skipped";
             continue;
         }
@@ -130,7 +132,7 @@ if ($action === 'parse_upload') {
         $price = '';
         if ($priceInput !== '') {
             $parsedPrice = filter_var($priceInput, FILTER_VALIDATE_FLOAT);
-            if ($parsedPrice === false || $parsedPrice < 0) {
+            if ($parsedPrice === false || $parsedPrice < 0 || $parsedPrice > 99999999.99) {
                 $warnings[] = "Row {$lineNo}: invalid unit price, left blank";
             } else {
                 $price = $parsedPrice;
@@ -157,25 +159,16 @@ if ($action === 'parse_upload') {
     respond(['success' => true, 'items' => $items, 'warnings' => $warnings]);
 }
 
+// REMOVED (2026-10-16, panel revisions): purchase requests can't be
+// cancelled any more - the Cancel button, pop-up and Cancelled tab were
+// taken off Purchase Requests earlier, and now the server refuses it too,
+// so an old page or a hand-made request can't still cancel one.
 if ($action === 'cancel') {
-    $prId = (int) ($body['pr_id'] ?? 0);
-    if ($prId <= 0) {
-        respond(['success' => false, 'error' => 'Missing purchase request.'], 422);
-    }
-    $stmt = $conn->prepare("UPDATE purchase_requests SET status = 'cancelled' WHERE pr_id = ? AND status = 'open'");
-    $stmt->bind_param('i', $prId);
-    $stmt->execute();
-    $affected = $stmt->affected_rows;
-    $stmt->close();
-    if ($affected === 0) {
-        respond(['success' => false, 'error' => 'This request can no longer be cancelled.'], 409);
-    }
-    write_audit_log($conn, $pharmacistId, 'pharmacist', 'purchase_request_cancelled', 'procurement', "Cancelled purchase request {$prId}.");
-    respond(['success' => true]);
+    respond(['success' => false, 'error' => 'Purchase requests can no longer be cancelled. Use Return to send it back to inventory staff with a reason.'], 410);
 }
 
-// Approve / Reject are done by the logged-in Head Pharmacist. Capitol
-// hand-off ('mark_sent') was removed: the approved PR is printed or
+// Approve / Reject are done by the logged-in Head Pharmacist. The old
+// hand-off action ('mark_sent') was removed: the approved PR is printed or
 // exported as CSV and forwarded manually, outside GabayMed.
 
 if ($action === 'approve') {
@@ -212,10 +205,32 @@ if ($action === 'approve') {
         respond(['success' => false, 'error' => 'This request is no longer open for approval.'], 409);
     }
     write_audit_log($conn, $pharmacistId, 'pharmacist', 'purchase_request_approved', 'procurement', "Approved PR {$prId} (approved by {$approvedByName}).");
+
+    $prLookup = $conn->prepare('SELECT pr_no, requested_by FROM purchase_requests WHERE pr_id = ?');
+    $prLookup->bind_param('i', $prId);
+    $prLookup->execute();
+    $prRow = $prLookup->get_result()->fetch_assoc();
+    $prLookup->close();
+    if ($prRow && $prRow['requested_by']) {
+        create_notification(
+            $conn,
+            (int) $prRow['requested_by'],
+            "Your purchase request {$prRow['pr_no']} was approved and moved to Approved Requests.",
+            '../staff/restock-management.php',
+            'success'
+        );
+    }
+
     respond(['success' => true]);
 }
 
 if ($action === 'reject') {
+    // "Reject" internally — surfaced to both portals as "Return": the
+    // pharmacist is sending the PR back to the requesting staff member,
+    // who must submit a fresh Purchase Request. Same status value
+    // ('rejected') and column names as before; only the user-facing
+    // wording changed (see pr_status_label() in purchase-requests.php
+    // and restock_status_label() in staff/restock-management.php).
     $prId = (int) ($body['pr_id'] ?? 0);
     $reason = trim((string) ($body['rejection_reason'] ?? ''));
 
@@ -223,7 +238,7 @@ if ($action === 'reject') {
         respond(['success' => false, 'error' => 'Missing purchase request.'], 422);
     }
     if ($reason === '') {
-        respond(['success' => false, 'error' => 'Enter a reason for rejection.'], 422);
+        respond(['success' => false, 'error' => 'Enter a reason for returning this request.'], 422);
     }
     if (strlen($reason) > 255) {
         respond(['success' => false, 'error' => 'Reason is too long.'], 422);
@@ -239,7 +254,23 @@ if ($action === 'reject') {
     if ($affected === 0) {
         respond(['success' => false, 'error' => 'This request is no longer open for review.'], 409);
     }
-    write_audit_log($conn, $pharmacistId, 'pharmacist', 'purchase_request_rejected', 'procurement', "Logged Hospital rejection for PR {$prId}: {$reason}");
+    write_audit_log($conn, $pharmacistId, 'pharmacist', 'purchase_request_returned', 'procurement', "Returned PR {$prId} to staff: {$reason}");
+
+    $prLookup = $conn->prepare('SELECT pr_no, requested_by FROM purchase_requests WHERE pr_id = ?');
+    $prLookup->bind_param('i', $prId);
+    $prLookup->execute();
+    $prRow = $prLookup->get_result()->fetch_assoc();
+    $prLookup->close();
+    if ($prRow && $prRow['requested_by']) {
+        create_notification(
+            $conn,
+            (int) $prRow['requested_by'],
+            "Your purchase request {$prRow['pr_no']} was returned: {$reason}. Please submit a new purchase request.",
+            '../staff/restock-management.php',
+            'warning'
+        );
+    }
+
     respond(['success' => true]);
 }
 
@@ -298,6 +329,16 @@ if ($action === 'create') {
         if ($genericName === '' || $qty <= 0) {
             respond(['success' => false, 'error' => "Row {$rowNo}: medicine name and a valid quantity are required."], 422);
         }
+        // Upper limits (2026-10-17): the database columns hold up to these.
+        if ($qty > 9999999) {
+            respond(['success' => false, 'error' => "Row {$rowNo}: the quantity can be up to 9,999,999."], 422);
+        }
+        if ($unitsPerBox !== null && ($unitsPerBox < 1 || $unitsPerBox > 100000)) {
+            respond(['success' => false, 'error' => "Row {$rowNo}: units per box must be from 1 to 100,000."], 422);
+        }
+        if ($unitPriceEstimated !== null && ($unitPriceEstimated < 0 || $unitPriceEstimated > 99999999.99)) {
+            respond(['success' => false, 'error' => "Row {$rowNo}: the unit price must be from 0 to 99,999,999.99."], 422);
+        }
         if (strlen($genericName) > 150 || strlen($unit) > 30 || strlen($brand) > 150 || strlen($strength) > 50 || strlen($itemNotes) > 255) {
             respond(['success' => false, 'error' => "Row {$rowNo}: one or more fields exceed the allowed length."], 422);
         }
@@ -324,25 +365,25 @@ if ($action === 'create') {
 
     $conn->begin_transaction();
     try {
-        $year = date('Y');
-        $countStmt = $conn->prepare("SELECT COUNT(*) AS c FROM purchase_requests WHERE pr_no LIKE ?");
-        $likePattern = "PR-{$year}-%";
-        $countStmt->bind_param('s', $likePattern);
-        $countStmt->execute();
-        $count = (int) $countStmt->get_result()->fetch_assoc()['c'];
-        $countStmt->close();
-        $prNo = sprintf('PR-%s-%04d', $year, $count + 1);
-
+        // FIXED 2026-09-24: numbered from the highest existing PR number,
+        // not "count + 1" (which collided once any PR had been deleted).
+        // See includes/doc_numbers.php.
         $purposeParam = $purpose !== '' ? $purpose : null;
         $notesParam = $notes !== '' ? $notes : null;
-        $insertPr = $conn->prepare(
-            'INSERT INTO purchase_requests (pr_no, requested_by, purpose, notes, status, created_at)
-             VALUES (?, ?, ?, ?, \'open\', NOW())'
-        );
-        $insertPr->bind_param('siss', $prNo, $pharmacistId, $purposeParam, $notesParam);
-        $insertPr->execute();
-        $prId = $insertPr->insert_id;
-        $insertPr->close();
+        $prId = 0;
+        $prNo = insert_with_doc_number($conn, 'purchase_requests', 'PR-' . date('Y') . '-', function (string $number) use ($conn, $pharmacistId, $purposeParam, $notesParam, &$prId) {
+            $insertPr = $conn->prepare(
+                'INSERT INTO purchase_requests (pr_no, requested_by, purpose, notes, status, created_at)
+                 VALUES (?, ?, ?, ?, \'open\', NOW())'
+            );
+            $insertPr->bind_param('siss', $number, $pharmacistId, $purposeParam, $notesParam);
+            try {
+                $insertPr->execute();
+                $prId = (int) $insertPr->insert_id;
+            } finally {
+                $insertPr->close();
+            }
+        });
 
         $insertItem = $conn->prepare(
             'INSERT INTO purchase_request_items
@@ -425,6 +466,29 @@ if ($action === 'update') {
         }
     }
 
+    // Estimated Unit Cost is never trusted from the client here either —
+    // the Modify form has no price field at all (see restock-actions.php
+    // for the same rule at submission time). Re-looked-up server-side, by
+    // medicine_id, right now, so a pharmacist editing an already-priced PR
+    // doesn't silently wipe its prices to NULL by saving (that was the
+    // actual bug: this action used to take unit_price_estimated from the
+    // request body, which the form never sent, so every save reset it).
+    $currentPrices = [];
+    $medicineIdsInItems = array_values(array_unique(array_filter(array_map(function ($item) {
+        return !empty($item['medicine_id']) ? (int) $item['medicine_id'] : null;
+    }, $items))));
+    if (!empty($medicineIdsInItems)) {
+        $placeholders = implode(',', array_fill(0, count($medicineIdsInItems), '?'));
+        $priceStmt = $conn->prepare("SELECT medicine_id, unit_price FROM medicine_current_prices WHERE medicine_id IN ({$placeholders})");
+        $priceStmt->bind_param(str_repeat('i', count($medicineIdsInItems)), ...$medicineIdsInItems);
+        $priceStmt->execute();
+        $priceRes = $priceStmt->get_result();
+        while ($row = $priceRes->fetch_assoc()) {
+            $currentPrices[(int) $row['medicine_id']] = $row['unit_price'] !== null ? (float) $row['unit_price'] : null;
+        }
+        $priceStmt->close();
+    }
+
     $validated = [];
     foreach ($items as $i => $item) {
         $rowNo = $i + 1;
@@ -434,11 +498,11 @@ if ($action === 'update') {
         $brand = trim((string) ($item['brand'] ?? ''));
         $strength = trim((string) ($item['strength'] ?? ''));
         $unitsPerBox = $item['units_per_box'] !== '' && $item['units_per_box'] !== null ? (int) $item['units_per_box'] : null;
-        $unitPriceEstimated = isset($item['unit_price_estimated']) && $item['unit_price_estimated'] !== '' && $item['unit_price_estimated'] !== null
-            ? (float) $item['unit_price_estimated']
-            : null;
         $itemNotes = trim((string) ($item['notes'] ?? ''));
         $medicineId = !empty($item['medicine_id']) ? (int) $item['medicine_id'] : null;
+        // No medicine_id (a free-typed row with no catalog match) has no
+        // known current price — same as it's always been for unmatched rows.
+        $unitPriceEstimated = $medicineId !== null ? ($currentPrices[$medicineId] ?? null) : null;
 
         if ($genericName === '' || $qty <= 0) {
             respond(['success' => false, 'error' => "Row {$rowNo}: medicine name and a valid quantity are required."], 422);
@@ -448,9 +512,6 @@ if ($action === 'update') {
         }
         if ($unit !== '' && !isset($validUnits[strtolower($unit)])) {
             respond(['success' => false, 'error' => "Row {$rowNo}: \"{$unit}\" isn't a recognized unit. Choose one from the Medicine Catalog's unit list."], 422);
-        }
-        if ($unitPriceEstimated !== null && $unitPriceEstimated < 0) {
-            respond(['success' => false, 'error' => "Row {$rowNo}: estimated unit price can't be negative."], 422);
         }
 
         $validated[] = [

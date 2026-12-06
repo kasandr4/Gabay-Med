@@ -1,5 +1,11 @@
 <?php
 // pharmacist/medicine-catalog.php
+// 2026-10-14 (057_expiry_from_box.sql): "Shelf life" tab - each medicine's
+// shelf life (months, from its label / package insert) and product code
+// (GTIN, the number under the box's barcode). The Storage Inspector's
+// scanner finds the medicine by its product code, and an expiry further away
+// than the shelf life can't be sent to you (usually a wrong scan or pick).
+// Pre-filled by dosage form (tablets / capsules 36, the rest 24).
 
 
 require_once '../includes/auth_guard.php';
@@ -18,7 +24,6 @@ $sourceLabels = [
     'pho' => 'PHO',
     'purchase_order' => 'Purchase Order',
     'donated' => 'Donated',
-    'count_adjustment' => 'Count Adjustment',
 ];
 
 // One row per batch (medicine + brand + expiry + remaining count), matching
@@ -48,6 +53,30 @@ if ($result) {
     $batches = $result->fetch_all(MYSQLI_ASSOC);
 }
 
+// Prescription classification (2026-10-01, 047_prescription_reseta.sql):
+// which medicines legally need a prescription (Rx) - only those get the Rx
+// symbol on the reseta. Pre-filled from the FDA Rx / OTC classes; the
+// pharmacist confirms or changes each one here.
+$rxMedicines = $conn->query(
+    "SELECT medicine_id, name, unit, requires_rx, rx_note FROM inventory_medicines ORDER BY (rx_note IS NULL OR rx_note NOT LIKE 'To confirm%'), name ASC"
+)->fetch_all(MYSQLI_ASSOC);
+$rxCounts = ['rx' => 0, 'otc' => 0, 'confirm' => 0];
+foreach ($rxMedicines as $m) {
+    $rxCounts[(int) $m['requires_rx'] === 1 ? 'rx' : 'otc']++;
+    if ($m['rx_note'] !== null && strpos($m['rx_note'], 'To confirm') === 0) {
+        $rxCounts['confirm']++;
+    }
+}
+
+
+// Packaging moved to the Storage Inspector (2026-10-10): staff/packaging.php.
+
+// Shelf life + product code (2026-10-14).
+$shelfMedicines = $conn->query(
+    "SELECT medicine_id, name, unit, shelf_life_months, barcode FROM inventory_medicines ORDER BY name ASC"
+)->fetch_all(MYSQLI_ASSOC);
+$noCode = count(array_filter($shelfMedicines, fn($m) => (string) $m['barcode'] === ''));
+
 $units = [];
 $unitResult = $conn->query("SELECT unit_id, name FROM medicine_units ORDER BY name ASC");
 if ($unitResult) {
@@ -66,6 +95,199 @@ $current_page = 'medicine-catalog';
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">
     <link rel="stylesheet" href="../assets/css/medicine-catalog.css">
+    <link rel="stylesheet" href="../assets/css/admin-list.css"><!-- page buttons (.al-pagination), 2026-10-16 -->
+    <style>
+        /* Prescription classification (2026-10-01) */
+        .rx-class-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            padding: 14px 20px;
+        }
+
+        .rx-class-bar input[type=search] {
+            flex: 1 1 240px;
+            max-width: 360px;
+            height: 38px;
+            padding: 0 12px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            font: inherit;
+        }
+
+        .rx-class-filter {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .rx-class-filter button {
+            padding: 8px 12px;
+            border: 0;
+            background: #fff;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+
+        .rx-class-filter button+button {
+            border-left: 1px solid var(--border);
+        }
+
+        .rx-class-filter button.active {
+            background: var(--teal);
+            color: #fff;
+        }
+
+        .rx-class-wrap {
+            max-height: 520px;
+            overflow: auto;
+            padding: 0 20px 16px;
+        }
+
+        .rx-toggle {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .rx-toggle button {
+            padding: 5px 12px;
+            border: 0;
+            background: #fff;
+            font: inherit;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .rx-toggle button.on[data-set='1'] {
+            background: #FDECEC;
+            color: #A32A21;
+        }
+
+        .rx-toggle button.on[data-set='0'] {
+            background: #E8F7F1;
+            color: #14532d;
+        }
+
+        #rxClassTable td.rx-note {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        #rxClassTable tr[data-confirm='1'] td.rx-note {
+            color: #92400E;
+            font-weight: 600;
+        }
+    </style>
+    <style>
+        /* Tabs (2026-10-06) */
+        .mc-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            margin: 0 0 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .mc-tabs button {
+            position: relative;
+            padding: 10px 16px;
+            border: 0;
+            background: none;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+        }
+
+        .mc-tabs button:hover {
+            color: var(--text-primary);
+        }
+
+        .mc-tabs button.active {
+            color: var(--teal);
+            border-bottom-color: var(--teal);
+        }
+
+        .mc-tab-count {
+            display: inline-block;
+            min-width: 20px;
+            padding: 0 6px;
+            margin-left: 4px;
+            border-radius: 999px;
+            background: #FEF3C7;
+            color: #92400E;
+            font-size: 11px;
+            line-height: 18px;
+            text-align: center;
+        }
+
+        .mc-tab-panel[hidden] {
+            display: none !important;
+        }
+
+        .mc-units-panel {
+            margin-top: 20px;
+            max-width: 520px;
+        }
+
+        /* Shelf life (2026-10-14) */
+        #shelfTable input {
+            height: 34px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0 9px;
+            font: inherit;
+            font-size: 13px;
+        }
+
+        #shelfTable .shelf-months {
+            width: 74px;
+        }
+
+        #shelfTable .shelf-code {
+            width: 170px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #shelfTable .shelf-cell {
+            white-space: nowrap;
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        #shelfTable .shelf-state {
+            font-size: 12px;
+            font-weight: 600;
+            min-width: 70px;
+        }
+
+        #shelfTable .shelf-state.ok {
+            color: #15803d;
+        }
+
+        #shelfTable .shelf-state.bad {
+            color: #A32A21;
+        }
+
+        .shelf-note {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin: 0;
+            padding: 0 20px 16px;
+        }
+    </style>
 </head>
 
 <body>
@@ -78,22 +300,34 @@ $current_page = 'medicine-catalog';
                     <h1>Medicine Catalog</h1>
                     <p class="page-subtitle">Browse current stock.</p>
                 </div>
-                <div class="header-actions">
-                    <button class="btn btn-primary" type="button" id="openListsModal">Manage Units</button>
-                </div>
             </header>
 
-            <section class="card">
+            <!-- Tabs (2026-10-06): one part of the catalog at a time; the page
+                 remembers the tab in the address (#rx), so a refresh or
+                 a save keeps you where you were. Packaging moved to the
+                 Storage Inspector portal (2026-10-10, staff/packaging.php);
+                 Units has its own tab. -->
+            <nav class="mc-tabs" role="tablist" aria-label="Medicine Catalog">
+                <button type="button" role="tab" data-tab="medicines" class="active">Medicines</button>
+                <button type="button" role="tab" data-tab="rx">Rx / OTC</button>
+                <button type="button" role="tab" data-tab="shelf">Shelf life</button>
+                <button type="button" role="tab" data-tab="units">Units</button>
+            </nav>
+
+            <section class="card mc-tab-panel" data-panel="medicines">
                 <div class="mc-toolbar">
                     <div>
                         <h2>All Medicines</h2>
-                        <span class="card-subtitle"><?php echo count($batches); ?> batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
+                        <!-- Paged 25 at a time (2026-10-16, assets/js/table-pager.js) - this
+                             used to print all <?php echo count($batches); ?> batches on one page. -->
+                        <span class="card-subtitle" id="mcInfo"><?php echo count($batches); ?> batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
                     </div>
-                    <input class="mc-search" id="medicineCatalogSearch" type="search" placeholder="Search medicine or brand">
+                    <input class="mc-search" id="medicineCatalogSearch" type="search" placeholder="Search medicine, brand, or ID">
                 </div>
-                <div class="mc-legend">
+                <div class="mc-legend" id="medicineCatalogSourceFilter">
+                    <button type="button" class="mc-legend-item mc-legend-item-all active" data-source="all">All Sources</button>
                     <?php foreach ($sourceLabels as $sourceKey => $sourceLabel): ?>
-                        <span class="mc-legend-item"><span class="mc-legend-swatch mc-source-<?php echo htmlspecialchars($sourceKey); ?>"></span><?php echo htmlspecialchars($sourceLabel); ?></span>
+                        <button type="button" class="mc-legend-item" data-source="<?php echo htmlspecialchars($sourceKey); ?>"><span class="mc-legend-swatch mc-source-<?php echo htmlspecialchars($sourceKey); ?>"></span><?php echo htmlspecialchars($sourceLabel); ?></button>
                     <?php endforeach; ?>
                 </div>
                 <?php if (empty($batches)): ?>
@@ -105,6 +339,7 @@ $current_page = 'medicine-catalog';
                         <table class="data-table" id="medicineCatalogTable">
                             <thead>
                                 <tr>
+                                    <th>Medicine ID</th>
                                     <th>Medicine Name</th>
                                     <th>Brand</th>
                                     <th>Unit</th>
@@ -117,31 +352,117 @@ $current_page = 'medicine-catalog';
                             <tbody>
                                 <?php foreach ($batches as $batch): ?>
                                     <tr class="mc-row-<?php echo htmlspecialchars($batch['source']); ?>">
+                                        <td><span class="mc-medicine-id"><?php echo 'MED-' . str_pad((string) $batch['medicine_id'], 4, '0', STR_PAD_LEFT); ?></span></td>
                                         <td><strong><?php echo htmlspecialchars($batch['name']); ?></strong><?php if ($batch['generic_name'] !== $batch['name']): ?><span class="mc-muted"><?php echo htmlspecialchars($batch['generic_name']); ?></span><?php endif; ?></td>
                                         <td><?php echo htmlspecialchars($batch['brand'] ?: '—'); ?></td>
                                         <td><?php echo htmlspecialchars($batch['unit']); ?><?php if (!$batch['unit_id']): ?><span class="mc-legacy-flag">Legacy</span><?php endif; ?></td>
                                         <td><?php echo $batch['expiry_date'] ? htmlspecialchars(date('M j, Y', strtotime($batch['expiry_date']))) : '—'; ?></td>
                                         <td><?php echo $batch['unit_price'] !== null ? '₱' . number_format((float) $batch['unit_price'], 2) : '—'; ?></td>
                                         <td><?php echo $batch['selling_price'] !== null ? '₱' . number_format((float) $batch['selling_price'], 2) : '—'; ?></td>
-                                        <td><?php echo (int) $batch['units_remaining']; ?></td>
+                                        <td><?php echo number_format((int) $batch['units_remaining']); ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
                     </div>
+                    <nav class="al-pagination" id="mcPages" aria-label="Pages"></nav>
                 <?php endif; ?>
             </section>
-        </main>
-    </div>
+            <!-- Prescription classification (2026-10-01). -->
+            <section class="card mc-tab-panel" id="rxClassCard" data-panel="rx" hidden>
+                <div class="card-header">
+                    <div>
+                        <h2>Prescription Classification</h2>
+                        <span class="card-subtitle">&#8478; = needs a doctor's prescription &mdash; only these get the &#8478; symbol on the reseta. Pre-filled from the FDA's Rx / OTC classes; please confirm the ones marked "To confirm".</span>
+                    </div>
+                </div>
+                <div class="rx-class-bar">
+                    <input type="search" id="rxClassSearch" placeholder="Search medicine..." aria-label="Search medicine">
+                    <div class="rx-class-filter" role="group" aria-label="Show">
+                        <button type="button" class="active" data-show="all">All (<?php echo count($rxMedicines); ?>)</button>
+                        <button type="button" data-show="confirm">To confirm (<span id="rxConfirmCount"><?php echo $rxCounts['confirm']; ?></span>)</button>
+                        <button type="button" data-show="rx">&#8478; Rx (<span id="rxRxCount"><?php echo $rxCounts['rx']; ?></span>)</button>
+                        <button type="button" data-show="otc">OTC (<span id="rxOtcCount"><?php echo $rxCounts['otc']; ?></span>)</button>
+                    </div>
+                </div>
+                <div class="rx-class-wrap">
+                    <table class="data-table" id="rxClassTable">
+                        <thead>
+                            <tr>
+                                <th>Medicine</th>
+                                <th>Unit</th>
+                                <th>Classification</th>
+                                <th>Note</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($rxMedicines as $m):
+                                $isRx = (int) $m['requires_rx'] === 1;
+                                $toConfirm = $m['rx_note'] !== null && strpos($m['rx_note'], 'To confirm') === 0;
+                            ?>
+                                <tr data-id="<?php echo (int) $m['medicine_id']; ?>" data-rx="<?php echo $isRx ? '1' : '0'; ?>" data-confirm="<?php echo $toConfirm ? '1' : '0'; ?>">
+                                    <td><?php echo htmlspecialchars($m['name']); ?></td>
+                                    <td><?php echo htmlspecialchars($m['unit']); ?></td>
+                                    <td>
+                                        <div class="rx-toggle" role="group" aria-label="Classification">
+                                            <button type="button" data-set="1" class="<?php echo $isRx ? 'on' : ''; ?>">&#8478; Rx</button>
+                                            <button type="button" data-set="0" class="<?php echo $isRx ? '' : 'on'; ?>">OTC</button>
+                                        </div>
+                                    </td>
+                                    <td class="rx-note"><?php echo $m['rx_note'] !== null ? htmlspecialchars($m['rx_note']) : ''; ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
-    <div class="mc-modal-backdrop" id="listsModal" aria-hidden="true">
-        <div class="mc-modal" role="dialog" aria-modal="true" aria-labelledby="listsModalTitle">
-            <div class="mc-modal-header">
-                <h3 id="listsModalTitle">Manage Units</h3>
-                <button class="mc-modal-close" type="button" id="closeListsModal" aria-label="Close">&times;</button>
-            </div>
-            <section class="mc-reference-grid">
-                <div class="card mc-reference-card">
+            <!-- Shelf life + product code (2026-10-14, 057_expiry_from_box.sql). -->
+            <section class="card mc-tab-panel" id="shelfCard" data-panel="shelf" hidden>
+                <div class="card-header">
+                    <div>
+                        <h2>Shelf life &amp; product code</h2>
+                        <span class="card-subtitle">Used when the Storage Inspector scans boxes. <b>Shelf life</b> (from the label or package insert) checks each expiry: one further away than the shelf life can't be sent to you, as it is usually a wrong scan or pick. <b>Product code</b> (GTIN, the number under the barcode) lets a scan find the medicine &mdash; it is filled in the first time a box is scanned. Changes save by themselves.</span>
+                    </div>
+                </div>
+                <div class="rx-class-bar">
+                    <input type="search" id="shelfSearch" placeholder="Search medicine or product code..." aria-label="Search medicine">
+                    <div class="rx-class-filter" role="group" aria-label="Show">
+                        <button type="button" class="active" data-show="all">All (<?php echo count($shelfMedicines); ?>)</button>
+                        <button type="button" data-show="nocode">No product code (<span id="shelfNoCode"><?php echo $noCode; ?></span>)</button>
+                    </div>
+                </div>
+                <div class="rx-class-wrap">
+                    <table class="data-table" id="shelfTable">
+                        <thead>
+                            <tr>
+                                <th>Medicine</th>
+                                <th>Unit</th>
+                                <th>Shelf life</th>
+                                <th>Product code (GTIN)</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($shelfMedicines as $m): ?>
+                                <tr data-id="<?php echo (int) $m['medicine_id']; ?>" data-code="<?php echo (string) $m['barcode'] === '' ? '0' : '1'; ?>">
+                                    <td><?php echo htmlspecialchars($m['name']); ?></td>
+                                    <td><?php echo htmlspecialchars($m['unit']); ?></td>
+                                    <td class="shelf-cell"><input type="number" class="shelf-months" min="1" max="120" step="1" value="<?php echo $m['shelf_life_months'] !== null ? (int) $m['shelf_life_months'] : ''; ?>" aria-label="Shelf life in months"> months</td>
+                                    <td><input type="text" class="shelf-code" inputmode="numeric" maxlength="14" placeholder="scanned on first box" value="<?php echo htmlspecialchars((string) $m['barcode']); ?>" aria-label="Product code"></td>
+                                    <td class="shelf-state"></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="shelf-note">Pre-filled by dosage form until set from the label: tablets / capsules 36 months; syrups, suspensions, injections, drops, creams and ointments 24 months. A 2D scanner can type the product code here too: click the box and scan.</p>
+            </section>
+
+            <!-- Units (moved from the Manage Units pop-up, 2026-10-06): the list
+                 the Unit of new medicines is chosen from. -->
+            <section class="mc-tab-panel mc-units-panel" data-panel="units" hidden>
+                <div class="card mc-reference-card" id="unitsCard">
                     <div class="card-header">
                         <div>
                             <h2>Units</h2><span class="card-subtitle">Controlled list for new medicines</span>
@@ -159,35 +480,39 @@ $current_page = 'medicine-catalog';
                     </ul>
                 </div>
             </section>
-        </div>
+
+
+        </main>
     </div>
 
+    <script src="../assets/js/table-pager.js"></script>
     <script>
         (function() {
             'use strict';
             const csrfToken = document.getElementById('mcCsrfToken').value;
-            const listsModal = document.getElementById('listsModal');
 
-            function closeListsModal() {
-                listsModal.classList.remove('active');
-                listsModal.setAttribute('aria-hidden', 'true');
-                document.body.classList.remove('modal-open');
+            // ---- Tabs (2026-10-06) ----
+            const tabButtons = document.querySelectorAll('.mc-tabs [data-tab]');
+            const tabPanels = document.querySelectorAll('.mc-tab-panel');
+
+            function showTab(name) {
+                if (!document.querySelector('.mc-tabs [data-tab="' + name + '"]')) name = 'medicines';
+                tabButtons.forEach(function(b) {
+                    const on = b.dataset.tab === name;
+                    b.classList.toggle('active', on);
+                    b.setAttribute('aria-selected', on ? 'true' : 'false');
+                });
+                tabPanels.forEach(function(p) {
+                    p.hidden = p.dataset.panel !== name;
+                });
+                if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
             }
-
-            function openListsModal() {
-                listsModal.classList.add('active');
-                listsModal.setAttribute('aria-hidden', 'false');
-                document.body.classList.add('modal-open');
-            }
-
-            document.getElementById('openListsModal').addEventListener('click', openListsModal);
-            document.getElementById('closeListsModal').addEventListener('click', closeListsModal);
-            listsModal.addEventListener('click', function(event) {
-                if (event.target === listsModal) closeListsModal();
+            tabButtons.forEach(function(b) {
+                b.addEventListener('click', function() {
+                    showTab(b.dataset.tab);
+                });
             });
-            document.addEventListener('keydown', function(event) {
-                if (event.key === 'Escape' && listsModal.classList.contains('active')) closeListsModal();
-            });
+            showTab(location.hash.slice(1) || 'medicines');
 
             async function postCatalogAction(data) {
                 data.append('csrf_token', csrfToken);
@@ -223,12 +548,163 @@ $current_page = 'medicine-catalog';
                 });
             });
 
+            // ---- Prescription classification (2026-10-01) ----
+            (function() {
+                const table = document.getElementById('rxClassTable');
+                if (!table) return;
+                const search = document.getElementById('rxClassSearch');
+                const filterButtons = document.querySelectorAll('.rx-class-filter button');
+                let show = 'all';
+
+                function apply() {
+                    const q = search.value.trim().toLowerCase();
+                    table.querySelectorAll('tbody tr').forEach(function(tr) {
+                        const okShow = show === 'all' || (show === 'confirm' && tr.dataset.confirm === '1') ||
+                            (show === 'rx' && tr.dataset.rx === '1') || (show === 'otc' && tr.dataset.rx === '0');
+                        tr.hidden = !(okShow && tr.textContent.toLowerCase().includes(q));
+                    });
+                }
+
+                function recount() {
+                    const rows = Array.from(table.querySelectorAll('tbody tr'));
+                    document.getElementById('rxRxCount').textContent = rows.filter(r => r.dataset.rx === '1').length;
+                    document.getElementById('rxOtcCount').textContent = rows.filter(r => r.dataset.rx === '0').length;
+                    document.getElementById('rxConfirmCount').textContent = rows.filter(r => r.dataset.confirm === '1').length;
+                }
+                search.addEventListener('input', apply);
+                filterButtons.forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        show = b.dataset.show;
+                        filterButtons.forEach(x => x.classList.toggle('active', x === b));
+                        apply();
+                    });
+                });
+                table.addEventListener('click', async function(e) {
+                    const btn = e.target.closest('.rx-toggle button');
+                    if (!btn) return;
+                    const tr = btn.closest('tr');
+                    const body = new FormData();
+                    body.append('action', 'set_rx');
+                    body.append('csrf_token', <?php echo json_encode($csrfToken); ?>);
+                    body.append('medicine_id', tr.dataset.id);
+                    body.append('requires_rx', btn.dataset.set);
+                    btn.disabled = true;
+                    try {
+                        const res = await fetch('medicine-catalog-action.php', {
+                            method: 'POST',
+                            body: body
+                        });
+                        const data = await res.json();
+                        if (!data.success) throw new Error(data.error || 'Could not save.');
+                        tr.dataset.rx = btn.dataset.set;
+                        tr.dataset.confirm = '0';
+                        tr.querySelectorAll('.rx-toggle button').forEach(b => b.classList.toggle('on', b === btn));
+                        tr.querySelector('.rx-note').textContent = data.note || '';
+                        recount();
+                    } catch (err) {
+                        alert(err.message);
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            })();
+
+            // ---- Shelf life + product code (2026-10-14) ----
+            (function() {
+                const table = document.getElementById('shelfTable');
+                if (!table) return;
+                const search = document.getElementById('shelfSearch');
+                const filterButtons = document.querySelectorAll('#shelfCard .rx-class-filter button');
+                let show = 'all';
+
+                function apply() {
+                    const q = search.value.trim().toLowerCase();
+                    table.querySelectorAll('tbody tr').forEach(function(tr) {
+                        const code = tr.querySelector('.shelf-code').value;
+                        const okShow = show === 'all' || (show === 'nocode' && tr.dataset.code === '0');
+                        tr.hidden = !(okShow && (tr.cells[0].textContent.toLowerCase().includes(q) || code.includes(q)));
+                    });
+                }
+                search.addEventListener('input', apply);
+                filterButtons.forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        show = b.dataset.show;
+                        filterButtons.forEach(x => x.classList.toggle('active', x === b));
+                        apply();
+                    });
+                });
+                async function save(tr) {
+                    const state = tr.querySelector('.shelf-state');
+                    const body = new FormData();
+                    body.append('action', 'set_shelf');
+                    body.append('csrf_token', csrfToken);
+                    body.append('medicine_id', tr.dataset.id);
+                    body.append('shelf_life_months', tr.querySelector('.shelf-months').value);
+                    body.append('barcode', tr.querySelector('.shelf-code').value);
+                    state.className = 'shelf-state';
+                    state.textContent = 'Saving…';
+                    try {
+                        const res = await fetch('medicine-catalog-action.php', {
+                            method: 'POST',
+                            body: body
+                        });
+                        const data = await res.json();
+                        if (!data.success) throw new Error(data.error || 'Could not save.');
+                        tr.querySelector('.shelf-code').value = data.barcode || '';
+                        tr.dataset.code = data.barcode ? '1' : '0';
+                        document.getElementById('shelfNoCode').textContent = table.querySelectorAll('tbody tr[data-code="0"]').length;
+                        state.className = 'shelf-state ok';
+                        state.textContent = '✓ Saved';
+                    } catch (err) {
+                        state.className = 'shelf-state bad';
+                        state.textContent = err.message;
+                    }
+                }
+                table.addEventListener('change', function(e) {
+                    if (e.target.matches('.shelf-months, .shelf-code')) save(e.target.closest('tr'));
+                });
+                // A USB 2D scanner "types" a whole GS1 code + Enter: keep only the product code.
+                table.addEventListener('keydown', function(e) {
+                    if (e.key !== 'Enter' || !e.target.matches('.shelf-code')) return;
+                    e.preventDefault();
+                    const v = e.target.value.trim();
+                    const m = v.match(/^\(01\)(\d{14})/) || v.match(/^(?:\][A-Za-z]\d)?01(\d{14})/);
+                    if (m) e.target.value = m[1].charAt(0) === '0' ? m[1].slice(1) : m[1];
+                    e.target.blur();
+                });
+            })();
+
             const search = document.getElementById('medicineCatalogSearch');
             const rows = document.querySelectorAll('#medicineCatalogTable tbody tr');
-            search.addEventListener('input', function() {
+            const sourceButtons = document.querySelectorAll('#medicineCatalogSourceFilter .mc-legend-item');
+            let activeSource = 'all';
+            const pager = tablePager('#medicineCatalogTable tbody', {
+                perPage: 25,
+                info: '#mcInfo',
+                nav: '#mcPages',
+                noun: ['batch', 'batches'],
+                scrollTo: '#medicineCatalogTable'
+            });
+
+            function applyMedicineCatalogFilters() {
                 const query = search.value.trim().toLowerCase();
                 rows.forEach(function(row) {
-                    row.hidden = !row.textContent.toLowerCase().includes(query);
+                    const matchesSearch = row.textContent.toLowerCase().includes(query);
+                    const matchesSource = activeSource === 'all' || row.classList.contains('mc-row-' + activeSource);
+                    row.dataset.off = (matchesSearch && matchesSource) ? '' : '1';
+                });
+                pager.refresh();
+            }
+
+            search.addEventListener('input', applyMedicineCatalogFilters);
+
+            sourceButtons.forEach(function(button) {
+                button.addEventListener('click', function() {
+                    activeSource = button.dataset.source;
+                    sourceButtons.forEach(function(b) {
+                        b.classList.toggle('active', b === button);
+                    });
+                    applyMedicineCatalogFilters();
                 });
             });
         })();

@@ -17,7 +17,10 @@
 require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
+require_once '../includes/surgery.php';
+redirect_surgeon_to_surgery_schedule($conn); // surgeons: Surgery Schedule instead (2026-10-16)
 require_once '../includes/csrf.php';
+require_once '../includes/input_rules.php';
 
 $doctorFirstName = $_SESSION['first_name'];
 $doctorLastName  = $_SESSION['last_name'];
@@ -133,12 +136,16 @@ if ($admitMode) {
                 "type" => "error",
                 "message" => "Emergency contact name and number are required before admission.",
             ];
-        } elseif (!preg_match('/^[0-9+\-\s()]{7,20}$/', $ecNumber)) {
+        } elseif ($ecProblem = name_error($ecName, 'Emergency contact name', true, 100)) {
+            // Letters only (2026-10-15, includes/input_rules.php).
+            $_SESSION['confine_flash'] = ["type" => "error", "message" => $ecProblem];
+        } elseif (phone_normalize($ecNumber) === null) {
             $_SESSION['confine_flash'] = [
                 "type" => "error",
-                "message" => "Please enter a valid emergency contact number.",
+                "message" => "Enter a valid emergency contact mobile number: +63 then 10 digits starting with 9.",
             ];
         } else {
+            $ecNumber = phone_normalize($ecNumber); // saved as +639XXXXXXXXX
             $stmt = $conn->prepare("
                 INSERT INTO patient_profiles
                     (patient_id, blood_type, civil_status, emergency_contact_name, emergency_contact_number)
@@ -283,11 +290,11 @@ if ($admitMode) {
                             <input type="hidden" name="action" value="complete_emergency_info">
                             <div class="form-group">
                                 <label class="form-label" for="ecName">Emergency Contact Name <span class="required">*</span></label>
-                                <input type="text" class="form-input" id="ecName" name="emergency_contact_name" required>
+                                <input type="text" class="form-input" id="ecName" name="emergency_contact_name" maxlength="100" required>
                             </div>
                             <div class="form-group">
                                 <label class="form-label" for="ecNumber">Emergency Contact Number <span class="required">*</span></label>
-                                <input type="text" class="form-input" id="ecNumber" name="emergency_contact_number" required>
+                                <input type="tel" class="form-input" id="ecNumber" name="emergency_contact_number" required>
                             </div>
                             <div class="form-group">
                                 <label class="form-label" for="bloodType">Blood Type</label>
@@ -339,7 +346,7 @@ if ($admitMode) {
 
                             <div class="form-group">
                                 <label class="form-label" for="roomLocation">Room / Location <span class="required">*</span></label>
-                                <input type="text" class="form-input" id="roomLocation" name="room_location" placeholder="e.g. Ward 3, Bed 7" required>
+                                <input type="text" class="form-input" id="roomLocation" name="room_location" placeholder="e.g. Ward 3, Bed 7" maxlength="100" required>
                             </div>
 
                             <div class="form-group">
@@ -465,6 +472,8 @@ if ($admitMode) {
     </div>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <!-- +63 mobile, letters-only names (2026-10-15). -->
+    <script src="../assets/js/input-guard.js"></script>
     <?php if (!$admitMode): ?>
         <script src="../assets/js/confined-patients.js"></script>
     <?php endif; ?>

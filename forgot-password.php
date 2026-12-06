@@ -1,7 +1,7 @@
 <?php
 // forgot-password.php
-// Step 1 of "Forgot password?": the person enters the mobile number (their
-// login ID) or the email on their account. If that account has an email on
+// Step 1 of "Forgot password?": the person enters their username (their
+// login ID since 2026-09-27) or the email on their account. If that account has an email on
 // file, a 6-digit code is sent through Gmail (includes/mailer.php), then they
 // are taken to reset-password.php to enter the code and a new password.
 //
@@ -18,6 +18,14 @@
 // DEV MODE: if Gmail isn't working yet, add APP_DEBUG_SHOW_CODE=true to .env and
 // the code is shown on screen whenever sending fails, so the rest of the flow
 // can still be tested. NEVER leave that on in production.
+//
+// SMS (2026-12-06, includes/sms.php): when SMS is ON (admin -> System
+// Settings -> SMS) the code is ALSO texted to the account's mobile number,
+// so an account with no email can reset its password too. When SMS is OFF
+// nothing is texted (no credit used); outside production (APP_ENV) the next
+// page then shows "SMS is turned off - test code: 123456" so the flow can be
+// tested, and a phone-only account can use that. In production with SMS off,
+// phone-only accounts still need the hospital administrator.
 
 session_start();
 require_once 'config/db.php';
@@ -25,8 +33,10 @@ require_once 'includes/csrf.php';
 require_once 'includes/mailer.php';
 require_once 'includes/audit_log.php';
 require_once 'includes/password_reset.php';
+require_once 'includes/sms.php';
 
 $errors = [];
+$smsOn = sms_is_on($conn);
 
 if (!empty($_SESSION['csrf_flash'])) {
     $errors[] = $_SESSION['csrf_flash']['message'];
@@ -49,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $throttled = count($_SESSION['reset_sends']) >= 3;
 
     if ($identifier === '') {
-        $errors[] = "Please enter your mobile number or email.";
+        $errors[] = "Please enter your username or email.";
     } elseif (strlen($identifier) > 100) {
         $errors[] = "That doesn't look right. Please check and try again.";
     } elseif ($throttled) {
@@ -57,19 +67,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "You've requested a code several times just now. Please wait about {$wait} minute(s) and try again - or use the last code we sent you.";
     } else {
         $_SESSION['reset_sends'][] = time();
-        $notice = 'If that account exists and has an email address on file, a 6-digit code has been sent. It expires in '
-            . RESET_CODE_MINUTES . ' minutes. Check your spam folder if you don\'t see it.';
+        $notice = $smsOn
+            ? 'If that account exists, a 6-digit code has been sent to the email address and/or mobile number on file. It expires in '
+                . RESET_CODE_MINUTES . ' minutes. Check your spam folder if you don\'t see the email.'
+            : 'If that account exists and has an email address on file, a 6-digit code has been sent. It expires in '
+                . RESET_CODE_MINUTES . ' minutes. Check your spam folder if you don\'t see it.';
         $devNote = '';
 
         $user = find_resettable_user($conn, $identifier);
+        $hasEmail = $user && filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL);
+        $hasPhone = $user && sms_normalize_phone((string) ($user['phone_number'] ?? '')) !== '';
+        // A phone-only account can get its code by SMS when SMS is on, or -
+        // when it's off - as an on-screen test code (never in production).
+        $canText = $hasPhone && ($smsOn || sms_show_test_code());
 
         if (!$user) {
-            $devNote = 'no active account matches that mobile number/email.';
-        } elseif (!filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL)) {
-            $devNote = 'that account has no valid email address on file.';
+            $devNote = 'no active account matches that username/email.';
+        } elseif (!$hasEmail && !$canText) {
+            $devNote = 'that account has no valid email address on file' . ($hasPhone ? ' and SMS is off.' : ' or mobile number.');
         }
 
-        if ($user && filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL)) {
+        if ($hasEmail || $canText) {
             $userId = (int) $user['user_id'];
 
             $stmt = $conn->prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created_at > (NOW() - INTERVAL 1 HOUR)");
@@ -109,8 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     . "<p>If you didn't ask for this, you can ignore this email - your password won't change.</p>"
                     . "<p>- GabayMed</p>";
 
-                $ok = send_email($user['email'], $user['first_name'], 'Your GabayMed verification code', $body);
-                if (!$ok) {
+                $ok = $hasEmail && send_email($user['email'], $user['first_name'], 'Your GabayMed verification code', $body);
+                if ($hasEmail && !$ok) {
                     error_log("forgot-password.php: reset code email to user {$userId} could not be sent (see the mailer.php line above).");
                     if (getenv('APP_DEBUG_SHOW_CODE') === 'true') {
                         // mailer_last_error() comes from the updated includes/mailer.php; the
@@ -121,7 +139,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                write_audit_log($conn, $userId, $user['role'], 'password_reset_requested', 'auth', $ok ? 'Reset code emailed.' : 'Reset code could not be emailed.');
+                // The same code by SMS (or, with SMS off, as a test code).
+                $sms = ['status' => '', 'test_code' => ''];
+                if ($hasPhone) {
+                    $sms = sms_send_code($conn, (string) $user['phone_number'], $code, 'password_reset', 'password reset', $minutes, $userId);
+                    if ($sms['test_code'] !== '') {
+                        $notice .= ' ' . sms_test_code_line($sms['test_code']);
+                    }
+                }
+
+                $how = [];
+                if ($hasEmail) {
+                    $how[] = $ok ? 'emailed' : 'could not be emailed';
+                }
+                if ($sms['status'] === 'sent') {
+                    $how[] = 'texted';
+                } elseif ($sms['status'] === 'failed') {
+                    $how[] = 'could not be texted';
+                } elseif ($sms['status'] === 'test') {
+                    $how[] = 'not texted (SMS off)';
+                }
+                write_audit_log($conn, $userId, $user['role'], 'password_reset_requested', 'auth', 'Reset code ' . implode(', ', $how) . '.');
             }
         }
 
@@ -168,8 +206,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <h1 class="auth-headline">Locked out? <span>We'll get you back in.</span></h1>
             <p class="auth-subtext">
-                Enter your mobile number or email and we'll send a 6-digit code
-                to the email address on your account.
+                Enter your username or email and we'll send a 6-digit code
+                to the email address<?= $smsOn ? ' and mobile number' : '' ?> on your account.
             </p>
         </div>
 
@@ -179,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="auth-form-container">
 
                 <h2 class="auth-title">Forgot your password?</h2>
-                <p class="auth-description">We'll email you a 6-digit code to choose a new one.</p>
+                <p class="auth-description">We'll <?= $smsOn ? 'email and text' : 'email' ?> you a 6-digit code to choose a new one.</p>
 
                 <?php if (!empty($errors)): ?>
                     <div class="error-banner">
@@ -193,8 +231,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <?= csrf_field() ?>
 
                     <div class="form-group">
-                        <label for="identifier">Mobile Number or Email</label>
-                        <input type="text" id="identifier" name="identifier" placeholder="09171234567 or you@gmail.com"
+                        <label for="identifier">Username or Email</label>
+                        <input type="text" id="identifier" name="identifier" placeholder="juan.delacruz or you@gmail.com"
                             value="<?= htmlspecialchars($_POST['identifier'] ?? '') ?>" required autofocus>
                     </div>
 
@@ -210,6 +248,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script src="assets/js/page-transitions.js"></script>
+    <!-- Red outline on empty / invalid fields (2026-09-30). -->
+    <script src="assets/js/form-validate.js" defer></script>
+    <!-- No zoom-in on phone inputs (2026-10-18). -->
+    <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
 </body>
 
 </html>

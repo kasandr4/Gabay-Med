@@ -251,9 +251,30 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
     color: var(--text-secondary);
+    font: inherit;
     font-size: 12px;
     font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mc-legend-item:hover {
+    border-color: var(--border);
+}
+
+.mc-legend-item.active {
+    border-color: var(--teal);
+    background: rgba(34, 153, 137, 0.1);
+    color: var(--teal);
+}
+
+.mc-legend-item-all {
+    font-weight: 700;
 }
 
 .mc-legend-swatch {
@@ -303,13 +324,21 @@
     filter: brightness(0.97);
 }
 
-.data-table th:nth-child(4),
 .data-table th:nth-child(5),
 .data-table th:nth-child(6),
-.data-table td:nth-child(4),
+.data-table th:nth-child(7),
 .data-table td:nth-child(5),
-.data-table td:nth-child(6) {
+.data-table td:nth-child(6),
+.data-table td:nth-child(7) {
     text-align: right;
+}
+
+.mc-medicine-id {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
 }
 
 .mc-reference-grid {

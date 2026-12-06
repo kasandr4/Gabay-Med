@@ -9,12 +9,20 @@
 //
 // Only valid while the confinement is still ongoing, same rule as
 // confinement-note-process.php.
+//
+// PHASE 4 (2026-09-23, lab rework): each submission now writes ONE
+// lab_requests row (LR-####) with the selected tests as its children,
+// each routed to a lab section (auto, or the doctor's override) - via
+// includes/lab_requests.php, shared with consultation-process.php. A
+// confinement can collect several requests over a stay; each "Order Lab
+// Test" submit is its own request.
 
 require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
+require_once '../includes/lab_requests.php';
 
 function backToRecord($confinementId, $type, $message, $extra = [])
 {
@@ -58,68 +66,51 @@ if (!$confinement) {
 $patientId = (int) $confinement['patient_id'];
 
 // Same optional-multi-row handling as consultation-process.php: rows with
-// no test selected are dropped.
-$labTestNames = $_POST['labTestName'] ?? [];
-$labTestNotes = $_POST['labTestNotes'] ?? [];
-
-$labOrderRows = [];
-foreach ($labTestNames as $i => $name) {
-    $name = trim($name);
-    if ($name === '') {
-        continue;
-    }
-    $labOrderRows[] = [
-        "test_name" => $name,
-        "notes" => trim($labTestNotes[$i] ?? ''),
-    ];
+// no test selected are dropped; tests are checked against the active
+// catalog and each section override against the active sections.
+$labCollected = collect_lab_order_rows(
+    $conn,
+    (array) ($_POST['labTestName'] ?? []),
+    (array) ($_POST['labTestNotes'] ?? []),
+    (array) ($_POST['labTestSection'] ?? [])
+);
+if ($labCollected['error'] !== null) {
+    backToRecord($confinementId, "error", $labCollected['error']);
 }
-
-// Every selected test must exist in the active lab_tests catalog; the
-// catalog id is stored alongside the test_name snapshot on lab_orders.
-if (!empty($labOrderRows)) {
-    $labCatalog = [];
-    $labCatalogResult = $conn->query("SELECT lab_test_id, test_name FROM lab_tests WHERE is_active = 1");
-    if ($labCatalogResult) {
-        while ($labCatalogRow = $labCatalogResult->fetch_assoc()) {
-            $labCatalog[$labCatalogRow['test_name']] = (int) $labCatalogRow['lab_test_id'];
-        }
-    }
-    foreach ($labOrderRows as $i => $row) {
-        if (!isset($labCatalog[$row['test_name']])) {
-            backToRecord($confinementId, "error", "One of the selected lab tests is no longer available. Please review the lab tests.");
-        }
-        $labOrderRows[$i]['lab_test_id'] = $labCatalog[$row['test_name']];
-    }
-}
+$labOrderRows = $labCollected['rows'];
 
 if (empty($labOrderRows)) {
     backToRecord($confinementId, "error", "Select at least one test before ordering.");
 }
 
-$insertedLabOrderIds = [];
-$stmt = $conn->prepare(
-    "INSERT INTO lab_orders (confinement_id, patient_id, doctor_id, lab_test_id, test_name, notes)
-     VALUES (?, ?, ?, ?, ?, ?)"
-);
-foreach ($labOrderRows as $row) {
-    $notesValue = $row['notes'] === '' ? null : $row['notes'];
-    $stmt->bind_param("iiiiss", $confinementId, $patientId, $doctorId, $row['lab_test_id'], $row['test_name'], $notesValue);
-    $stmt->execute();
-    // insert_id is a connection property, not a statement one - read it
-    // right after each execute(), before the next loop iteration
-    // overwrites it, so each row's real ID is captured correctly.
-    $insertedLabOrderIds[] = $conn->insert_id;
+// The request and its tests are all-or-nothing: a half-written request
+// (LR number with only some of its tests) would be worse than none.
+$conn->begin_transaction();
+try {
+    $labRequest = create_lab_request($conn, $patientId, $doctorId, null, $confinementId, $labOrderRows);
+    $conn->commit();
+} catch (Throwable $e) {
+    $conn->rollback();
+    error_log('confinement-lab-order-process failed for confinement ' . $confinementId . ': ' . $e->getMessage());
+    backToRecord($confinementId, "error", "Something went wrong while ordering the lab tests. Please try again.");
 }
-$stmt->close();
+$insertedLabOrderIds = $labRequest['lab_order_ids'];
 
-notify_lab_order_created($conn, $patientId, $doctorId, array_column($labOrderRows, 'test_name'));
+notify_lab_order_created(
+    $conn,
+    $patientId,
+    $doctorId,
+    array_column($labOrderRows, 'test_name'),
+    $labRequest['request_no'],
+    array_column($labOrderRows, 'section_id')
+);
 
 // Passed through so the "Print Lab Order" link on confinement-record.php
 // prints exactly the tests just ordered in THIS submission, not every
 // test ever ordered across the whole stay - a confinement can span many
 // separate lab-order submissions over several days, unlike a consultation
 // which is naturally one visit = one submission.
-backToRecord($confinementId, "success", "Lab tests ordered.", [
+backToRecord($confinementId, "success", "Lab tests ordered ({$labRequest['request_no']}).", [
     "has_lab_order" => true,
     "confinement_id" => $confinementId,
     "lab_order_ids" => implode(',', $insertedLabOrderIds),

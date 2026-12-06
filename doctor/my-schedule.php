@@ -6,10 +6,12 @@
 // read from). Originally read-only; now also lets the doctor:
 //   - set a same-day/future override on themselves (an emergency, a
 //     meeting, etc.) via doctor/my-schedule-actions.php
-//   - see + resolve any of their OWN appointments that override just
-//     orphaned, by rescheduling to a new slot or cancelling outright
-//     (the "Needs Follow-Up" panel below) - the doctor-side equivalent
-//     of staff/schedule-conflicts.php, scoped to just their own patients.
+//   - decide, in the same guided 3-step window, what happens to every
+//     patient that change affects (2026-10-10): the system suggests the
+//     next open slot, the doctor can pick another, cancel with a reason,
+//     or leave it for later. Patients are only told the new time - they
+//     don't choose, so no two patients can take the same slot. Anything
+//     left for later shows as the reminder at the top ("Resolve now").
 
 require_once '../includes/auth_guard.php';
 require_role('doctor');
@@ -30,12 +32,23 @@ $doctorInitial   = strtoupper(substr($doctorFirstName, 0, 1));
 $doctorId        = (int) $_SESSION['user_id'];
 
 $myConflicts = find_schedule_conflicts_for_doctor($conn, $doctorId);
+// Per-date count for the "N to move" line on the day cards + the dates
+// listed in the reminder at the top.
+$conflictsByDate = [];
+foreach ($myConflicts as $c) {
+    $d = substr($c['slot_start'], 0, 10);
+    if (!isset($conflictsByDate[$d])) {
+        $conflictsByDate[$d] = ['count' => 0, 'status' => $c['override_status']];
+    }
+    $conflictsByDate[$d]['count']++;
+}
 $overrideStatusLabelsShort = [
     'emergency_leave' => 'Emergency Leave',
     'half_day'         => 'Half Day',
     'training'         => 'Training',
     'meeting'          => 'Meeting',
     'unavailable'      => 'Unavailable',
+    'available'        => 'Changed hours',
 ];
 
 $today = date("F j, Y");
@@ -165,6 +178,7 @@ for ($i = 0; $i < 7; $i++) {
             return !in_array($a['status'], ['cancelled', 'no_show'], true);
         })),
         "override"      => $overrideByDate[$date],
+        "toMove"        => $conflictsByDate[$date]['count'] ?? 0,
     ];
 }
 
@@ -186,6 +200,7 @@ $current_page = 'my-schedule';
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/doctor-schedule.css">
     <link rel="stylesheet" href="../assets/css/booking.css">
+    <link rel="stylesheet" href="../assets/css/availability-wizard.css?v=<?= @filemtime(__DIR__ . '/../assets/css/availability-wizard.css') ?>">
 </head>
 
 <body>
@@ -216,77 +231,31 @@ $current_page = 'my-schedule';
                 </div>
             </header>
 
-            <div class="wo-intro-banner">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="12" y1="16" x2="12" y2="12"></line>
-                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                </svg>
-                <span>Need to step away unexpectedly? Click <strong>Update Availability</strong> above (or on any day below) to mark yourself on emergency leave, half-day, or unavailable — for today or any future date. Patients immediately stop being able to book that date. It won't cancel appointments already booked; those patients still need to be contacted directly. Past days are read-only, which is why you won't see the button on days that have already happened.</span>
-            </div>
-
             <?php if (!empty($myConflicts)): ?>
-                <section class="card" id="needs-follow-up">
-                    <div class="card-header">
-                        <div>
-                            <h2>Needs Follow-Up</h2>
-                            <span class="card-subtitle">Your own patients already booked at a time your availability change no longer covers</span>
-                        </div>
+                <?php
+                $pendingCount = count($myConflicts);
+                $dateBits = [];
+                foreach (array_slice($conflictsByDate, 0, 3, true) as $d => $info) {
+                    $dateBits[] = date('D, M j', strtotime($d)) . ' — ' . ($overrideStatusLabelsShort[$info['status']] ?? ucfirst(str_replace('_', ' ', $info['status'])));
+                }
+                if (count($conflictsByDate) > 3) {
+                    $dateBits[] = '+' . (count($conflictsByDate) - 3) . ' more day' . (count($conflictsByDate) - 3 === 1 ? '' : 's');
+                }
+                ?>
+                <div class="aw-alert" id="awPendingAlert">
+                    <span class="aw-alert-icon">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                    </span>
+                    <div class="aw-alert-text">
+                        <strong><?php echo $pendingCount; ?> patient<?php echo $pendingCount === 1 ? ' is' : 's are'; ?> still booked on days you're unavailable</strong>
+                        <span><?php echo htmlspecialchars(implode(' · ', $dateBits)); ?>. Move or cancel them so they don't come in for nothing.</span>
                     </div>
-
-                    <div class="sc-bulk-bar" id="msBulkBar" hidden>
-                        <span id="msBulkCount">0 selected</span>
-                        <button type="button" class="btn btn-primary rs-btn-sm" id="msBulkRescheduleBtn">Reschedule Selected</button>
-                    </div>
-
-                    <div class="table-wrap">
-                        <table class="records-table">
-                            <thead>
-                                <tr>
-                                    <th><input type="checkbox" id="msSelectAll" aria-label="Select all"></th>
-                                    <th>Patient</th>
-                                    <th>Phone</th>
-                                    <th>Original Time</th>
-                                    <th>Your Status</th>
-                                    <th>Reason</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($myConflicts as $c): ?>
-                                    <tr>
-                                        <td>
-                                            <input type="checkbox" class="ms-row-check"
-                                                data-appointment-id="<?php echo (int) $c['appointment_id']; ?>"
-                                                aria-label="Select <?php echo htmlspecialchars($c['patient_first'] . ' ' . $c['patient_last']); ?>">
-                                        </td>
-                                        <td><?php echo htmlspecialchars($c['patient_first'] . ' ' . $c['patient_last']); ?></td>
-                                        <td><?php echo $c['phone_number'] ? htmlspecialchars($c['phone_number']) : '—'; ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($c['slot_start']))); ?></td>
-                                        <td><span class="status-pill wo-status-pill-<?php echo $c['override_status']; ?>"><?php echo htmlspecialchars($overrideStatusLabelsShort[$c['override_status']] ?? ucfirst($c['override_status'])); ?></span></td>
-                                        <td><?php echo $c['override_reason'] ? htmlspecialchars($c['override_reason']) : '—'; ?></td>
-                                        <td>
-                                            <div class="rs-actions-cell">
-                                                <button type="button" class="btn btn-secondary rs-btn-sm ms-reschedule-btn"
-                                                    data-appointment-id="<?php echo (int) $c['appointment_id']; ?>"
-                                                    data-patient-name="<?php echo htmlspecialchars($c['patient_first'] . ' ' . $c['patient_last']); ?>"
-                                                    data-old-time="<?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($c['slot_start']))); ?>"
-                                                    data-override-status="<?php echo htmlspecialchars($c['override_status']); ?>"
-                                                    data-override-reason="<?php echo htmlspecialchars($c['override_reason'] ?? ''); ?>">
-                                                    Reschedule
-                                                </button>
-                                                <button type="button" class="btn rs-btn-sm rs-btn-danger ms-cancel-appt-btn"
-                                                    data-appointment-id="<?php echo (int) $c['appointment_id']; ?>">
-                                                    Cancel
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
+                    <button type="button" class="btn btn-primary" id="awResolveBtn">Resolve now</button>
+                </div>
             <?php endif; ?>
 
             <section class="card">
@@ -327,10 +296,15 @@ $current_page = 'my-schedule';
                             <span class="day-card-status">
                                 <?php echo $day['onDuty'] ? 'On Duty' : 'Off Duty'; ?>
                             </span>
+                            <?php if ($day['override']['status'] !== 'no_change' && $day['override']['status'] !== 'available'): ?>
+                                <span class="aw-day-leave"><?php echo htmlspecialchars($overrideStatusOptions[$day['override']['status']] ?? ''); ?></span>
+                            <?php endif; ?>
                             <?php if ($day['onDuty'] && $day['shiftStart'] && $day['shiftEnd']): ?>
                                 <span class="day-card-count"><?php echo htmlspecialchars(date('g:i A', strtotime($day['shiftStart'])) . '–' . date('g:i A', strtotime($day['shiftEnd']))); ?></span>
                             <?php endif; ?>
-                            <?php if ($day['activeCount'] > 0): ?>
+                            <?php if ($day['toMove'] > 0): ?>
+                                <span class="aw-day-tomove"><?php echo $day['toMove']; ?> to move</span>
+                            <?php elseif ($day['activeCount'] > 0): ?>
                                 <span class="day-card-count"><?php echo $day['activeCount']; ?> patient<?php echo $day['activeCount'] === 1 ? '' : 's'; ?></span>
                             <?php endif; ?>
                         </a>
@@ -438,69 +412,110 @@ $current_page = 'my-schedule';
         </main>
     </div>
 
-    <!-- Update Availability modal -->
-    <div class="modal-backdrop" id="msOverrideModalBackdrop">
-        <div class="modal-box ds-modal-box-centered" role="dialog" aria-modal="true" aria-labelledby="msOverrideModalTitle">
-            <div class="ds-modal-header">
-                <h3 id="msOverrideModalTitle">Update Availability</h3>
-                <button type="button" class="um-modal-close" id="msOverrideModalClose" aria-label="Close">
+    <!-- Update Availability - guided 3-step window (2026-10-10).
+         Step 1 when & why -> step 2 what happens to each affected
+         patient -> step 3 review. Nothing is saved until Confirm.
+         Logic: assets/js/doctor-availability-wizard.js -->
+    <div class="aw-backdrop" id="awBackdrop" hidden>
+        <div class="aw-modal" role="dialog" aria-modal="true" aria-labelledby="awTitle">
+            <div class="aw-head">
+                <h3 id="awTitle">Update Availability</h3>
+                <button type="button" class="um-modal-close" id="awClose" aria-label="Close">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="18" y1="6" x2="6" y2="18"></line>
                         <line x1="6" y1="6" x2="18" y2="18"></line>
                     </svg>
                 </button>
             </div>
-            <div class="ds-modal-body">
-                <p class="rs-modal-error" id="msModalError"></p>
-                <p class="rs-modal-error rs-modal-error-visible" id="msModalAppointmentsWarning" style="display:none;"></p>
 
-                <div class="um-form-row">
-                    <div class="um-field">
-                        <label for="msFieldDate">Date</label>
-                        <input type="date" id="msFieldDate">
-                    </div>
-                    <div class="um-field">
-                        <label for="msFieldDateTo">Repeat Through (optional)</label>
-                        <input type="date" id="msFieldDateTo">
-                    </div>
-                </div>
-                <p class="ds-editor-hint" id="msRangeHint">Leave "Repeat Through" blank for just the one date above. Set it for a multi-day event (e.g. a 3-day training) - the same status and hours apply to every day in between, and each day still gets its own affected-patients check before you save.</p>
+            <ol class="aw-steps" id="awSteps">
+                <li data-step="1"><i>1</i><span>When &amp; why</span></li>
+                <li data-step="2"><i>2</i><span>Affected patients</span></li>
+                <li data-step="3"><i>3</i><span>Review &amp; confirm</span></li>
+            </ol>
 
-                <div class="um-field">
-                    <label for="msFieldStatus">Status</label>
-                    <select id="msFieldStatus">
-                        <?php foreach ($overrideStatusOptions as $val => $label): ?>
-                            <option value="<?php echo $val; ?>"><?php echo htmlspecialchars($label); ?></option>
-                        <?php endforeach; ?>
-                    </select>
+            <p class="aw-error" id="awError" hidden></p>
+
+            <!-- Step 1 -->
+            <div class="aw-body" data-panel="1">
+                <div class="aw-grid2">
+                    <label class="aw-field"><span>From</span>
+                        <input type="date" id="awFrom">
+                    </label>
+                    <label class="aw-field"><span>To <small>(optional, up to 31 days)</small></span>
+                        <input type="date" id="awTo">
+                    </label>
                 </div>
 
-                <div class="um-form-row">
-                    <div class="um-field">
-                        <label for="msFieldStart">Start Time</label>
-                        <input type="time" id="msFieldStart">
-                    </div>
-                    <div class="um-field">
-                        <label for="msFieldEnd">End Time</label>
-                        <input type="time" id="msFieldEnd">
-                    </div>
+                <p class="aw-label">Status</p>
+                <div class="aw-chips" id="awStatusChips">
+                    <button type="button" class="aw-chip" data-status="emergency_leave"><b>Emergency leave</b><small>Not available all day</small></button>
+                    <button type="button" class="aw-chip" data-status="half_day"><b>Half day</b><small>Set the hours you'll be in</small></button>
+                    <button type="button" class="aw-chip" data-status="training"><b>Training</b><small>Away all day</small></button>
+                    <button type="button" class="aw-chip" data-status="meeting"><b>Meeting</b><small>Away all day</small></button>
+                    <button type="button" class="aw-chip" data-status="unavailable"><b>Unavailable</b><small>Other reason, all day</small></button>
+                    <button type="button" class="aw-chip" data-status="available"><b>Change my hours</b><small>On duty, different hours</small></button>
                 </div>
 
-                <div class="um-field">
-                    <label for="msFieldReason">Reason</label>
-                    <input type="text" id="msFieldReason" placeholder="e.g., Family emergency, feeling unwell...">
+                <div class="aw-grid2" id="awHours" hidden>
+                    <label class="aw-field"><span id="awStartLabel">In from</span>
+                        <input type="time" id="awStart">
+                    </label>
+                    <label class="aw-field"><span id="awEndLabel">Until</span>
+                        <input type="time" id="awEnd">
+                    </label>
                 </div>
 
-                <div class="um-field">
-                    <label for="msFieldNotes">Notes</label>
-                    <textarea id="msFieldNotes" rows="3" placeholder="Optional additional detail for admin/staff..."></textarea>
+                <label class="aw-field aw-mt"><span>Reason <small>(saved in your schedule and the reschedule history)</small></span>
+                    <input type="text" id="awReason" maxlength="255" placeholder="e.g., Family emergency, feeling unwell...">
+                </label>
+                <label class="aw-field aw-mt"><span>Notes <small>(optional)</small></span>
+                    <textarea id="awNotes" rows="2" placeholder="Optional additional detail..."></textarea>
+                </label>
+
+                <div class="aw-impact" id="awImpact" hidden></div>
+            </div>
+
+            <!-- Step 2 -->
+            <div class="aw-body" data-panel="2" hidden>
+                <div class="aw-bar">
+                    <span>The system picked each patient's next open slot, keeping their order and time of day where it can. Change any of them, or cancel.</span>
+                    <button type="button" class="btn btn-secondary aw-btn-sm" id="awAutoAll">Auto-pick for all</button>
                 </div>
+                <div class="aw-table-wrap">
+                    <table class="aw-table">
+                        <thead>
+                            <tr>
+                                <th>Patient</th>
+                                <th>Booked for</th>
+                                <th>What to do</th>
+                                <th>New time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="awRows"></tbody>
+                    </table>
+                </div>
+                <p class="aw-hint" id="awRowsHint"></p>
+            </div>
 
-                <p class="ds-editor-hint">This stops new patients from booking the affected date(s) and doesn't touch your recurring weekly schedule. It won't cancel appointments already booked - use the Needs Follow-Up panel below to reschedule or cancel those yourself.</p>
+            <!-- Step 3 -->
+            <div class="aw-body" data-panel="3" hidden>
+                <div class="aw-sum" id="awSummary"></div>
+                <ul class="aw-list" id="awSummaryList"></ul>
+                <p class="aw-label aw-mt">What happens when you confirm</p>
+                <ul class="aw-list aw-list-muted" id="awWhatHappens"></ul>
+            </div>
 
-                <div class="um-modal-actions">
-                    <button type="button" class="btn btn-secondary" id="msOverrideModalCancel">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="msOverrideModalSave">Save</button>
+            <!-- Result -->
+            <div class="aw-body" data-panel="done" hidden>
+                <div class="aw-done" id="awDone"></div>
+            </div>
+
+            <div class="aw-foot">
+                <button type="button" class="btn btn-secondary" id="awBack">Back</button>
+                <div class="aw-foot-right">
+                    <button type="button" class="btn btn-secondary" id="awLater" hidden>Save leave, handle patients later</button>
+                    <button type="button" class="btn btn-primary" id="awNext">Next</button>
                 </div>
             </div>
         </div>
@@ -508,129 +523,12 @@ $current_page = 'my-schedule';
 
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script>
-        // csrf token + today's date, shared by both
-        // doctor-my-schedule-overrides.js (Update Availability modal) and
-        // doctor-schedule-reschedule.js (Needs Follow-Up panel's
-        // Reschedule modal) - both POST to doctor/my-schedule-actions.php.
-        // Override prefill itself now comes from the get_override action
-        // at open-time rather than a blob baked into the page, so this
-        // works correctly for any date, not just the 7 currently on
-        // screen (see doctor-my-schedule-overrides.js's loadOverrideFor()).
+        // Shared by doctor-availability-wizard.js - it POSTs to
+        // doctor/my-schedule-actions.php.
         window.msCsrfToken = <?php echo json_encode(csrf_token()); ?>;
         window.msTodayDate = <?php echo json_encode($todayDate); ?>;
     </script>
-    <script src="../assets/js/doctor-my-schedule-overrides.js"></script>
-
-    <!-- Reschedule modal (Needs Follow-Up panel) -->
-    <div class="modal-backdrop" id="msRescheduleModalBackdrop">
-        <div class="modal-box ds-modal-box-centered ds-modal-box-wide" role="dialog" aria-modal="true" aria-labelledby="msRescheduleModalTitle">
-            <div class="ds-modal-header">
-                <h3 id="msRescheduleModalTitle">Reschedule Appointment</h3>
-                <button type="button" class="um-modal-close" id="msRescheduleModalClose" aria-label="Close">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
-                </button>
-            </div>
-            <div class="ds-modal-body">
-                <p class="rs-modal-error" id="msRescheduleModalError"></p>
-                <p id="msRescheduleModalContext" class="schedule-day-empty" style="margin-bottom: 14px;"></p>
-
-                <div class="um-field">
-                    <label for="msRescheduleReason">Reason for Reschedule</label>
-                    <select id="msRescheduleReason">
-                        <option value="">Select a reason…</option>
-                        <option value="Emergency Leave">Emergency Leave</option>
-                        <option value="Medical Emergency">Medical Emergency</option>
-                        <option value="Hospital Meeting">Hospital Meeting</option>
-                        <option value="Personal Leave">Personal Leave</option>
-                        <option value="Other">Other</option>
-                    </select>
-                </div>
-                <div class="um-field" id="msRescheduleReasonOtherWrap" style="display:none;">
-                    <label for="msRescheduleReasonOther">Please specify</label>
-                    <input type="text" id="msRescheduleReasonOther" maxlength="255" placeholder="Enter reason...">
-                </div>
-
-                <div id="ms-slot-content">
-                    <p class="empty-hint">Loading open slots...</p>
-                </div>
-                <div class="um-modal-actions">
-                    <button type="button" class="btn btn-secondary" id="msRescheduleModalCancel">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="msRescheduleModalConfirm" disabled>Move Appointment</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bulk reschedule modal (Needs Follow-Up panel) - for moving
-         several of the doctor's own orphaned appointments at once
-         instead of one Reschedule click per patient. See
-         bulk_reschedule in my-schedule-actions.php: doctor picks a
-         starting date + one shared reason, everything else is
-         auto-assigned. -->
-    <div class="modal-backdrop" id="msBulkModalBackdrop">
-        <div class="modal-box ds-modal-box-centered" role="dialog" aria-modal="true" aria-labelledby="msBulkModalTitle">
-            <div class="ds-modal-header">
-                <h3 id="msBulkModalTitle">Reschedule Selected Appointments</h3>
-                <button type="button" class="um-modal-close" id="msBulkModalClose" aria-label="Close">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="18" y1="6" x2="6" y2="18"></line>
-                        <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
-                </button>
-            </div>
-            <div class="ds-modal-body">
-                <p class="rs-modal-error" id="msBulkModalError"></p>
-                <p id="msBulkModalContext" class="schedule-day-empty" style="margin-bottom: 14px;"></p>
-
-                <div id="msBulkModalForm">
-                    <div class="um-field">
-                        <label for="msBulkReason">Reason for Reschedule</label>
-                        <select id="msBulkReason">
-                            <option value="">Select a reason…</option>
-                            <option value="Emergency Leave">Emergency Leave</option>
-                            <option value="Medical Emergency">Medical Emergency</option>
-                            <option value="Hospital Meeting">Hospital Meeting</option>
-                            <option value="Personal Leave">Personal Leave</option>
-                            <option value="Other">Other</option>
-                        </select>
-                    </div>
-                    <div class="um-field" id="msBulkReasonOtherWrap" style="display:none;">
-                        <label for="msBulkReasonOther">Please specify</label>
-                        <input type="text" id="msBulkReasonOther" maxlength="255" placeholder="Enter reason...">
-                    </div>
-
-                    <div class="um-field">
-                        <label for="msBulkSearchFrom">Reschedule starting from</label>
-                        <input type="date" id="msBulkSearchFrom">
-                    </div>
-                    <p class="ds-editor-hint">Each patient keeps their original time of day where possible. If a day's fully booked, the next patient automatically moves to the next open day - nothing is ever double-booked. Anything that can't be placed within 15 days is left for you to handle individually instead.</p>
-                </div>
-
-                <div id="msBulkModalResults" hidden></div>
-
-                <div class="um-modal-actions">
-                    <button type="button" class="btn btn-secondary" id="msBulkModalCancel">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="msBulkModalConfirm">Reschedule All</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <?php
-    // Same cache-busting reasoning as patient/book-appointment.php's
-    // script tag - forces a re-fetch whenever the file on disk actually
-    // changes, instead of the browser silently keeping a stale cached
-    // copy after a plain refresh.
-    $rescheduleJsPath = __DIR__ . '/../assets/js/doctor-schedule-reschedule.js';
-    $rescheduleJsVersion = file_exists($rescheduleJsPath) ? filemtime($rescheduleJsPath) : time();
-    $bulkRescheduleJsPath = __DIR__ . '/../assets/js/doctor-bulk-reschedule.js';
-    $bulkRescheduleJsVersion = file_exists($bulkRescheduleJsPath) ? filemtime($bulkRescheduleJsPath) : time();
-    ?>
-    <script src="../assets/js/doctor-schedule-reschedule.js?v=<?= $rescheduleJsVersion ?>"></script>
-    <script src="../assets/js/doctor-bulk-reschedule.js?v=<?= $bulkRescheduleJsVersion ?>"></script>
+    <script src="../assets/js/doctor-availability-wizard.js?v=<?= @filemtime(__DIR__ . '/../assets/js/doctor-availability-wizard.js') ?>"></script>
 </body>
 
 </html>

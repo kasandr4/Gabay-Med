@@ -1,6 +1,17 @@
 <?php
 // admin/doctor-schedule.php
-// Module — Doctor Schedule Management (UI ONLY).
+// Module — Doctor Schedule Management.
+//
+// REDESIGN 2026-10-16 (panel revisions): tabs reordered (Monthly Calendar ·
+// Weekly Schedule · Reschedule History); ONE doctor picker shared by the
+// Calendar and Weekly Schedule tabs (?doctor_id=, old ?rs_doctor_id= still
+// works); the calendar panels are clickable (pick out working / off / leave
+// days; slots -> Weekly Schedule); a warning when a doctor has no working
+// days in the month; the month dropdown works now (nothing listened to it);
+// stale "Weekly Override" wording replaced (overrides are the doctor's own
+// leave / hours from My Schedule); search + date filter on Reschedule History.
+//
+// (Original header below - the UI-only notes are history now.)
 //
 // Per the brief: no backend logic, no SQL, no writes beyond the existing
 // auth guard. The hospital schedules doctors on a MONTHLY basis, so an
@@ -59,7 +70,9 @@ while ($row = $result->fetch_assoc()) {
 }
 
 // ---- Selected doctor ---------------------------------------------------
-$selectedDoctorId = isset($_GET['doctor_id']) ? (int) $_GET['doctor_id'] : ($doctors ? array_key_first($doctors) : 0);
+// One doctor for the Monthly Calendar AND the Weekly Schedule tab (2026-10-16):
+// ?doctor_id= (old ?rs_doctor_id= links still work).
+$selectedDoctorId = isset($_GET['doctor_id']) ? (int) $_GET['doctor_id'] : (isset($_GET['rs_doctor_id']) ? (int) $_GET['rs_doctor_id'] : ($doctors ? array_key_first($doctors) : 0));
 if (!isset($doctors[$selectedDoctorId])) {
     $selectedDoctorId = $doctors ? array_key_first($doctors) : 0;
 }
@@ -214,7 +227,7 @@ if ($historyDoctorId !== 0) {
 // and admin/doctor-schedule-actions.php for the table and the endpoint
 // this tab's JS posts to.
 
-$rsDoctorId = isset($_GET['rs_doctor_id']) ? (int) $_GET['rs_doctor_id'] : 0;
+$rsDoctorId = $selectedDoctorId;
 if (!isset($realDoctors[$rsDoctorId])) {
     $rsDoctorId = $realDoctors ? array_key_first($realDoctors) : 0;
 }
@@ -299,6 +312,171 @@ $current_page = 'doctor-schedule';
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">
     <link rel="stylesheet" href="../assets/css/doctor-schedule.css">
+    <style>
+        /* 2026-10-16: shared doctor picker, clickable calendar panels */
+        .ds-picker .ds-picker-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 14px;
+        }
+
+        .ds-picker h2 {
+            margin: 0 0 2px;
+            font-size: 17px;
+        }
+
+        .ds-picker-search {
+            height: 38px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0 12px;
+            font: inherit;
+            font-size: 13.5px;
+            width: 260px;
+            max-width: 100%;
+        }
+
+        .ds-picker-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+            gap: 10px;
+        }
+
+        .ds-pick {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            text-decoration: none;
+            color: inherit;
+            background: var(--surface);
+            min-width: 0;
+        }
+
+        .ds-pick:hover {
+            border-color: var(--teal-light, #ccefea);
+        }
+
+        .ds-pick.is-on {
+            border-color: var(--teal);
+            background: #f0fdfa;
+        }
+
+        .ds-pick.is-off {
+            opacity: .65;
+        }
+
+        .ds-pick[hidden] {
+            display: none;
+        }
+
+        .ds-pick-txt {
+            min-width: 0;
+        }
+
+        .ds-pick-txt b {
+            display: block;
+            font-size: 13.5px;
+            line-height: 1.3;
+        }
+
+        .ds-pick-txt small {
+            display: block;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .ds-tab-count {
+            display: inline-block;
+            min-width: 20px;
+            padding: 0 6px;
+            margin-left: 4px;
+            border-radius: 999px;
+            background: var(--bg, #eef2f2);
+            font-size: 11.5px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .ds-summary-grid button.stat-card {
+            font: inherit;
+            text-align: left;
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .ds-summary-grid .stat-card.is-active {
+            border-color: var(--teal);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .ds-calendar-grid.is-filtering .ds-calendar-cell:not(.ds-calendar-cell-blank):not(.is-picked) {
+            opacity: .28;
+        }
+
+        .ds-calendar-grid.is-filtering .ds-calendar-cell.is-picked {
+            box-shadow: 0 0 0 2px var(--teal) inset;
+        }
+
+        .ds-picker {
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 760px) {
+
+            /* Every tab visible on a phone - no sideways scrolling. */
+            .ds-tabs {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                width: 100%;
+                overflow: visible !important;
+            }
+
+            .ds-tab-btn {
+                white-space: normal !important;
+                text-align: center;
+                padding: 8px 6px !important;
+                font-size: 12.5px !important;
+                line-height: 1.25;
+            }
+
+            .ds-picker-list {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            .ds-pick {
+                padding: 8px;
+                gap: 8px;
+            }
+
+            .ds-pick .ds-doctor-avatar {
+                width: 30px;
+                height: 30px;
+                font-size: 11px;
+                flex-shrink: 0;
+            }
+
+            .ds-pick-txt b {
+                font-size: 12.5px;
+            }
+
+            .ds-pick-txt small {
+                font-size: 11px;
+            }
+        }
+
+        .ds-editor-hint a,
+        .ds-warning-banner a {
+            color: var(--teal-dark, #0f766e);
+            font-weight: 700;
+        }
+    </style>
 </head>
 
 <body>
@@ -319,53 +497,49 @@ $current_page = 'doctor-schedule';
                 </div>
             </header>
 
-            <!-- Schedule view tabs -->
+            <!-- Schedule view tabs (2026-10-16: reordered, one doctor shared by Calendar + Weekly Schedule) -->
             <div class="ds-tabs" role="tablist" aria-label="Schedule view">
                 <a href="?tab=monthly&doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=<?php echo $monthOffset; ?>"
                     class="ds-tab-btn <?php echo $activeTab === 'monthly' ? 'active' : ''; ?>"
                     role="tab" aria-selected="<?php echo $activeTab === 'monthly' ? 'true' : 'false'; ?>">
-                    Monthly Schedule
+                    Monthly Calendar
                 </a>
-                <a href="?tab=history&history_doctor_id=<?php echo $historyDoctorId; ?>"
-                    class="ds-tab-btn <?php echo $activeTab === 'history' ? 'active' : ''; ?>"
-                    role="tab" aria-selected="<?php echo $activeTab === 'history' ? 'true' : 'false'; ?>">
-                    Reschedule History
-                </a>
-                <a href="?tab=recurring&rs_doctor_id=<?php echo $rsDoctorId; ?>"
+                <a href="?tab=recurring&doctor_id=<?php echo $selectedDoctorId; ?>"
                     class="ds-tab-btn <?php echo $activeTab === 'recurring' ? 'active' : ''; ?>"
                     role="tab" aria-selected="<?php echo $activeTab === 'recurring' ? 'true' : 'false'; ?>">
-                    Weekly Recurring Schedule
+                    Weekly Schedule
+                </a>
+                <a href="?tab=history&history_doctor_id=<?php echo $historyDoctorId; ?>&doctor_id=<?php echo $selectedDoctorId; ?>"
+                    class="ds-tab-btn <?php echo $activeTab === 'history' ? 'active' : ''; ?>"
+                    role="tab" aria-selected="<?php echo $activeTab === 'history' ? 'true' : 'false'; ?>">
+                    Reschedule History <span class="ds-tab-count"><?php echo count($rescheduleHistoryRows); ?></span>
                 </a>
             </div>
 
-            <!-- ===================== Monthly Schedule tab ===================== -->
-            <div class="ds-tab-panel <?php echo $activeTab === 'monthly' ? 'active' : ''; ?>" id="ds-tab-panel-monthly" role="tabpanel">
-
-                <!-- Doctor roster selector -->
-                <section class="card">
-                    <div class="card-header">
+            <?php if ($activeTab !== 'history'): ?>
+                <!-- One doctor picker for the Calendar and Weekly Schedule tabs -->
+                <section class="card ds-picker">
+                    <div class="ds-picker-head">
                         <div>
-                            <h2>Select a Doctor</h2>
-                            <span class="card-subtitle">Choose whose monthly schedule to view or edit</span>
+                            <h2>Doctor</h2>
+                            <span class="card-subtitle"><?php echo $activeTab === 'recurring' ? 'Whose weekly schedule to manage' : 'Whose month to view'; ?> — the same doctor stays selected on both tabs</span>
                         </div>
+                        <?php if (count($doctors) > 6): ?><input type="search" class="ds-picker-search" id="dsPickerSearch" placeholder="Find a doctor or department…" aria-label="Find a doctor"><?php endif; ?>
                     </div>
-                    <div class="ds-doctor-grid">
-                        <?php foreach ($doctors as $docId => $doc): ?>
-                            <?php $isActiveCard = $docId === $selectedDoctorId; ?>
-                            <a href="?doctor_id=<?php echo $docId; ?>&month_offset=<?php echo $monthOffset; ?>"
-                                class="ds-doctor-card <?php echo $isActiveCard ? 'ds-doctor-card-active' : ''; ?>">
-                                <div class="ds-doctor-avatar"><?php echo htmlspecialchars($doc['initials']); ?></div>
-                                <div class="ds-doctor-info">
-                                    <span class="ds-doctor-name"><?php echo htmlspecialchars($doc['name']); ?></span>
-                                    <span class="ds-doctor-dept"><?php echo htmlspecialchars($doc['department']); ?></span>
-                                </div>
-                                <span class="status-pill ds-status-<?php echo htmlspecialchars($doc['status']); ?>">
-                                    <?php echo htmlspecialchars(ucfirst($doc['status'])); ?>
-                                </span>
+                    <div class="ds-picker-list" id="dsPickerList">
+                        <?php foreach ($doctors as $docId => $doc): $on = $docId === $selectedDoctorId; ?>
+                            <a href="?tab=<?php echo $activeTab; ?>&doctor_id=<?php echo $docId; ?><?php echo $activeTab === 'monthly' ? '&month_offset=' . $monthOffset : ''; ?>"
+                                class="ds-pick <?php echo $on ? 'is-on' : ''; ?> <?php echo $doc['status'] === 'deactivated' ? 'is-off' : ''; ?>" <?php echo $on ? ' aria-current="true"' : ''; ?>>
+                                <span class="ds-doctor-avatar"><?php echo htmlspecialchars($doc['initials']); ?></span>
+                                <span class="ds-pick-txt"><b><?php echo htmlspecialchars($doc['name']); ?></b><small><?php echo htmlspecialchars($doc['department']); ?><?php echo $doc['status'] === 'deactivated' ? ' · Deactivated' : ''; ?></small></span>
                             </a>
                         <?php endforeach; ?>
                     </div>
                 </section>
+            <?php endif; ?>
+
+            <!-- ===================== Monthly Schedule tab ===================== -->
+            <div class="ds-tab-panel <?php echo $activeTab === 'monthly' ? 'active' : ''; ?>" id="ds-tab-panel-monthly" role="tabpanel">
 
                 <?php if ($isDeactivated): ?>
                     <div class="ds-warning-banner">
@@ -378,70 +552,61 @@ $current_page = 'doctor-schedule';
                     </div>
                 <?php endif; ?>
 
-                <!-- Monthly summary -->
+                <!-- Monthly summary - click a panel to pick out those days on the calendar (2026-10-16) -->
                 <section class="stats-grid ds-summary-grid">
-                    <div class="stat-card stat-teal fade-in-card">
-                        <div class="stat-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <button type="button" class="stat-card stat-teal stat-link ds-day-filter" data-ds-filter="available half_day">
+                        <span class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                                 <line x1="16" y1="2" x2="16" y2="6"></line>
                                 <line x1="8" y1="2" x2="8" y2="6"></line>
                                 <line x1="3" y1="10" x2="21" y2="10"></line>
                                 <polyline points="9 15 11 17 15 13"></polyline>
-                            </svg>
-                        </div>
-                        <div class="stat-info">
-                            <span class="stat-value"><?php echo $workingDays + $halfDays; ?></span>
-                            <span class="stat-label">Working Days</span>
-                        </div>
-                    </div>
-                    <div class="stat-card stat-amber fade-in-card">
-                        <div class="stat-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            </svg></span>
+                        <span class="stat-info"><span class="stat-value"><?php echo $workingDays + $halfDays; ?></span><span class="stat-label">Working days<?php echo $halfDays ? ' (' . $halfDays . ' half)' : ''; ?></span></span>
+                    </button>
+                    <button type="button" class="stat-card stat-amber stat-link ds-day-filter" data-ds-filter="off_duty">
+                        <span class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                                 <line x1="16" y1="2" x2="16" y2="6"></line>
                                 <line x1="8" y1="2" x2="8" y2="6"></line>
                                 <line x1="3" y1="10" x2="21" y2="10"></line>
                                 <line x1="9" y1="15" x2="15" y2="19"></line>
                                 <line x1="15" y1="15" x2="9" y2="19"></line>
-                            </svg>
-                        </div>
-                        <div class="stat-info">
-                            <span class="stat-value"><?php echo $offDays; ?></span>
-                            <span class="stat-label">Off Days</span>
-                        </div>
-                    </div>
-                    <div class="stat-card stat-red fade-in-card">
-                        <div class="stat-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            </svg></span>
+                        <span class="stat-info"><span class="stat-value"><?php echo $offDays; ?></span><span class="stat-label">Off days</span></span>
+                    </button>
+                    <button type="button" class="stat-card stat-red stat-link ds-day-filter" data-ds-filter="leave">
+                        <span class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="3" y="4" width="18" height="18" rx="2"></rect>
                                 <line x1="16" y1="2" x2="16" y2="6"></line>
                                 <line x1="8" y1="2" x2="8" y2="6"></line>
                                 <line x1="3" y1="10" x2="21" y2="10"></line>
                                 <path d="M12 14v3"></path>
                                 <circle cx="12" cy="19.5" r="0.6" fill="currentColor"></circle>
-                            </svg>
-                        </div>
-                        <div class="stat-info">
-                            <span class="stat-value"><?php echo $leaveDays; ?></span>
-                            <span class="stat-label">Leave Days</span>
-                        </div>
-                    </div>
-                    <div class="stat-card stat-blue fade-in-card">
-                        <div class="stat-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            </svg></span>
+                        <span class="stat-info"><span class="stat-value"><?php echo $leaveDays; ?></span><span class="stat-label">Leave days</span></span>
+                    </button>
+                    <a class="stat-card stat-blue stat-link" href="?tab=recurring&doctor_id=<?php echo $selectedDoctorId; ?>" title="Capacity comes from the Weekly Schedule - open it">
+                        <span class="stat-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                                 <circle cx="9" cy="7" r="4"></circle>
                                 <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
                                 <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                            </svg>
-                        </div>
-                        <div class="stat-info">
-                            <span class="stat-value"><?php echo $totalCapacity; ?></span>
-                            <span class="stat-label">Total Appointment Capacity</span>
-                        </div>
-                    </div>
+                            </svg></span>
+                        <span class="stat-info"><span class="stat-value"><?php echo $totalCapacity; ?></span><span class="stat-label">Patient slots this month</span></span>
+                    </a>
                 </section>
+
+                <?php if ($workingDays + $halfDays === 0 && !$isDeactivated): ?>
+                    <div class="ds-warning-banner">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        <span><?php echo htmlspecialchars($selectedDoctor['name']); ?> has no working days in <?php echo htmlspecialchars($monthLabel); ?> — patients can't book them. <a href="?tab=recurring&doctor_id=<?php echo $selectedDoctorId; ?>">Set up a weekly schedule</a> that covers this month.</span>
+                    </div>
+                <?php endif; ?>
 
                 <!-- Month calendar -->
                 <section class="card" id="dsScheduleCard"
@@ -468,16 +633,16 @@ $current_page = 'doctor-schedule';
                                     </option>
                                 <?php endfor; ?>
                             </select>
-                            <a class="btn btn-secondary" href="?doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=<?php echo $monthOffset - 1; ?>">
+                            <a class="btn btn-secondary" href="?tab=monthly&doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=<?php echo $monthOffset - 1; ?>">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <polyline points="15 18 9 12 15 6"></polyline>
                                 </svg>
                                 Previous Month
                             </a>
                             <?php if ($monthOffset !== 0): ?>
-                                <a class="btn btn-secondary" href="?doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=0">This Month</a>
+                                <a class="btn btn-secondary" href="?tab=monthly&doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=0">This Month</a>
                             <?php endif; ?>
-                            <a class="btn btn-secondary" href="?doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=<?php echo $monthOffset + 1; ?>">
+                            <a class="btn btn-secondary" href="?tab=monthly&doctor_id=<?php echo $selectedDoctorId; ?>&month_offset=<?php echo $monthOffset + 1; ?>">
                                 Next Month
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <polyline points="9 18 15 12 9 6"></polyline>
@@ -494,10 +659,8 @@ $current_page = 'doctor-schedule';
                         <span class="ds-legend-item"><span class="ds-legend-swatch ds-swatch-half_day"></span>Half Day</span>
                     </div>
 
-                    <!-- This calendar is read-only: it visualizes the resolved
-                         schedule (Weekly Recurring Schedule + any Weekly
-                         Overrides). Edit either of those two tabs to change
-                         what shows up here. -->
+                    <!-- View-only: the Weekly Schedule tab + the doctor's own
+                         leave / changed hours from My Schedule. -->
 
                     <!-- Calendar grid -->
                     <div class="ds-calendar-weekdays">
@@ -522,6 +685,7 @@ $current_page = 'doctor-schedule';
                             }
                             ?>
                             <div
+                                data-status="<?php echo htmlspecialchars($day['status']); ?>"
                                 class="ds-calendar-cell ds-cell-<?php echo $day['status']; ?> <?php echo $isToday ? 'ds-cell-today' : ''; ?> <?php echo $isWeekend ? 'ds-cell-weekend' : ''; ?>"
                                 title="<?php echo htmlspecialchars($tooltip); ?>">
                                 <?php if ($isToday): ?><span class="day-card-today-badge ds-cell-today-badge">Today</span><?php endif; ?>
@@ -538,7 +702,7 @@ $current_page = 'doctor-schedule';
                         <?php endfor; ?>
                     </div>
 
-                    <p class="ds-editor-hint">This calendar is <strong>read-only</strong>: each date shows the resolved outcome of the Weekly Recurring Schedule, adjusted by any Weekly Override for that date. Hover a date for its exact hours. To change a date, edit the Weekly Recurring Schedule (ongoing pattern) or add a Weekly Override (one-off exception).</p>
+                    <p class="ds-editor-hint">This calendar is <strong>view-only</strong>: each date is the <a href="?tab=recurring&doctor_id=<?php echo $selectedDoctorId; ?>">Weekly Schedule</a>, adjusted by any leave or changed hours the doctor set for that date in their own <strong>My Schedule</strong>. Hover a date for its exact hours. To change the regular hours, edit the Weekly Schedule; one-off leave is the doctor's own call.</p>
                 </section>
 
             </div>
@@ -579,7 +743,7 @@ $current_page = 'doctor-schedule';
                     <div class="card-header">
                         <div>
                             <h2><?php echo count($rescheduleHistoryRows); ?> Reschedule<?php echo count($rescheduleHistoryRows) === 1 ? '' : 's'; ?> Logged</h2>
-                            <span class="card-subtitle">Read directly from appointment_reschedule_history, most recent first</span>
+                            <span class="card-subtitle">Every time a doctor moved one of their own patients, most recent first</span>
                         </div>
                     </div>
 
@@ -587,7 +751,10 @@ $current_page = 'doctor-schedule';
                         <p class="schedule-day-empty" style="padding: 0 20px 20px;">No doctor-initiated reschedules have been logged yet<?php echo $historyDoctorId !== 0 ? ' for this doctor' : ''; ?>.</p>
                     <?php else: ?>
                         <div class="table-wrap">
-                            <table class="records-table">
+                            <div class="list-search list-search-inset">
+                                <input type="search" data-list-search="#dsHistoryTable" placeholder="Search patient, doctor or reason..." aria-label="Search patient, doctor or reason">
+                            </div>
+                            <table class="records-table" id="dsHistoryTable">
                                 <thead>
                                     <tr>
                                         <th>Doctor</th>
@@ -595,7 +762,7 @@ $current_page = 'doctor-schedule';
                                         <th>Old Schedule</th>
                                         <th>New Schedule</th>
                                         <th>Emergency Reason</th>
-                                        <th>Date Changed</th>
+                                        <th data-filter-date>Date Changed</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -629,34 +796,6 @@ $current_page = 'doctor-schedule';
                     </svg>
                     <span>This is the <strong>live schedule</strong> the Doctor Portal and patient appointment booking read from. Changes here take effect immediately. Each schedule applies to one weekday for a specific effective period, so a new month's hours can be added ahead of time without deleting the old one. Adding a day, changing several at once, or rolling the whole week over for a new cycle? Use <strong>Set Up New Period</strong> - it loads what's already active so you only touch what's actually changing. Use <strong>Edit</strong> on a row for a quick correction to just that row.</span>
                 </div>
-
-                <section class="card">
-                    <div class="card-header">
-                        <div>
-                            <h2>Select a Doctor</h2>
-                            <span class="card-subtitle">Choose whose recurring weekly schedule to manage</span>
-                        </div>
-                    </div>
-                    <div class="ds-doctor-grid">
-                        <?php foreach ($realDoctors as $docId => $doc): ?>
-                            <?php $isActiveCard = $docId === $rsDoctorId; ?>
-                            <a href="?tab=recurring&rs_doctor_id=<?php echo $docId; ?>"
-                                class="ds-doctor-card <?php echo $isActiveCard ? 'ds-doctor-card-active' : ''; ?>">
-                                <div class="ds-doctor-avatar"><?php echo htmlspecialchars(strtoupper(substr($doc['first_name'], 0, 1) . substr($doc['last_name'], 0, 1))); ?></div>
-                                <div class="ds-doctor-info">
-                                    <span class="ds-doctor-name">Dr. <?php echo htmlspecialchars($doc['first_name'] . ' ' . $doc['last_name']); ?></span>
-                                    <span class="ds-doctor-dept"><?php echo htmlspecialchars($doc['department_name'] ?? 'No department'); ?></span>
-                                </div>
-                                <span class="status-pill ds-status-<?php echo htmlspecialchars($doc['status']); ?>">
-                                    <?php echo htmlspecialchars(ucfirst($doc['status'])); ?>
-                                </span>
-                            </a>
-                        <?php endforeach; ?>
-                        <?php if (empty($realDoctors)): ?>
-                            <p class="rs-empty-text">No doctor accounts found.</p>
-                        <?php endif; ?>
-                    </div>
-                </section>
 
                 <section class="card">
                     <div class="card-header schedule-week-header rs-header-no-wrap">
@@ -885,10 +1024,46 @@ $current_page = 'doctor-schedule';
         // admin/doctor-schedule-actions.php rather than being edited
         // in-memory only. See assets/js/doctor-schedule-weekly.js.
         window.rsDoctorId = <?php echo json_encode($rsDoctorId); ?>;
+
+        // Month dropdown, calendar panels, doctor search (2026-10-16).
+        (function() {
+            var ms = document.getElementById('dsMonthSelect');
+            if (ms) ms.addEventListener('change', function() {
+                location.href = '?tab=monthly&doctor_id=<?php echo (int) $selectedDoctorId; ?>&month_offset=' + encodeURIComponent(ms.value);
+            });
+            var grid = document.querySelector('.ds-calendar-grid'),
+                btns = document.querySelectorAll('.ds-day-filter');
+            btns.forEach(function(b) {
+                b.addEventListener('click', function() {
+                    var on = !b.classList.contains('is-active');
+                    btns.forEach(function(x) {
+                        x.classList.remove('is-active');
+                    });
+                    if (grid) {
+                        grid.classList.toggle('is-filtering', on);
+                        var want = (b.dataset.dsFilter || '').split(' ');
+                        grid.querySelectorAll('[data-status]').forEach(function(c) {
+                            c.classList.toggle('is-picked', on && want.indexOf(c.dataset.status) !== -1);
+                        });
+                    }
+                    if (on) {
+                        b.classList.add('is-active');
+                    }
+                });
+            });
+            var ps = document.getElementById('dsPickerSearch');
+            if (ps) ps.addEventListener('input', function() {
+                var q = ps.value.toLowerCase().trim();
+                document.querySelectorAll('#dsPickerList .ds-pick').forEach(function(a) {
+                    a.hidden = q !== '' && a.textContent.toLowerCase().indexOf(q) === -1;
+                });
+            });
+        })();
         window.rsCsrfToken = <?php echo json_encode(csrf_token()); ?>;
     </script>
     <script src="../assets/js/doctor-schedule-weekly.js"></script>
     <script src="../assets/js/doctor-schedule-period-builder.js"></script>
+    <script src="../assets/js/list-search.js"></script>
 </body>
 
 </html>

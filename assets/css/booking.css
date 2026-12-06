@@ -14,7 +14,7 @@
 }
 
 .booking-card {
-  max-width: 720px;
+  max-width: 960px;
 }
 
 .booking-label {
@@ -72,59 +72,6 @@ textarea:focus {
   flex: none;
 }
 
-.booking-when-picker {
-  margin: 4px 0 18px;
-}
-
-.when-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-}
-
-.when-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 16px 14px;
-  cursor: pointer;
-  text-align: center;
-  position: relative;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.when-card input[type="radio"] {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.when-card i,
-.when-card-icon {
-  font-size: 22px;
-  color: var(--text-muted);
-}
-
-.when-card-label {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-dark);
-}
-
-.when-card:has(input:checked) {
-  border: 2px solid var(--primary);
-  padding: 15px 13px;
-  background: var(--bg-light);
-}
-
-.when-card:has(input:checked) i,
-.when-card:has(input:checked) .when-card-icon {
-  color: var(--primary);
-}
-
 /* ===== Symptom checklist (2026-09-16 rework - replaces the old
    free-text textarea + department/doctor pickers below) ===== */
 .symptom-group {
@@ -157,6 +104,11 @@ textarea:focus {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
+}
+
+.symptom-group-items-wide {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .symptom-checkbox {
@@ -496,65 +448,55 @@ textarea:focus {
   margin: -6px 0 10px;
 }
 
-/* ===== Two-column layout: form + sticky summary ===== */
-.booking-layout {
-  display: flex;
-  align-items: flex-start;
-  gap: 32px;
-}
-
+/* ===== Progress strip (2026-09-22) =====
+   Horizontal now, above the form, instead of a right-side sticky sidebar -
+   the sidebar was taking 300px + a 32px gap away from the symptom grid,
+   which is what made the checkboxes cramped. Same .summary-step /
+   .summary-step-icon / .summary-step-value classes and .is-complete hook
+   as before - assets/js/book-appointment.js's setSummaryStep() reads
+   these by id and toggles .is-complete without any JS changes. */
 .booking-main {
-  flex: 1 1 720px;
-  max-width: 720px;
   min-width: 0;
 }
 
-.booking-summary {
-  flex: 1 1 300px;
-  max-width: 300px;
-  position: sticky;
-  top: 28px;
-}
-
-.summary-card-title {
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  margin: 0 0 16px;
+.booking-progress-strip {
+  display: flex;
+  align-items: center;
+  background: var(--white);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 18px 24px;
+  margin-bottom: 24px;
 }
 
 .summary-step {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border-color);
+  flex: 1;
+  min-width: 0;
 }
 
-.summary-step:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.summary-step:first-child {
-  padding-top: 0;
+.summary-step-connector {
+  flex: 1;
+  height: 1px;
+  background: var(--border-color);
+  margin: 0 20px;
+  min-width: 24px;
 }
 
 .summary-step-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border-radius: 50%;
   background: #F0F0F0;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
-  margin-top: 1px;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
@@ -563,34 +505,48 @@ textarea:focus {
   color: var(--white);
 }
 
+.summary-step-text {
+  min-width: 0;
+}
+
 .summary-step-label {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-dark);
   margin-bottom: 2px;
+  white-space: nowrap;
 }
 
 .summary-step-value {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .summary-step.is-complete .summary-step-value {
   color: var(--text-dark);
 }
 
-@media (max-width: 900px) {
-  .booking-layout {
+@media (max-width: 700px) {
+  .booking-progress-strip {
     flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
   }
-  .booking-main {
-    max-width: none;
-    width: 100%;
+  .summary-step-connector {
+    display: none;
   }
-  .booking-summary {
-    position: static;
-    max-width: none;
-    width: 100%;
+  .summary-step-label,
+  .summary-step-value {
+    white-space: normal;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+  .symptom-group-items-wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -613,4 +569,127 @@ textarea:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(11, 143, 172, 0.12);
+}
+/* Searchable symptom dropdown: moved to assets/css/symptom-picker.css (2026-10-12),
+   which staff/walk-in.php loads too. */
+
+/* ===== Slot legend (2026-10-10). The calendar picker has its own legend now (.cal-legend-top, bottom of this file); .legend-past is kept in case another page uses it. ===== */
+.booking-section-header .slot-grid-legend-head { margin: 0 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: 14px; }
+.legend-past { background: repeating-linear-gradient(135deg, #F4F4F4 0 3px, #DADADA 3px 4px); border: 1px solid #D5D5D5; }
+.slot-btn.slot-past { background: repeating-linear-gradient(135deg, #F7F7F7 0 5px, #E3E3E3 5px 6px); border-color: #DEDEDE; cursor: not-allowed; }
+@media (max-width: 760px) { .booking-section-header { flex-wrap: wrap; } .booking-section-header .slot-grid-legend-head { margin: 8px 0 0; justify-content: flex-start; width: 100%; } }
+
+/* ===== Book Appointment uses the full width (2026-10-10) =====
+   The page used to stop at 1100px with the section cards at 960px, leaving
+   empty space on the right; now every card lines up with the alert and
+   the progress strip. Only book-appointment.php has .booking-wide. */
+.main-content.booking-wide { max-width: 1600px; }
+.booking-wide .booking-card { max-width: none; }
+
+/* =====================================================================
+   Past medical history + allergies block (patient/includes/medical_history.php).
+   Same look as .symptom-checkbox.
+   ===================================================================== */
+.history-block{margin:20px 0 6px;padding-top:18px;border-top:1px solid var(--border-color)}
+.history-title{font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:var(--text-dark)}
+.history-title small{font-weight:600;text-transform:none;letter-spacing:0;color:var(--text-muted);margin-left:4px}
+.history-hint{font-size:13px;color:var(--text-muted);margin:4px 0 12px}
+.history-group{border:none;margin:0 0 20px;padding:0}
+.history-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.history-check{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--border-color);border-radius:10px;padding:12px 14px;cursor:pointer;font-size:14px;line-height:1.4;transition:border-color .15s ease,background .15s ease}
+.history-check:has(input:checked){border-color:var(--primary);background:var(--bg-light)}
+.history-check input{margin-top:3px;flex-shrink:0;accent-color:var(--primary)}
+.history-check .tl{display:block;font-size:12.5px;color:var(--text-muted)}
+.history-check.is-wide{grid-column:1/-1}
+.history-detail{display:none;margin:-2px 0 0;grid-column:1/-1}
+.history-detail.is-open{display:block}
+.history-detail label{display:block;font-size:12.5px;font-weight:600;color:var(--text-muted);margin-bottom:6px}
+.history-detail textarea,.history-detail input[type=text]{width:100%;padding:11px 14px;border:1px solid var(--border-color);border-radius:8px;font:inherit;font-size:14px;color:var(--text-dark)}
+.history-detail small{display:block;margin-top:6px;font-size:12px;color:var(--text-muted)}
+.history-detail .symptom-required{color:var(--error)}
+.history-detail textarea{resize:vertical}
+.history-detail textarea:focus,.history-detail input[type=text]:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(11,143,172,.12)}
+@media(max-width:600px){.history-grid{grid-template-columns:1fr}}
+
+/* =====================================================================
+   Calendar + time picker (2026-10-30). Replaces the "When would you like to be seen?"
+   cards and the day-columns slot table. The old .slot-grid* rules above are now unused.
+   ===================================================================== */
+.cal-picker{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:20px;align-items:start}
+
+/* --- status colours: one set shared by legend, calendar days and time buttons --- */
+:root{
+  --av-bg:#2FA36B;  --av-border:#23865A;   /* Available */
+  --bk-bg:#E08A1E;  --bk-border:#B86D0F;   /* Booked */
+  --na-bg:repeating-linear-gradient(135deg,#9AA3A3 0 5px,#8A9393 5px 6px); --na-border:#7C8585; /* Not available */
+  --off-bg:#D64545; --off-border:#B33030;  /* Day Off */
+}
+.cal-legend-top{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0 0 14px;padding:10px 14px;background:var(--bg-light);border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;font-weight:600;color:var(--text-dark)}
+.cal-legend-top .legend-item{display:flex;align-items:center;gap:8px}
+.cal-legend-top .legend-dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+.cal-legend-top .legend-available{background:var(--av-bg);border:1.5px solid var(--av-border)}
+.cal-legend-top .legend-booked{background:var(--bk-bg);border:1.5px solid var(--bk-border)}
+.cal-legend-top .legend-na{background:var(--na-bg);border:1.5px solid var(--na-border)}
+.cal-legend-top .legend-selected{background:var(--primary);border:1.5px solid var(--primary-dark);box-shadow:0 0 0 2px rgba(11,143,172,.3)}
+.cal-legend-top .legend-dayoff{background:var(--off-bg);border:1.5px solid var(--off-border)}
+
+/* --- calendar --- */
+.cal-box,.cal-times{border:1px solid var(--border-color);border-radius:12px;padding:18px}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.cal-month{font-size:15px;font-weight:800}
+.cal-nav-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--border-color);background:var(--white);color:var(--text-dark);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.cal-nav-btn:hover:not(:disabled){background:var(--bg-light);border-color:var(--primary);color:var(--primary)}
+.cal-nav-btn:disabled{opacity:.35;cursor:not-allowed}
+.cal-nav-btn svg{width:16px;height:16px}
+.cal-weekdays,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal-weekdays{margin-bottom:6px}
+.cal-weekdays span{text-align:center;font-size:11.5px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.03em}
+.cal-day{position:relative;min-height:56px;border-radius:8px;border:1px solid transparent;background:transparent;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:inherit;color:var(--text-muted);cursor:default;
+  transition:background .12s ease,border-color .12s ease}
+.cal-day-num{font-size:14px;font-weight:600}
+.cal-day-sub{font-size:10px;font-weight:600;line-height:1}
+.cal-day.is-blank{visibility:hidden}
+.cal-day.is-outside,.cal-day.is-past{background:var(--na-bg);border-color:var(--na-border);color:#fff}   /* Not available */
+.cal-day.is-outside .cal-day-num,.cal-day.is-past .cal-day-num{opacity:.9}
+.cal-day.is-dayoff{background:var(--off-bg);border-color:var(--off-border);color:#fff}                      /* Day Off */
+.cal-day.is-dayoff .cal-day-sub{color:#fff}
+.cal-day.is-full{background:var(--bk-bg);border-color:var(--bk-border);color:#fff}                          /* Booked */
+.cal-day.is-full .cal-day-sub{color:#fff}
+.cal-day.is-open{background:var(--av-bg);border-color:var(--av-border);color:#fff;cursor:pointer;box-shadow:0 1px 3px rgba(35,134,90,.35)}           /* Available */
+.cal-day.is-open .cal-day-sub{color:#fff}
+.cal-day.is-open:hover{background:var(--av-border);transform:translateY(-1px);box-shadow:0 3px 8px rgba(35,134,90,.4)}
+.cal-day-num{font-weight:700}
+.cal-day.is-today::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--primary)}
+.cal-day.is-selected,.cal-day.is-selected:hover{background:var(--primary);border-color:var(--primary-dark);color:#fff;box-shadow:0 0 0 3px rgba(11,143,172,.35)}
+.cal-day.is-selected .cal-day-sub{color:#fff}
+.cal-day:focus-visible,.cal-slot:focus-visible,.cal-nav-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(11,143,172,.25)}
+.cal-next-link{background:none;border:none;color:var(--primary);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:0;margin-top:12px}
+.cal-next-link:hover{text-decoration:underline}
+
+/* --- time list --- */
+.cal-times{min-height:100%}
+.cal-times-head{font-size:15px;font-weight:800;margin-bottom:2px}
+.cal-times-sub{font-size:12.5px;color:var(--text-muted);margin-bottom:14px}
+.cal-times-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:48px 16px;color:var(--text-muted);font-size:13.5px}
+.cal-times-empty svg{width:38px;height:38px;color:var(--sage)}
+.cal-period{font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);margin:14px 0 8px}
+.cal-slots{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.cal-slot{padding:10px 8px;border-radius:8px;border:1.5px solid var(--av-border);background:var(--av-bg);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;transition:background .12s ease;box-shadow:0 1px 3px rgba(35,134,90,.3)}
+.cal-slot:hover:not(:disabled){background:var(--av-border);color:#fff}
+.cal-slot.is-selected{background:var(--primary);border-color:var(--primary-dark);color:#fff;box-shadow:0 0 0 3px rgba(11,143,172,.35)}
+.cal-slot:disabled{background:var(--bk-bg);border-color:var(--bk-border);color:#fff;cursor:not-allowed;text-decoration:line-through;box-shadow:none}   /* Booked */
+.cal-slot.is-past:disabled{background:var(--na-bg);border-color:var(--na-border);color:#fff;text-decoration:none}                  /* Not available */
+.cal-lunch{margin:14px 0 0;text-align:center;font-size:12px;font-style:italic;font-weight:700;color:var(--text-muted);background:#FAFAF5;border-radius:6px;padding:6px}
+
+@media(max-width:860px){
+  .cal-picker{grid-template-columns:1fr}
+  .cal-times-empty{padding:28px 16px}
+}
+@media(max-width:520px){
+  .cal-box,.cal-times{padding:14px}
+  .cal-weekdays,.cal-grid{gap:4px}
+  .cal-day{min-height:46px}
+  .cal-day-sub{display:none}
+  .cal-slots{grid-template-columns:repeat(2,1fr)}
 }

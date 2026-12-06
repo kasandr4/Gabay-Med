@@ -57,7 +57,7 @@ switch ($action) {
             // though it's a valid enum value — that source is only ever
             // written by the "From Purchase Order" tab on Record Stock Batch.
             if ($source === 'purchase_order') {
-                respond(['success' => false, 'error' => 'Purchase Order deliveries are recorded from the "From Purchase Order" tab on Record Stock Batch, not here.'], 422);
+                respond(['success' => false, 'error' => 'Purchase Order deliveries come in through Incoming Stock (checked by the Storage Inspector), not here.'], 422);
             }
             if (!in_array($source, ['maip', 'philhealth', 'pho', 'donated'], true)) {
                 respond(['success' => false, 'error' => 'Select a valid stock source.'], 422);

@@ -8,35 +8,144 @@
 require_once '../includes/auth_guard.php';
 require_once '../config/db.php'; // provides $conn (mysqli connection)
 require_role('admin');
+// CHECKPOINT 7 (2026-09-23): the stat cards are now computed by the same
+// records engine the destination pages use, so a card's number and the
+// list you land on after clicking it can never disagree - see the
+// $cards block below.
+require_once '../includes/admin_list.php';
 
 $adminFirstName = $_SESSION['first_name'] ?? 'Admin';
 $today = date("F j, Y");
 
-$totalPatients = $conn->query(
-    "SELECT COUNT(*) c FROM users WHERE role = 'patient' AND archived_at IS NULL"
-)->fetch_assoc()['c'];
+// Canonical patient count (2026-09-22): every patient account that isn't
+// archived - same definition Hospital Reports and User Management use.
+// ===================== STAT CARDS =====================
+// CHECKPOINT 7 (2026-09-23): every card below is defined as a MODULE +
+// the exact filter preset its link carries. The number is produced by
+// al_count() on that preset and the href is al_url() on the same preset,
+// so the card and its destination are literally the same query - the
+// "dashboard number and filtered result must come from compatible
+// queries" rule from the implementation plan is structural here rather
+// than something to keep in sync by hand.
+//
+// WHAT CHANGED, and why the numbers may differ from the old dashboard:
+//   * Low Stock Medicines used to be current_stock <= minimum_stock,
+//     which counted out-of-stock medicines twice (once as Low, once as
+//     Out). It is now strictly "still has stock but at or below the
+//     minimum", matching inventory.php. On the current data that moves
+//     it from 12 to 2, with the other 10 in Out of Stock.
+//   * Three cards from the implementation plan that had no dashboard
+//     tile yet were added now that their modules exist: Appointments
+//     Today, Pending Laboratory Requests, Expired Medicines.
+//
+// Active Staff is the one card with NO records module behind it (there
+// is no staff module), so it keeps its own query and links to User
+// Management instead. It is marked with 'module' => null.
+$today = date('Y-m-d');
+$cards = [
+    [
+        'label' => 'Total Patients',
+        'module' => 'patients',
+        'preset' => [],
+        'icon' => 'users',
+        'accent' => 'teal'
+    ],
+    [
+        'label' => 'Confined Patients',
+        'module' => 'patients',
+        'preset' => ['confinement' => 'current'],
+        'icon' => 'bed',
+        'accent' => 'green'
+    ],
+    [
+        'label' => 'Active Doctors',
+        'module' => 'doctors',
+        'preset' => ['status' => 'active'],
+        'icon' => 'user-md',
+        'accent' => 'blue'
+    ],
+    [
+        'label' => 'Appointments Today',
+        'module' => 'appointments',
+        'preset' => ['range' => 'custom', 'from' => $today, 'to' => $today],
+        'icon' => 'calendar',
+        'accent' => 'teal'
+    ],
+    [
+        'label' => 'Pending Lab Requests',
+        'module' => 'laboratory',
+        'preset' => ['status' => 'pending'],
+        'icon' => 'flask',
+        'accent' => 'amber'
+    ],
+    [
+        'label' => 'Stock Batches Today',
+        'module' => 'stock-batches',
+        'preset' => ['range' => 'custom', 'from' => $today, 'to' => $today],
+        'icon' => 'box',
+        'accent' => 'purple'
+    ],
+    [
+        'label' => 'Low Stock Medicines',
+        'module' => 'inventory',
+        'preset' => ['stock' => 'low'],
+        'icon' => 'alert',
+        'accent' => 'amber'
+    ],
+    [
+        'label' => 'Out of Stock',
+        'module' => 'inventory',
+        'preset' => ['stock' => 'out'],
+        'icon' => 'alert',
+        'accent' => 'red'
+    ],
+    [
+        'label' => 'Expired Medicines',
+        'module' => 'inventory',
+        'preset' => ['expiry' => 'expired'],
+        'icon' => 'alert',
+        'accent' => 'red'
+    ],
+    [
+        'label' => 'Active Staff',
+        'module' => null,
+        'preset' => [],
+        'href' => 'user-management.php',
+        'icon' => 'user',
+        'accent' => 'purple'
+    ],
+];
 
-$activeDoctors = $conn->query(
-    "SELECT COUNT(*) c FROM users WHERE role = 'doctor' AND is_active = 1 AND archived_at IS NULL"
-)->fetch_assoc()['c'];
-
-$activeStaff = $conn->query(
-    "SELECT COUNT(*) c FROM users
-     WHERE role IN ('admin','pharmacist') AND is_active = 1 AND archived_at IS NULL"
-)->fetch_assoc()['c'];
-
-$confinedPatients = $conn->query(
-    "SELECT COUNT(*) c FROM confinements WHERE discharge_status IS NULL"
-)->fetch_assoc()['c'];
-
-$stockBatchesToday = $conn->query(
-    "SELECT COUNT(*) c FROM medicine_batches
-    WHERE created_by IS NOT NULL AND DATE(received_at) = CURDATE()"
-)->fetch_assoc()['c'];
-
-$lowStockMedicines = $conn->query(
-    "SELECT COUNT(*) c FROM inventory_medicines WHERE current_stock <= minimum_stock"
-)->fetch_assoc()['c'];
+$stats = [];
+foreach ($cards as $card) {
+    if ($card['module'] === null) {
+        // Active Staff: no records module exists for staff accounts, so
+        // this stays its own query. FIXED 2026-09-22: it used to count
+        // only admin + pharmacist, leaving out every role = 'staff'
+        // account - the very accounts the label describes.
+        // 2026-09-23: + 'laboratory', its own role since 035/036 - lab
+        // techs were counted here as role='staff' before the split.
+        $value = (int) $conn->query(
+            "SELECT COUNT(*) c FROM users
+             WHERE role IN ('admin','pharmacist','staff','laboratory') AND is_active = 1 AND archived_at IS NULL"
+        )->fetch_assoc()['c'];
+        $href = $card['href'];
+    } else {
+        $module = al_load_module($card['module']);
+        if (!$module) {
+            continue; // module file not installed - skip rather than show a broken tile
+        }
+        $value = al_count($conn, $module, al_state($conn, $module, $card['preset']));
+        $href  = al_url($module['page'], $card['preset']);
+    }
+    $stats[] = [
+        'label'  => $card['label'],
+        'value'  => $value,
+        'icon'   => $card['icon'],
+        'accent' => $card['accent'],
+        'href'   => $href,
+    ];
+}
 
 // ===================== SCHEDULE COVERAGE GAPS =====================
 // Option 1 from the advance-booking discussion (2026-09-20): rather than
@@ -113,14 +222,6 @@ if ($gapResult) {
 // the most urgent gap is what admin sees first.
 usort($scheduleGaps, fn($a, $b) => $a['sort_key'] <=> $b['sort_key']);
 
-$stats = [
-    ["label" => "Total Patients",            "value" => (int) $totalPatients,          "icon" => "users",   "accent" => "teal"],
-    ["label" => "Active Doctors",            "value" => (int) $activeDoctors,          "icon" => "user-md", "accent" => "blue"],
-    ["label" => "Active Staff",              "value" => (int) $activeStaff,            "icon" => "user",    "accent" => "purple"],
-    ["label" => "Confined Patients",         "value" => (int) $confinedPatients,       "icon" => "bed",     "accent" => "green"],
-    ["label" => "Stock Batches Today",       "value" => (int) $stockBatchesToday,       "icon" => "box",     "accent" => "amber"],
-    ["label" => "Low Stock Medicines",       "value" => (int) $lowStockMedicines,      "icon" => "alert",   "accent" => "red"],
-];
 
 // ===================== RECENT ACTIVITIES =====================
 // UNION across the real events available: new hospital-staff accounts,
@@ -133,7 +234,7 @@ $activityResult = $conn->query(
              u.role AS extra,
              u.created_at AS event_time
       FROM users u
-      WHERE u.role IN ('doctor','staff','pharmacist','admin')
+      WHERE u.role IN ('doctor','staff','laboratory','pharmacist','admin')
       ORDER BY u.created_at DESC LIMIT 8)
      UNION ALL
          (SELECT 'stock_received' AS type,
@@ -194,14 +295,14 @@ $current_page = 'dashboard';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard - GabayMed</title>
+    <title>Home - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">
     <style>
         /* Schedule Coverage Gaps banner (2026-09-20) - scoped here rather
            than added to admin-dashboard.css since this is the only page
            that uses it; matches the inline-<style> precedent already set
-           by staff/prescription-queue.php and staff/lab-queue.php for
+           by staff/prescription-queue.php and laboratory/queue.php for
            page-specific one-off additions. */
         .schedule-gap-banner {
             display: flex;
@@ -288,6 +389,7 @@ $current_page = 'dashboard';
                                 <li><?php echo htmlspecialchars($gap['doctor']); ?> (<?php echo htmlspecialchars($gap['department']); ?>) — <?php echo htmlspecialchars($gap['message']); ?></li>
                             <?php endforeach; ?>
                         </ul>
+                        <a href="doctors.php?schedule=none" class="schedule-gap-link">See doctors with no published schedule &rarr;</a>
                         <a href="doctor-schedule.php" class="schedule-gap-link">Go to Weekly Recurring Schedule &rarr;</a>
                     </div>
                 </div>
@@ -296,7 +398,11 @@ $current_page = 'dashboard';
             <!-- Stats -->
             <section class="stats-grid-6">
                 <?php foreach ($stats as $stat): ?>
-                    <div class="stat-card stat-<?php echo htmlspecialchars($stat['accent']); ?>">
+                    <?php // Clickable: each card links to its module with its own filter applied. 
+                    ?>
+                    <a class="stat-card stat-link stat-<?php echo htmlspecialchars($stat['accent']); ?>"
+                        href="<?php echo htmlspecialchars($stat['href']); ?>"
+                        title="View <?php echo htmlspecialchars(strtolower($stat['label'])); ?>">
                         <div class="stat-icon">
                             <?php if ($stat['icon'] === 'users'): ?>
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -324,6 +430,18 @@ $current_page = 'dashboard';
                                     <path d="M2 17h20"></path>
                                     <path d="M6 8v9"></path>
                                 </svg>
+                            <?php elseif ($stat['icon'] === 'calendar'): ?>
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            <?php elseif ($stat['icon'] === 'flask'): ?>
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M9 2h6"></path>
+                                    <path d="M10 2v7L4 20a1 1 0 0 0 .9 1.5h14.2A1 1 0 0 0 20 20L14 9V2"></path>
+                                </svg>
                             <?php elseif ($stat['icon'] === 'box'): ?>
                                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M21 8v13H3V8"></path>
@@ -343,7 +461,7 @@ $current_page = 'dashboard';
                             <span class="stat-value"><?php echo htmlspecialchars($stat['value']); ?></span>
                             <span class="stat-label"><?php echo htmlspecialchars($stat['label']); ?></span>
                         </div>
-                    </div>
+                    </a>
                 <?php endforeach; ?>
             </section>
 
@@ -399,7 +517,7 @@ $current_page = 'dashboard';
                                 </span>
                                 Add Staff
                             </button>
-                            <button class="quick-action" type="button" data-href="hospital-reports.php">
+                            <button class="quick-action" type="button" data-href="reports.php">
                                 <span class="quick-action-icon">
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M3 3v18h18"></path>
@@ -410,7 +528,9 @@ $current_page = 'dashboard';
                                 </span>
                                 View Reports
                             </button>
-                            <button class="quick-action" type="button" data-href="medicine-catalog.php">
+                            <!-- Was "medicine-catalog.php", which the admin portal doesn't have
+                                 (404). Medicine Stock is the admin's medicine list (2026-10-16). -->
+                            <button class="quick-action" type="button" data-href="inventory.php">
                                 <span class="quick-action-icon">
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M21 8v13H3V8"></path>
@@ -418,7 +538,7 @@ $current_page = 'dashboard';
                                         <path d="M10 12h4"></path>
                                     </svg>
                                 </span>
-                                Medicine Catalog
+                                Medicine Stock
                             </button>
                         </div>
                     </div>

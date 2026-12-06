@@ -125,6 +125,10 @@ foreach ($medicines as $m) {
     // at its reorder point still shows up with something to request
     // instead of silently vanishing from the list.
     $suggestedQty = max($reorderPoint - $currentStock, 1);
+    // Requested in whole boxes (2026-10-06, 051_packaging_boxes_strips.sql).
+    if ((int) $m['units_per_box'] > 1) {
+        $suggestedQty = (int) (ceil($suggestedQty / (int) $m['units_per_box']) * (int) $m['units_per_box']);
+    }
 
     $daysLeft = $calc['avg_daily_usage'] > 0 ? (int) floor($currentStock / $calc['avg_daily_usage']) : null;
     $notes = $calc['no_usage_data']

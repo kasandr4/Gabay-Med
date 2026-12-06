@@ -42,11 +42,19 @@
 // velocity to compute a reorder point from. Rather than guess a number,
 // its reorder point falls back to minimum_stock (the old flat rule) and
 // the row is flagged "No usage data yet" — see $noUsageData below.
+//
+// CLICKABLE PANELS (2026-09-25): the three count cards are buttons that
+// filter the table below to that recommendation - they drive the page's
+// existing Recommendation dropdown through assets/js/panel-filters.js
+// (same component as the Doctor/Staff portal cards), so a card and the
+// dropdown can never disagree. Clicking the active card again shows all.
+// reorder-insights.php?rec=reorder_now opens already filtered.
 
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/system_settings.php';
+require_once '../includes/pack_units.php';
 
 // CATEGORY RETIRED: this used to exclude Medical Supplies items (gloves,
 // syringes) from the reorder-point view. Those were leftover demo rows —
@@ -54,7 +62,8 @@ require_once '../includes/system_settings.php';
 // and medicine_names.category no longer exists.
 $medicines = [];
 $result = $conn->query(
-    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.minimum_stock
+    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.minimum_stock,
+            im.units_per_box, im.box_label
      FROM inventory_medicines im
      ORDER BY im.name ASC"
 );
@@ -146,8 +155,13 @@ foreach ($medicines as $m) {
     ];
 }
 
-// Soonest-to-run-out first.
-usort($rows, fn($a, $b) => ($a['days_of_stock_left'] ?? PHP_INT_MAX) <=> ($b['days_of_stock_left'] ?? PHP_INT_MAX));
+// Reorder Now first, then Monitor, then Sufficient Stock (2026-10-16 -
+// before this, a medicine with "3944 days" left could sit at the top while
+// the ones that needed ordering were pages down); inside each group the
+// soonest to run out first, then by name.
+$recOrder = ['reorder_now' => 0, 'monitor' => 1, 'ok' => 2];
+usort($rows, fn($a, $b) => [$recOrder[$a['recommendation']], $a['days_of_stock_left'] ?? PHP_INT_MAX, $a['name']]
+    <=> [$recOrder[$b['recommendation']], $b['days_of_stock_left'] ?? PHP_INT_MAX, $b['name']]);
 
 $counts = ['reorder_now' => 0, 'monitor' => 0, 'ok' => 0];
 foreach ($rows as $r) {
@@ -176,6 +190,27 @@ $current_page = 'reorder-insights';
     <title>Reorder Point Insights - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/pharmacist-dashboard.css">
+    <link rel="stylesheet" href="../assets/css/admin-list.css"><!-- page buttons (.al-pagination) -->
+    <style>
+        @media (max-width: 600px) {
+            .card-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 4px;
+            }
+        }
+
+        .ri-listbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin: 4px 0 10px;
+            font-size: 13px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+    </style>
 </head>
 
 <body>
@@ -193,11 +228,11 @@ $current_page = 'reorder-insights';
                 </div>
             </header>
             <?php if ($counts['reorder_now'] > 0): ?>
-                <p class="card-subtitle" style="margin:-4px 0 18px;"><?php echo $counts['reorder_now']; ?> medicine<?php echo $counts['reorder_now'] === 1 ? '' : 's'; ?> flagged Reorder Now. Download the list above, then upload it on <a href="purchase-requests.php">Purchase Requests</a> &rsaquo; Import from file &mdash; quantities and details come pre-filled.</p>
+                <p class="card-subtitle" style="margin:-4px 0 18px;"><?php echo $counts['reorder_now']; ?> medicine<?php echo $counts['reorder_now'] === 1 ? '' : 's'; ?> need<?php echo $counts['reorder_now'] === 1 ? 's' : ''; ?> reordering now. Inventory staff raise the purchase requests; they come to you on <a href="purchase-requests.php">Purchase Requests</a> to review.</p>
             <?php endif; ?>
 
             <div class="stats-grid">
-                <div class="stat-card stat-red">
+                <button type="button" class="stat-card stat-red stat-link reorder-panel" data-filter="reorder_now" aria-pressed="false" title="Show only Reorder Now">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"></path>
@@ -209,8 +244,8 @@ $current_page = 'reorder-insights';
                         <span class="stat-value"><?php echo $counts['reorder_now']; ?></span>
                         <span class="stat-label">Reorder Now</span>
                     </div>
-                </div>
-                <div class="stat-card stat-amber">
+                </button>
+                <button type="button" class="stat-card stat-amber stat-link reorder-panel" data-filter="monitor" aria-pressed="false" title="Show only Monitor">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="10"></circle>
@@ -221,8 +256,8 @@ $current_page = 'reorder-insights';
                         <span class="stat-value"><?php echo $counts['monitor']; ?></span>
                         <span class="stat-label">Monitor</span>
                     </div>
-                </div>
-                <div class="stat-card stat-teal">
+                </button>
+                <button type="button" class="stat-card stat-teal stat-link reorder-panel" data-filter="ok" aria-pressed="false" title="Show only Sufficient Stock">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
@@ -233,13 +268,13 @@ $current_page = 'reorder-insights';
                         <span class="stat-value"><?php echo $counts['ok']; ?></span>
                         <span class="stat-label">Sufficient Stock</span>
                     </div>
-                </div>
+                </button>
             </div>
 
             <section class="card">
                 <div class="card-header">
                     <h2>Reorder Point by Medicine</h2>
-                    <span class="card-subtitle">Sorted by soonest to run out. Assumes a <?php echo $defaultLeadTimeDays; ?>-day supplier lead time with a <?php echo $safetyStockPercent; ?>% safety stock buffer.</span>
+                    <span class="card-subtitle">Reorder Now first, then soonest to run out. Assumes a <?php echo $defaultLeadTimeDays; ?>-day supplier lead time with a <?php echo $safetyStockPercent; ?>% safety stock buffer.</span>
                 </div>
 
                 <div class="toolbar-filters">
@@ -252,6 +287,7 @@ $current_page = 'reorder-insights';
                     </select>
                 </div>
 
+                <div class="ri-listbar"><span id="reorderInfo"></span></div>
                 <div class="table-wrap">
                     <table class="queue-table" id="reorderTable">
                         <thead>
@@ -278,24 +314,41 @@ $current_page = 'reorder-insights';
                                             <div class="restock-revision-note">No usage data yet &mdash; falling back to minimum stock</div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="cell-current-stock"><?php echo (int) $r['current_stock']; ?> <?php echo htmlspecialchars($r['unit']); ?></td>
+                                    <?php $rPack = pack_of($r); /* boxes + pieces (2026-10-06; strips removed 2026-12-03) */ ?>
+                                    <td class="cell-current-stock">
+                                        <?php echo number_format((int) $r['current_stock']); ?> <?php echo htmlspecialchars(pack_unit_word((int) $r['current_stock'], (string) $r['unit'])); ?>
+                                        <?php if ($rPack['box'] && (int) $r['current_stock'] > 0): ?>
+                                            <div class="restock-revision-note"><?php echo htmlspecialchars(pack_breakdown((int) $r['current_stock'], $rPack)); ?></div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="cell-avg-usage"><?php echo round((float) $r['avg_daily_usage'], 1); ?> / day</td>
-                                    <td class="cell-days-left"><?php echo $r['days_of_stock_left'] !== null ? $r['days_of_stock_left'] . ' days' : '&mdash;'; ?></td>
-                                    <td class="cell-reorder-point"><?php echo (int) $r['reorder_point']; ?> <?php echo htmlspecialchars($r['unit']); ?></td>
-                                    <td class="cell-recommendation"><span class="status-pill <?php echo $recommendationPillClass[$r['recommendation']]; ?>"><?php echo $recommendationLabels[$r['recommendation']]; ?></span></td>
+                                    <td class="cell-days-left"><?php echo $r['days_of_stock_left'] !== null ? number_format($r['days_of_stock_left']) . ($r['days_of_stock_left'] === 1 ? ' day' : ' days') : '&mdash;'; ?></td>
+                                    <td class="cell-reorder-point"><?php echo number_format((int) $r['reorder_point']); ?> <?php echo htmlspecialchars(pack_unit_word((int) $r['reorder_point'], (string) $r['unit'])); ?></td>
+                                    <td class="cell-recommendation"><span class="status-pill <?php echo $recommendationPillClass[$r['recommendation']]; ?>"><?php echo $recommendationLabels[$r['recommendation']]; ?></span><?php if ($r['recommendation'] === 'reorder_now' && $rPack['box']): $orderBoxes = (int) ceil(max((int) $r['reorder_point'] - (int) $r['current_stock'], 1) / $rPack['box']); ?><div class="restock-revision-note">Order <?php echo $orderBoxes . ' ' . htmlspecialchars(pack_word($orderBoxes, $rPack['box_label'])); ?> (<?php echo number_format($orderBoxes * $rPack['box']); ?> <?php echo htmlspecialchars(pack_unit_word($orderBoxes * $rPack['box'], (string) $r['unit'])); ?>)</div><?php endif; ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
                     </table>
                     <p class="empty-state" id="reorderEmptyState" hidden>No medicines match your filters.</p>
                 </div>
+                <nav class="al-pagination" id="reorderPages" aria-label="Pages"></nav>
             </section>
 
         </main>
     </div>
 
+    <script src="../assets/js/table-pager.js"></script>
     <script>
         // ---------- Search + recommendation filter ----------
+        // Paged 25 at a time (2026-10-16, assets/js/table-pager.js): the
+        // filter marks non-matching rows data-off, the pager shows the page.
+        const pager = tablePager('#reorderTableBody', {
+            perPage: 25,
+            info: '#reorderInfo',
+            nav: '#reorderPages',
+            noun: ['medicine', 'medicines'],
+            scrollTo: '#reorderTable'
+        });
         const searchInput = document.getElementById('reorderSearch');
         const reorderFilter = document.getElementById('reorderFilter');
         const emptyState = document.getElementById('reorderEmptyState');
@@ -309,15 +362,25 @@ $current_page = 'reorder-insights';
                 const matchesSearch = !q || row.dataset.name.includes(q);
                 const matchesRec = rec === 'all' || row.dataset.recommendation === rec;
                 const visible = matchesSearch && matchesRec;
-                row.hidden = !visible;
+                row.dataset.off = visible ? '' : '1';
                 if (visible) visibleCount++;
             });
 
             emptyState.hidden = visibleCount > 0;
+            pager.refresh();
         }
 
         searchInput.addEventListener('input', applyFilters);
         reorderFilter.addEventListener('change', applyFilters);
+    </script>
+    <script src="../assets/js/panel-filters.js"></script>
+    <script>
+        bindPanelFilter({
+            panels: '.reorder-panel',
+            select: '#reorderFilter',
+            param: 'rec',
+            scrollTo: '#reorderTable'
+        });
     </script>
 </body>
 

@@ -70,17 +70,25 @@
         let html = '<div class="ic-drawer-section">';
         html += '<div class="ic-drawer-section-title">';
         html += '<h4>Assignment Information</h4>';
-        html += '<span class="status-pill status-ic-' + escapeHtml(batch.status) + '">' + escapeHtml(statusLabel(batch.status)) + '</span>';
+        const state = batch.state === 'overdue' ? 'overdue' : batch.status;
+        html += '<span class="status-pill status-ic-' + escapeHtml(state) + '">' + escapeHtml(statusLabel(state)) + '</span>';
         html += '</div><div class="ic-info-grid">';
         html += infoItem('Batch Number', escapeHtml(batch.batch_number));
         html += infoItem('Assigned By', escapeHtml(batch.assigned_by_name));
-        html += infoItem('Due Date', escapeHtml(batch.due_date || '—'));
+        html += infoItem('Due Date', escapeHtml(niceDate(batch.due_date)));
         html += '</div>';
         if (batch.notes) {
             html += '<div class="ic-note-box"><strong>Instructions:</strong> ' + escapeHtml(batch.notes) + '</div>';
         }
         html += '</div>';
         return html;
+    }
+
+    // "2026-10-16" -> "Oct 16, 2026" (2026-10-17).
+    function niceDate(value) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+        if (!m) return value || '—';
+        return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     }
 
     function infoItem(label, value) {
@@ -92,16 +100,23 @@
         const labels = {
             pending: 'Not Started / In Progress',
             submitted: 'Submitted',
-            confirmed: 'Confirmed'
+            confirmed: 'Confirmed',
+            overdue: 'Overdue'
         };
         return labels[status] || status;
     }
 
     function renderCountForm(batch, items) {
-        const editable = batch.status === 'pending';
+        // Past its due date = can't be saved or submitted (2026-10-17,
+        // includes/inventory_count_rules.php); the pharmacist extends it.
+        const overdue = batch.state === 'overdue';
+        const editable = batch.status === 'pending' && !overdue;
         let html = '<div class="ic-drawer-section">';
         html += '<div class="ic-drawer-section-title"><h4>Medicine Count</h4></div>';
-        if (!editable) {
+        if (overdue) {
+            html += '<div class="ic-rule-box"><strong>This count is overdue.</strong>It was due on ' + escapeHtml(niceDate(batch.due_date)) +
+                ' and can no longer be saved or submitted. Ask the pharmacist to give it a new due date.</div>';
+        } else if (!editable) {
             html += '<div class="ic-note-box">This batch is no longer editable.</div>';
         }
         html += '<form id="staffCountForm" class="ic-count-list">';
@@ -119,6 +134,10 @@
             html += '</span></span>';
             html += '<input class="ic-count-input" type="number" min="0" step="1" inputmode="numeric"';
             html += ' name="staff_count[' + itemId + ']" value="' + value + '"';
+            // Packaging for counting in boxes + loose pieces (strips removed 2026-12-03)
+            // (2026-10-06, assets/js/pack-qty.js). Still a blind count.
+            html += ' data-per-box="' + escapeHtml(item.units_per_box || '') + '"';
+            html += ' data-box-label="' + escapeHtml(item.box_label || 'Box') + '" data-unit="' + escapeHtml(item.unit || 'PCS') + '"';
             if (!editable) html += ' disabled';
             html += ' aria-label="Count for ' + escapeHtml(item.medicine_name) + '">';
             html += '</label>';
@@ -139,7 +158,16 @@
         const batch = data.batch;
         const items = data.items || [];
         drawerBody.innerHTML = renderBatchInfo(batch) + renderCountForm(batch, items);
-        if (batch.status !== 'pending') return;
+        if (batch.status !== 'pending' || batch.state === 'overdue') return;
+
+        // Boxes + loose pieces for medicines with a box size; the
+        // count field (pieces) is still what gets saved.
+        if (window.GabayPack) {
+            drawerBody.querySelectorAll('.ic-count-input').forEach(function (input) {
+                const pack = window.GabayPack.fromData(input);
+                if (pack.box) window.GabayPack.breakdown(input.parentNode, input, pack);
+            });
+        }
 
         const form = document.getElementById('staffCountForm');
         document.getElementById('saveProgressBtn').addEventListener('click', function () {

@@ -10,6 +10,7 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/inventory_count_rules.php'; // state + expected stock (2026-10-17)
 
 header('Content-Type: application/json');
 
@@ -46,7 +47,7 @@ if (!$batch) {
 }
 
 $itemsStmt = $conn->prepare(
-    "SELECT ici.item_id, ici.system_count, ici.staff_count, ici.final_count, ici.remarks,
+    "SELECT ici.item_id, ici.system_count, " . (ic_has_expected($conn) ? 'ici.expected_count' : 'NULL') . " AS expected_count, ici.staff_count, ici.final_count, ici.remarks,
             im.medicine_id, im.name AS medicine_name, im.unit,
             (SELECT mb.expiry_date FROM medicine_batches mb
               WHERE mb.medicine_id = im.medicine_id
@@ -61,6 +62,13 @@ $itemsStmt->bind_param("i", $batchId);
 $itemsStmt->execute();
 $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $itemsStmt->close();
+
+// Count rules (includes/inventory_count_rules.php).
+$batch['state'] = ic_state($batch);
+$batch['review_deadline'] = ic_review_deadline($batch['submitted_at'] ?? null);
+$batch['review_days'] = IC_REVIEW_DAYS;
+$batch['today'] = date('Y-m-d');
+$batch['max_due'] = date('Y-m-d', strtotime('+1 year'));
 
 respond([
     'batch' => $batch,

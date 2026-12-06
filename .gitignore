@@ -2,3 +2,12 @@
 .env
 *.log
 anthropic.claude-code-2.1.274-win32-x64.vsix
+
+# Patient files (ID scans, photos, lab results) - never in git
+/uploads/*
+# Exports with names / phone numbers
+/scripts/*.csv
+# Debug page that prints the session - not part of the app
+/check-session.php
+# Editor settings
+/.vscode/

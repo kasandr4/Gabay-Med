@@ -1,12 +1,22 @@
 <?php
 // patient/dashboard.php
-// Implements spec 1.4 — Personal Dashboard.
+// Implements spec 1.4 — Personal Dashboard ("Home").
 // This is the patient's home base after login.
+//
+// REDESIGN 2026-10-15 (panel revisions): the same clickable panels with
+// icons as the staff portals (Upcoming appointments, Medicines to pick up,
+// Lab results ready, Missed visits), the next appointment as one card with
+// its QR code, and booking / arrive-on-time / hospital contact on the
+// right. Styles: assets/css/patient-portal.css.
 
 require_once '../includes/auth_guard.php';
 require_role('patient');
 require_once '../config/db.php';
 require_once '../includes/reference_number.php';
+require_once 'includes/portal_ui.php';
+require_once '../includes/system_settings.php';
+require_once '../includes/hospital_info.php'; // contact details + clinic hours (2026-10-17)
+$hosp = hospital_info();
 
 $active_page = 'dashboard';
 
@@ -20,7 +30,7 @@ $stmt->bind_param("i", $user_id);
 $stmt->execute();
 $patient_row = $stmt->get_result()->fetch_assoc();
 $patient_status = $patient_row['status'];
-$no_show_count = $patient_row['no_show_count'];
+$no_show_count = (int) $patient_row['no_show_count'];
 $stmt->close();
 
 if ($patient_status === 'blocked') {
@@ -32,35 +42,28 @@ if ($patient_status === 'confined') {
     exit;
 }
 
-// Pull ALL upcoming appointments, not just the soonest one.
-//
-// FIXED 2026-08-08: this used to be LIMIT 1 / fetch_assoc, from before
-// "one active appointment per department" was decided (see
-// patient/book-appointment.php's $active_appointments header comment,
-// settled 2026-08-04). Once a patient could hold more than one active
-// appointment at a time, this silently hid every appointment except
-// whichever was soonest - the FIRST screen a patient sees after login
-// was quietly incomplete for anyone with concurrent care across
-// departments, with no indication a second appointment even existed
-// unless they specifically visited book-appointment.php's own list.
+// ALL upcoming appointments (2026-08-08: not just the soonest one), for the
+// account holder AND their children in My Family (2026-10-12), each tagged
+// with whose it is.
+require_once '../includes/family.php';
+$family = family_people($conn, (int) $user_id);
+$familyIdsSql = family_ids_sql($family);
+$has_family = count($family) > 1;
 $stmt = $conn->prepare("
-    SELECT a.appointment_id, a.status, a.slot_start, a.created_at, d.department_name, u.first_name AS doctor_first, u.last_name AS doctor_last
+    SELECT a.appointment_id, a.patient_id, a.status, a.slot_start, a.created_at, a.is_follow_up, d.department_name,
+           u.first_name AS doctor_first, u.last_name AS doctor_last
     FROM appointments a
     JOIN departments d ON a.department_id = d.department_id
     JOIN users u ON a.doctor_id = u.user_id
-    WHERE a.patient_id = ? AND a.status IN ('pending', 'confirmed')
+    WHERE a.patient_id IN ($familyIdsSql) AND a.status IN ('pending', 'confirmed')
     ORDER BY a.slot_start ASC
 ");
-$stmt->bind_param("i", $user_id);
 $stmt->execute();
 $upcoming_appointments = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-// For the "just booked" banner: the newest one by created_at, NOT the
-// first in $upcoming_appointments (which is sorted by soonest slot_start
-// for display, so the appointment the patient just booked might not be
-// first in that list at all if they already had an earlier one pending
-// in a different department).
+// For the "just booked" banner: the newest one by created_at, not the
+// soonest one.
 $just_booked_appointment = null;
 foreach ($upcoming_appointments as $appt) {
     if ($just_booked_appointment === null || $appt['created_at'] > $just_booked_appointment['created_at']) {
@@ -68,25 +71,54 @@ foreach ($upcoming_appointments as $appt) {
     }
 }
 
-// Upcoming follow-ups (2026-08-08): follow-up-process.php notifies the
-// patient with a link to this page, but until now nothing here (or on
-// appointment-history.php, which is past-visits-only by design - see its
-// own header comment) ever actually showed a follow_ups row. The
-// notification pointed at a page that couldn't show what it promised.
+// Upcoming follow-up reminders (2026-08-08) that were never booked as an
+// appointment (a booked follow-up already shows as an appointment above -
+// 2026-10-15, doctor/follow-up.php).
 $stmt = $conn->prepare("
-    SELECT f.follow_up_id, f.followup_date, f.followup_time, f.reason,
+    SELECT f.follow_up_id, f.patient_id, f.followup_date, f.followup_time, f.reason,
            u.first_name AS doctor_first, u.last_name AS doctor_last
     FROM follow_ups f
     JOIN users u ON u.user_id = f.doctor_id
-    WHERE f.patient_id = ? AND f.status = 'scheduled' AND f.followup_date >= CURDATE()
+    WHERE f.patient_id IN ($familyIdsSql) AND f.status = 'scheduled' AND f.followup_date >= CURDATE()
+      AND f.appointment_id IS NULL
     ORDER BY f.followup_date ASC, f.followup_time ASC
 ");
-$stmt->bind_param("i", $user_id);
 $stmt->execute();
 $upcoming_followups = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
+// Panel counts. A "prescription" is one visit's (or one discharge's) group
+// of medicines - the same grouping prescriptions.php shows.
+$rx_waiting = (int) $conn->query("
+    SELECT (SELECT COUNT(DISTINCT consultation_id) FROM prescriptions WHERE patient_id IN ($familyIdsSql) AND status = 'pending')
+         + (SELECT COUNT(DISTINCT cdm.confinement_id) FROM confinement_discharge_medications cdm
+              JOIN confinements cf ON cf.confinement_id = cdm.confinement_id
+             WHERE cf.patient_id IN ($familyIdsSql) AND cdm.status = 'pending')
+")->fetch_row()[0];
+$lab_ready = (int) $conn->query("
+    SELECT COUNT(DISTINCT lab_request_id) FROM lab_orders
+    WHERE patient_id IN ($familyIdsSql) AND lab_request_id IS NOT NULL AND status = 'completed'
+")->fetch_row()[0];
+$lab_waiting = (int) $conn->query("
+    SELECT COUNT(DISTINCT lab_request_id) FROM lab_orders
+    WHERE patient_id IN ($familyIdsSql) AND lab_request_id IS NOT NULL AND status <> 'completed'
+")->fetch_row()[0];
+
+// Appointment policy (2026-10-16): the numbers come from Admin > System
+// Settings (No-Show & Cancellation), so what patients read always matches
+// what the system actually does (includes/no_show_policy.php,
+// includes/cancellation_policy.php).
+$strike_limit = get_setting_int($conn, 'no_show_strike_limit', 3);
+$grace_minutes = get_setting_int($conn, 'no_show_grace_minutes', 30);
+$late_cancel_minutes = get_setting_int($conn, 'late_cancellation_window_minutes', 10);
+$strikes_left = max(0, $strike_limit - $no_show_count);
+
 $just_booked = isset($_GET['booked']);
+$next = $upcoming_appointments[0] ?? null;
+$later = array_slice($upcoming_appointments, 1);
+$whose = function (int $pid) use ($family, $has_family): string {
+    return $has_family ? family_person_tag($family, $pid) : '';
+};
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -94,9 +126,11 @@ $just_booked = isset($_GET['booked']);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard - GabayMed</title>
+    <title>Home - GabayMed</title>
     <?php require_once '../includes/asset_helpers.php'; ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/dashboard.css')) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/family.css')) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/patient-portal.css')) ?>">
     <script src="../assets/js/qrcode.min.js"></script>
 </head>
 
@@ -106,186 +140,192 @@ $just_booked = isset($_GET['booked']);
 
         <?php include 'includes/sidebar.php'; ?>
 
-        <main class="main-content">
+        <main class="main-content pp-page">
 
-            <div class="page-header">
-                <h1 class="page-title">Welcome, <?= htmlspecialchars($_SESSION['first_name']) ?></h1>
-                <p class="page-subtitle">Here's an overview of your care.</p>
-            </div>
-
-            <!-- Appointment policy reminder — always visible, near the top -->
-            <div class="policy-card">
-                <span class="policy-card-icon">⏰</span>
-                <div class="policy-card-text">
-                    <strong>Please arrive on time for appointments.</strong>
-                    Slots more than 30 minutes late may be given to walk-ins, and <strong>3 missed appointments</strong> will temporarily block your account.
+            <div class="pp-head">
+                <div class="page-header">
+                    <div class="pp-eyebrow">Patient</div>
+                    <h1 class="page-title">Welcome, <?= htmlspecialchars($_SESSION['first_name']) ?></h1>
+                    <p class="page-subtitle">Here's an overview of your care<?= $has_family ? ' and your family\'s' : '' ?>.</p>
                 </div>
+                <div class="pp-date"><?= date('l, F j, Y') ?></div>
             </div>
 
-            <?php if ($just_booked && $just_booked_appointment): ?>
-                <div class="success-banner">
-                    Your appointment has been booked successfully.
-                    Your reference number is <strong><?= htmlspecialchars(format_appointment_reference($just_booked_appointment['appointment_id'], $just_booked_appointment['created_at'])) ?></strong> — please keep this for your records.
+            <?php if ($just_booked && $just_booked_appointment): $jb = $just_booked_appointment; ?>
+                <div class="pp-banner">
+                    <?= pp_icon('check', 18) ?>
+                    <div>
+                        <?= ($has_family && (int) $jb['patient_id'] !== (int) $user_id) ? htmlspecialchars($family[(int) $jb['patient_id']]['first_name'] ?? '') . "'s appointment is booked." : 'Your appointment is booked.' ?>
+                        Reference number <strong><?= htmlspecialchars(format_appointment_reference($jb['appointment_id'], $jb['created_at'])) ?></strong> — please keep it for your records.
+                    </div>
                 </div>
             <?php endif; ?>
 
-            <!-- ============ SECTION: Your Care ============ -->
-            <h2 class="section-header">Your Care</h2>
-
-            <!-- Status banner -->
-            <div class="status-banner status-banner-active">
-                <span class="status-dot"></span>
-                Active
+            <div class="pp-stats">
+                <?= stat_panel('#upcoming', 'teal', 'calendar', count($upcoming_appointments), count($upcoming_appointments) === 1 ? 'Upcoming appointment' : 'Upcoming appointments') ?>
+                <?= stat_panel('prescriptions.php?show=pending', 'amber', 'pill', $rx_waiting, 'Medicines to pick up') ?>
+                <?= stat_panel('lab-orders.php?show=' . ($lab_ready > 0 ? 'ready' : 'waiting'), $lab_ready > 0 ? 'green' : 'blue', 'flask', $lab_ready > 0 ? $lab_ready : $lab_waiting, $lab_ready > 0 ? 'Lab results ready' : 'Lab tests in progress') ?>
+                <?= stat_panel('appointment-history.php?show=no_show', $strikes_left <= 1 && $no_show_count > 0 ? 'red' : ($no_show_count > 0 ? 'amber' : 'gray'), 'user-x', $no_show_count . ' of ' . $strike_limit, 'Missed visits', false, $strikes_left <= 1 && $no_show_count > 0 ? 'is-red' : '') ?>
             </div>
 
-            <!-- No-show warning — only rendered if no_show_count > 0 -->
             <?php if ($no_show_count > 0): ?>
-                <div class="warning-banner">
-                    <?= $no_show_count ?> of 3 — one more missed visit may block your account.
+                <div class="pp-banner is-amber">
+                    <?= pp_icon('alert', 18) ?>
+                    <div><strong><?= $no_show_count ?> of <?= $strike_limit ?> missed visits.</strong> <?= $strikes_left <= 1 ? 'One more missed visit may block your account.' : 'At ' . $strike_limit . ' missed visits your account is blocked for a while.' ?> If you can't come, cancel ahead from the appointment's details.</div>
                 </div>
             <?php endif; ?>
 
-            <!-- Book an Appointment card (2026-09-17) — two entry points into
-                 patient/book-appointment.php: the normal flow (soonest
-                 available, rolling ~15-day window) and "Advance Booking"
-                 (?mode=advance, pre-selects a later-month picker on that
-                 page — see its own $advance_mode comment). Shown
-                 unconditionally, even when the patient already has an
-                 active appointment; book-appointment.php itself is what
-                 enforces "one active appointment at a time" and shows the
-                 right messaging for that, so this card doesn't need to
-                 duplicate that check just to decide whether to render. -->
-            <div class="card">
-                <div class="card-title">Book an Appointment</div>
-                <p style="font-size:13.5px; color:var(--text-muted); margin:-4px 0 14px;">
-                    Need to be seen soon, or want to plan ahead? Either way, we'll match you to the right department and doctor automatically.
-                </p>
-                <div style="display:flex; gap:12px; flex-wrap:wrap;">
-                    <a href="book-appointment.php" class="btn btn-primary">Book Appointment</a>
-                    <a href="book-appointment.php?mode=advance" class="btn btn-secondary">Advance Booking (next month+)</a>
-                </div>
-            </div>
+            <div class="pp-grid">
+                <div class="pp-col">
 
-            <!-- Upcoming Appointment(s) card -->
-            <div class="card">
-                <div class="card-title">
-                    Upcoming Appointment<?= count($upcoming_appointments) > 1 ? 's' : '' ?>
-                </div>
+                    <section class="pp-card" id="upcoming">
+                        <div class="pp-card-h">
+                            <h2><?= $next ? 'Next appointment' : 'Upcoming appointments' ?></h2>
+                            <a href="appointment-history.php">Past visits</a>
+                        </div>
 
-                <?php if (!empty($upcoming_appointments)): ?>
-                    <?php foreach ($upcoming_appointments as $i => $appt): ?>
-                        <?php $ref_number = format_appointment_reference($appt['appointment_id'], $appt['created_at']); ?>
-                        <div class="appointment-card-wrapper" <?= $i > 0 ? 'style="margin-top:18px; padding-top:18px; border-top:1px solid var(--border-color);"' : '' ?>>
-                            <a href="appointment-detail.php?appointment_id=<?= $appt['appointment_id'] ?>" class="appointment-card appointment-card-clickable">
-                                <div class="appointment-info">
-                                    <div class="appointment-department"><?= htmlspecialchars($appt['department_name']) ?></div>
-                                    <div class="appointment-meta">
-                                        Dr. <?= htmlspecialchars($appt['doctor_last']) ?>
-                                        &middot; <?= date('M j, Y \a\t g:i A', strtotime($appt['slot_start'])) ?>
+                        <?php if ($next):
+                            $ref = format_appointment_reference($next['appointment_id'], $next['created_at']);
+                            $ts = strtotime($next['slot_start']);
+                        ?>
+                            <div class="pp-next">
+                                <div class="pp-next-main">
+                                    <div class="pp-next-when">
+                                        <?= pp_dateblk($ts) ?>
+                                        <div>
+                                            <div class="pp-next-rel"><?= htmlspecialchars(pp_relative_day($ts)) ?></div>
+                                            <div class="pp-next-time"><?= date('l, g:i A', $ts) ?></div>
+                                        </div>
                                     </div>
-                                    <div class="appointment-reference">
-                                        Ref: <?= htmlspecialchars($ref_number) ?>
+                                    <dl class="pp-kv">
+                                        <?php if ($has_family): ?><dt>Patient</dt>
+                                            <dd><?= $whose((int) $next['patient_id']) ?></dd><?php endif; ?>
+                                        <dt>Department</dt>
+                                        <dd><?= htmlspecialchars($next['department_name']) ?><?php if (!empty($next['is_follow_up'])): ?> <span class="pp-tag is-blue">Follow-up</span><?php endif; ?></dd>
+                                        <dt>Doctor</dt>
+                                        <dd>Dr. <?= htmlspecialchars(trim($next['doctor_first'] . ' ' . $next['doctor_last'])) ?></dd>
+                                        <dt>Reference</dt>
+                                        <dd class="pp-ref"><?= htmlspecialchars($ref) ?></dd>
+                                        <dt>Status</dt>
+                                        <dd><span class="pp-pill <?= $next['status'] === 'confirmed' ? 'is-green' : 'is-amber' ?>"><?= ucfirst(htmlspecialchars($next['status'])) ?></span></dd>
+                                    </dl>
+                                    <div style="margin-top:14px;">
+                                        <a class="pp-btn" href="appointment-detail.php?appointment_id=<?= (int) $next['appointment_id'] ?>">View details <?= pp_icon('chevron', 14) ?></a>
                                     </div>
                                 </div>
-                                <span class="status-chip status-chip-<?= htmlspecialchars($appt['status']) ?>">
-                                    <?= ucfirst(htmlspecialchars($appt['status'])) ?>
-                                </span>
+                                <div class="pp-qr">
+                                    <div id="qr-next"></div>
+                                    <small>Show this at the front desk to be admitted</small>
+                                </div>
+                            </div>
+                            <script>
+                                new QRCode(document.getElementById("qr-next"), {
+                                    text: <?= json_encode($ref) ?>,
+                                    width: 110,
+                                    height: 110,
+                                    colorDark: "#1F2D2D",
+                                    colorLight: "#ffffff",
+                                    correctLevel: QRCode.CorrectLevel.M
+                                });
+                            </script>
+                            <div class="pp-bring">
+                                <b>What to bring</b>
+                                <span>Valid ID</span>
+                                <span>PhilHealth ID</span>
+                                <span>Previous records or referral, if any</span>
+                                <span>Arrive 15 minutes early</span>
+                            </div>
+                        <?php else: ?>
+                            <div class="pp-empty">
+                                <div class="pp-empty-ic"><?= pp_icon('calendar', 24) ?></div>
+                                <h3>No upcoming appointments</h3>
+                                <p>Book a visit and we'll match <?= $has_family ? 'you (or your child)' : 'you' ?> to the right department and doctor.</p>
+                                <a href="book-appointment.php" class="pp-btn is-primary"><?= pp_icon('plus', 14) ?> Book an appointment</a>
+                            </div>
+                        <?php endif; ?>
+                    </section>
+
+                    <?php if ($later): ?>
+                        <section class="pp-card">
+                            <div class="pp-card-h">
+                                <h2>Also coming up</h2>
+                            </div>
+                            <?php foreach ($later as $appt): $ts = strtotime($appt['slot_start']); ?>
+                                <a class="pp-mini" href="appointment-detail.php?appointment_id=<?= (int) $appt['appointment_id'] ?>">
+                                    <?= pp_dateblk($ts, false) ?>
+                                    <div class="pp-main">
+                                        <div class="pp-title"><?= htmlspecialchars($appt['department_name']) ?><?php if (!empty($appt['is_follow_up'])): ?> <span class="pp-tag is-blue">Follow-up</span><?php endif; ?> <?= $whose((int) $appt['patient_id']) ?></div>
+                                        <div class="pp-meta"><span><?= date('D, g:i A', $ts) ?></span><span>Dr. <?= htmlspecialchars($appt['doctor_last']) ?></span><span class="pp-ref"><?= htmlspecialchars(format_appointment_reference($appt['appointment_id'], $appt['created_at'])) ?></span></div>
+                                    </div>
+                                    <span class="pp-pill is-sm <?= $appt['status'] === 'confirmed' ? 'is-green' : 'is-amber' ?>"><?= ucfirst(htmlspecialchars($appt['status'])) ?></span>
+                                    <span class="pp-chev"><?= pp_icon('chevron', 16) ?></span>
+                                </a>
+                            <?php endforeach; ?>
+                        </section>
+                    <?php endif; ?>
+
+                    <?php if ($upcoming_followups): ?>
+                        <section class="pp-card">
+                            <div class="pp-card-h">
+                                <h2>Follow-up reminders</h2>
+                            </div>
+                            <?php foreach ($upcoming_followups as $fu): ?>
+                                <div class="pp-mini">
+                                    <?= pp_dateblk($fu['followup_date'], false) ?>
+                                    <div class="pp-main">
+                                        <div class="pp-title">Follow-up with Dr. <?= htmlspecialchars(trim($fu['doctor_first'] . ' ' . $fu['doctor_last'])) ?> <?= $whose((int) $fu['patient_id']) ?></div>
+                                        <div class="pp-meta"><span><?= date('D, M j', strtotime($fu['followup_date'])) ?><?= $fu['followup_time'] ? ' · ' . date('g:i A', strtotime($fu['followup_time'])) : '' ?></span><?php if ($fu['reason'] !== ''): ?><span><?= htmlspecialchars($fu['reason']) ?></span><?php endif; ?></div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                            <p class="pp-foot-note" style="margin-top:12px;"><?= pp_icon('info', 14) ?> A reminder from your doctor, not a booked time. Come within clinic hours (<?= htmlspecialchars($hosp['hours_short']) ?>) on that day.</p>
+                        </section>
+                    <?php endif; ?>
+                </div>
+
+                <div class="pp-col">
+                    <section class="pp-card">
+                        <div class="pp-card-h">
+                            <h2>Book an appointment</h2>
+                        </div>
+                        <div class="pp-book">
+                            <a href="book-appointment.php" class="is-main">
+                                <span class="pp-book-ic"><?= pp_icon('calendar', 18) ?></span>
+                                <span><b>Book appointment</b><small>Pick a date — we match the doctor</small></span>
                             </a>
-
-                            <div class="qr-code-box">
-                                <div id="qr-code-canvas-<?= (int) $appt['appointment_id'] ?>"></div>
-                                <div class="qr-code-label">Show this at the front desk</div>
-                            </div>
+                            <?php foreach ($family as $fid => $fp): if ($fp['is_self']) continue; ?>
+                                <a href="book-appointment.php?for=<?= (int) $fid ?>">
+                                    <span class="pp-book-ic"><?= pp_icon('users', 18) ?></span>
+                                    <span><b>Book for <?= htmlspecialchars($fp['first_name']) ?></b><small>Pediatrics</small></span>
+                                </a>
+                            <?php endforeach; ?>
+                            <?php if (!$has_family): ?>
+                                <a href="family.php?add=1">
+                                    <span class="pp-book-ic"><?= pp_icon('users', 18) ?></span>
+                                    <span><b>Booking for a child?</b><small>Add them in My Family first</small></span>
+                                </a>
+                            <?php endif; ?>
                         </div>
+                    </section>
 
-                        <script>
-                            new QRCode(document.getElementById("qr-code-canvas-<?= (int) $appt['appointment_id'] ?>"), {
-                                text: <?= json_encode($ref_number) ?>,
-                                width: 96,
-                                height: 96,
-                                colorDark: "#1F2D2D",
-                                colorLight: "#ffffff",
-                                correctLevel: QRCode.CorrectLevel.M
-                            });
-                        </script>
-                    <?php endforeach; ?>
+                    <div class="pp-policy">
+                        <?= pp_icon('clock', 18) ?>
+                        <div><strong>Please arrive on time.</strong> If you're not admitted at the front desk within <mark class="pp-hl"><?= $grace_minutes ?> minutes</mark> after your appointment starts, it's marked a missed visit. <mark class="pp-hl"><?= $strike_limit ?> missed visits</mark> temporarily block your account. Can't come? Cancel at least <mark class="pp-hl"><?= $late_cancel_minutes ?> minutes before</mark>.</div>
+                    </div>
 
-                    <div class="what-to-bring">
-                        <div class="what-to-bring-header">
-                            <span class="what-to-bring-icon">🎒</span>
-                            <span class="what-to-bring-title">What to bring</span>
+                    <section class="pp-card">
+                        <div class="pp-card-h">
+                            <h2>Hospital contact</h2>
                         </div>
-                        <ul class="what-to-bring-list">
-                            <li>Valid ID</li>
-                            <li>PhilHealth ID (if available)</li>
-                            <li>Previous medical records or referral, if any</li>
-                        </ul>
-                        <div class="what-to-bring-note">
-                            <span>⏰</span> Please arrive at least 15 minutes early.
+                        <div class="pp-contact">
+                            <div><?= pp_icon('pin', 16) ?><span><?= htmlspecialchars($hosp['address']) ?></span></div>
+                            <div><?= pp_icon('phone', 16) ?><a href="tel:<?= htmlspecialchars(hospital_tel($hosp['phone'])) ?>"><?= htmlspecialchars($hosp['phone']) ?></a> &middot; <a href="tel:<?= htmlspecialchars(hospital_tel($hosp['mobile'])) ?>"><?= htmlspecialchars($hosp['mobile']) ?></a></div>
+                            <div><?= pp_icon('mail', 16) ?><a href="mailto:<?= htmlspecialchars($hosp['email']) ?>"><?= htmlspecialchars($hosp['email']) ?></a></div>
+                            <div><?= pp_icon('clock', 16) ?><span>Clinic hours: <?= htmlspecialchars($hosp['hours']) ?></span></div>
+                            <p>For emergencies, go directly to the Emergency Room or call the number above — don't wait for an appointment.</p>
                         </div>
-                    </div>
-                <?php else: ?>
-                    <div class="empty-state">
-                        <p class="empty-state-text">No upcoming appointments yet.</p>
-                        <a href="book-appointment.php" class="btn btn-primary">Book your first appointment</a>
-                    </div>
-                <?php endif; ?>
-            </div>
-
-            <!-- Upcoming Follow-Up(s) card (2026-08-08) - see header comment
-                 above $upcoming_followups for why this exists: the
-                 notification sent when a doctor schedules one needs an
-                 actual page to point to. -->
-            <?php if (!empty($upcoming_followups)): ?>
-                <div class="card">
-                    <div class="card-title">
-                        Upcoming Follow-Up<?= count($upcoming_followups) > 1 ? 's' : '' ?>
-                    </div>
-                    <?php foreach ($upcoming_followups as $i => $fu): ?>
-                        <div class="appointment-card-wrapper" <?= $i > 0 ? 'style="margin-top:18px; padding-top:18px; border-top:1px solid var(--border-color);"' : '' ?>>
-                            <div class="appointment-card">
-                                <div class="appointment-info">
-                                    <div class="appointment-department">
-                                        Follow-up with Dr. <?= htmlspecialchars(trim($fu['doctor_first'] . ' ' . $fu['doctor_last'])) ?>
-                                    </div>
-                                    <div class="appointment-meta">
-                                        <?= date('M j, Y', strtotime($fu['followup_date'])) ?>
-                                        <?php if ($fu['followup_time']): ?>
-                                            &middot; <?= date('g:i A', strtotime($fu['followup_time'])) ?>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="appointment-reference">
-                                        <?= htmlspecialchars($fu['reason']) ?>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                    <div class="what-to-bring-note" style="margin-top:14px;">
-                        <span>ℹ️</span> This is a reminder from your doctor, not a booked time slot. Please arrive within normal clinic hours (8AM-4PM) on the date shown - no need to check in at a precise time for this.
-                    </div>
+                    </section>
                 </div>
-            <?php endif; ?>
-
-            <!-- ============ SECTION: Hospital Info ============ -->
-            <h2 class="section-header">Hospital Info</h2>
-
-            <!-- Emergency / hospital contact card -->
-            <div class="card contact-card">
-                <div class="card-title">Hospital Contact Information</div>
-                <div class="contact-row">
-                    <span class="contact-icon">📍</span>
-                    <span>Papandayan, Pinamalayan, Oriental Mindoro</span>
-                </div>
-                <div class="contact-row">
-                    <span class="contact-icon">📞</span>
-                    <a href="tel:+63433980350">(043) 398 0350</a>
-                </div>
-                <div class="contact-row">
-                    <span class="contact-icon">✉️</span>
-                    <a href="mailto:omcdh@ormindoro.gov.ph">omcdh@ormindoro.gov.ph</a>
-                </div>
-                <p class="contact-note">For medical emergencies, please go directly to the Emergency Room or call the number above — do not wait for an appointment confirmation.</p>
             </div>
 
         </main>

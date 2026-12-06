@@ -19,6 +19,12 @@
 // Progress" for the same status). The inline fallback is only for the
 // case lab-orders.php somehow doesn't embed the global, not a second
 // source of truth to keep in sync by hand.
+//
+// LAB REQUESTS (2026-09-23, lab rework Phase 5): each row is now one lab
+// request (LR-####). The modal title shows its number, and each test
+// shows the lab section that handles it. group_key is "request-{id}",
+// or "consultation-{id}" / "confinement-{id}" for older tests that have
+// no request number.
 
 document.addEventListener("DOMContentLoaded", function () {
     initLabOrderModal();
@@ -32,6 +38,7 @@ function initLabOrderModal() {
     var dateLabelEl = document.getElementById("rxDetailDateLabel");
     var departmentEl = document.getElementById("rxDetailDepartment");
     var testsListEl = document.getElementById("rxMedicinesList");
+    var titleEl = document.getElementById("rxModalTitle");
 
     // Fail loudly instead of silently: if any expected element or the
     // data payload is missing, log exactly what's missing so it shows
@@ -50,10 +57,8 @@ function initLabOrderModal() {
         return;
     }
 
-    // group_key is "consultation-{id}" or "confinement-{id}" - a lab
-    // order can now come from either source (see
-    // 022_confinement_orders_and_discharge.sql), so matching switched
-    // from a bare consultation_id to this generic string key.
+    // group_key: "request-{id}" for a lab request, or "consultation-{id}"
+    // / "confinement-{id}" for older tests with no request number.
     function findGroup(groupKey) {
         for (var i = 0; i < labOrdersData.length; i++) {
             if (labOrdersData[i].group_key === groupKey) {
@@ -70,6 +75,9 @@ function initLabOrderModal() {
             return;
         }
 
+        if (titleEl) {
+            titleEl.textContent = record.request_no ? "Lab Order " + record.request_no : "Lab Order Details";
+        }
         doctorEl.textContent = record.doctor_name || "—";
         dateEl.textContent = record.date || "—";
         if (dateLabelEl) dateLabelEl.textContent = record.date_label || "Date";
@@ -108,6 +116,13 @@ function initLabOrderModal() {
             statusChip.appendChild(document.createTextNode(statusLabels[test.status] || "Pending"));
             chips.appendChild(statusChip);
 
+            // Section (lab rework) - which lab bench handles this test.
+            var sectionChip = document.createElement("span");
+            sectionChip.className = "rx-chip";
+            sectionChip.innerHTML = '<span class="rx-chip-label">Section:</span>';
+            sectionChip.appendChild(document.createTextNode(test.section ? test.section : "To be assigned by the lab"));
+            chips.appendChild(sectionChip);
+
             var notesChip = document.createElement("span");
             notesChip.className = "rx-chip";
             notesChip.innerHTML = '<span class="rx-chip-label">Notes:</span>';
@@ -132,7 +147,11 @@ function initLabOrderModal() {
     // Event delegation on document, same pattern as prescriptions.js —
     // works even if rows are re-rendered.
     document.addEventListener("click", function (e) {
-        var viewBtn = e.target.closest(".btn-view-rx");
+        // Only the View Details button carries data-group-key. The Print
+        // link reuses the .btn-view-rx class for its look, and used to
+        // match here too - opening it also tried to open the modal for a
+        // null key and logged an error.
+        var viewBtn = e.target.closest(".btn-view-rx[data-group-key]");
         if (viewBtn) {
             var groupKey = viewBtn.getAttribute("data-group-key");
             openModal(groupKey);

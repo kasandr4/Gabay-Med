@@ -61,56 +61,221 @@
     background: var(--teal-light);
 }
 
-/* Active/Archived view switch, folded into the same row as the role tabs
-   (right-aligned, separated by a divider) instead of a second stacked
-   row of buttons. */
+/* Role tabs + the Active / Archived dropdown on ONE line (2026-12-05):
+   tabs on the left, dropdown at the right end, centred with the tabs.
+   The tab list never wraps - when the screen is too narrow it scrolls
+   sideways. The grey line runs under the whole row (dropdown included);
+   the nav overlaps it by 2px so the active tab's teal line covers it
+   (the tabs themselves aren't shifted, so the scrolling nav clips nothing). */
 .tabs-container.um-tabs {
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px 16px;
+    gap: 12px;
+    border-bottom: 2px solid var(--border);
 }
 
-.um-view-switch {
+.um-tabs .tabs-nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    /* No scrollbar (it would sit on the underline); it still scrolls by
+       touch / trackpad / keyboard, and a fade marks hidden tabs (JS). */
+    scrollbar-width: none;
+    border-bottom: 0;
+    margin-bottom: -2px;
+    align-self: stretch;
+}
+
+.um-tabs .tabs-nav::-webkit-scrollbar {
+    display: none;
+}
+
+.um-tabs .tabs-nav.um-more-right {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+
+.um-tabs .tabs-nav.um-more-left {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+}
+
+.um-tabs .tabs-nav.um-more-left.um-more-right {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+}
+
+.um-tabs .tab-btn {
+    flex: none;
+    white-space: nowrap;
+    bottom: 0;
+    display: inline-flex;
+    align-items: center;
+    /* Tighter than the shared 14px 20px so all seven tabs + the dropdown
+       fit beside the sidebar on a 1366px laptop. */
+    padding: 14px 10px;
+    font-size: 13px;
+}
+
+.um-tabs .tab-btn .um-tab-count {
+    margin-left: 5px;
+}
+
+/* ---------- Active / Archived dropdown ---------- */
+
+/* Fixed width: "Active · 24" and "Archived · 0" (and 3-digit counts) fit,
+   so switching never changes its size or pushes the tabs. */
+.um-view-dd {
+    position: relative;
+    flex: 0 0 150px;
+    width: 150px;
+    margin-left: auto;
+    --um-view-dot: var(--teal);
+}
+
+.um-view-dd.um-view-archived {
+    --um-view-dot: var(--amber);
+}
+
+.um-view-dd-btn {
+    list-style: none;
+    box-sizing: border-box;
+    width: 100%;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding-left: 14px;
-    margin-left: auto;
-    border-left: 1px solid var(--border);
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
 }
 
-.um-view-switch .tab-btn {
+.um-view-dd-btn::-webkit-details-marker {
+    display: none;
+}
+
+.um-view-dd-btn:hover {
+    background: var(--bg);
+}
+
+.um-view-dd-btn .um-view-caret {
+    margin-left: auto;
+    flex: none;
+}
+
+.um-view-dd-btn > span:not(.um-view-dot) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.um-view-dd-btn:focus-visible,
+.um-view-item:focus-visible {
+    outline: 2px solid var(--teal-dark);
+    outline-offset: 2px;
+}
+
+.um-view-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--um-view-dot);
+}
+
+.um-view-item-active .um-view-dot { background: var(--teal); }
+.um-view-item-archived .um-view-dot { background: var(--amber); }
+
+.um-view-caret {
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+}
+
+.um-view-dd[open] .um-view-caret {
+    transform: rotate(180deg);
+}
+
+.um-view-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 30;
+    min-width: 190px;
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md, 0 8px 24px rgba(15, 23, 42, 0.12));
+}
+
+.um-view-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: 13.5px;
     text-decoration: none;
 }
 
-/* ---------- Toolbar ---------- */
+.um-view-item:hover {
+    background: var(--bg);
+}
 
-.um-toolbar {
+.um-view-item.is-selected {
+    background: var(--teal-light);
+    color: var(--teal-dark);
+    font-weight: 600;
+}
+
+.um-view-item-archived.is-selected {
+    background: var(--amber-light);
+    color: #7a5410;
+}
+
+.um-view-item-label {
+    flex: 1 1 auto;
+}
+
+.um-view-item-count {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.um-view-item.is-selected .um-view-item-count {
+    color: inherit;
+}
+
+/* Archived view notice, above the list. */
+.um-archived-notice {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    background: var(--amber-light);
+    color: #7a5410;
+    border: 1px solid #f0d9a8;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
 }
 
-.um-toolbar .search-field {
-    flex: 1 1 220px;
-    min-width: 200px;
-}
-
-.um-toolbar-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
-.um-toolbar-filters .filter-select,
-.um-toolbar-filters input[type="date"].filter-select {
-    min-width: 132px;
+.um-archived-notice svg {
+    flex: none;
 }
 
 /* ---------- Table: profile cell ---------- */
@@ -174,13 +339,6 @@
 
 /* ---------- Row actions: two inline buttons + kebab dropdown for the
    rest, since 6 actions is too many to lay out inline in one cell. ---------- */
-
-/* Row count text above the table ("18 users") — kept in the DOM since
-   user-management.js likely updates it on search/filter, just hidden
-   visually per request. */
-#umRowCount {
-    display: none;
-}
 
 .um-row-actions {
     display: flex;
@@ -432,45 +590,6 @@
     display: inline-block;
 }
 
-/* ---------- Skeleton loaders ---------- */
-
-.skeleton {
-    position: relative;
-    overflow: hidden;
-    border-radius: var(--radius-md);
-    background: #eef1f4;
-}
-
-.skeleton::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-    animation: um-shimmer 1.4s infinite;
-}
-
-@keyframes um-shimmer {
-    100% { transform: translateX(100%); }
-}
-
-.um-skeleton-row td {
-    padding: 14px 16px;
-}
-
-.um-skeleton-line {
-    height: 14px;
-    border-radius: 6px;
-}
-
-.um-table-wrap.is-loading .queue-table tbody tr:not(.um-skeleton-row) {
-    display: none;
-}
-
-.um-table-wrap:not(.is-loading) .um-skeleton-row {
-    display: none;
-}
-
 /* Fix confirmed via DevTools Computed panel: .table-wrap only sets
    overflow-x: auto (doctor-dashboard.css). Per the CSS overflow spec, when
    one axis is auto and the other is left as the default "visible", the
@@ -486,181 +605,6 @@
     max-height: none !important;
     overflow-y: hidden !important;
 }
-
-/* ---------- Right-side View drawer (same component family as
-   hospital-census.css's drawer, redefined here per the project's
-   self-contained-per-page CSS convention) ---------- */
-
-body.drawer-open {
-    overflow: hidden;
-}
-
-.drawer-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 30, 0.45);
-    z-index: 2000;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.2s ease, visibility 0.2s ease;
-}
-
-.drawer-backdrop.active {
-    opacity: 1;
-    visibility: visible;
-}
-
-.drawer-panel {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(440px, 100%);
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
-    z-index: 2001;
-    display: flex;
-    flex-direction: column;
-    transform: translateX(100%);
-    transition: transform 0.25s ease;
-}
-
-.drawer-backdrop.active .drawer-panel {
-    transform: translateX(0);
-}
-
-.drawer-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 22px 22px 18px;
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
-}
-
-.drawer-header-identity {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.drawer-avatar {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: var(--teal-light);
-    color: var(--teal-dark);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    font-size: 16px;
-    flex-shrink: 0;
-}
-
-.drawer-header-name {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0 0 2px;
-}
-
-.drawer-header-sub {
-    font-size: 13px;
-    color: var(--text-secondary);
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.drawer-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    flex-shrink: 0;
-}
-
-.drawer-icon-btn,
-.drawer-close-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-secondary);
-    padding: 6px;
-    border-radius: var(--radius-sm);
-    display: flex;
-}
-
-.drawer-icon-btn:hover,
-.drawer-close-btn:hover {
-    background: var(--bg);
-    color: var(--text-primary);
-}
-
-.drawer-body {
-    padding: 20px 22px 28px;
-    overflow-y: auto;
-    flex: 1;
-}
-
-.drawer-section {
-    margin-bottom: 26px;
-}
-
-.drawer-section:last-child {
-    margin-bottom: 0;
-}
-
-.drawer-section-title {
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-    margin: 0 0 12px;
-}
-
-.drawer-info-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 9px 0;
-    border-bottom: 1px solid var(--border);
-    font-size: 14px;
-    gap: 12px;
-}
-
-.drawer-info-row:last-child {
-    border-bottom: none;
-}
-
-.drawer-info-key {
-    color: var(--text-secondary);
-    flex-shrink: 0;
-}
-
-.drawer-info-value {
-    color: var(--text-primary);
-    font-weight: 600;
-    text-align: right;
-}
-
-.drawer-footer {
-    display: flex;
-    gap: 10px;
-    padding: 16px 22px;
-    border-top: 1px solid var(--border);
-    flex-shrink: 0;
-}
-
-.drawer-footer .btn {
-    flex: 1;
-}
-
-/* Reuses .activity-timeline / .activity-item / .activity-dot as-is from
-   doctor-dashboard.css for the drawer's Recent Activity section. */
 
 /* ---------- Add / Edit User modal + confirmation modals (reuses
    .modal-backdrop/.modal-box pattern already established by
@@ -907,6 +851,24 @@ body.modal-open {
     border-left-color: var(--red);
 }
 
+/* Filter confirmation toast: amber edge when nothing matches, and an
+   optional smaller second line (2026-09-24). */
+.um-toast.um-toast-warn {
+    border-left-color: var(--amber);
+}
+
+.um-toast-title {
+    display: block;
+    font-weight: 600;
+}
+
+.um-toast-detail {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
 /* ---------- Hover animations ---------- */
 
 .stat-card,
@@ -943,29 +905,495 @@ body.modal-open {
 }
 
 @media (max-width: 640px) {
-    .um-toolbar {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .um-toolbar-filters {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .um-toolbar-filters .filter-select {
-        width: 100%;
-    }
-
-    .drawer-panel {
-        width: 100%;
-    }
-
     .um-form-row {
         grid-template-columns: 1fr;
     }
 
     .modal-backdrop {
         padding: 12px;
+    }
+}
+
+/* First / Middle / Last on one row (2026-09-28, 043_middle_name.sql). */
+.um-form-row.um-form-row-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+    .um-form-row.um-form-row-3 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Department field: doctors only (2026-10-10) */
+.um-field[hidden] {
+    display: none !important;
+}
+
+/* =====================================================================
+   2026-12-05 redesign: the list now uses the shared records engine
+   (admin-list.css: grid filter bar, stat cards, pagination, floating
+   details panel). Below: what's still specific to this page.
+   ===================================================================== */
+
+/* Role tabs are links now. */
+.um-tabs a.tab-btn {
+    text-decoration: none;
+}
+
+.um-avatar.um-avatar-laboratory { background: var(--teal-light); color: var(--teal-dark); }
+
+/* Children under this account (family members, 2026-10-12). */
+.um-children-note {
+    display: inline-block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #0B6F86;
+    background: #E6F4F7;
+    border-radius: 999px;
+    padding: 1px 8px;
+    text-decoration: none;
+}
+
+.um-children-note:hover {
+    background: #D3ECF1;
+}
+
+/* Add / Edit form bits. */
+.um-optional {
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+.um-help {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+.um-form-error {
+    background: var(--red-light);
+    color: var(--red);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 13.5px;
+    margin-bottom: 14px;
+}
+
+.um-form-error[hidden] {
+    display: none;
+}
+
+/* Username: made by the server, never typed. */
+.um-username-field input[disabled] {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    cursor: not-allowed;
+    -webkit-text-fill-color: var(--text-primary);
+    opacity: 1;
+}
+
+.um-username-field input[disabled]::placeholder {
+    font-family: inherit;
+    color: var(--text-muted);
+    -webkit-text-fill-color: var(--text-muted);
+}
+
+.um-password-note {
+    margin: 0;
+    padding: 10px 12px;
+    background: var(--blue-light);
+    color: var(--text-secondary);
+    border-radius: var(--radius-sm);
+}
+
+.um-password-note[hidden] {
+    display: none;
+}
+
+/* Confirm pop-ups. */
+.um-confirm-user-sub {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.um-modal-actions-pad {
+    padding: 16px 22px 22px;
+    flex-wrap: wrap;
+}
+
+/* Over the floating details panel (z-index 2000). */
+.modal-backdrop {
+    z-index: 2100;
+}
+
+/* ---------- One-time sign-in details ("Account created") ---------- */
+
+.um-cred-who {
+    margin: 0 0 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.um-cred-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 14px;
+    align-items: center;
+    padding: 14px 16px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.um-cred-grid > span {
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+
+.um-cred-value {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 15px;
+    color: var(--text-primary);
+    word-break: break-all;
+    user-select: all;
+}
+
+.um-cred-pass {
+    font-size: 17px;
+    letter-spacing: 0.04em;
+}
+
+.um-cred-warn {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    background: var(--amber-light);
+    color: #7a5410;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+}
+
+.um-cred-warn strong {
+    color: inherit;
+}
+
+.um-cred-mail {
+    margin: 10px 0 0;
+    font-size: 13px;
+}
+
+.um-cred-mail-ok { color: var(--teal-dark); }
+.um-cred-mail-warn { color: #92650f; }
+
+/* ---------- Print slip: only when "Print slip" is pressed ---------- */
+
+.um-slip {
+    display: none;
+}
+
+@media print {
+    body.um-print-slip > *:not(.um-slip) {
+        display: none !important;
+    }
+
+    body.um-print-slip > #umSlip.um-slip {
+        display: block !important;
+        font-family: Arial, Helvetica, sans-serif;
+        color: #000;
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 18px 22px;
+        border: 1.5px dashed #555;
+    }
+
+    body.um-print-slip .um-slip h2 {
+        font-size: 17px;
+        margin: 0 0 2px;
+    }
+
+    .um-slip-sub {
+        font-size: 12px;
+        margin: 0 0 14px;
+        color: #333;
+    }
+
+    body.um-print-slip .um-slip table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 12px;
+    }
+
+    body.um-print-slip .um-slip th,
+    body.um-print-slip .um-slip td {
+        text-align: left;
+        padding: 6px 4px;
+        border-bottom: 1px solid #ccc;
+        font-size: 13px;
+        vertical-align: top;
+    }
+
+    body.um-print-slip .um-slip th {
+        width: 42%;
+        font-weight: 600;
+    }
+
+    .um-slip-mono {
+        font-family: "Courier New", monospace;
+        font-size: 15px !important;
+        font-weight: 700;
+    }
+
+    body.um-print-slip .um-slip p {
+        font-size: 12px;
+        line-height: 1.5;
+        margin: 0;
+    }
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 640px) {
+    /* The dropdown goes full width under the tabs. */
+    .tabs-container.um-tabs {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        border-bottom: 0;
+    }
+
+    .um-tabs .tabs-nav {
+        margin-bottom: 0;
+        box-shadow: inset 0 -2px 0 var(--border);
+    }
+
+    .um-view-dd {
+        flex: none;
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .um-view-dd-btn {
+        padding: 10px 12px;
+    }
+
+    .um-view-menu {
+        left: 0;
+        right: 0;
+        min-width: 0;
+    }
+
+    .um-cred-grid {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    .um-cred-grid > span:not(:first-child) {
+        margin-top: 8px;
+    }
+
+    .um-modal-actions-pad .btn {
+        flex: 1 1 auto;
+    }
+}
+
+/* =====================================================================
+   Stat cards (2026-12-05): five cards - Total Users, Patients, Doctors,
+   Pharmacists, Hospital Staff - in ONE row on a laptop, all the same
+   size; 3 per row on a tablet, 2 then 1 on a phone.
+   ===================================================================== */
+.al-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.al-metrics .stat-card {
+    min-width: 0;
+    padding: 18px;
+    gap: 14px;
+}
+
+/* Labels wrap between words only ("Hospital / Staff"), never mid-word. */
+.al-metrics .stat-label {
+    overflow-wrap: normal;
+    word-break: normal;
+}
+
+@media (max-width: 1100px) {
+    .al-metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Narrower cards: a smaller icon and padding leave room for "Pharmacists". */
+@media (max-width: 1100px) {
+    .al-metrics .stat-card {
+        padding: 16px 14px;
+        gap: 12px;
+    }
+
+    .al-metrics .stat-icon {
+        width: 40px;
+        height: 40px;
+    }
+
+    .al-metrics .stat-icon svg {
+        width: 20px;
+        height: 20px;
+    }
+}
+
+@media (max-width: 640px) {
+    .al-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .al-metrics .stat-card {
+        padding: 14px 12px;
+        gap: 10px;
+    }
+
+    .al-metrics .stat-icon {
+        width: 36px;
+        height: 36px;
+    }
+
+    .al-metrics .stat-value {
+        font-size: 20px;
+    }
+}
+
+@media (max-width: 380px) {
+    .al-metrics {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =====================================================================
+   Filter bar (2026-12-05): under the Search row, ONE line on a laptop -
+   Department | Status | Sort by | Date registered (two columns wide).
+   The date cell keeps its pickers SIDE BY SIDE: mode | month | year
+   (or mode | year). "All dates" shows only the mode select. Two-picker
+   ranges (multi-year, month range, custom dates) put their pickers on a
+   second line inside this cell only. Tablet: two per row (the date cell
+   takes the full row); phone: one per row.
+   ===================================================================== */
+.al-toolbar-grid .alg-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+}
+
+.al-toolbar-grid .alg-date {
+    grid-column: auto;
+}
+
+.alg-date .al-range {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* admin-list.css stacks .al-range / .al-range-group below 768px; not here. */
+.alg-date .al-range,
+.alg-date .al-range-group {
+    flex-direction: row;
+    align-items: center;
+}
+
+.alg-date .al-range > .filter-select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+.alg-date .al-range-group {
+    flex: 2 1 0;
+    min-width: 0;
+}
+
+.alg-date [data-al-range-group="year"] {
+    flex: 1 1 0;
+}
+
+.alg-date [data-al-range-group="month_range"],
+.alg-date [data-al-range-group="years"],
+.alg-date [data-al-range-group="custom"] {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.alg-date [data-al-range-group="years"] .filter-select,
+.alg-date [data-al-range-group="custom"] .filter-select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+/* Month range: "January 2026  to" then "December 2026" when the two
+   pickers don't fit on one line (never squeezed to "Decemb" / "20"). */
+.alg-date [data-al-range-group="month_range"] {
+    flex-wrap: wrap;
+}
+
+.alg-date [data-al-range-group="month_range"] .al-month-pick {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.alg-date .al-range-sep {
+    flex: none;
+}
+
+@media (max-width: 900px) {
+    .al-toolbar-grid .alg-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .al-toolbar-grid .alg-date {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 560px) {
+    .al-toolbar-grid .alg-grid {
+        grid-template-columns: 1fr;
+    }
+
+    /* One per row; month range / custom dates: "from" and "to" each get a line. */
+    .alg-date [data-al-range-group="month_range"],
+    .alg-date [data-al-range-group="custom"] {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .alg-date [data-al-range-group="month_range"] .al-range-sep,
+    .alg-date [data-al-range-group="custom"] .al-range-sep {
+        text-align: center;
+    }
+
+    /* Mode | month | year still side by side: slimmer padding, and the
+       year keeps room for all four digits. */
+    .alg-date .filter-select {
+        padding-left: 10px;
+        padding-right: 4px;
+        font-size: 13px;
+    }
+
+    .alg-date .al-range,
+    .alg-date .al-range-group,
+    .alg-date .al-month-pick {
+        gap: 6px;
+    }
+
+    .alg-date .al-month-pick .filter-select:last-of-type,
+    .alg-date [data-al-range-group="year"] .filter-select {
+        flex: 0 0 74px;
+    }
+
+    /* Stacked from / to: the 200px wrap width above must not become a height. */
+    .alg-date [data-al-range-group="month_range"] .al-month-pick {
+        flex: none;
     }
 }

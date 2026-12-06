@@ -24,6 +24,12 @@
 
 require_once '../includes/auth_guard.php';
 require_once '../config/db.php'; // provides $conn (mysqli connection)
+require_once '../includes/pack_units.php'; // pack_unit_word(): "31 PCS", "399 Bottles" (2026-10-16)
+require_once '../includes/expiry_sweep.php';
+// Expired batches out of stock before this page reads any stock numbers
+// (2026-09-27, includes/expiry_sweep.php).
+run_expiry_sweep($conn);
+require_once '../includes/system_settings.php';
 require_role('pharmacist');
 
 $pharmacistFirstName = $_SESSION['first_name'] ?? 'Pharmacist';
@@ -35,6 +41,17 @@ $totalMedicines = (int) $conn->query(
     "SELECT COUNT(*) c FROM inventory_medicines"
 )->fetch_assoc()['c'];
 
+// CLICKABLE CARDS: each stat card links to the list behind its number
+// (added by Kasandra; destinations aligned 2026-09-24 so the number on the
+// card is the number of rows you land on):
+//   Low Stock   -> Inventory View, at or below minimum (incl. out of stock)
+//   Near Expiry -> Inventory View, medicines with stock expiring within the
+//                  window or already expired (?near_expiry=yes) - the card
+//                  counts MEDICINES, so it can't point at Expiry Tracking,
+//                  which lists batches
+//   PCS Dispensed Today -> Stock Issued limited to today (the card sums
+//                  pieces; the list shows the issues that make it up)
+// .stat-link (doctor-dashboard.css) gives the cards their link styling.
 $lowStockCount = (int) $conn->query(
     "SELECT COUNT(*) c FROM inventory_medicines WHERE current_stock <= minimum_stock"
 )->fetch_assoc()['c'];
@@ -130,11 +147,22 @@ $expiryStmt->close();
 // > 0) expiring within 30 days, not a count of batches — a medicine with
 // two batches both about to expire should still only nudge this number
 // by one, since that's one alert-worthy medicine, not two.
-$nearExpiryCount = (int) $conn->query(
+//
+// WINDOW FROM SETTINGS (2026-09-24): was a hard-coded 30 days. Now the
+// admin's Expiry Warning setting (System Settings > Inventory) - the same
+// window Expiry Tracking and the rebuilt Inventory View use - so the card,
+// the alert banner below and the lists they open always agree, even after
+// the admin changes the setting. (30 is also the setting's default.)
+$nearExpiryDays = get_setting_int($conn, 'expiry_warning_days', 30);
+$nearExpiryStmt = $conn->prepare(
     "SELECT COUNT(DISTINCT medicine_id) c FROM medicine_batches
      WHERE units_remaining > 0 AND expiry_date IS NOT NULL
-       AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)"
-)->fetch_assoc()['c'];
+       AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)"
+);
+$nearExpiryStmt->bind_param('i', $nearExpiryDays);
+$nearExpiryStmt->execute();
+$nearExpiryCount = (int) $nearExpiryStmt->get_result()->fetch_assoc()['c'];
+$nearExpiryStmt->close();
 
 $unitsReceivedRow = $conn->query(
     "SELECT COALESCE(SUM(units_received), 0) c FROM medicine_batches
@@ -187,8 +215,7 @@ if ($activityResult) {
             $unit = (int) $row['qty'] === 1 ? 'unit' : 'units';
             $detail = $row['qty'] . " {$unit} recorded by " . $row['actor'];
         } else {
-            $piece = (int) $row['qty'] === 1 ? 'piece' : 'pieces';
-            $detail = $row['qty'] . " {$piece} dispensed by " . $row['actor'];
+            $detail = $row['qty'] . " PCS dispensed by " . $row['actor'];
         }
         $recentActivity[] = [
             "type"     => $row['type'],
@@ -207,7 +234,7 @@ $current_page = 'dashboard';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pharmacist Dashboard - GabayMed</title>
+    <title>Home - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/pharmacist-dashboard.css">
 </head>
@@ -251,7 +278,7 @@ $current_page = 'dashboard';
                             &nbsp;&middot;&nbsp;
                         <?php endif; ?>
                         <?php if ($nearExpiryCount > 0): ?>
-                            <strong><?php echo $nearExpiryCount; ?></strong> near expiry (within 30 days)
+                            <strong><?php echo $nearExpiryCount; ?></strong> near expiry (within <?php echo (int) $nearExpiryDays; ?> days)
                         <?php endif; ?>
                     </span>
                     <span class="alert-banner-action">View inventory &rarr;</span>
@@ -260,7 +287,7 @@ $current_page = 'dashboard';
 
             <!-- Stats -->
             <section class="stats-grid">
-                <div class="stat-card stat-teal">
+                <a href="receipts-to-confirm.php" class="stat-card stat-teal stat-card-link stat-link">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M10 17h4V5H2v12h3"></path>
@@ -273,8 +300,8 @@ $current_page = 'dashboard';
                         <span class="stat-value"><?php echo $unitsReceivedToday; ?></span>
                         <span class="stat-label">Units Recorded Today</span>
                     </div>
-                </div>
-                <div class="stat-card stat-green">
+                </a>
+                <a href="dispense-log.php?<?php echo htmlspecialchars(http_build_query(['range' => 'custom', 'from' => $todaySql, 'to' => $todaySql])); ?>" class="stat-card stat-green stat-card-link stat-link">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
@@ -286,10 +313,10 @@ $current_page = 'dashboard';
                     </div>
                     <div class="stat-info">
                         <span class="stat-value"><?php echo $piecesDispensedToday; ?></span>
-                        <span class="stat-label">Pieces Dispensed Today</span>
+                        <span class="stat-label">PCS Dispensed Today</span>
                     </div>
-                </div>
-                <div class="stat-card stat-amber">
+                </a>
+                <a href="inventory.php?filter=low_stock" class="stat-card stat-amber stat-card-link stat-link">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21 8v13H3V8"></path>
@@ -301,8 +328,8 @@ $current_page = 'dashboard';
                         <span class="stat-value"><?php echo $lowStockCount; ?></span>
                         <span class="stat-label">Low Stock Medicines</span>
                     </div>
-                </div>
-                <div class="stat-card stat-red">
+                </a>
+                <a href="inventory.php?near_expiry=yes" class="stat-card stat-red stat-card-link stat-link">
                     <div class="stat-icon">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="10"></circle>
@@ -311,28 +338,11 @@ $current_page = 'dashboard';
                     </div>
                     <div class="stat-info">
                         <span class="stat-value"><?php echo $nearExpiryCount; ?></span>
-                        <span class="stat-label">Near Expiry (30 days)</span>
+                        <span class="stat-label">Near Expiry (<?php echo (int) $nearExpiryDays; ?> days)</span>
                     </div>
-                </div>
+                </a>
             </section>
 
-            <section class="stats-grid dashboard-count-stats">
-                <div class="stat-card stat-blue">
-                    <div class="stat-info"><span class="stat-value"><?php echo $totalMedicines; ?></span><span class="stat-label">Total Medicines</span></div>
-                </div>
-                <div class="stat-card stat-teal">
-                    <div class="stat-info"><span class="stat-value"><?php echo $totalAssigned; ?></span><span class="stat-label">Total Assigned <small>This month</small></span></div>
-                </div>
-                <div class="stat-card stat-green">
-                    <div class="stat-info"><span class="stat-value"><?php echo $submittedCount; ?> <small><?php echo $countPercent($submittedCount); ?>%</small></span><span class="stat-label">Submitted <small>This month</small></span></div>
-                </div>
-                <div class="stat-card stat-amber">
-                    <div class="stat-info"><span class="stat-value"><?php echo $reviewCount; ?> <small><?php echo $countPercent($reviewCount); ?>%</small></span><span class="stat-label">For Review <small>This month</small></span></div>
-                </div>
-                <div class="stat-card stat-red">
-                    <div class="stat-info"><span class="stat-value"><?php echo $confirmedCount; ?> <small><?php echo $countPercent($confirmedCount); ?>%</small></span><span class="stat-label">Confirmed <small>This month</small></span></div>
-                </div>
-            </section>
 
             <section class="dashboard-analytics-grid">
                 <article class="card dashboard-chart-card">
@@ -404,7 +414,7 @@ $current_page = 'dashboard';
                                         <td><?php echo htmlspecialchars($expiry['batch_no'] ?: 'Batch-' . $expiry['batch_id']); ?></td>
                                         <td><?php echo htmlspecialchars(date('M j, Y', strtotime($expiry['expiry_date']))); ?></td>
                                         <td><span class="dashboard-expiry-days<?php echo (int) $expiry['days_remaining'] <= 7 ? ' is-critical' : ''; ?>"><?php echo (int) $expiry['days_remaining']; ?> days</span></td>
-                                        <td><?php echo (int) $expiry['quantity_on_hand'] . ' ' . htmlspecialchars($expiry['unit']); ?></td>
+                                        <td><?php echo number_format((int) $expiry['quantity_on_hand']) . ' ' . htmlspecialchars(pack_unit_word((int) $expiry['quantity_on_hand'], (string) $expiry['unit'])); ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

@@ -1,5 +1,20 @@
 <?php
+// pharmacist/report-export.php
 // Server-side dependency-free export for immutable inventory count reports.
+//
+//   format=excel : HTML table served as .xls
+//   format=word  : HTML table served as .doc
+//   format=pdf   : print-ready page that opens the browser's print dialog -
+//                  choose "Save as PDF" (same approach as
+//                  monthly-report-export.php's format=print).
+//
+// PDF FIXED 2026-09-24: format=pdf used to hand-write a PDF file that
+// could only hold ONE page - every line was drawn on it 12pt apart from
+// the top, so beyond roughly 65 rows the rest of the count ran off the
+// bottom of the page and silently disappeared (and each line was cut at
+// 145 characters). It's now the same print-ready HTML the Excel/Word
+// exports already use, which the browser paginates properly, with the
+// table header repeated on every printed page. No PDF library is needed.
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
@@ -54,13 +69,17 @@ $baseName = preg_replace('/[^A-Za-z0-9_-]+/', '-', $report['report_name']) ?: 'i
 $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 write_audit_log($conn, $pharmacistId, 'pharmacist', 'report_exported', 'reports', "Exported {$report['report_name']} as {$format}.");
 
-function reportHtml(array $report, array $headers, array $rows, callable $escape): string
+function reportHtml(array $report, array $headers, array $rows, callable $escape, bool $forPrint = false): string
 {
-    $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>'
+    $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' . $escape((string) $report['report_name']) . '</title><style>'
         . 'body{font-family:Arial,sans-serif;color:#1c2733;padding:24px}h1{font-size:20px;color:#0f9c8d}'
         . 'p{font-size:12px;color:#6b7785}table{width:100%;border-collapse:collapse;font-size:11px}'
         . 'th,td{text-align:left;padding:7px;border:1px solid #dfe5ea}th{background:#e6fbf8;color:#0f766e}'
-        . '</style></head><body><h1>' . $escape((string) $report['report_name']) . '</h1>'
+        . '.bar{margin-bottom:14px}.bar button{padding:8px 14px;font-size:13px;cursor:pointer}'
+        . '@media print{.bar{display:none}body{padding:0}thead{display:table-header-group}tr{page-break-inside:avoid}}'
+        . '</style></head><body>'
+        . ($forPrint ? '<div class="bar"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>' : '')
+        . '<h1>' . $escape((string) $report['report_name']) . '</h1>'
         . '<p>Saved ' . $escape((string) $report['saved_at']) . ' by ' . $escape((string) $report['saved_by'])
         . ' | Total items: ' . (int) $report['total_items'] . ' | Total count: ' . (int) $report['total_count'] . '</p><table><thead><tr>';
     foreach ($headers as $header) $html .= '<th>' . $escape($header) . '</th>';
@@ -70,7 +89,11 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
         foreach ($row as $cell) $html .= '<td>' . $escape($cell) . '</td>';
         $html .= '</tr>';
     }
-    return $html . '</tbody></table></body></html>';
+    $html .= '</tbody></table>';
+    if ($forPrint) {
+        $html .= '<script>window.addEventListener("load",function(){window.print();});</script>';
+    }
+    return $html . '</body></html>';
 }
 
 if ($format === 'excel' || $format === 'word') {
@@ -82,41 +105,6 @@ if ($format === 'excel' || $format === 'word') {
     exit;
 }
 
-function pdfEscape(string $value): string
-{
-    return str_replace(['\\', '(', ')', "\r", "\n"], ['\\\\', '\\(', '\\)', '', ' '], $value);
-}
-
-function buildPdf(string $title, array $headers, array $rows, array $report): string
-{
-    $lines = [$title, 'Saved ' . $report['saved_at'] . ' by ' . $report['saved_by'], ''];
-    $lines[] = implode(' | ', $headers);
-    foreach ($rows as $row) $lines[] = implode(' | ', $row);
-    $content = "BT\n/F1 8 Tf\n40 800 Td\n";
-    foreach ($lines as $index => $line) {
-        if ($index > 0) $content .= "0 -12 Td\n";
-        $content .= '(' . pdfEscape(substr($line, 0, 145)) . ") Tj\n";
-    }
-    $content .= "ET";
-    $objects = [
-        '<< /Type /Catalog /Pages 2 0 R >>',
-        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-        '<< /Length ' . strlen($content) . " >>\nstream\n" . $content . "\nendstream",
-    ];
-    $pdf = "%PDF-1.4\n";
-    $offsets = [0];
-    foreach ($objects as $number => $object) {
-        $offsets[] = strlen($pdf);
-        $pdf .= ($number + 1) . " 0 obj\n" . $object . "\nendobj\n";
-    }
-    $xref = strlen($pdf);
-    $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
-    for ($i = 1; $i <= count($objects); $i++) $pdf .= sprintf('%010d 00000 n \n', $offsets[$i]);
-    return $pdf . "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R >>\nstartxref\n" . $xref . "\n%%EOF";
-}
-
-header('Content-Type: application/pdf');
-header('Content-Disposition: attachment; filename="' . $baseName . '.pdf"');
-echo buildPdf((string) $report['report_name'], $headers, $rows, $report);
+// format=pdf: print-ready page (see the header comment).
+header('Content-Type: text/html; charset=UTF-8');
+echo reportHtml($report, $headers, $rows, $escape, true);

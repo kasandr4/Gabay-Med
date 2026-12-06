@@ -6,9 +6,9 @@
 // so the cost columns here are real, computed figures, not blanks.
 
 require_once '../includes/auth_guard.php';
-// Readable by both the pharmacist (who receives/reconciles it) and
-// Capitol (who creates it) - see 027_capitol_role_and_po_handoff.sql.
-require_role(['pharmacist', 'capitol']);
+// Pharmacist only (the Provincial Capitol role was removed on 2026-10-18,
+// 064_remove_capitol.sql).
+require_role('pharmacist');
 require_once '../config/db.php';
 
 $poId = (int) ($_GET['po_id'] ?? 0);

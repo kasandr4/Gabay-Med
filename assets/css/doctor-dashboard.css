@@ -911,28 +911,56 @@ button {
     flex-direction: column;
 }
 
+/* Real activity (2026-10-16): each line is a link to its record. */
+.activity-range {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
 .activity-item {
     display: flex;
     gap: 12px;
-    padding: 12px 0;
+    align-items: flex-start;
+    padding: 11px 8px;
+    margin: 0 -8px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: inherit;
     border-bottom: 1px solid var(--border);
 }
 
-.activity-item:last-child {
+.activity-timeline li:last-child .activity-item {
     border-bottom: none;
-    padding-bottom: 0;
 }
 
-.activity-dot {
-    width: 9px;
-    height: 9px;
+.activity-item:hover {
+    background: rgba(20, 184, 166, 0.06);
+}
+
+.activity-ic {
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    background: var(--teal);
-    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
 }
 
-.activity-body p {
+.activity-ic.tone-teal   { background: #e6f6f5; color: #0f766e; }
+.activity-ic.tone-blue   { background: #e8f0fe; color: #1d4ed8; }
+.activity-ic.tone-purple { background: #f1ebfd; color: #6d28d9; }
+.activity-ic.tone-amber  { background: #fff4e0; color: #b45309; }
+.activity-ic.tone-red    { background: #fdecec; color: #b91c1c; }
+
+.activity-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.activity-text {
     margin: 0 0 3px;
     font-size: 14px;
     font-weight: 500;
@@ -942,6 +970,13 @@ button {
 .activity-time {
     font-size: 12.5px;
     color: var(--text-muted);
+}
+
+.activity-empty {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-muted);
+    line-height: 1.5;
 }
 
 /* ===================== FOOTER ===================== */
@@ -2585,4 +2620,95 @@ body.modal-open {
     background: var(--teal-light);
     color: var(--teal-dark);
     border-color: var(--teal);
+}
+
+/* ---------- Clickable panels (Doctor & Staff portals, 2026-09-24) ----------
+   Stat cards and status chips that take you to - or filter down to - the
+   records they count. Same idea (and the same .stat-link rules) as the
+   admin dashboard's clickable cards in admin-dashboard.css; repeated here
+   because this is the stylesheet every portal loads.
+     a.stat-card.stat-link       - card that links to another page
+     button.stat-card.stat-link  - card that filters a list on its own page
+     button.status-chip-btn      - status chip that filters a list in place
+   .is-active marks the card/chip whose filter is currently applied
+   (assets/js/panel-filters.js). */
+
+.stat-link {
+    text-decoration: none;
+    color: inherit;
+    border: 2px solid transparent;
+    cursor: pointer;
+}
+
+.stat-link:hover {
+    border-color: var(--teal);
+}
+
+.stat-link:focus-visible {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: var(--shadow-lg);
+}
+
+button.stat-card,
+button.status-chip {
+    font: inherit;
+    text-align: left;
+    width: 100%;
+}
+
+.stat-link.is-active {
+    border-color: var(--teal);
+    box-shadow: var(--shadow-lg);
+}
+
+.status-chip-btn {
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.status-chip-btn:hover {
+    border-color: var(--teal);
+}
+
+.status-chip-btn:focus-visible {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 2px var(--teal-light);
+}
+
+.status-chip-btn.is-active {
+    border-color: var(--teal);
+    box-shadow: inset 0 0 0 1px var(--teal);
+    background: var(--teal-light);
+}
+
+/* Small phones (2026-10-18): stat cards that sit two to a row (page CSS can
+   override the 1-column rule) keep their labels inside the card. */
+@media (max-width: 420px) {
+    .stats-grid .stat-card {
+        padding: 14px;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .stats-grid .stat-icon {
+        width: 34px;
+        height: 34px;
+    }
+
+    .stats-grid .stat-icon svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    .stats-grid .stat-info {
+        min-width: 0;
+    }
+
+    .stats-grid .stat-label {
+        font-size: 12px;
+        line-height: 1.3;
+        hyphens: auto;
+    }
 }

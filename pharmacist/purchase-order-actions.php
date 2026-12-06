@@ -27,12 +27,11 @@ function respond($data, $status = 200)
     exit;
 }
 
-// REWORKED 2026-09-20: 'create' and 'parse_upload' moved to capitol/
-// purchase-order-actions.php entirely - the pharmacist no longer
-// creates a PO at all (see pharmacist/purchase-orders.php's own header
-// comment, and 027_capitol_role_and_po_handoff.sql). This file now only
-// handles 'cancel', which the pharmacist may still reasonably need if
-// an order Capitol sent them falls through before delivery.
+// REWORKED 2026-09-20: 'create' and 'parse_upload' were removed - the
+// pharmacist doesn't create a PO in GabayMed (the paper PO is typed in at
+// inspection). This file only handles 'cancel' for an old purchase_orders
+// record. 2026-10-18: the Provincial Capitol role that used to create
+// those records was removed (064_remove_capitol.sql).
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(['success' => false, 'error' => 'Invalid request method.'], 405);

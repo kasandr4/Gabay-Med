@@ -35,8 +35,14 @@ require_role('patient');
 require_once '../config/db.php';
 require_once 'includes/symptom_catalog.php';
 require_once '../includes/csrf.php';
+require_once '../includes/hospital_info.php'; // front desk phone (2026-10-17)
 require_once '../includes/schedule_resolver.php';
 require_once '../includes/slot_grid.php';
+
+// How many days ahead the booking calendar shows, counting from today.
+// NOTE: build_doctor_slot_grid() (includes/slot_grid.php) must accept this
+// many days - if it clamps to booking_window_days, raise that limit there.
+const BOOKING_CALENDAR_DAYS = 90;
 
 header('Content-Type: application/json');
 
@@ -57,7 +63,17 @@ if ($expectedToken === '' || !hash_equals($expectedToken, $submittedToken)) {
     respond(['success' => false, 'error' => 'Your session expired. Please refresh the page and try again.'], 403);
 }
 
+// "Who is this appointment for?" (2026-10-12, family members): the
+// account holder or one of their linked children - never anyone else.
+require_once '../includes/family.php';
 $patient_id = (int) $_SESSION['user_id'];
+$bookingFor = (int) ($_POST['booking_for'] ?? $_SESSION['booking_for'] ?? $patient_id);
+if ($bookingFor !== $patient_id) {
+    if (!family_can_act_for($conn, $patient_id, $bookingFor)) {
+        respond(['success' => false, 'error' => 'You can only book for yourself or a child in My Family.'], 403);
+    }
+    $patient_id = $bookingFor;
+}
 
 // A blocked/confined account means nothing on this page should be
 // actionable - re-check here too, not just on the page's initial load, in
@@ -69,7 +85,7 @@ $account_status = $stmt->get_result()->fetch_assoc()['status'] ?? '';
 $stmt->close();
 
 if (in_array($account_status, ['blocked', 'confined'], true)) {
-    respond(['success' => false, 'error' => 'Your account cannot book right now. Please refresh the page.'], 403);
+    respond(['success' => false, 'error' => 'This person cannot be booked right now. Please refresh the page.'], 403);
 }
 
 // One active appointment total, system-wide (see book-appointment.php's
@@ -81,7 +97,7 @@ $has_pending = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
 if ($has_pending) {
-    respond(['success' => false, 'error' => 'You already have an appointment scheduled. Please refresh the page.'], 403);
+    respond(['success' => false, 'error' => 'There is already an appointment scheduled for this person. Please refresh the page.'], 403);
 }
 
 function has_active_appointment_in_department(mysqli $conn, int $patientId, int $departmentId): bool
@@ -113,35 +129,39 @@ switch ($action) {
                 $submittedKeys = [];
             }
 
-            // Advance booking (2026-09-17): optional start_date/num_days
-            // let the patient jump the whole slot-grid window out to a
-            // future month instead of always starting at today - see
-            // patient/dashboard.php's "Advance Booking" button and
-            // book-appointment.php's month picker. Both are optional and
-            // independently validated; a missing or invalid value just
-            // falls back to the normal "starting today" window rather
-            // than erroring the whole match out, since this is a nice-to-
-            // have on top of the core symptom-matching flow, not a
-            // required input.
+            // Calendar picker (2026-10-30): the patient now picks any date from
+            // a calendar, so the grid always covers one fixed window starting
+            // today (BOOKING_CALENDAR_DAYS) instead of the old "soonest" /
+            // "specific month" windows. start_date / num_days from an older
+            // cached copy of book-appointment.js are ignored on purpose.
             $startDate = null;
-            if (!empty($_POST['start_date'])) {
-                $parsed = DateTime::createFromFormat('Y-m-d', $_POST['start_date']);
-                if ($parsed && $parsed->format('Y-m-d') === $_POST['start_date']) {
-                    $today = new DateTime('today');
-                    $maxAhead = (clone $today)->modify('+6 months');
-                    if ($parsed >= $today && $parsed <= $maxAhead) {
-                        $startDate = $parsed->format('Y-m-d');
-                    }
-                }
-            }
-            $numDays = $startDate !== null ? 30 : null;
-            if (!empty($_POST['num_days'])) {
-                $numDays = max(1, min(45, (int) $_POST['num_days']));
+            $numDays = BOOKING_CALENDAR_DAYS;
+
+            // Patient's sex: pregnancy / women's health items are refused
+            // for a male patient (2026-09-27, symptom_allowed_for_sex()).
+            // Birthdate (2026-10-12): "I'm not sure" goes to Pediatrics for
+            // a child, Internal Medicine otherwise.
+            $sexStmt = $conn->prepare("SELECT sex, birthdate FROM users WHERE user_id = ?");
+            $sexStmt->bind_param("i", $patient_id);
+            $sexStmt->execute();
+            $patientRow = $sexStmt->get_result()->fetch_assoc() ?: [];
+            $sexStmt->close();
+            $patientSex = $patientRow['sex'] ?? null;
+            $patientBirthdate = $patientRow['birthdate'] ?? null;
+            // Sex is required (2026-10-10) - set it in My Profile first.
+            if (!in_array(strtolower((string) $patientSex), ['male', 'female'], true)) {
+                respond(['success' => false, 'error' => 'Please set your sex in My Profile before booking.'], 422);
             }
 
-            $match = match_department_from_symptoms($submittedKeys);
+            $match = match_department_from_symptoms($submittedKeys, $patientSex, $patientBirthdate);
             if (!$match['success']) {
                 respond(['success' => false, 'error' => $match['error']], 422);
+            }
+            // "Describe your concern" is required for "Other" / "I'm not
+            // sure" (2026-10-12). Checked again on the final submit.
+            $textError = validate_symptom_texts($match, trim((string) ($_POST['symptom_details'] ?? '')), trim((string) ($_POST['patient_notes'] ?? '')));
+            if ($textError) {
+                respond(['success' => false, 'error' => $textError], 422);
             }
 
             $departmentName = $match['department'];
@@ -188,7 +208,7 @@ switch ($action) {
                     'department' => $departmentName,
                     'matched_labels' => $match['matched_labels'],
                     'no_doctors' => true,
-                    'message' => 'There are currently no doctors available for this concern. Please contact the front desk at (043) 398 0350, or visit in person.',
+                    'message' => 'There are currently no doctors available for this concern. Please contact the front desk at ' . hospital_info()['phone'] . ', or visit in person.',
                 ]);
             }
 
@@ -241,15 +261,15 @@ switch ($action) {
             // specific future month (advance booking) rather than the
             // normal rolling window. Now reflects whichever was actually
             // searched.
-            $windowLabel = $startDate !== null
-                ? 'for the selected month'
-                : 'over the next couple of weeks';
+            $windowLabel = 'over the next ' . (int) round(BOOKING_CALENDAR_DAYS / 30) . ' months';
             respond([
                 'success' => true,
                 'department' => $departmentName,
                 'matched_labels' => $match['matched_labels'],
                 'no_doctors' => true,
-                'message' => "All doctors for this concern are fully booked {$windowLabel}. Please contact the front desk at (043) 398 0350, or visit in person.",
+                // "have no open times" (2026-10-16): also true when the doctors
+                // simply have no schedule set yet - "fully booked" was wrong then.
+                'message' => "There are no open appointment times for this concern {$windowLabel}. Please contact the front desk at " . hospital_info()['phone'] . ", or visit in person.",
             ]);
         }
 

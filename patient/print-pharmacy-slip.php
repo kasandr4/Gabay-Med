@@ -25,6 +25,10 @@ require_once '../config/db.php';
 require_once '../includes/reference_number.php';
 
 $patientId = (int) $_SESSION['user_id'];
+// Family members (2026-10-12): the parent may also print for a child in
+// My Family. Ownership = this account OR one of its linked children.
+require_once '../includes/family.php';
+$familyIdsSql = family_ids_sql(family_people($conn, $patientId));
 $consultationId = isset($_GET['consultation_id']) ? (int) $_GET['consultation_id'] : 0;
 $confinementId = isset($_GET['confinement_id']) ? (int) $_GET['confinement_id'] : 0;
 
@@ -38,15 +42,17 @@ if ($consultationId <= 0 && $confinementId <= 0) {
 if ($confinementId > 0) {
     $stmt = $conn->prepare(
         "SELECT c.confinement_id, c.created_at, c.discharge_date,
-                pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
-                doc.first_name AS doctor_first, doc.last_name AS doctor_last
+                pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex, pat.user_id AS pat_user_id,
+                doc.first_name AS doctor_first, doc.last_name AS doctor_last,
+                doc.prc_license_no AS doctor_prc, doc.ptr_no AS doctor_ptr,
+                (SELECT department_name FROM departments WHERE department_id = doc.department_id) AS doctor_department
          FROM confinements c
          LEFT JOIN users pat ON pat.user_id = c.patient_id
          LEFT JOIN users doc ON doc.user_id = c.attending_doctor_id
-         WHERE c.confinement_id = ? AND c.patient_id = ?
+         WHERE c.confinement_id = ? AND c.patient_id IN ($familyIdsSql)
          LIMIT 1"
     );
-    $stmt->bind_param("ii", $confinementId, $patientId);
+    $stmt->bind_param("i", $confinementId);
     $stmt->execute();
     $record = $stmt->get_result()->fetch_assoc();
     $stmt->close();
@@ -62,7 +68,10 @@ if ($confinementId > 0) {
     }
 
     $stmt = $conn->prepare(
-        "SELECT medicine_name, quantity, instructions FROM confinement_discharge_medications WHERE confinement_id = ? ORDER BY discharge_medication_id ASC"
+        "SELECT dm.medicine_name, dm.quantity, dm.instructions, COALESCE(im.requires_rx, 1) AS requires_rx
+         FROM confinement_discharge_medications dm
+         LEFT JOIN inventory_medicines im ON im.medicine_id = dm.medicine_id
+         WHERE dm.confinement_id = ? ORDER BY dm.discharge_medication_id ASC"
     );
     $stmt->bind_param("i", $confinementId);
     $stmt->execute();
@@ -79,16 +88,18 @@ if ($confinementId > 0) {
 } else {
     $stmt = $conn->prepare(
         "SELECT c.consultation_id, a.appointment_id, a.created_at AS appointment_created_at, a.slot_start,
-                pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
-                doc.first_name AS doctor_first, doc.last_name AS doctor_last
+                pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex, pat.user_id AS pat_user_id,
+                doc.first_name AS doctor_first, doc.last_name AS doctor_last,
+                doc.prc_license_no AS doctor_prc, doc.ptr_no AS doctor_ptr,
+                (SELECT department_name FROM departments WHERE department_id = doc.department_id) AS doctor_department
          FROM consultations c
          JOIN appointments a ON a.appointment_id = c.appointment_id
          LEFT JOIN users pat ON pat.user_id = c.patient_id
          LEFT JOIN users doc ON doc.user_id = c.doctor_id
-         WHERE c.consultation_id = ? AND c.patient_id = ?
+         WHERE c.consultation_id = ? AND c.patient_id IN ($familyIdsSql)
          LIMIT 1"
     );
-    $stmt->bind_param("ii", $consultationId, $patientId);
+    $stmt->bind_param("i", $consultationId);
     $stmt->execute();
     $record = $stmt->get_result()->fetch_assoc();
     $stmt->close();
@@ -99,7 +110,10 @@ if ($confinementId > 0) {
     }
 
     $stmt = $conn->prepare(
-        "SELECT medicine_name, quantity, instructions FROM prescriptions WHERE consultation_id = ?"
+        "SELECT p.medicine_name, p.quantity, p.instructions, COALESCE(im.requires_rx, 1) AS requires_rx
+         FROM prescriptions p
+         LEFT JOIN inventory_medicines im ON im.medicine_id = p.medicine_id
+         WHERE p.consultation_id = ?"
     );
     $stmt->bind_param("i", $consultationId);
     $stmt->execute();
@@ -121,6 +135,21 @@ if ($patientName === '') {
     $patientName = 'Patient record unavailable';
 }
 $doctorName = trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last'] ?? ''));
+
+// Laboratory tests ordered at the same visit (2026-10-05): the slip tells the
+// patient to proceed to the laboratory with this request number.
+$slipLabRequest = null;
+if ($consultationId > 0) {
+    $stmt = $conn->prepare(
+        "SELECT lr.request_no, COUNT(lo.lab_order_id) AS tests, lr.priority
+         FROM lab_requests lr JOIN lab_orders lo ON lo.lab_request_id = lr.lab_request_id
+         WHERE lr.consultation_id = ? GROUP BY lr.lab_request_id ORDER BY lr.lab_request_id DESC LIMIT 1"
+    );
+    $stmt->bind_param("i", $consultationId);
+    $stmt->execute();
+    $slipLabRequest = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -232,6 +261,53 @@ $doctorName = trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last
             border-bottom: 1px solid #1a1a1a;
         }
 
+        ol.rx-list li .rx-item-mark {
+            flex: 0 0 16px;
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        .lab-line {
+            margin: -8px 0 20px;
+            padding: 8px 10px;
+            border: 1px dashed #1a1a1a;
+            font-size: 12px;
+        }
+
+        .rx-legend {
+            margin: -14px 0 20px;
+            font-size: 10.5px;
+            color: #555;
+        }
+
+        .sig-block {
+            margin-left: auto;
+            width: 240px;
+            text-align: center;
+            font-size: 12.5px;
+            line-height: 1.45;
+        }
+
+        .sig-block .sig-line {
+            border-bottom: 1px solid #1a1a1a;
+            height: 34px;
+            margin-bottom: 4px;
+        }
+
+        .sig-block .sig-name {
+            font-weight: bold;
+        }
+
+        .sig-block .sig-meta {
+            font-size: 11.5px;
+        }
+
+        .sig-block .sig-value {
+            display: inline-block;
+            min-width: 90px;
+            border-bottom: 1px solid #1a1a1a;
+        }
+
         footer.slip-footer {
             margin-top: 40px;
             font-size: 13px;
@@ -280,7 +356,7 @@ $doctorName = trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last
     </div>
 
     <header class="slip-header">
-        <h1>GabayMed</h1>
+        <h1>OMCDH</h1>
         <div class="subtitle">Pharmacy Prescription Slip</div>
     </header>
 
@@ -288,28 +364,54 @@ $doctorName = trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last
         <div><span class="label">NAME:</span> <?php echo htmlspecialchars($patientName); ?></div>
         <div><span class="label">AGE:</span> <?php echo $age !== null ? (int) $age : ''; ?><?php echo $record['sex'] ? ' / ' . ucfirst($record['sex']) : ''; ?>
         </div>
+        <?php $slipGuardian = !empty($record['pat_user_id']) ? family_guardian_of($conn, (int) $record['pat_user_id']) : null; ?>
+        <?php if ($slipGuardian): ?>
+            <div><span class="label">PARENT / GUARDIAN:</span> <?php echo htmlspecialchars(trim($slipGuardian['first_name'] . ' ' . $slipGuardian['last_name'])); ?></div>
+        <?php endif; ?>
         <div><span class="label">DATE:</span> <?php echo htmlspecialchars(date("M j, Y", strtotime($slipDate))); ?></div>
     </div>
 
     <div class="pharmacy-label">PHARMACY</div>
-    <div class="rx-mark">℞</div>
+    <?php $anyRx = (bool) array_filter($prescriptions, fn($p) => (int) $p['requires_rx'] === 1); ?>
 
     <ol class="rx-list">
         <?php foreach ($prescriptions as $p): ?>
             <li>
+                <span class="rx-item-mark" title="<?php echo (int) $p['requires_rx'] === 1 ? 'Prescription medicine' : 'Over-the-counter'; ?>"><?php echo (int) $p['requires_rx'] === 1 ? '℞' : ''; ?></span>
                 <span class="rx-item-name">
                     <?php echo htmlspecialchars($p['medicine_name']); ?>
                     <?php if (!empty($p['instructions'])): ?>
                         <span class="rx-item-instructions"><?php echo htmlspecialchars($p['instructions']); ?></span>
                     <?php endif; ?>
                 </span>
-                <span class="rx-item-qty">#<?php echo htmlspecialchars($p['quantity'] ?? ''); ?></span>
+                <span class="rx-item-qty"><?php echo trim((string) ($p['quantity'] ?? '')) !== '' ? '#' . htmlspecialchars($p['quantity']) : '&nbsp;'; ?></span>
             </li>
         <?php endforeach; ?>
     </ol>
+    <?php if ($anyRx): ?>
+        <div class="rx-legend">℞ = prescription medicine (needs this signed reseta)</div>
+    <?php endif; ?>
+    <?php if ($slipLabRequest): ?>
+        <div class="lab-line">
+            LABORATORY: <strong><?php echo htmlspecialchars($slipLabRequest['request_no']); ?></strong>
+            &mdash; <?php echo (int) $slipLabRequest['tests']; ?> test<?php echo (int) $slipLabRequest['tests'] === 1 ? '' : 's'; ?> ordered. Please proceed to the Laboratory.
+        </div>
+    <?php endif; ?>
 
     <footer class="slip-footer">
-        Prepared by: Dr. <span class="signature-line"><?php echo htmlspecialchars($doctorName); ?></span>
+        <!-- Doctor's signature block (2026-10-01, panel revision: doctor's
+             name and license, not "Prepared by"). PRC / PTR from
+             users.prc_license_no / ptr_no (047_prescription_reseta.sql);
+             a blank line when not on file yet, to write in by hand. -->
+        <div class="sig-block">
+            <div class="sig-line"></div>
+            <div class="sig-name"><?php echo htmlspecialchars($doctorName !== '' ? 'Dr. ' . $doctorName : ''); ?></div>
+            <?php if (!empty($record['doctor_department'])): ?>
+                <div class="sig-meta"><?php echo htmlspecialchars($record['doctor_department']); ?></div>
+            <?php endif; ?>
+            <div class="sig-meta">PRC Lic. No. <span class="sig-value"><?php echo $record['doctor_prc'] ? htmlspecialchars($record['doctor_prc']) : '&nbsp;'; ?></span></div>
+            <div class="sig-meta">PTR No. <span class="sig-value"><?php echo $record['doctor_ptr'] ? htmlspecialchars($record['doctor_ptr']) : '&nbsp;'; ?></span></div>
+        </div>
     </footer>
 
     <div class="ref-note">Ref: <?php echo htmlspecialchars($referenceNumber); ?></div>

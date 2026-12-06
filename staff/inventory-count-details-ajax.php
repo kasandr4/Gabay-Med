@@ -11,6 +11,7 @@ require_once '../includes/auth_guard.php';
 require_role('staff');
 require_staff_type('inventory');
 require_once '../config/db.php';
+require_once '../includes/inventory_count_rules.php'; // Overdue (2026-10-17)
 
 header('Content-Type: application/json');
 
@@ -48,7 +49,8 @@ if (!$batch) {
 // inventory_count_items.system_count, or any medicine_batches quantity.
 $itemsStmt = $conn->prepare(
     "SELECT ici.item_id, ici.staff_count, im.medicine_id, im.name AS medicine_name,
-            mn.manufacturer AS brand, im.unit, open_batch.expiry_date
+            mn.manufacturer AS brand, im.unit, open_batch.expiry_date,
+            im.units_per_box, im.box_label
      FROM inventory_count_items ici
      JOIN inventory_medicines im ON im.medicine_id = ici.medicine_id
      JOIN medicine_names mn ON mn.generic_id = im.generic_id
@@ -65,6 +67,8 @@ $itemsStmt->bind_param("i", $batchId);
 $itemsStmt->execute();
 $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $itemsStmt->close();
+
+$batch['state'] = ic_state($batch); // 'overdue' once past the due date (no saving / submitting)
 
 respond([
     'batch' => $batch,

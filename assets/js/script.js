@@ -80,6 +80,10 @@
     '.trust-strip-item',
     '.section-head',
     '.cta-card',
+    // landing sections added 2026-10-17
+    '.lf-lab-card',
+    '.lf-staff-card',
+    '.lf-subhead',
   ];
 
   var revealEls = document.querySelectorAll(revealSelectors.join(','));

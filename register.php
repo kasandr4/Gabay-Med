@@ -2,6 +2,57 @@
 // register.php
 // Public registration page — PATIENTS ONLY.
 // Doctors and Admins/Pharmacists are created later by an Admin from inside the system.
+//
+// USERNAME (2026-09-27): patients choose a username here and sign in with
+// it (or their email). The mobile number is still required - it's how the
+// hospital reaches them, and how a walk-in patient's existing hospital
+// record (account_status 'guest') gets linked to this new online account
+// instead of creating a duplicate - but it is no longer the login.
+// Rules and helpers: includes/username.php.
+//
+// REDESIGN (2026-09-28, panel revision): one centered card in four
+// sections - Personal Information, Contact Details, Health, Sign-in
+// Details (layout in assets/css/register.css). Everything is REQUIRED
+// except Middle Name ("only option is middle name"; column added by
+// 043_middle_name.sql) - that now includes email, address, PhilHealth ID,
+// date of birth and sex, all checked here on the server, not just by the
+// browser. The Priority Lane choice was removed from the form for now:
+// new accounts start as Regular, and the front desk records a senior /
+// PWD / IP priority when they verify the ID (staff/edit-priority.php).
+// A linked walk-in record keeps whatever priority the front desk set.
+//
+// ADDRESS (2026-09-29, panel revision; columns from
+// 045_structured_address.sql): Region > Province > City/Municipality >
+// Barangay are dropdowns loaded from the PSGC API by
+// assets/js/address-picker.js, plus House No. / Street / Purok and a
+// 4-digit Postal Code. If the API can't be reached the same fields become
+// text boxes. Each part is saved in its own column, and users.address -
+// what every other page shows - is built from them.
+//
+// SIGN-UP VERIFICATION (2026-10-14, panel revision; 058_signup_verification.sql,
+// includes/registration.php): this page no longer creates the account. It
+// checks the form, saves a SIGN-UP REQUEST with a new section 5 "Valid ID"
+// (ID type, ID number, photo / scan of the front, optional back, consent)
+// and emails a 6-digit code, then goes to register-verify.php. Once the code
+// is entered the front desk checks the ID (staff/id-verification.php); only
+// their approval creates the account - or links the walk-in record with the
+// same mobile number, as this page used to. Until then the person can't
+// sign in. A username / email / mobile number held by a sign-up in progress
+// can't be used by another one.
+//
+// PROFILE PHOTO (2026-12-05, sql/profile_photos_2026-12-05.sql,
+// includes/profile_photos.php): a new section 5 "Your photo" (the Valid ID
+// is now section 6). A selfie from the phone camera or a file, JPG / PNG up
+// to 5 MB, cropped to a square on the server, with a required consent. The
+// front desk compares it with the ID; on approval it becomes the account's
+// profile photo, which is kept after the ID scans are deleted.
+// "Take photo" opens the camera pop-up on every device (assets/js/photo-capture.js);
+// without getUserMedia it falls back to the phone-camera file input.
+// "I agree" comes FIRST: both photo buttons stay off until it is ticked, and
+// the form can't be sent without it (checked here on the server too). Every
+// photo - camera or file - is quality-checked in the browser (too small, too
+// dark, too bright, blurry) and again on the server before it is saved
+// (pp_store_upload in includes/profile_photos.php).
 
 // Needed for CSRF (added 2026-08-08, see below) - this page never called
 // it before since it's otherwise a no-login page with nothing else to
@@ -16,10 +67,28 @@ session_start();
 
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
+require_once 'includes/username.php';
+require_once 'includes/address.php';
+require_once 'includes/family.php';
+require_once 'includes/registration.php';
+require_once 'includes/profile_photos.php';
+require_once 'includes/input_rules.php';
+
+reg_cleanup($conn);
 
 $errors = [];
-$success = false;
-$linked_existing_record = false;
+// Field-level errors (2026-09-30): which input each error belongs to, so
+// the form can outline that field in red with its message under it. The
+// full list still shows at the top of the form.
+$field_errors = [];
+function reg_error(string $field, string $message): void
+{
+    global $errors, $field_errors;
+    $errors[] = $message;
+    if (!isset($field_errors[$field])) {
+        $field_errors[$field] = $message;
+    }
+}
 
 if (!empty($_SESSION['csrf_flash'])) {
     $errors[] = $_SESSION['csrf_flash']['message'];
@@ -45,56 +114,122 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Step 1: Collect and clean up the submitted values
     // trim() removes accidental leading/trailing spaces
     $first_name   = trim($_POST['first_name'] ?? '');
+    $middle_name  = trim($_POST['middle_name'] ?? '');
     $last_name    = trim($_POST['last_name'] ?? '');
+    $username     = username_normalize($_POST['username'] ?? '');
     $phone_number = trim($_POST['phone_number'] ?? '');
     $email        = trim($_POST['email'] ?? '');
     $birthdate    = trim($_POST['birthdate'] ?? '');
     $philhealth_id = trim($_POST['philhealth_id'] ?? '');
     $sex          = trim($_POST['sex'] ?? '');
-    $address      = trim($_POST['address'] ?? '');
+    // Address parts (see header note): read, checked and composed by the
+    // shared rules in includes/address.php (also used by My Profile and the
+    // front desk's walk-in registration since 2026-09-30).
+    $addressInput = address_from_request($_POST);
+    $addr = $addressInput['parts'];
+    $addr_psgc = $addressInput['psgc'];
+    $address = $addressInput['full'];
     $password     = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
-
-    // Self-declared at signup — not verified against an ID here. A real
-    // priority lane still needs a verification step at check-in; this
-    // just captures the declaration so it exists somewhere. Falls back
-    // to 'regular' for anything unexpected instead of erroring, since
-    // this is an optional field.
-    $allowed_priority_types = ['regular', 'senior', 'pwd', 'ip'];
-    $priority_type = trim($_POST['priority_type'] ?? 'regular');
-    if (!in_array($priority_type, $allowed_priority_types, true)) {
-        $priority_type = 'regular';
+    // Valid ID (2026-10-14)
+    $id_type      = trim($_POST['id_type'] ?? '');
+    $id_number    = trim($_POST['id_number'] ?? '');
+    $id_consent   = !empty($_POST['id_consent']);
+    // Profile photo (2026-12-05): from the camera button or the file button.
+    $selfie_consent = !empty($_POST['selfie_consent']);
+    $selfieFile = $_FILES['selfie'] ?? null;
+    if (($selfieFile['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE && isset($_FILES['selfie_camera'])) {
+        $selfieFile = $_FILES['selfie_camera'];
     }
+    $hasSelfie = ($selfieFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+
+    // No Priority Lane on the form for now (2026-09-28): new accounts are
+    // Regular; the front desk sets senior / PWD / IP when they verify the
+    // ID at check-in.
+    $priority_type = 'regular';
 
     // Step 2: Validate required fields
-    if ($first_name === '') {
-        $errors[] = "First name is required.";
+    // Names (2026-10-15, includes/input_rules.php): letters only - plus
+    // spaces, periods, hyphens and apostrophes. Middle name is optional.
+    foreach (['first_name' => [$first_name, 'First name', true], 'middle_name' => [$middle_name, 'Middle name', false], 'last_name' => [$last_name, 'Last name', true]] as $nameField => [$nameValue, $nameLabel, $nameRequired]) {
+        if ($nameProblem = name_error($nameValue, $nameLabel, $nameRequired)) {
+            reg_error($nameField, $nameProblem);
+        }
     }
-    if ($last_name === '') {
-        $errors[] = "Last name is required.";
+
+    // Date of birth and sex: required (were only required by the browser).
+    // 18 or older (2026-10-12, family members): a child is added by a
+    // parent under My Family instead of having their own account.
+    if ($birthError = validate_adult_birthdate($birthdate, 'self')) {
+        reg_error('birthdate', $birthError);
+    }
+    if (!in_array($sex, ['male', 'female'], true)) {
+        reg_error('sex', "Please select your sex.");
     }
 
     // Philippine mobile numbers are typically 10 digits after the +63,
     // or 11 digits if written starting with 0 (e.g. 09171234567).
-    if ($phone_number === '') {
-        $errors[] = "Mobile number is required.";
-    } elseif (!preg_match('/^(09\d{9}|\+639\d{9})$/', $phone_number)) {
-        $errors[] = "Enter a valid PH mobile number (e.g. 09171234567).";
+    $usernameProblem = username_rule_error($username);
+    if ($usernameProblem !== null) {
+        reg_error('username', $usernameProblem);
     }
 
-    // Email is OPTIONAL, but if they typed something, it must look like an email
-    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = "That email address doesn't look valid.";
+    // Mobile number in +63 format (2026-10-15): saved as +639XXXXXXXXX.
+    if ($phoneProblem = phone_error($phone_number)) {
+        reg_error('phone_number', $phoneProblem);
+    } else {
+        $phone_number = phone_normalize($phone_number);
+    }
+
+    // Email is REQUIRED (2026-09-28) - it's also how a forgotten password
+    // is reset (forgot-password.php).
+    if ($email === '') {
+        reg_error('email', "Email is required.");
+    } elseif (strlen($email) > 255) { // the column size (2026-10-17)
+        reg_error('email', "That email address is too long.");
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        reg_error('email', "That email address doesn't look valid.");
+    }
+
+    // Address: every part required, except Province for Metro Manila
+    // (NCR has no provinces) - includes/address.php.
+    $addressErrors = address_errors($addr);
+    if (isset($addressErrors['summary'])) {
+        $errors[] = str_replace('the address', 'your address', $addressErrors['summary']);
+    }
+    foreach ($addressErrors as $addrField => $addrMessage) {
+        if ($addrField === 'summary') {
+            continue;
+        }
+        if ($addrMessage === 'Required.') {
+            $field_errors[$addrField] = $addrMessage;
+        } else {
+            reg_error($addrField, $addrMessage);
+        }
+    }
+
+    // PhilHealth ID (PIN): required, 12 digits. Typed with or without
+    // dashes/spaces; saved in the printed form 12-345678901-2.
+    $philhealth_digits = preg_replace('/[\s-]/', '', $philhealth_id);
+    if ($philhealth_id === '') {
+        reg_error('philhealth_id', "PhilHealth ID is required.");
+    } elseif (!preg_match('/^\d{12}$/', $philhealth_digits)) {
+        reg_error('philhealth_id', "PhilHealth ID must be 12 digits (e.g. 12-345678901-2).");
+    } else {
+        $philhealth_id = substr($philhealth_digits, 0, 2) . '-' . substr($philhealth_digits, 2, 9) . '-' . substr($philhealth_digits, 11, 1);
     }
 
     if ($password === '') {
-        $errors[] = "Password is required.";
+        reg_error('password', "Password is required.");
     } else {
         // Build up a list of what's missing, so the user knows exactly what to fix
         $password_issues = [];
 
         if (strlen($password) < 8) {
             $password_issues[] = "at least 8 characters";
+        }
+        if (strlen($password) > 72) { // 2026-10-17: password hashing only uses 72
+            $password_issues[] = "no more than 72 characters";
         }
         if (!preg_match('/[A-Z]/', $password)) {
             $password_issues[] = "one uppercase letter";
@@ -108,12 +243,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!empty($password_issues)) {
-            $errors[] = "Password must contain " . implode(", ", $password_issues) . ".";
+            reg_error('password', "Password must contain " . implode(", ", $password_issues) . ".");
         }
     }
 
     if ($password !== $confirm_password) {
-        $errors[] = "Passwords do not match.";
+        reg_error('confirm_password', "Passwords do not match.");
+    }
+
+    // Valid ID (2026-10-14): type, number, consent here; the files are
+    // checked and saved last, once everything else is fine (so a failed
+    // form never leaves an ID photo behind).
+    if (!isset(REG_ID_TYPES[$id_type])) {
+        reg_error('id_type', "Choose the type of valid ID you're uploading.");
+    }
+    if ($id_number === '') {
+        reg_error('id_number', "Enter the ID number printed on your ID.");
+    } elseif (mb_strlen($id_number) > 50 || !preg_match('/^[A-Za-z0-9 \-\/.]{4,50}$/', $id_number)) {
+        reg_error('id_number', "The ID number can only have letters, numbers, spaces and dashes.");
+    }
+    if (($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        reg_error('id_front', "Upload a photo or scan of the front of your ID.");
+    }
+    if (!$id_consent) {
+        reg_error('id_consent', "Please agree to let OMCDH check your ID.");
+    }
+    // Profile photo (2026-12-05): checked and saved with the ID files below.
+    if (!$hasSelfie) {
+        reg_error('selfie', "Take or upload a photo of your face.");
+    }
+    if (!$selfie_consent) {
+        reg_error('selfie_consent', "Please agree that your photo is kept with your hospital record.");
     }
 
     // Step 3: If no errors so far, check the database for an existing
@@ -135,8 +295,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($existing['account_status'] === 'guest') {
                 $existing_guest_id = (int) $existing['user_id'];
             } else {
-                $errors[] = "An account with that mobile number already exists.";
+                reg_error('phone_number', "An account with that mobile number already exists.");
             }
+        }
+    }
+
+    // Username must be free - ignoring the walk-in record being linked,
+    // which never has one yet.
+    if (empty($errors) && username_taken($conn, $username, $existing_guest_id ?? 0)) {
+        reg_error('username', "That username is already taken. Please choose another.");
+    }
+
+    // A sign-up still in progress holds its username, email and mobile
+    // number (2026-10-14) - so two people can't both wait for the same one.
+    if (empty($errors)) {
+        if (reg_pending_holds($conn, 'phone_number', $phone_number)) {
+            reg_error('phone_number', "A sign-up with this mobile number is already waiting to be verified. Check your email for the code, or wait for the front desk to check your ID.");
+        }
+        if (reg_pending_holds($conn, 'username', $username)) {
+            reg_error('username', "That username is already taken. Please choose another.");
+        }
+        if (reg_pending_holds($conn, 'email', $email)) {
+            reg_error('email', "A sign-up with this email is already waiting to be verified. Check your email for the code.");
         }
     }
 
@@ -150,124 +330,104 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->store_result();
 
         if ($stmt->num_rows > 0) {
-            $errors[] = "An account with that email already exists.";
+            reg_error('email', "An account with that email already exists.");
         }
         $stmt->close();
     }
 
-    // Step 4: If everything checks out, either link the existing guest
-    // record or insert a brand-new patient.
+    // Step 4 (2026-10-14): save the ID files, then the SIGN-UP REQUEST, and
+    // email the code. The account itself is made when the front desk
+    // approves the ID (reg_approve() in includes/registration.php) - which
+    // also links the walk-in record found above, if any.
+    $selfieName = null;
     if (empty($errors)) {
-        // NEVER store plain-text passwords. password_hash() scrambles it
-        // using a one-way algorithm (bcrypt) that can't be reversed.
-        $hashed_password = password_hash($password, PASSWORD_BCRYPT);
-
-        // Convert empty optional fields to NULL so they save cleanly
-        $email_value      = $email !== '' ? $email : null;
-        $birthdate_value  = $birthdate !== '' ? $birthdate : null;
-        $philhealth_value = $philhealth_id !== '' ? $philhealth_id : null;
-        $sex_value        = $sex !== '' ? $sex : null;
-        $address_value    = $address !== '' ? $address : null;
-
-        // Both branches below are wrapped in try/catch for the same reason
-        // as patient/profile.php's update handler: this environment's
-        // mysqli throws mysqli_sql_exception on a duplicate-key violation
-        // (PHP 8.1+ default, no mysqli_report() override in config/db.php)
-        // rather than having execute() return false - the plain if/else
-        // below was written as if the latter were still true. The
-        // pre-checks above (phone_number, email) don't fully close this:
-        // two submissions racing each other - including something as
-        // ordinary as double-clicking "Create Account", not just a
-        // contrived attack - can both pass the pre-check before either
-        // INSERT/UPDATE actually lands, especially here where
-        // password_hash()'s deliberate ~100-300ms BCRYPT cost widens that
-        // window more than a typical fast query would.
-        if ($existing_guest_id !== null) {
-            // Link to the existing hospital record instead of creating a
-            // duplicate patient. First/last name are left untouched since
-            // that record may already be tied to real appointments/consultations
-            // under the name staff entered — only fields that are still
-            // empty on the existing record get filled in from this form.
-            // The re-check on account_status = 'guest' guards against a
-            // race where the same guest activates twice at once.
-            try {
-                $stmt = $conn->prepare("
-                    UPDATE users
-                    SET password = ?,
-                        email = COALESCE(email, ?),
-                        birthdate = COALESCE(birthdate, ?),
-                        philhealth_id = COALESCE(philhealth_id, ?),
-                        sex = COALESCE(sex, ?),
-                        address = COALESCE(address, ?),
-                        priority_type = ?,
-                        account_status = 'active'
-                    WHERE user_id = ? AND account_status = 'guest'
-                ");
-                $stmt->bind_param(
-                    "sssssssi",
-                    $hashed_password,
-                    $email_value,
-                    $birthdate_value,
-                    $philhealth_value,
-                    $sex_value,
-                    $address_value,
-                    $priority_type,
-                    $existing_guest_id
-                );
-                $stmt->execute();
-                $linked = $stmt->affected_rows === 1;
-                $stmt->close();
-
-                if ($linked) {
-                    $success = true;
-                    $linked_existing_record = true;
-                } else {
-                    $errors[] = "That hospital record was just updated elsewhere. Please try again.";
-                }
-            } catch (mysqli_sql_exception $e) {
-                if ($e->getCode() === 1062) {
-                    $errors[] = "An account with that email already exists.";
-                } else {
-                    $errors[] = "Something went wrong while creating your account. Please try again.";
-                }
-            }
-        } else {
-            try {
-                $stmt = $conn->prepare("
-                    INSERT INTO users
-                        (role, phone_number, password, email, first_name, last_name, birthdate, philhealth_id, sex, address, priority_type)
-                    VALUES
-                        ('patient', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ");
-                $stmt->bind_param(
-                    "ssssssssss",
-                    $phone_number,
-                    $hashed_password,
-                    $email_value,
-                    $first_name,
-                    $last_name,
-                    $birthdate_value,
-                    $philhealth_value,
-                    $sex_value,
-                    $address_value,
-                    $priority_type
-                );
-
-                if ($stmt->execute()) {
-                    $success = true;
-                } else {
-                    $errors[] = "Something went wrong while creating your account. Please try again.";
-                }
-                $stmt->close();
-            } catch (mysqli_sql_exception $e) {
-                if ($e->getCode() === 1062) {
-                    $dupField = (strpos($e->getMessage(), 'email') !== false) ? 'email address' : 'mobile number';
-                    $errors[] = "An account with that {$dupField} already exists.";
-                } else {
-                    $errors[] = "Something went wrong while creating your account. Please try again.";
-                }
-            }
+        $selfieName = pp_store_upload($selfieFile, true, 'your');
+        if (!is_string($selfieName) || !preg_match('/^[a-f0-9]{32}\.jpg$/', $selfieName)) {
+            reg_error('selfie', is_string($selfieName) ? $selfieName : 'Take or upload a photo of your face.');
+            $selfieName = null;
         }
+    }
+    if (empty($errors)) {
+        $front = reg_store_id_file($_FILES['id_front'] ?? null, true, 'front');
+        $back = is_string($front) ? null : reg_store_id_file($_FILES['id_back'] ?? null, false, 'back');
+        if (is_string($front)) {
+            reg_error('id_front', $front);
+        } elseif (is_string($back)) {
+            reg_error('id_back', $back);
+            reg_delete_files(['id_front_path' => $front[0]]);
+        }
+    }
+    if (!empty($errors) && $selfieName !== null) {
+        pp_delete_file($selfieName);
+        $selfieName = null;
+    }
+    if (empty($errors)) {
+        $hashed_password = password_hash($password, PASSWORD_BCRYPT);
+        $middle_value = $middle_name !== '' ? $middle_name : null;
+        $addr_values = array_map(fn($v) => $v !== '' ? $v : null, $addr);
+        $backName = $back[0] ?? null;
+        $backMime = $back[1] ?? null;
+        $ip = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
+        $stmt = $conn->prepare(
+            "INSERT INTO registration_requests
+                (first_name, middle_name, last_name, birthdate, sex, phone_number, email, philhealth_id, address,
+                 address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code,
+                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, guest_user_id, requested_ip)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), ?, ?)"
+        );
+        $stmt->bind_param(
+            'sssssssssssssssssssssssssis',
+            $first_name,
+            $middle_value,
+            $last_name,
+            $birthdate,
+            $sex,
+            $phone_number,
+            $email,
+            $philhealth_id,
+            $address,
+            $addr_values['street'],
+            $addr_values['barangay'],
+            $addr_values['city'],
+            $addr_values['province'],
+            $addr_values['region'],
+            $addr_values['postal_code'],
+            $addr_psgc,
+            $username,
+            $hashed_password,
+            $id_type,
+            $id_number,
+            $front[0],
+            $front[1],
+            $backName,
+            $backMime,
+            $selfieName,
+            $existing_guest_id,
+            $ip
+        );
+        try {
+            $stmt->execute();
+            $requestId = (int) $stmt->insert_id;
+            $stmt->close();
+            $request = reg_load($conn, $requestId);
+            $sent = reg_send_code($conn, $request);
+            $_SESSION['reg_request_id'] = $requestId;
+            $_SESSION['reg_send_result'] = $sent;
+            session_regenerate_id(true);
+            header('Location: register-verify.php');
+            exit;
+        } catch (mysqli_sql_exception $e) {
+            reg_delete_files(['id_front_path' => $front[0], 'id_back_path' => $backName]);
+            pp_delete_file($selfieName);
+            $errors[] = "Something went wrong while saving your sign-up. Please try again.";
+        }
+    }
+    // A failed form can't keep the chosen files - ask for them again.
+    if (!empty($errors) && (($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) && !isset($field_errors['id_front'])) {
+        $field_errors['id_front'] = 'Please choose your ID file again (files can\'t be kept after an error).';
+    }
+    if (!empty($errors) && $hasSelfie && !isset($field_errors['selfie'])) {
+        $field_errors['selfie'] = 'Please take or choose your photo again (files can\'t be kept after an error).';
     }
 }
 ?>
@@ -279,6 +439,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create an Account - GabayMed</title>
     <link rel="stylesheet" href="assets/css/auth.css">
+    <link rel="stylesheet" href="assets/css/register.css">
+    <link rel="stylesheet" href="assets/css/photo-capture.css?v=<?= @filemtime(__DIR__ . '/assets/css/photo-capture.css') ?>">
     <noscript>
         <style>
             body {
@@ -288,184 +450,539 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </noscript>
 </head>
 
-<body>
+<body class="reg-body">
+    <?php
+    // Re-fill a field after a failed submit.
+    $old = fn(string $key) => htmlspecialchars($_POST[$key] ?? '');
+    ?>
 
-    <div class="auth-wrapper">
+    <header class="reg-top">
+        <a href="index.php" class="reg-brand">
+            <img src="logo-icon.png" alt="GabayMed logo">
+            GabayMed
+        </a>
+        <a href="index.php" class="auth-back-link reg-back">&larr; Back to Home</a>
+    </header>
 
-        <!-- LEFT: Branding panel -->
-        <div class="auth-brand-panel">
-            <div class="auth-logo">
-                <img src="logo-icon.png" alt="GabayMed logo">
-                GabayMed
+    <?php // Account created / waiting screens moved to register-verify.php (2026-10-14). 
+    ?>
+    <div class="reg-steps" aria-label="Sign-up steps"><span class="on">1 &middot; Your details</span><span>2 &middot; Verify email</span><span>3 &middot; ID check</span></div>
+    <div class="reg-intro">
+        <h1>Create your patient account</h1>
+        <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
+    </div>
+
+    <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data">
+        <?= csrf_field() ?>
+
+        <?php if (!empty($errors)): ?>
+            <div class="error-banner reg-errors">
+                <?php foreach ($errors as $error): ?>
+                    <div><?= htmlspecialchars($error) ?></div>
+                <?php endforeach; ?>
             </div>
+        <?php endif; ?>
 
-            <h1 class="auth-headline">Your health, <span>guided and secured.</span></h1>
-            <p class="auth-subtext">
-                Register as a patient to book appointments, view your medical records,
-                and stay connected with your care team.
-            </p>
+        <!-- 1. Personal Information -->
+        <section class="reg-section">
+            <h2 class="reg-section-title"><span class="reg-step">1</span> Personal Information</h2>
+            <div class="reg-row reg-cols-3">
+                <div class="reg-field">
+                    <label for="first_name">First Name<span class="reg-req">*</span></label>
+                    <input type="text" id="first_name" name="first_name" placeholder="Juan" maxlength="50" value="<?= $old('first_name') ?>" required autocomplete="given-name">
+                </div>
+                <div class="reg-field">
+                    <label for="middle_name">Middle Name<span class="reg-opt">(optional)</span></label>
+                    <input type="text" id="middle_name" name="middle_name" placeholder="Santos" maxlength="50" value="<?= $old('middle_name') ?>" autocomplete="additional-name">
+                </div>
+                <div class="reg-field">
+                    <label for="last_name">Last Name<span class="reg-req">*</span></label>
+                    <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz" maxlength="50" value="<?= $old('last_name') ?>" required autocomplete="family-name">
+                </div>
+            </div>
+            <div class="reg-row reg-cols-2">
+                <div class="reg-field">
+                    <label for="birthdate">Date of Birth<span class="reg-req">*</span></label>
+                    <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday">
+                    <span class="form-hint" style="display:block;font-size:12px;color:#6b7785;margin-top:4px;">You must be 18 or older. Children are added by a parent under My Family.</span>
+                </div>
+                <div class="reg-field">
+                    <label for="sex">Sex<span class="reg-req">*</span></label>
+                    <select id="sex" name="sex" required>
+                        <option value="">Select</option>
+                        <option value="male" <?= ($_POST['sex'] ?? '') === 'male' ? 'selected' : '' ?>>Male</option>
+                        <option value="female" <?= ($_POST['sex'] ?? '') === 'female' ? 'selected' : '' ?>>Female</option>
+                    </select>
+                </div>
+            </div>
+        </section>
 
-            <div class="auth-testimonial">
-                <p>"Registering took less than five minutes. I could finally see my appointment history without asking the front desk every time."</p>
-                <div class="auth-testimonial-author">
-                    <div class="auth-testimonial-avatar"></div>
-                    <div>
-                        <div class="auth-testimonial-name">Maria Santos</div>
-                        <div class="auth-testimonial-role">Patient</div>
+        <!-- 2. Contact Details -->
+        <section class="reg-section">
+            <h2 class="reg-section-title"><span class="reg-step">2</span> Contact Details</h2>
+            <div class="reg-row reg-cols-2">
+                <div class="reg-field">
+                    <label for="phone_number">Mobile Number<span class="reg-req">*</span></label>
+                    <input type="tel" id="phone_number" name="phone_number" placeholder="917 123 4567" value="<?= htmlspecialchars(phone_local($_POST['phone_number'] ?? '')) ?>" required autocomplete="tel-national">
+                    <div class="reg-hint">If you've been to the hospital before, use the number you gave them so your records are linked.</div>
+                </div>
+                <div class="reg-field">
+                    <label for="email">Email<span class="reg-req">*</span></label>
+                    <input type="email" id="email" name="email" placeholder="juan@example.com" value="<?= $old('email') ?>" required autocomplete="email">
+                    <div class="reg-hint">Used to reset your password if you forget it.</div>
+                </div>
+            </div>
+            <!-- Address (2026-09-29): dropdowns loaded from the PSGC API by
+                     assets/js/address-picker.js; they turn into text boxes
+                     if the API can't be reached. The text/hidden inputs
+                     carry the values the server reads. -->
+            <div class="reg-address" data-address-picker data-default-region="MIMAROPA" data-default-province="Oriental Mindoro">
+                <div class="reg-address-head">
+                    <span class="reg-address-title">Address<span class="reg-req">*</span></span>
+                    <span class="reg-hint addr-status" aria-live="polite"></span>
+                </div>
+                <!-- "Find my address" (2026-09-30): location / search + map
+                         pin that fills the dropdowns below - assets/js/location-finder.js.
+                         The coordinates are never sent or saved. -->
+                <div data-location-finder data-mode="full"></div>
+                <div class="reg-row reg-cols-2">
+                    <?php
+                    $addrLevels = [
+                        'region'   => ['Region', 'Select region'],
+                        'province' => ['Province', 'Select province'],
+                        'city'     => ['City / Municipality', 'Select city / municipality'],
+                        'barangay' => ['Barangay', 'Select barangay'],
+                    ];
+                    foreach ($addrLevels as $lvl => [$lvlLabel, $lvlPlaceholder]): ?>
+                        <div class="reg-field addr-level" data-level="<?= $lvl ?>">
+                            <label for="addr_<?= $lvl ?>_select"><?= $lvlLabel ?><span class="reg-req">*</span></label>
+                            <select id="addr_<?= $lvl ?>_select" class="addr-select" <?= $lvl === 'region' ? 'required' : 'disabled' ?>>
+                                <option value=""><?= $lvlPlaceholder ?></option>
+                            </select>
+                            <input type="hidden" class="addr-text" name="address_<?= $lvl ?>" maxlength="100" placeholder="<?= $lvlLabel ?>" value="<?= $old('address_' . $lvl) ?>" hidden>
+                            <input type="hidden" class="addr-code" name="address_<?= $lvl ?>_code" value="<?= $old('address_' . $lvl . '_code') ?>">
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <input type="hidden" class="addr-psgc" name="address_psgc_code" value="<?= $old('address_psgc_code') ?>">
+                <div class="reg-row reg-cols-street">
+                    <div class="reg-field">
+                        <label for="address_street">House No. / Street / Purok<span class="reg-req">*</span></label>
+                        <input type="text" id="address_street" name="address_street" placeholder="e.g. 123 Rizal St., Purok 2" maxlength="150" value="<?= $old('address_street') ?>" required autocomplete="address-line1">
+                    </div>
+                    <div class="reg-field">
+                        <label for="address_postal_code">Postal Code<span class="reg-req">*</span></label>
+                        <input type="text" id="address_postal_code" class="addr-postal" name="address_postal_code" placeholder="5208" maxlength="4" inputmode="numeric" pattern="\d{4}" value="<?= $old('address_postal_code') ?>" required autocomplete="postal-code">
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- RIGHT: Form panel -->
-        <div class="auth-form-panel">
-            <a href="index.php" class="auth-back-link">&larr; Back to Home</a>
-
-            <div class="auth-form-container">
-
-                <?php if ($success): ?>
-
-                    <h2 class="auth-title">Account created!</h2>
-                    <div class="success-banner">
-                        <?php if ($linked_existing_record): ?>
-                            We found an existing hospital record under this phone number and connected it to your new online account.
-                        <?php else: ?>
-                            Your patient account has been created successfully.
-                        <?php endif; ?>
-                    </div>
-                    <a href="login.php" class="btn-primary" style="display:block; text-align:center; text-decoration:none; line-height:1.4;">
-                        Continue to Sign In
-                    </a>
-
-                <?php else: ?>
-
-                    <h2 class="auth-title">Create an Account</h2>
-                    <p class="auth-description">Enter your details to register as a new patient.</p>
-
-                    <?php if (!empty($errors)): ?>
-                        <div class="error-banner">
-                            <?php foreach ($errors as $error): ?>
-                                <div><?= htmlspecialchars($error) ?></div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <form method="POST" action="register.php">
-                        <?= csrf_field() ?>
-
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="first_name">First Name</label>
-                                <input type="text" id="first_name" name="first_name" placeholder="Juan"
-                                    value="<?= htmlspecialchars($_POST['first_name'] ?? '') ?>" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="last_name">Last Name</label>
-                                <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz"
-                                    value="<?= htmlspecialchars($_POST['last_name'] ?? '') ?>" required>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="phone_number">Mobile Number</label>
-                            <input type="tel" id="phone_number" name="phone_number" placeholder="09171234567"
-                                value="<?= htmlspecialchars($_POST['phone_number'] ?? '') ?>" required>
-                            <div class="input-hint">This will be your login ID. Format: 09XXXXXXXXX</div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="email">Email <span style="color:#A8B5B5; font-weight:400;">(optional)</span></label>
-                            <input type="email" id="email" name="email" placeholder="juan@example.com"
-                                value="<?= htmlspecialchars($_POST['email'] ?? '') ?>">
-                        </div>
-
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="birthdate">Date of Birth</label>
-                                <input type="date" id="birthdate" name="birthdate"
-                                    value="<?= htmlspecialchars($_POST['birthdate'] ?? '') ?>">
-                            </div>
-                            <div class="form-group">
-                                <label for="sex">Sex</label>
-                                <select id="sex" name="sex">
-                                    <option value="">Select</option>
-                                    <option value="male" <?= (($_POST['sex'] ?? '') === 'male') ? 'selected' : '' ?>>Male</option>
-                                    <option value="female" <?= (($_POST['sex'] ?? '') === 'female') ? 'selected' : '' ?>>Female</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="philhealth_id">PhiHealth ID <span style="color:#A8B5B5; font-weight:400;">(optional)</span></label>
-                            <input type="text" id="philhealth_id" name="philhealth_id" placeholder="ID Number"
-                                value="<?= htmlspecialchars($_POST['philhealth_id'] ?? '') ?>">
-                        </div>
-
-                        <div class="form-group">
-                            <label for="address">Address <span style="color:#A8B5B5; font-weight:400;">(optional)</span></label>
-                            <input type="text" id="address" name="address" placeholder="Street, Barangay, City"
-                                value="<?= htmlspecialchars($_POST['address'] ?? '') ?>">
-                        </div>
-
-                        <div class="form-group">
-                            <label for="priority_type">Priority Lane <span style="color:#A8B5B5; font-weight:400;">(optional)</span></label>
-                            <select id="priority_type" name="priority_type">
-                                <option value="regular" <?= (($_POST['priority_type'] ?? 'regular') === 'regular') ? 'selected' : '' ?>>Regular</option>
-                                <option value="senior" <?= (($_POST['priority_type'] ?? '') === 'senior') ? 'selected' : '' ?>>Senior Citizen</option>
-                                <option value="pwd" <?= (($_POST['priority_type'] ?? '') === 'pwd') ? 'selected' : '' ?>>PWD</option>
-                                <option value="ip" <?= (($_POST['priority_type'] ?? '') === 'ip') ? 'selected' : '' ?>>Indigenous Peoples (IP)</option>
-                            </select>
-                            <span style="color:#A8B5B5; font-weight:400; font-size:12.5px;">Verified against ID at your first in-person check-in — this just tells the front desk what to check for.</span>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="password">Password</label>
-                            <div class="password-field-wrapper">
-                                <input type="password" id="password" name="password" placeholder="At least 8 characters" required
-                                    oninput="checkPasswordStrength()">
-                                <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
-                                    <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                        <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" />
-                                    </svg>
-                                </button>
-                            </div>
-
-                            <ul class="password-checklist" id="password-checklist">
-                                <li id="check-length">At least 8 characters</li>
-                                <li id="check-upper">One uppercase letter</li>
-                                <li id="check-number">One number</li>
-                                <li id="check-special">One special character (e.g. @, #, !)</li>
-                            </ul>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="confirm_password">Confirm Password</label>
-                            <div class="password-field-wrapper">
-                                <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter your password" required>
-                                <button type="button" class="toggle-password" onclick="togglePassword('confirm_password', this)" aria-label="Show password">
-                                    <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                        <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                                        <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-
-                        <button type="submit" class="btn-primary">Complete Registration</button>
-                    </form>
-
-                    <p class="auth-footer-text">Already have an account? <a href="login.php">Sign In</a></p>
-
-                <?php endif; ?>
-
+        <!-- 3. Health -->
+        <section class="reg-section">
+            <h2 class="reg-section-title"><span class="reg-step">3</span> Health</h2>
+            <div class="reg-row reg-cols-2">
+                <div class="reg-field">
+                    <label for="philhealth_id">PhilHealth ID<span class="reg-req">*</span></label>
+                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="20" inputmode="numeric" value="<?= $old('philhealth_id') ?>" required>
+                    <div class="reg-hint">The 12-digit number on your PhilHealth ID or MDR.</div>
+                </div>
             </div>
-        </div>
+        </section>
 
-    </div>
+        <!-- 4. Sign-in Details -->
+        <section class="reg-section">
+            <h2 class="reg-section-title"><span class="reg-step">4</span> Sign-in Details</h2>
+            <div class="reg-row">
+                <div class="reg-field">
+                    <label for="username">Username<span class="reg-req">*</span></label>
+                    <input type="text" id="username" name="username" placeholder="juan.delacruz"
+                        value="<?= $old('username') ?>" required
+                        minlength="<?= USERNAME_MIN ?>" maxlength="<?= USERNAME_MAX ?>"
+                        pattern="[A-Za-z][A-Za-z0-9._]*" autocomplete="username" autocapitalize="none" spellcheck="false">
+                    <div class="reg-hint">You'll sign in with this or your email. <?= USERNAME_MIN ?>&ndash;<?= USERNAME_MAX ?> characters: letters, numbers, dots or underscores.</div>
+                </div>
+            </div>
+            <div class="reg-row reg-cols-2">
+                <div class="reg-field">
+                    <label for="password">Password<span class="reg-req">*</span></label>
+                    <div class="password-field-wrapper">
+                        <input type="password" id="password" name="password" placeholder="At least 8 characters" required
+                            oninput="checkPasswordStrength()" autocomplete="new-password">
+                        <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
+                            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="reg-field">
+                    <label for="confirm_password">Confirm Password<span class="reg-req">*</span></label>
+                    <div class="password-field-wrapper">
+                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter your password" required autocomplete="new-password">
+                        <button type="button" class="toggle-password" onclick="togglePassword('confirm_password', this)" aria-label="Show password">
+                            <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                                <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <ul class="password-checklist reg-checklist" id="password-checklist">
+                <li id="check-length">At least 8 characters</li>
+                <li id="check-upper">One uppercase letter</li>
+                <li id="check-number">One number</li>
+                <li id="check-special">One special character (e.g. @, #, !)</li>
+            </ul>
+        </section>
+
+        <!-- 5. Your photo (2026-12-05): becomes the profile photo once the
+                 front desk has compared it with the ID - includes/profile_photos.php.
+                 "I agree" first; the buttons stay off until it is ticked.
+                 Two file inputs (hidden, filled by the buttons): "selfie" gets
+                 the camera pop-up's photo or the chosen file; "selfie_camera"
+                 is the phone-camera fallback. The server uses whichever is
+                 filled. data-fv-own: this step shows its own messages
+                 (assets/js/form-validate.js leaves these inputs alone). -->
+        <section class="reg-section" id="photoStep">
+            <h2 class="reg-section-title"><span class="reg-step">5</span> Your photo</h2>
+            <p class="reg-hint reg-id-intro">A clear photo of your face. The front desk checks it against your ID; after that it becomes your profile photo, so doctors and staff can recognise you.</p>
+            <div class="reg-photo">
+                <div class="reg-photo-pick">
+                    <div class="reg-photo-box" id="selfieBox">
+                        <span class="reg-photo-empty" id="selfieEmpty">
+                            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                                <circle cx="12" cy="13" r="3.5" />
+                            </svg>
+                            No photo yet
+                        </span>
+                        <img id="selfiePreview" alt="Your photo" hidden>
+                    </div>
+                </div>
+                <div class="reg-photo-side">
+                    <b>Photo rules</b>
+                    <ul>
+                        <?php foreach (PP_RULES as $rule): ?><li><?= htmlspecialchars($rule) ?></li><?php endforeach; ?>
+                        <li>Not blurry, not too dark and not too bright &mdash; it is checked when you take it</li>
+                    </ul>
+                    <label class="reg-consent" for="selfie_consent">
+                        <input type="checkbox" id="selfie_consent" name="selfie_consent" value="1" <?= !empty($_POST['selfie_consent']) ? 'checked' : '' ?> required>
+                        <span>I agree. <?= htmlspecialchars(PP_CONSENT_TEXT) ?></span>
+                    </label>
+                    <div class="reg-photo-btns">
+                        <button type="button" class="reg-photo-btn primary" id="selfieTake" disabled>Take photo</button>
+                        <button type="button" class="reg-photo-btn" id="selfieUpload" disabled>Upload a file</button>
+                        <input type="file" id="selfie" name="selfie" class="reg-photo-input" accept="image/jpeg,image/png" tabindex="-1" aria-hidden="true" data-fv-own>
+                        <!-- Fallback when the browser has no camera API: opens the phone camera. -->
+                        <input type="file" id="selfie_camera" name="selfie_camera" class="reg-photo-input" accept="image/jpeg,image/png" capture="user" tabindex="-1" aria-hidden="true" data-fv-own>
+                    </div>
+                    <p class="reg-photo-hint" id="selfieHint">Click &lsquo;I agree&rsquo; first to take or upload your photo.</p>
+                    <p class="reg-photo-msg" id="selfieMsg" role="alert" <?= isset($field_errors['selfie']) ? '' : 'hidden' ?>><?= htmlspecialchars($field_errors['selfie'] ?? '') ?></p>
+                </div>
+            </div>
+        </section>
+        <!-- 6. Valid ID (2026-10-14): checked by the front desk before the
+                 account is created - includes/registration.php. -->
+        <section class="reg-section">
+            <h2 class="reg-section-title"><span class="reg-step">6</span> Valid ID</h2>
+            <p class="reg-hint reg-id-intro">A government ID with your photo, so the OMCDH front desk can confirm it's really you. The name, date of birth and sex on it must match what you typed above.</p>
+            <div class="reg-row reg-cols-2">
+                <div class="reg-field">
+                    <label for="id_type">ID type<span class="reg-req">*</span></label>
+                    <select id="id_type" name="id_type" required>
+                        <option value="">Select your ID</option>
+                        <?php foreach (REG_ID_TYPES as $idKey => [$idLabel]): ?>
+                            <option value="<?= $idKey ?>" <?= ($_POST['id_type'] ?? '') === $idKey ? 'selected' : '' ?>><?= htmlspecialchars($idLabel) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="reg-field">
+                    <label for="id_number">ID number<span class="reg-req">*</span></label>
+                    <input type="text" id="id_number" name="id_number" maxlength="50" placeholder="As printed on the ID" value="<?= $old('id_number') ?>" required autocomplete="off">
+                </div>
+            </div>
+            <div class="reg-field">
+                <label for="id_front">Photo or scan of the ID &mdash; front<span class="reg-req">*</span></label>
+                <label class="reg-drop" for="id_front">
+                    <span class="reg-drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 16V4M7 9l5-5 5 5" />
+                            <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                        </svg></span>
+                    <span class="reg-drop-text"><b>Choose a file or drag it here</b><small>JPG, PNG or PDF &middot; up to 5 MB &middot; the whole card, readable, not blurry</small></span>
+                    <span class="reg-drop-btn">Browse&hellip;</span>
+                </label>
+                <input type="file" id="id_front" name="id_front" class="reg-file" accept="image/jpeg,image/png,application/pdf" required>
+                <div class="reg-file-chosen" data-for="id_front" hidden></div>
+            </div>
+            <div class="reg-field">
+                <label for="id_back">Back of the ID<span class="reg-opt">(optional)</span></label>
+                <label class="reg-drop reg-drop-small" for="id_back">
+                    <span class="reg-drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 16V4M7 9l5-5 5 5" />
+                            <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                        </svg></span>
+                    <span class="reg-drop-text"><b>Choose a file</b><small>For IDs with details on the back</small></span>
+                    <span class="reg-drop-btn">Browse&hellip;</span>
+                </label>
+                <input type="file" id="id_back" name="id_back" class="reg-file" accept="image/jpeg,image/png,application/pdf">
+                <div class="reg-file-chosen" data-for="id_back" hidden></div>
+            </div>
+            <label class="reg-consent" for="id_consent">
+                <input type="checkbox" id="id_consent" name="id_consent" value="1" <?= !empty($_POST['id_consent']) ? 'checked' : '' ?> required>
+                <span>I agree that OMCDH may check this ID to confirm my identity. It is used only for that and kept only as long as the Data Privacy Act allows.</span>
+            </label>
+        </section>
+
+        <div class="reg-actions">
+            <button type="submit" class="btn-primary reg-submit">Continue &mdash; send code to my email</button>
+            <p class="reg-note">Your account is created after your email is verified and the front desk has checked your ID.</p>
+            <p class="reg-note"><span class="reg-req">*</span> Required</p>
+            <p class="reg-footer">Already have an account? <a href="login.php">Sign in</a></p>
+        </div>
+    </form>
 
     <script src="assets/js/page-transitions.js"></script>
+    <!-- Typing rules: +63 mobile, letters-only names, numbers-only fields (2026-10-15). -->
+    <script src="assets/js/input-guard.js"></script>
+    <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30). -->
     <script>
+        window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;
+    </script>
+    <script src="assets/js/form-validate.js" defer></script>
+    <!-- No zoom-in on phone inputs (2026-10-18). -->
+    <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
+    <script src="assets/js/address-picker.js"></script>
+    <script src="assets/js/photo-capture.js?v=<?= @filemtime(__DIR__ . '/assets/js/photo-capture.js') ?>"></script>
+    <script src="assets/js/location-finder.js" defer></script>
+    <script>
+        // Valid ID file boxes (2026-10-14): show the chosen file (with a small
+        // preview for photos), check size / type before sending, drag & drop.
+        document.querySelectorAll('.reg-file').forEach(function(input) {
+            const box = document.querySelector('.reg-file-chosen[data-for="' + input.id + '"]');
+            const drop = document.querySelector('.reg-drop[for="' + input.id + '"]');
+
+            function show() {
+                const f = input.files[0];
+                box.innerHTML = '';
+                box.hidden = !f;
+                drop.classList.toggle('has-file', !!f);
+                if (!f) {
+                    input.setCustomValidity('');
+                    return;
+                }
+                const okType = ['image/jpeg', 'image/png', 'application/pdf'].indexOf(f.type) !== -1;
+                const okSize = f.size <= <?= REG_ID_MAX_BYTES ?>;
+                const thumb = document.createElement('span');
+                thumb.className = 'reg-thumb';
+                if (okType && f.type !== 'application/pdf') {
+                    const img = document.createElement('img');
+                    img.alt = '';
+                    img.src = URL.createObjectURL(f);
+                    thumb.appendChild(img);
+                } else {
+                    thumb.textContent = f.type === 'application/pdf' ? 'PDF' : '?';
+                }
+                const info = document.createElement('span');
+                info.className = 'reg-file-info';
+                const name = document.createElement('b');
+                name.textContent = f.name;
+                const meta = document.createElement('small');
+                meta.textContent = (f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB') + (!okType ? ' · must be JPG, PNG or PDF' : !okSize ? ' · too large (up to 5 MB)' : '');
+                if (!okType || !okSize) meta.className = 'bad';
+                info.append(name, meta);
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.className = 'reg-file-rm';
+                rm.textContent = 'Remove';
+                rm.addEventListener('click', function() {
+                    input.value = '';
+                    show();
+                });
+                box.append(thumb, info, rm);
+                input.setCustomValidity(!okType ? 'Choose a JPG, PNG or PDF file.' : !okSize ? 'The file is too large - up to 5 MB.' : '');
+            }
+            input.addEventListener('change', show);
+            ['dragover', 'dragenter'].forEach(function(ev) {
+                drop.addEventListener(ev, function(e) {
+                    e.preventDefault();
+                    drop.classList.add('drag');
+                });
+            });
+            ['dragleave', 'drop'].forEach(function(ev) {
+                drop.addEventListener(ev, function() {
+                    drop.classList.remove('drag');
+                });
+            });
+            drop.addEventListener('drop', function(e) {
+                e.preventDefault();
+                if (e.dataTransfer.files.length) {
+                    input.files = e.dataTransfer.files;
+                    show();
+                }
+            });
+        });
+
+        // Your photo (2026-12-05).
+        //  - "I agree" first: Take photo / Upload a file stay off until it is
+        //    ticked; unticking turns them off again and the form can't be sent.
+        //  - Every photo (camera pop-up, file, phone-camera fallback) is checked
+        //    by PhotoCapture.checkFile: too small / too dark / too bright /
+        //    blurry is shown with its reason, NOT kept in the form, and the
+        //    button reads "Retake photo". The server checks again.
+        //  - "Take or upload a photo of your face." only shows when someone
+        //    tries to send the form without a photo.
+        (function() {
+            const form = document.getElementById('photoStep').closest('form');
+            const consent = document.getElementById('selfie_consent');
+            const cam = document.getElementById('selfie_camera');
+            const file = document.getElementById('selfie');
+            const take = document.getElementById('selfieTake');
+            const upload = document.getElementById('selfieUpload');
+            const img = document.getElementById('selfiePreview');
+            const empty = document.getElementById('selfieEmpty');
+            const box = document.getElementById('selfieBox');
+            const hint = document.getElementById('selfieHint');
+            const msg = document.getElementById('selfieMsg');
+            const MAX = <?= PP_MAX_BYTES ?>;
+            // From the server after a failed submit (the file can't be kept).
+            const serverMsg = msg.hidden ? '' : msg.textContent;
+            let state = 'none'; // none | checking | ok | bad
+            let reason = '';
+            let camMsg = ''; // "Camera not available or blocked..."
+            let triedSubmit = false;
+            let url = null;
+            let seq = 0;
+
+            function setPreview(f) {
+                if (url) URL.revokeObjectURL(url);
+                url = f ? URL.createObjectURL(f) : null;
+                if (url) img.src = url;
+                else img.removeAttribute('src');
+            }
+
+            function render() {
+                const agreed = consent.checked;
+                take.disabled = !agreed;
+                upload.disabled = !agreed;
+                hint.hidden = agreed;
+                img.hidden = !url;
+                empty.hidden = !!url;
+                box.classList.toggle('has', state === 'ok');
+                box.classList.toggle('bad', state === 'bad');
+                let text = '',
+                    cls = '';
+                if (state === 'bad') text = reason;
+                else if (state === 'checking') {
+                    text = 'Checking your photo…';
+                    cls = 'info';
+                } else if (state === 'none' && camMsg) text = camMsg;
+                else if (state === 'none' && triedSubmit) text = 'Take or upload a photo of your face.';
+                else if (state === 'none' && serverMsg) text = serverMsg;
+                msg.textContent = text;
+                msg.className = 'reg-photo-msg' + (cls ? ' ' + cls : '');
+                msg.hidden = !text;
+                take.textContent = state === 'ok' || state === 'bad' ? 'Retake photo' : 'Take photo';
+            }
+
+            // A photo arrived in one of the inputs (its "change" event).
+            function accept(f, other) {
+                if (f) other.value = ''; // one photo only
+                camMsg = '';
+                const my = ++seq;
+                if (!f) {
+                    state = 'none';
+                    setPreview(null);
+                    render();
+                    return;
+                }
+                if (['image/jpeg', 'image/png'].indexOf(f.type) === -1 || f.size > MAX) {
+                    reason = f.size > MAX ? 'The photo is too large - up to 5 MB.' : 'The photo must be a JPG or PNG picture.';
+                    state = 'bad';
+                    setPreview(null);
+                    cam.value = '';
+                    file.value = '';
+                    render();
+                    return;
+                }
+                setPreview(f);
+                state = 'checking';
+                render();
+                window.PhotoCapture.checkFile(f).then(function(res) {
+                    if (my !== seq) return; // a newer photo came in
+                    if (res.ok) {
+                        state = 'ok';
+                    } else {
+                        // Shown with its reason, but not sent with the form.
+                        state = 'bad';
+                        reason = res.message;
+                        cam.value = '';
+                        file.value = '';
+                    }
+                    render();
+                });
+            }
+
+            file.addEventListener('change', function() {
+                accept(file.files[0] || null, cam);
+            });
+            cam.addEventListener('change', function() {
+                accept(cam.files[0] || null, file);
+            });
+            consent.addEventListener('change', render);
+            upload.addEventListener('click', function() {
+                if (consent.checked) file.click();
+            });
+            // Take photo: the camera pop-up; its photo goes into the normal
+            // file input ("change" fires), so the upload and server checks
+            // stay the same. No camera API at all -> the phone-camera input.
+            take.addEventListener('click', function() {
+                if (!consent.checked) return;
+                window.PhotoCapture.open({
+                    title: 'Take your photo',
+                    onUse: function(photo) {
+                        if (!window.PhotoCapture.putInInput(file, photo)) cam.click();
+                        take.focus();
+                    },
+                    onError: function(message) {
+                        camMsg = message;
+                        render();
+                        take.focus();
+                    },
+                    onFallback: function() {
+                        cam.click();
+                    }
+                });
+            });
+            // Pressing "Create account" (or Enter, which clicks it): the
+            // browser may stop the form for an empty field elsewhere before
+            // "submit" fires, so say "no photo" here too, next to the others.
+            form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    if (state === 'none') {
+                        triedSubmit = true;
+                        render();
+                    }
+                });
+            });
+            // Sending the form: needs "I agree" and a photo that passed.
+            form.addEventListener('submit', function(e) {
+                if (consent.checked && state === 'ok' && ((file.files && file.files[0]) || (cam.files && cam.files[0]))) return;
+                e.preventDefault();
+                if (state === 'none') triedSubmit = true;
+                render();
+                document.getElementById('photoStep').scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+                (consent.checked ? take : consent).focus({
+                    preventScroll: true
+                });
+            });
+            render();
+        })();
         // Toggles a password field between hidden (••••) and visible (plain text)
         function togglePassword(fieldId, button) {
             const field = document.getElementById(fieldId);
@@ -491,7 +1008,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     </script>
-
 </body>
 
 </html>

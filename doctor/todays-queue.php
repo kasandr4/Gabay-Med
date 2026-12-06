@@ -1,111 +1,135 @@
 <?php
-// doctor/todays-queue.php
+// doctor/todays-queue.php - "Today's Patients"
+//
+// REDESIGN 2026-10-16 (panel revisions): was "Appointment", a table with
+// five status chips where "Waiting" and "In Progress" always read 0 (no data
+// behind them). Now:
+//   - Panels (clickable, ?show=): Waiting for you (admitted, not seen yet),
+//     Not arrived yet (booked today, not admitted by the front desk), Seen
+//     today, No-show. Old links (?status=checked-in / completed / no-show)
+//     still land on the right panel - the Doctor Home cards use them.
+//   - "Up next": the first patient in line as one card with a big Start
+//     consultation button. Order = priority patients (Senior / PWD / IP)
+//     first, then whoever was admitted first.
+//   - One list underneath with a queue number for everyone waiting; Start
+//     consultation on each waiting row, View summary on a finished one.
+//   - The consultation_flash messages that consultation.php /
+//     consultation-process.php send back here are shown now (before, this
+//     page never read them, so they leaked onto the next consultation).
+// A patient the front desk hasn't admitted can't be started - consultation.php
+// still enforces that server-side.
 
 require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
+require_once '../includes/surgery.php';
+redirect_surgeon_to_surgery_schedule($conn); // surgeons: Surgery Schedule instead (2026-10-16)
 require_once '../includes/no_show_policy.php';
+require_once '../includes/stat_icons.php';
+require_once '../includes/reference_number.php';
 
-// See doctor/dashboard.php for why this runs here too - without it, a
-// patient who never checked in could keep showing as pending/confirmed
-// instead of no_show if no staff member happened to load check-in.php.
+// See doctor/dashboard.php for why this runs here too.
 run_no_show_sweep($conn);
 
-$doctorFirstName = $_SESSION['first_name'];
-$doctorLastName  = $_SESSION['last_name'];
-$doctorFullName  = "Dr. " . $doctorFirstName . " " . $doctorLastName;
-$doctorInitial   = strtoupper(substr($doctorFirstName, 0, 1));
-$doctorId        = (int) $_SESSION['user_id'];
+$doctorId = (int) $_SESSION['user_id'];
+$today = date("l, F j, Y");
 
-$today = date("F j, Y");
+$flash = $_SESSION['consultation_flash'] ?? null;
+unset($_SESSION['consultation_flash']);
 
-// Today's queue = patients who have actually checked in with front desk
-// today (checked_in_at IS NOT NULL) OR who were marked no-show for a
-// today's slot. A no-show appointment always has checked_in_at NULL by
-// definition (see includes/no_show_policy.php's record_no_show(), which
-// only ever marks a row no_show when checked_in_at IS NULL) — so it
-// must be included via its own OR branch, not the checked_in_at check
-// alone, or the No Show chip/filter below could never populate.
+// Every appointment of mine today that is (or was) going to happen.
 $stmt = $conn->prepare(
-    "SELECT a.appointment_id, a.slot_start, a.status, a.is_follow_up, a.checked_in_at,
-            u.first_name, u.last_name, u.priority_type,
-            d.department_name
+    "SELECT a.appointment_id, a.created_at, a.slot_start, a.status, a.is_follow_up, a.checked_in_at, a.booking_source,
+            a.symptom_description, a.symptom_details, a.patient_notes, a.updated_at,
+            u.first_name, u.last_name, u.priority_type, u.birthdate, u.sex,
+            g.first_name AS guardian_first, g.last_name AS guardian_last,
+            d.department_name,
+            (SELECT MAX(c.consultation_id) FROM consultations c WHERE c.appointment_id = a.appointment_id) AS consultation_id
      FROM appointments a
      JOIN users u ON u.user_id = a.patient_id
+     LEFT JOIN users g ON g.user_id = u.guardian_id
      JOIN departments d ON d.department_id = a.department_id
      WHERE a.doctor_id = ?
-       AND DATE(a.slot_start) = CURDATE()
-       AND (a.checked_in_at IS NOT NULL OR a.status = 'no_show')
-     ORDER BY (a.status = 'no_show') ASC,
-              (u.priority_type != 'regular') DESC,
-              COALESCE(a.checked_in_at, a.slot_start) ASC"
+       AND a.slot_start >= CURDATE() AND a.slot_start < CURDATE() + INTERVAL 1 DAY
+       AND a.status IN ('pending', 'confirmed', 'completed', 'no_show')"
 );
 $stmt->bind_param("i", $doctorId);
 $stmt->execute();
-$rows = $stmt->get_result();
-
-function mapAppointmentStatus($status)
-{
-    // "checked-in" here means: has arrived, not yet seen by the doctor.
-    // "in-progress" has no dedicated data source yet (would need a
-    // session-level "doctor currently has this appointment's consultation
-    // open" signal) so it will always read 0 for now.
-    $map = [
-        "pending"   => "checked-in",
-        "confirmed" => "checked-in",
-        "completed" => "completed",
-        "no_show"   => "no-show",
-    ];
-    return $map[$status] ?? "checked-in";
-}
-
-$priorityLabels = [
-    'senior'  => 'Senior Citizen',
-    'pwd'     => 'PWD',
-    'ip'      => 'IP',
-    'regular' => 'Regular',
-];
-
-$queue = [];
-while ($row = $rows->fetch_assoc()) {
-    $queue[] = [
-        "appointment_id" => (int) $row['appointment_id'],
-        "name"       => trim($row['first_name'] . " " . $row['last_name']),
-        "time"       => date("g:i A", strtotime($row['slot_start'])),
-        "department" => $row['department_name'],
-        "type"       => $row['is_follow_up'] ? "Follow-up" : "Consultation",
-        "status"     => mapAppointmentStatus($row['status']),
-        "priority"   => $row['priority_type'],
-    ];
-}
+$rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
-$departments = array_values(array_unique(array_column($queue, 'department')));
-sort($departments);
+const TQ_PRIORITY = ['senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'IP', 'regular' => 'Regular'];
 
-function statusLabel($status)
+/** "Fever, cough, or colds (Lagnat...); Headache (Sakit...)" -> English names only. */
+function tq_reason(string $desc): string
 {
-    $map = [
-        "checked-in"  => "Checked In",
-        "waiting"     => "Waiting",
-        "in-progress" => "In Progress",
-        "completed"   => "Completed",
-        "no-show"     => "No Show",
-    ];
-    return $map[$status] ?? ucfirst($status);
+    $parts = array_filter(array_map('trim', explode(';', $desc)));
+    $parts = array_map(fn($p) => preg_replace('/\s*\([^()]*\)$/u', '', $p), $parts);
+    return implode(', ', $parts);
 }
 
-$statusCounts = [
-    "checked-in"  => 0,
-    "waiting"     => 0,
-    "in-progress" => 0,
-    "completed"   => 0,
-    "no-show"     => 0,
-];
-foreach ($queue as $p) {
-    if (isset($statusCounts[$p['status']])) {
-        $statusCounts[$p['status']]++;
+$now = time();
+$groups = ['waiting' => [], 'expected' => [], 'seen' => [], 'no_show' => []];
+foreach ($rows as $r) {
+    $p = [
+        'id'        => (int) $r['appointment_id'],
+        'name'      => trim($r['first_name'] . ' ' . $r['last_name']),
+        'initials'  => strtoupper(mb_substr($r['first_name'], 0, 1) . mb_substr($r['last_name'], 0, 1)),
+        'slot'      => strtotime($r['slot_start']),
+        'admitted'  => $r['checked_in_at'] ? strtotime($r['checked_in_at']) : null,
+        'priority'  => $r['priority_type'] ?: 'regular',
+        'type'      => $r['is_follow_up'] ? 'Follow-up' : ($r['booking_source'] === 'walk_in' ? 'Walk-in' : 'Consultation'),
+        'reason'    => tq_reason($r['symptom_description'] ?? ''),
+        'ownWords'  => trim((string) ($r['symptom_details'] ?? '')),
+        'notes'     => trim((string) ($r['patient_notes'] ?? '')),
+        'guardian'  => trim(($r['guardian_first'] ?? '') . ' ' . ($r['guardian_last'] ?? '')),
+        'age'       => $r['birthdate'] ? (new DateTime($r['birthdate']))->diff(new DateTime())->y : null,
+        'sex'       => $r['sex'] ? ucfirst($r['sex']) : null,
+        'dept'      => $r['department_name'],
+        'ref'       => format_appointment_reference($r['appointment_id'], $r['created_at']),
+        'consult'   => $r['consultation_id'] ? (int) $r['consultation_id'] : null,
+        'done_at'   => strtotime($r['updated_at']),
+    ];
+    if ($r['status'] === 'completed') {
+        $groups['seen'][] = $p;
+    } elseif ($r['status'] === 'no_show') {
+        $groups['no_show'][] = $p;
+    } elseif ($p['admitted']) {
+        $groups['waiting'][] = $p;
+    } else {
+        $groups['expected'][] = $p;
     }
+}
+// Waiting: priority patients first, then first admitted. (Same rule as before.)
+usort($groups['waiting'], fn($a, $b) => [$a['priority'] === 'regular', $a['admitted']] <=> [$b['priority'] === 'regular', $b['admitted']]);
+usort($groups['expected'], fn($a, $b) => $a['slot'] <=> $b['slot']);
+usort($groups['seen'], fn($a, $b) => $b['done_at'] <=> $a['done_at']);
+usort($groups['no_show'], fn($a, $b) => $a['slot'] <=> $b['slot']);
+foreach ($groups['waiting'] as $i => &$w) {
+    $w['no'] = $i + 1;
+}
+unset($w);
+
+$legacy = ['checked-in' => 'waiting', 'completed' => 'seen', 'no-show' => 'no_show'];
+$show = $_GET['show'] ?? ($legacy[$_GET['status'] ?? ''] ?? '');
+if (!isset($groups[$show])) {
+    $show = '';
+}
+$panel = fn(string $k) => '?' . ($show === $k ? '' : 'show=' . $k);
+$next = $groups['waiting'][0] ?? null;
+
+$sections = [
+    'waiting'  => ['Waiting for you', 'Admitted by the front desk. Senior Citizen / PWD / IP patients first by classification, then whoever arrived first.'],
+    'expected' => ['Not arrived yet', 'Booked for today. They show up under Waiting once the front desk admits them.'],
+    'seen'     => ['Seen today', 'Consultation finished.'],
+    'no_show'  => ['No-show', 'Not admitted within the grace period.'],
+];
+$visible = $show === '' ? array_keys($sections) : [$show];
+
+function tq_waited(int $since): string
+{
+    $m = max(0, (int) floor((time() - $since) / 60));
+    return $m < 60 ? $m . ' min' : floor($m / 60) . ' h ' . ($m % 60) . ' min';
 }
 
 $current_page = 'todays-queue';
@@ -116,156 +140,165 @@ $current_page = 'todays-queue';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Appointment - GabayMed</title>
+    <title>Appointments - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
+    <link rel="stylesheet" href="../assets/css/todays-patients.css?v=<?= @filemtime(__DIR__ . '/../assets/css/todays-patients.css') ?>">
 </head>
 
 <body>
-
     <div class="app-shell">
-
         <?php include 'includes/sidebar.php'; ?>
 
-        <!-- Main content -->
         <main class="main-content">
-
             <header class="page-header">
                 <div>
-                    <h1>Appointment</h1>
-                    <p class="page-subtitle">All scheduled patients for <?php echo htmlspecialchars($today); ?>.</p>
+                    <h1>Appointments</h1>
+                    <p class="page-subtitle"><?php echo htmlspecialchars($today); ?> · start a consultation once the front desk has admitted the patient.</p>
                 </div>
-
             </header>
 
-            <!-- Status summary chips -->
-            <section class="status-summary">
-                <div class="status-chip status-chip-checked-in">
-                    <span class="status-chip-value"><?php echo (int) $statusCounts['checked-in']; ?></span>
-                    <span class="status-chip-label">Checked In</span>
-                </div>
-                <div class="status-chip status-chip-waiting">
-                    <span class="status-chip-value"><?php echo (int) $statusCounts['waiting']; ?></span>
-                    <span class="status-chip-label">Waiting</span>
-                </div>
-                <div class="status-chip status-chip-in-progress">
-                    <span class="status-chip-value"><?php echo (int) $statusCounts['in-progress']; ?></span>
-                    <span class="status-chip-label">In Progress</span>
-                </div>
-                <div class="status-chip status-chip-completed">
-                    <span class="status-chip-value"><?php echo (int) $statusCounts['completed']; ?></span>
-                    <span class="status-chip-label">Completed</span>
-                </div>
-                <div class="status-chip status-chip-no-show">
-                    <span class="status-chip-value"><?php echo (int) $statusCounts['no-show']; ?></span>
-                    <span class="status-chip-label">No Show</span>
-                </div>
+            <?php if ($flash): ?>
+                <section class="card tq-flash <?php echo $flash['type'] === 'error' ? 'is-error' : ''; ?>">
+                    <p><?php echo htmlspecialchars($flash['message']); ?></p>
+                </section>
+            <?php endif; ?>
+
+            <section class="stats-grid tq-stats">
+                <?php echo stat_panel($panel('waiting'), 'teal', 'clock', count($groups['waiting']), 'Waiting for you', $show === 'waiting'); ?>
+                <?php echo stat_panel($panel('expected'), 'amber', 'calendar', count($groups['expected']), 'Not arrived yet', $show === 'expected'); ?>
+                <?php echo stat_panel($panel('seen'), 'green', 'check', count($groups['seen']), 'Seen today', $show === 'seen'); ?>
+                <?php echo stat_panel($panel('no_show'), 'red', 'user-x', count($groups['no_show']), 'No-show', $show === 'no_show'); ?>
             </section>
 
-            <!-- Queue card -->
-            <section class="card queue-full-card">
+            <?php if ($show === '' || $show === 'waiting'): ?>
+                <section class="card tq-next <?php echo $next ? '' : 'is-empty'; ?>">
+                    <?php if ($next): ?>
+                        <div class="tq-next-k">Up next<?php echo count($groups['waiting']) > 1 ? ' · ' . (count($groups['waiting']) - 1) . ' more waiting' : ''; ?></div>
+                        <div class="tq-next-body">
+                            <div class="tq-av is-lg"><?php echo htmlspecialchars($next['initials']); ?></div>
+                            <div class="tq-next-main">
+                                <h2><?php echo htmlspecialchars($next['name']); ?>
+                                    <?php if ($next['priority'] !== 'regular'): ?><span class="priority-badge priority-<?php echo htmlspecialchars($next['priority']); ?>"><?php echo TQ_PRIORITY[$next['priority']]; ?></span><?php endif; ?>
+                                    <span class="tq-tag"><?php echo $next['type']; ?></span>
+                                </h2>
+                                <div class="tq-meta">
+                                    <?php if ($next['age'] !== null): ?><span><?php echo $next['age']; ?> yrs<?php echo $next['sex'] ? ' · ' . htmlspecialchars($next['sex']) : ''; ?></span><?php endif; ?>
+                                    <span>Appointment <?php echo date('g:i A', $next['slot']); ?></span>
+                                    <span>Admitted <?php echo date('g:i A', $next['admitted']); ?> · waiting <?php echo tq_waited($next['admitted']); ?></span>
+                                    <?php if ($next['guardian'] !== ''): ?><span>With <?php echo htmlspecialchars($next['guardian']); ?> (parent / guardian)</span><?php endif; ?>
+                                </div>
+                                <?php if ($next['reason'] !== '' || $next['ownWords'] !== '' || $next['notes'] !== ''): ?>
+                                    <div class="tq-reason-box">
+                                        <?php if ($next['reason'] !== ''): ?><div><b>Reason for visit</b><?php echo htmlspecialchars($next['reason']); ?></div><?php endif; ?>
+                                        <?php if ($next['ownWords'] !== ''): ?><div><b>In their words</b>&ldquo;<?php echo htmlspecialchars($next['ownWords']); ?>&rdquo;</div><?php endif; ?>
+                                        <?php if ($next['notes'] !== ''): ?><div><b>Note from the patient</b><?php echo htmlspecialchars($next['notes']); ?></div><?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <a class="btn btn-primary tq-start-lg" href="consultation.php?appointment_id=<?php echo $next['id']; ?>">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                                </svg>
+                                Start consultation
+                            </a>
+                        </div>
+                    <?php else: ?>
+                        <div class="tq-none">
+                            <b>No one is waiting right now.</b>
+                            <span><?php echo count($groups['expected']) > 0 ? count($groups['expected']) . ' more booked today — they appear here once the front desk admits them.' : 'Everyone booked for today has been seen.'; ?></span>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
 
-                <div class="queue-toolbar">
-                    <div class="search-field">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        <input type="text" id="queueSearchInput" placeholder="Search patient name...">
-                    </div>
-
-                    <div class="toolbar-filters">
-                        <select id="departmentFilter" class="filter-select">
-                            <option value="all">All Departments</option>
-                            <?php foreach ($departments as $dept): ?>
-                                <option value="<?php echo htmlspecialchars($dept); ?>"><?php echo htmlspecialchars($dept); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-
-                        <select id="statusFilter" class="filter-select">
-                            <option value="all">All Statuses</option>
-                            <option value="checked-in">Checked In</option>
-                            <option value="waiting">Waiting</option>
-                            <option value="in-progress">In Progress</option>
-                            <option value="completed">Completed</option>
-                            <option value="no-show">No Show</option>
-                        </select>
-                    </div>
+            <section class="card tq-list">
+                <div class="tq-list-head">
+                    <h2><?php echo $show === '' ? 'All of today' : $sections[$show][0]; ?></h2>
+                    <?php if ($show !== ''): ?><a class="tq-clear" href="todays-queue.php">Show everyone</a><?php endif; ?>
+                    <input type="search" id="tqSearch" class="tq-search" placeholder="Search patient or reason…" aria-label="Search patient or reason">
                 </div>
 
-                <?php if (count($queue) > 0): ?>
-                    <div class="table-wrap">
-                        <table class="queue-table" id="queueTable">
-                            <thead>
-                                <tr>
-                                    <th>Patient</th>
-                                    <th>Priority</th>
-                                    <th>Appointment Time</th>
-                                    <th>Department</th>
-                                    <th>Visit Type</th>
-                                    <th>Status</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($queue as $patient): ?>
-                                    <tr
-                                        class="queue-row"
-                                        data-name="<?php echo htmlspecialchars(strtolower($patient['name'])); ?>"
-                                        data-department="<?php echo htmlspecialchars($patient['department']); ?>"
-                                        data-status="<?php echo htmlspecialchars($patient['status']); ?>">
-                                        <td class="patient-cell">
-                                            <span class="patient-avatar"><?php echo htmlspecialchars(strtoupper(substr($patient['name'], 0, 1))); ?></span>
-                                            <?php echo htmlspecialchars($patient['name']); ?>
-                                        </td>
-                                        <td><span class="priority-badge priority-<?php echo htmlspecialchars($patient['priority']); ?>"><?php echo htmlspecialchars($priorityLabels[$patient['priority']] ?? 'Regular'); ?></span></td>
-                                        <td><?php echo htmlspecialchars($patient['time']); ?></td>
-                                        <td><?php echo htmlspecialchars($patient['department']); ?></td>
-                                        <td><?php echo htmlspecialchars($patient['type']); ?></td>
-                                        <td>
-                                            <span class="status-pill status-<?php echo htmlspecialchars($patient['status']); ?>">
-                                                <?php echo htmlspecialchars(statusLabel($patient['status'])); ?>
-                                            </span>
-                                        </td>
-                                        <td>
-                                            <?php if ($patient['status'] === 'completed' || $patient['status'] === 'no-show'): ?>
-                                                <span class="action-complete-text">No action needed</span>
-                                            <?php else: ?>
-                                                <a class="btn-view-consult" href="consultation.php?appointment_id=<?php echo (int) $patient['appointment_id']; ?>">
-                                                    View Consultation
-                                                </a>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-
-                        <div class="no-results" id="noResultsRow" hidden>
-                            <p>No patients match your search or filters.</p>
-                        </div>
-                    </div>
-                <?php else: ?>
-                    <div class="empty-state">
-                        <div class="empty-illustration">
-                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="4" width="18" height="14" rx="2"></rect>
-                                <line x1="3" y1="9" x2="21" y2="9"></line>
-                                <line x1="8" y1="14" x2="14" y2="14"></line>
-                            </svg>
-                        </div>
-                        <p>No patients checked in yet today.</p>
-                    </div>
+                <?php if (!$rows): ?>
+                    <p class="tq-empty">You have no patients booked for today.</p>
                 <?php endif; ?>
+
+                <?php foreach ($visible as $key): if ($show === '' && !$groups[$key]) continue; ?>
+                    <div class="tq-group" data-group="<?php echo $key; ?>">
+                        <?php if ($show === ''): ?>
+                            <div class="tq-group-h"><b><?php echo $sections[$key][0]; ?></b> <span><?php echo count($groups[$key]); ?></span><small><?php echo $sections[$key][1]; ?></small></div>
+                        <?php else: ?>
+                            <p class="tq-hint"><?php echo $sections[$key][1]; ?></p>
+                        <?php endif; ?>
+                        <?php if (!$groups[$key]): ?>
+                            <p class="tq-empty">No one here right now.</p>
+                        <?php endif; ?>
+                        <?php foreach ($groups[$key] as $p): ?>
+                            <div class="tq-row is-<?php echo $key; ?>" data-search="<?php echo htmlspecialchars(mb_strtolower($p['name'] . ' ' . $p['reason'] . ' ' . $p['ownWords'] . ' ' . $p['guardian'])); ?>">
+                                <div class="tq-num"><?php echo $key === 'waiting' ? '#' . $p['no'] : date('g:i', $p['slot']) . '<small>' . date('A', $p['slot']) . '</small>'; ?></div>
+                                <div class="tq-av"><?php echo htmlspecialchars($p['initials']); ?></div>
+                                <div class="tq-main">
+                                    <div class="tq-name"><?php echo htmlspecialchars($p['name']); ?>
+                                        <?php if ($p['priority'] !== 'regular'): ?><span class="priority-badge priority-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo TQ_PRIORITY[$p['priority']]; ?></span><?php endif; ?>
+                                        <?php if ($p['type'] !== 'Consultation'): ?><span class="tq-tag"><?php echo $p['type']; ?></span><?php endif; ?>
+                                    </div>
+                                    <div class="tq-meta">
+                                        <?php if ($p['age'] !== null): ?><span><?php echo $p['age']; ?> yrs<?php echo $p['sex'] ? ' · ' . htmlspecialchars($p['sex']) : ''; ?></span><?php endif; ?>
+                                        <?php if ($key === 'waiting'): ?><span>Appt <?php echo date('g:i A', $p['slot']); ?> · admitted <?php echo date('g:i A', $p['admitted']); ?> (<?php echo tq_waited($p['admitted']); ?>)</span><?php endif; ?>
+                                        <?php if ($p['guardian'] !== ''): ?><span>with <?php echo htmlspecialchars($p['guardian']); ?></span><?php endif; ?>
+                                        <?php if ($p['reason'] !== ''): ?><span class="tq-reason"><?php echo htmlspecialchars(mb_strimwidth($p['reason'], 0, 80, '…')); ?></span><?php endif; ?>
+                                    </div>
+                                    <?php if ($p['ownWords'] !== ''): ?><div class="tq-own">&ldquo;<?php echo htmlspecialchars(mb_strimwidth($p['ownWords'], 0, 110, '…')); ?>&rdquo;</div><?php endif; ?>
+                                </div>
+                                <div class="tq-act">
+                                    <?php if ($key === 'waiting'): ?>
+                                        <a class="btn btn-primary tq-start" href="consultation.php?appointment_id=<?php echo $p['id']; ?>">Start consultation</a>
+                                    <?php elseif ($key === 'expected'): ?>
+                                        <span class="status-pill status-in-progress"><?php echo $now > $p['slot'] ? 'Late · not admitted' : 'Not admitted yet'; ?></span>
+                                    <?php elseif ($key === 'seen'): ?>
+                                        <span class="status-pill status-completed">Seen</span>
+                                        <?php if ($p['consult']): ?><a class="btn btn-secondary tq-small" href="print-consultation.php?consultation_id=<?php echo $p['consult']; ?>" target="_blank">View summary</a><?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="status-pill status-no-show">No-show</span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endforeach; ?>
+                <p class="tq-empty" id="tqNoMatch" hidden>No patients match your search.</p>
             </section>
 
             <footer class="page-footer">
                 <p>&copy; <?php echo date("Y"); ?> GabayMed Hospital Management System</p>
             </footer>
-
         </main>
     </div>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script>
+        // Search across every group on the page (2026-10-16).
+        (function() {
+            var input = document.getElementById('tqSearch'),
+                none = document.getElementById('tqNoMatch');
+            if (!input) return;
+            var rows = Array.prototype.slice.call(document.querySelectorAll('.tq-row'));
+            input.addEventListener('input', function() {
+                var words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean),
+                    shown = 0;
+                rows.forEach(function(r) {
+                    var ok = words.every(function(w) {
+                        return r.dataset.search.indexOf(w) !== -1;
+                    });
+                    r.hidden = !ok;
+                    if (ok) shown++;
+                });
+                document.querySelectorAll('.tq-group').forEach(function(g) {
+                    g.hidden = words.length > 0 && !g.querySelector('.tq-row:not([hidden])');
+                });
+                none.hidden = !(words.length && shown === 0);
+            });
+        })();
+    </script>
 </body>
 
 </html>

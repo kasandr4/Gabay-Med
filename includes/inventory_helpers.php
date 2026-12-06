@@ -22,6 +22,8 @@
 // $conn->begin_transaction()/commit() alongside its OTHER writes in the
 // same transaction, so this function must not open/close one itself).
 
+require_once __DIR__ . '/doc_numbers.php';
+
 /**
  * Finds or creates the medicine_names generic entry (case-insensitive
  * match by name) and the matching inventory_medicines row for (generic,
@@ -121,14 +123,15 @@ function credit_medicine_batch(
     ?float $unitPrice,
     ?float $sellingPrice,
     int $createdBy,
-    ?string $donorNotes = null
+    ?string $donorNotes = null,
+    ?int $restockBatchId = null
 ): int {
     $batchInsert = $conn->prepare(
-        'INSERT INTO medicine_batches (medicine_id, source, brand, donor_notes, batch_no, units_received, units_remaining, expiry_date, unit_price, selling_price, received_at, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)'
+        'INSERT INTO medicine_batches (medicine_id, source, brand, donor_notes, batch_no, units_received, units_remaining, expiry_date, unit_price, selling_price, received_at, created_by, restock_batch_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)'
     );
     $batchInsert->bind_param(
-        'issssiisddi',
+        'issssiisddii',
         $medicineId,
         $source,
         $brand,
@@ -139,7 +142,8 @@ function credit_medicine_batch(
         $expiryDate,
         $unitPrice,
         $sellingPrice,
-        $createdBy
+        $createdBy,
+        $restockBatchId
     );
     $batchInsert->execute();
     $batchId = $batchInsert->insert_id;
@@ -151,4 +155,44 @@ function credit_medicine_batch(
     $stockUpdate->close();
 
     return $batchId;
+}
+
+/**
+ * Opens one "restock batch" -- the parent record for every
+ * medicine_batches row a single restock action is about to create (one
+ * Record Stock Batch submit, one PR/PO receive-confirm, one bulk import
+ * confirm). Call this ONCE per action, before the loop of
+ * credit_medicine_batch() calls, and pass the returned id into each of
+ * them so they all share one restock_batch_id.
+ *
+ * Does not manage the transaction, same convention as
+ * credit_medicine_batch() -- the caller's own begin_transaction()/commit()
+ * covers this insert too.
+ *
+ * $sourceType/$sourceRefId let the Restocks tab join back to the PR/PO for
+ * approver info without storing a copy of it here. $sourceRefId is NULL
+ * for 'manual' and 'import' (there is no PR/PO to point at).
+ */
+function create_restock_batch(mysqli $conn, string $sourceType, ?int $sourceRefId, int $addedBy): int
+{
+    // FIXED 2026-09-24: numbered from the highest existing RB number, not
+    // "count + 1" - that would collide (and block ALL stock-in: manual,
+    // import and PR receiving) the first time a restock batch row was ever
+    // deleted. See includes/doc_numbers.php.
+    $restockBatchId = 0;
+    insert_with_doc_number($conn, 'restock_batches', 'RB-' . date('Y') . '-', function (string $number) use ($conn, $sourceType, $sourceRefId, $addedBy, &$restockBatchId) {
+        $insert = $conn->prepare(
+            'INSERT INTO restock_batches (restock_no, source_type, source_ref_id, added_by, restocked_at)
+             VALUES (?, ?, ?, ?, NOW())'
+        );
+        $insert->bind_param('ssii', $number, $sourceType, $sourceRefId, $addedBy);
+        try {
+            $insert->execute();
+            $restockBatchId = (int) $insert->insert_id;
+        } finally {
+            $insert->close();
+        }
+    });
+
+    return $restockBatchId;
 }

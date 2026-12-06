@@ -21,9 +21,12 @@
     // All editable fields, including the address textarea (linked via form="profileForm")
     const editableFields = [
         document.getElementById('first_name'),
+        document.getElementById('middle_name'),
         document.getElementById('last_name'),
         document.getElementById('birthdate'),
-        document.getElementById('email'),
+        // Email is locked (2026-10-16): shown, never edited here. The
+        // optional backup email is editable instead.
+        document.getElementById('backup_email'),
         document.getElementById('phone_number'),
         document.getElementById('sex'),
         document.getElementById('philhealth_id'),
@@ -33,6 +36,28 @@
         document.getElementById('emergency_contact_name'),
         document.getElementById('emergency_contact_number'),
     ].filter(Boolean);
+
+    // Address (2026-09-30): shown as text while viewing; the PSGC picker
+    // (assets/js/address-picker.js) while editing. It is only sent when the
+    // patient actually changed something in it, so an untouched address -
+    // including an older typed one - is kept exactly as it is.
+    const addressDisplay = document.getElementById('addressDisplay');
+    const addressDisplayText = document.getElementById('addressDisplayText');
+    const addressEditor = document.getElementById('addressEditor');
+    let addressTouched = false;
+    if (addressEditor) {
+        ['input', 'change'].forEach(function (evt) {
+            // The picker fills itself in without firing events, so any
+            // input/change here is the patient's own edit.
+            addressEditor.addEventListener(evt, function () {
+                addressTouched = true;
+            });
+        });
+        // Filled from the patient's location / a search (location-finder.js).
+        addressEditor.addEventListener('gabay:address-filled', function () {
+            addressTouched = true;
+        });
+    }
 
     // Snapshot of original values, used to restore on Cancel
     let originalValues = captureValues();
@@ -58,6 +83,10 @@
 
         editableFields.forEach(field => field.disabled = false);
         form.classList.add('profile-form--editing');
+        if (addressEditor) {
+            addressEditor.hidden = false;
+            addressDisplay.hidden = true;
+        }
 
         editBtn.hidden = true;
         saveBtn.hidden = false;
@@ -70,6 +99,10 @@
     function exitEditMode() {
         editableFields.forEach(field => field.disabled = true);
         form.classList.remove('profile-form--editing');
+        if (addressEditor) {
+            addressEditor.hidden = true;
+            addressDisplay.hidden = false;
+        }
 
         editBtn.hidden = false;
         saveBtn.hidden = true;
@@ -93,13 +126,18 @@
     }
 
     function updateHeaderDisplay(data) {
-        if (profileAvatar)     profileAvatar.textContent = data.initials || '';
+        // Not over the profile photo (2026-12-05): only the initials avatar changes.
+        if (profileAvatar && !profileAvatar.querySelector('img')) profileAvatar.textContent = data.initials || '';
         if (profileFullName)   profileFullName.textContent = data.full_name || '';
         if (profileHeaderAddr) {
             const addr = (data.address || '').trim();
             profileHeaderAddr.innerHTML = addr === ''
                 ? '<span class="empty">Not provided</span>'
                 : addr;
+        }
+        if (addressDisplayText) {
+            const addr = (data.address || '').trim();
+            addressDisplayText.innerHTML = addr === '' ? '<span class="empty">Not provided</span>' : addr;
         }
     }
 
@@ -108,6 +146,11 @@
 
     // ─── Event: Cancel ──────────────────────────────────────────────────────
     cancelBtn.addEventListener('click', function () {
+        if (addressTouched) {
+            // The picker has no "undo" - reload to show the saved address.
+            window.location.reload();
+            return;
+        }
         restoreValues(originalValues);
         exitEditMode();
     });
@@ -120,6 +163,11 @@
 
         const formData = new FormData(form);
         formData.append('action', 'update_profile');
+        if (!addressTouched) {
+            ['address_street', 'address_barangay', 'address_city', 'address_province', 'address_region',
+             'address_postal_code', 'address_psgc_code', 'address_region_code', 'address_province_code',
+             'address_city_code', 'address_barangay_code'].forEach(function (k) { formData.delete(k); });
+        }
 
         fetch(window.location.href, {
             method: 'POST',
@@ -144,6 +192,7 @@
             .then(result => {
                 if (result.success) {
                     showToast(result.message || 'Profile updated successfully.', false);
+                    addressTouched = false;
                     updateHeaderDisplay(result.data || {});
                     exitEditMode();
                 } else {

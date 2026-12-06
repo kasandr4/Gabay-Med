@@ -9,6 +9,7 @@ require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
+require_once '../includes/lab_requests.php';
 require_once '../includes/audit_log.php';
 
 function backToConsultation($appointmentId, $type, $message)
@@ -34,6 +35,10 @@ $patientId = isset($_POST['patient_id']) ? (int) $_POST['patient_id'] : 0;
 $outcome = $_POST['outcome'] ?? '';
 $findings = trim($_POST['findings'] ?? '');
 $clinicalNotes = trim($_POST['clinicalNotes'] ?? '');
+// Typed-length limits (2026-10-17; the page allows 5,000 characters each).
+if (mb_strlen($findings) > 5000 || mb_strlen($clinicalNotes) > 5000) {
+    backToConsultation($appointmentId, "error", "Findings and clinical notes can be up to 5,000 characters each.");
+}
 
 // --- Validation -----------------------------------------------------
 
@@ -77,7 +82,7 @@ if (in_array($appointment['status'], ['completed', 'cancelled'], true)) {
 // the UI/consultation.php entirely). This is the authoritative check -
 // the one in consultation.php only protects the form view.
 if ($appointment['checked_in_at'] === null) {
-    backToConsultation(0, "error", "The patient has not checked in yet. Consultation cannot begin until check-in is completed.");
+    backToConsultation(0, "error", "The patient has not been admitted yet. Consultation cannot begin until the front desk admits them.");
 }
 
 // Collect prescription rows (only relevant when a prescription is issued).
@@ -118,6 +123,16 @@ if ($outcome === 'prescribed') {
     if (empty($prescriptionRows)) {
         backToConsultation($appointmentId, "error", "Add at least one medicine before issuing a prescription.");
     }
+    // Quantity: a whole number from 1 to 9999, or left blank (2026-10-17).
+    // The pharmacy reads it as the number of pieces / bottles to give.
+    foreach ($prescriptionRows as $row) {
+        if ($row['quantity'] !== '' && !preg_match('/^[1-9][0-9]{0,3}$/', $row['quantity'])) {
+            backToConsultation($appointmentId, "error", "Each medicine's quantity must be a whole number from 1 to 9999.");
+        }
+        if (mb_strlen($row['instructions']) > 255) {
+            backToConsultation($appointmentId, "error", "A medicine's instructions are too long (255 characters at most).");
+        }
+    }
 
     // Resolve every picked medicine_id to its current catalog name in one
     // query, and reject the whole submission if any id doesn't actually
@@ -148,38 +163,22 @@ if ($outcome === 'prescribed') {
 // labs regardless of whether the visit ends in consultation_only,
 // prescribed, follow_up, or admitted. Rows with no test selected are
 // dropped, same handling as empty medicine rows above.
-$labTestNames = $_POST['labTestName'] ?? [];
-$labTestNotes = $_POST['labTestNotes'] ?? [];
-
-$labOrderRows = [];
-foreach ($labTestNames as $i => $name) {
-    $name = trim($name);
-    if ($name === '') {
-        continue;
-    }
-    $labOrderRows[] = [
-        "test_name" => $name,
-        "notes" => trim($labTestNotes[$i] ?? ''),
-    ];
+//
+// PHASE 4 (2026-09-23): tests, catalog check and per-test section
+// (auto or the doctor's override) are all resolved by
+// collect_lab_order_rows() in includes/lab_requests.php - shared with
+// confinement-lab-order-process.php.
+$labCollected = collect_lab_order_rows(
+    $conn,
+    (array) ($_POST['labTestName'] ?? []),
+    (array) ($_POST['labTestNotes'] ?? []),
+    (array) ($_POST['labTestSection'] ?? [])
+);
+if ($labCollected['error'] !== null) {
+    backToConsultation($appointmentId, "error", $labCollected['error']);
 }
-
-// Every selected test must exist in the active lab_tests catalog; the
-// catalog id is stored alongside the test_name snapshot on lab_orders.
-if (!empty($labOrderRows)) {
-    $labCatalog = [];
-    $labCatalogResult = $conn->query("SELECT lab_test_id, test_name FROM lab_tests WHERE is_active = 1");
-    if ($labCatalogResult) {
-        while ($labCatalogRow = $labCatalogResult->fetch_assoc()) {
-            $labCatalog[$labCatalogRow['test_name']] = (int) $labCatalogRow['lab_test_id'];
-        }
-    }
-    foreach ($labOrderRows as $i => $row) {
-        if (!isset($labCatalog[$row['test_name']])) {
-            backToConsultation($appointmentId, "error", "One of the selected lab tests is no longer available. Please review the lab tests.");
-        }
-        $labOrderRows[$i]['lab_test_id'] = $labCatalog[$row['test_name']];
-    }
-}
+$labOrderRows = $labCollected['rows'];
+$labRequest = null;
 
 // --- Save -------------------------------------------------------------
 
@@ -216,6 +215,55 @@ try {
     $consultationId = $stmt->insert_id;
     $stmt->close();
 
+    // Diagnoses (2026-10-05, 049_diagnosis_suggestions.sql): from the
+    // Diagnosis field - a listed one (diagnosis_ids[] = its id; the name and
+    // ICD-10 code are copied from the list so the record keeps them even if
+    // the list changes later) or text the doctor typed (id empty). Saved in
+    // the same transaction as the consultation. Up to 10, duplicates dropped.
+    $dxIds = $_POST['diagnosis_ids'] ?? [];
+    $dxNames = $_POST['diagnosis_names'] ?? [];
+    if (is_array($dxIds) && is_array($dxNames)) {
+        $seenDx = [];
+        $order = 0;
+        $dxLookup = $conn->prepare("SELECT name, icd10 FROM diagnoses WHERE diagnosis_id = ?");
+        $dxInsert = $conn->prepare(
+            "INSERT INTO consultation_diagnoses (consultation_id, diagnosis_id, name, icd10, sort_order) VALUES (?, ?, ?, ?, ?)"
+        );
+        foreach ($dxIds as $i => $rawId) {
+            if ($order >= 10) {
+                break;
+            }
+            $dxId = (int) $rawId;
+            $dxName = trim(mb_substr((string) ($dxNames[$i] ?? ''), 0, 150));
+            $dxCode = null;
+            if ($dxId > 0) {
+                $dxLookup->bind_param('i', $dxId);
+                $dxLookup->execute();
+                $found = $dxLookup->get_result()->fetch_assoc();
+                if ($found) {
+                    $dxName = $found['name'];
+                    $dxCode = $found['icd10'];
+                } else {
+                    $dxId = 0; // no longer in the list - keep it as typed text
+                }
+            }
+            if ($dxName === '') {
+                continue;
+            }
+            $key = $dxId > 0 ? 'id' . $dxId : 'tx' . mb_strtolower($dxName);
+            if (isset($seenDx[$key])) {
+                continue;
+            }
+            $seenDx[$key] = true;
+            $dxIdValue = $dxId > 0 ? $dxId : null;
+            $dxInsert->bind_param('iissi', $consultationId, $dxIdValue, $dxName, $dxCode, $order);
+            $dxInsert->execute();
+            $order++;
+        }
+        $dxLookup->close();
+        $dxInsert->close();
+    }
+
     if ($outcome === 'prescribed') {
         $stmt = $conn->prepare(
             "INSERT INTO prescriptions (consultation_id, patient_id, doctor_id, medicine_name, medicine_id, quantity, instructions)
@@ -231,17 +279,18 @@ try {
         $stmt->close();
     }
 
+    // One lab request (LR-####) for every test ordered in this visit,
+    // inside the same transaction as the consultation itself.
     if (!empty($labOrderRows)) {
-        $stmt = $conn->prepare(
-            "INSERT INTO lab_orders (consultation_id, patient_id, doctor_id, lab_test_id, test_name, notes)
-             VALUES (?, ?, ?, ?, ?, ?)"
-        );
-        foreach ($labOrderRows as $row) {
-            $notesValue = $row['notes'] === '' ? null : $row['notes'];
-            $stmt->bind_param("iiiiss", $consultationId, $patientId, $doctorId, $row['lab_test_id'], $row['test_name'], $notesValue);
+        $labRequest = create_lab_request($conn, $patientId, $doctorId, $consultationId, null, $labOrderRows);
+        // Admission labs go to the Laboratory as Urgent (2026-10-05,
+        // 050_lab_with_every_outcome.sql) - shown and sorted first there.
+        if ($outcome === 'admitted') {
+            $stmt = $conn->prepare("UPDATE lab_requests SET priority = 'urgent' WHERE lab_request_id = ?");
+            $stmt->bind_param("i", $labRequest['lab_request_id']);
             $stmt->execute();
+            $stmt->close();
         }
-        $stmt->close();
     }
 
     // The appointment/visit itself is always over once a consultation is
@@ -263,7 +312,14 @@ try {
 // Tell the patient and lab staff about newly ordered tests. Independent
 // of $outcome - ordering labs never implies admission or any other outcome.
 if (!empty($labOrderRows)) {
-    notify_lab_order_created($conn, $patientId, $doctorId, array_column($labOrderRows, 'test_name'));
+    notify_lab_order_created(
+        $conn,
+        $patientId,
+        $doctorId,
+        array_column($labOrderRows, 'test_name'),
+        $labRequest['request_no'],
+        array_column($labOrderRows, 'section_id')
+    );
 }
 
 // Audit trail entry for prescribing activity (see includes/audit_log.php
@@ -370,10 +426,15 @@ if ($outcome === 'follow_up') {
     $patientName = $patient ? trim($patient['first_name'] . ' ' . $patient['last_name']) : '';
     $originalVisitDate = $appointment['slot_start'] ? date('Y-m-d', strtotime($appointment['slot_start'])) : '';
 
+    // Labs ordered with the follow-up: the follow-up is to review their
+    // results (2026-10-05) - the form pre-fills the reason and keeps the link.
     header("Location: follow-up.php?prefill=1"
         . "&appointment_id=" . $appointmentId
         . "&patient_name=" . urlencode($patientName)
-        . "&original_visit=" . urlencode($originalVisitDate));
+        . "&original_visit=" . urlencode($originalVisitDate)
+        . (!empty($labRequest['lab_request_id'])
+            ? "&lab_request_id=" . (int) $labRequest['lab_request_id'] . "&lab_request_no=" . urlencode($labRequest['request_no'])
+            : ""));
     exit;
 }
 

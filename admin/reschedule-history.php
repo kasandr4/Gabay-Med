@@ -76,15 +76,18 @@ if ($result) {
                     <p class="schedule-day-empty" style="padding: 0 20px 20px;">No doctor-initiated reschedules have been logged yet.</p>
                 <?php else: ?>
                     <div class="table-wrap">
-                        <table class="records-table">
+                        <div class="list-search">
+                            <input type="search" data-list-search="#rescheduleTable" placeholder="Search doctor, patient, date or reason..." aria-label="Search doctor, patient, date or reason">
+                        </div>
+                        <table class="records-table" id="rescheduleTable">
                             <thead>
                                 <tr>
-                                    <th>Doctor</th>
+                                    <th data-filter="All Doctors">Doctor</th>
                                     <th>Patient</th>
                                     <th>Old Schedule</th>
                                     <th>New Schedule</th>
                                     <th>Emergency Reason</th>
-                                    <th>Date Changed</th>
+                                    <th data-filter-date>Date Changed</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -111,6 +114,7 @@ if ($result) {
         </main>
     </div>
 
+    <script src="../assets/js/list-search.js"></script>
 </body>
 
 </html>

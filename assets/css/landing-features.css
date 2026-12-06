@@ -1,0 +1,141 @@
+/* assets/css/landing-features.css
+   GabayMed landing page (index.php) - the sections added 2026-10-17 to show
+   everything the system offers: four journey steps, hospital services,
+   the laboratory tests, the longer patient feature list, the "look up a
+   visit" box and the hospital-system (staff portals) cards. Builds on the
+   tokens and components in style.css. */
+
+/* ---- Hero sample ticket: QR instead of a queue number ---- */
+.ticket-qr svg { width: 38px; height: 38px; color: #fff; }
+
+/* ---- Four steps ---- */
+.steps.steps-4 { grid-template-columns: repeat(4, 1fr); gap: 22px; }
+@media (max-width: 1100px) { .steps.steps-4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px)  { .steps.steps-4 { grid-template-columns: 1fr; } }
+
+/* ---- Departments: doctor count chip, services sub-heading ---- */
+.service-card { display: flex; flex-direction: column; }
+.service-card .service-link { margin-top: auto; }
+.lf-chip {
+  align-self: flex-start;
+  margin: -4px 0 14px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sage-pale);
+  color: var(--primary-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+.lf-subhead {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  margin: 40px 0 18px;
+  color: var(--ink);
+}
+
+/* ---- Laboratory tests ---- */
+.lf-lab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 18px;
+}
+.lf-lab-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px 20px 18px;
+}
+.lf-lab-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.lf-lab-top h4 { font-size: 15.5px; font-weight: 700; color: var(--ink); }
+.lf-count { font-size: 12px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.lf-tests { list-style: none; display: grid; gap: 6px; }
+.lf-tests li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.lf-tests li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+
+/* ---- For patients band ---- */
+.lf-band { align-items: start; }
+.feature-icon svg { stroke: var(--primary-dark); }
+.lf-lookup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 28px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.lf-lookup strong { color: var(--ink); font-size: 14.5px; }
+.lf-lookup .btn { align-self: flex-start; margin-top: 8px; }
+
+/* ---- Hospital system (staff portals) ---- */
+.lf-staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+.lf-staff-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 24px 22px;
+}
+.lf-staff-card h4 { font-size: 16px; font-weight: 700; margin-bottom: 10px; color: var(--ink); }
+.lf-staff-card ul { list-style: none; display: grid; gap: 7px; }
+.lf-staff-card li {
+  position: relative;
+  padding-left: 22px;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+.lf-staff-card li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.35em;
+  width: 10px;
+  height: 6px;
+  border-left: 2px solid var(--primary);
+  border-bottom: 2px solid var(--primary);
+  transform: rotate(-45deg);
+}
+
+/* ---- Nav: five links still fit ---- */
+.nav-links { gap: 26px; }
+@media (max-width: 1180px) and (min-width: 769px) {
+  .nav-links { gap: 18px; }
+  .nav-links a { font-size: 14px; }
+}
+
+/* ---- Phones: nothing may scroll sideways ---- */
+@media (max-width: 540px) {
+  .lf-staff-grid, .lf-lab-grid { grid-template-columns: 1fr; }
+  .lf-subhead { margin-top: 32px; }
+}

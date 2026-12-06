@@ -1,52 +1,19 @@
 <?php
-// staff/my-info.php
-// Staff's own profile information. Available to both staff subtypes.
+// staff/my-info.php - My Info
+//
+// REDESIGN (2026-10-15, panel revision): the same profile page as every other
+// staff-side account - built by includes/my_account.php. For all three staff account types: Front Desk, Pharmacy Staff and Storage Inspector.
+// The person can change their mobile number, email and password here; name,
+// role and work details stay with the admin (User Management).
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
 require_once '../config/db.php';
+require_once '../includes/my_account.php';
 
-$staffId = (int) $_SESSION['user_id'];
-$stmt = $conn->prepare(
-    "SELECT u.first_name, u.last_name, u.email, u.phone_number,
-            u.role, u.staff_type, u.department_id, d.department_name,
-            u.status, u.account_status, u.is_active, u.created_at
-     FROM users u
-     LEFT JOIN departments d ON d.department_id = u.department_id
-     WHERE u.user_id = ? AND u.role = 'staff'
-     LIMIT 1"
-);
-$stmt->bind_param('i', $staffId);
-$stmt->execute();
-$staff = $stmt->get_result()->fetch_assoc();
-$stmt->close();
-
-if (!$staff) {
-    http_response_code(404);
-    exit('Staff profile not found.');
-}
-
-$staffTypeLabels = [
-    'front_desk' => 'Front Desk',
-    'inventory' => 'Inventory Counting',
-];
-$roleLabel = 'Hospital Staff';
-if (!empty($staff['staff_type'])) {
-    $roleLabel .= ' · ' . ($staffTypeLabels[$staff['staff_type']] ?? ucfirst($staff['staff_type']));
-}
-
-if (!(int) $staff['is_active']) {
-    $accountStatus = 'Deactivated';
-} elseif ($staff['account_status'] === 'guest') {
-    $accountStatus = 'Pending';
-} elseif (in_array($staff['status'], ['blocked', 'confined', 'deceased'], true)) {
-    $accountStatus = ucfirst($staff['status']);
-} else {
-    $accountStatus = 'Active';
-}
-
-$fullName = trim($staff['first_name'] . ' ' . $staff['last_name']);
-$initials = strtoupper(substr($staff['first_name'], 0, 1) . substr($staff['last_name'], 0, 1));
+$userId = (int) $_SESSION['user_id'];
+my_account_handle_post($conn, $userId, 'my-info.php');
+my_account_take_flash();
 $current_page = 'my-info';
 ?>
 <!DOCTYPE html>
@@ -57,69 +24,24 @@ $current_page = 'my-info';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Info - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
-    <link rel="stylesheet" href="../assets/css/staff-my-info.css">
+    <link rel="stylesheet" href="../assets/css/inspector.css">
+    <link rel="stylesheet" href="../assets/css/my-account.css?v=<?= @filemtime(__DIR__ . '/../assets/css/my-account.css') ?>">
 </head>
 
 <body>
     <div class="app-shell">
         <?php include 'includes/sidebar.php'; ?>
-        <main class="main-content">
-            <header class="page-header">
-                <div>
-                    <h1>My Info</h1>
-                    <p class="page-subtitle">View the profile information associated with your staff account.</p>
-                </div>
-
-            </header>
-
-            <section class="mi-profile-hero">
-                <div class="mi-avatar"><?php echo htmlspecialchars($initials); ?></div>
-                <div>
-                    <h2><?php echo htmlspecialchars($fullName); ?></h2>
-                    <p><?php echo htmlspecialchars($roleLabel); ?></p>
-                </div>
-                <span class="status-pill mi-status-<?php echo strtolower($accountStatus); ?>"><?php echo htmlspecialchars($accountStatus); ?></span>
-            </section>
-
-            <section class="mi-grid">
-                <article class="card mi-card">
-                    <div class="card-header">
-                        <h2>Contact Information</h2>
-                    </div>
-                    <dl class="mi-details">
-                        <div>
-                            <dt>Email</dt>
-                            <dd><?php echo htmlspecialchars($staff['email'] ?: 'Not provided'); ?></dd>
-                        </div>
-                        <div>
-                            <dt>Phone</dt>
-                            <dd><?php echo htmlspecialchars($staff['phone_number'] ?: 'Not provided'); ?></dd>
-                        </div>
-                    </dl>
-                </article>
-                <article class="card mi-card">
-                    <div class="card-header">
-                        <h2>Work Information</h2>
-                    </div>
-                    <dl class="mi-details">
-                        <div>
-                            <dt>Staff Type</dt>
-                            <dd><?php echo htmlspecialchars($staffTypeLabels[$staff['staff_type']] ?? 'Staff'); ?></dd>
-                        </div>
-                        <div>
-                            <dt>Department</dt>
-                            <dd><?php echo htmlspecialchars($staff['department_name'] ?: 'No Department'); ?></dd>
-                        </div>
-                        <div>
-                            <dt>Date Hired</dt>
-                            <dd><?php echo htmlspecialchars(date('M j, Y', strtotime($staff['created_at']))); ?></dd>
-                        </div>
-                    </dl>
-                </article>
-            </section>
+        <main class="main-content ma-page">
+            <?php my_account_render($conn, $userId, ['title' => 'My Info']); ?>
+            <footer class="page-footer">
+                <p>&copy; <?= date("Y") ?> GabayMed Hospital Management System</p>
+            </footer>
         </main>
     </div>
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <!-- +63 mobile box and "passwords don't match" (input-guard.js), password checklist (my-account.js). -->
+    <script src="../assets/js/input-guard.js"></script>
+    <script src="../assets/js/my-account.js?v=<?= @filemtime(__DIR__ . '/../assets/js/my-account.js') ?>"></script>
 </body>
 
 </html>

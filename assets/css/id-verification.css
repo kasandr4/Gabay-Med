@@ -1,0 +1,76 @@
+/* assets/css/id-verification.css
+   Front desk - ID Verification (2026-10-14, staff/id-verification.php).
+   Loaded after doctor-dashboard.css and inspector.css (pills, tables, panels). */
+
+.idv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.idv-head h2 { margin: 0 0 4px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+.idv-review { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 22px; }
+.idv-review .card { margin-bottom: 16px; }
+.idv-id-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.idv-id-top h3, .idv-h3 { margin: 0 0 10px; font-size: 16px; }
+.idv-id-top h3 { margin: 0; }
+.idv-sides { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.idv-sides button { border: 0; background: #fff; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+.idv-sides button + button { border-left: 1px solid var(--border); }
+.idv-sides button.on { background: var(--teal); color: #fff; }
+.idv-sides button[disabled] { opacity: .5; cursor: default; }
+.idv-viewer { background: #0f1b20; border-radius: 14px; height: 440px; overflow: auto; display: flex; align-items: center; justify-content: center; }
+.idv-viewer[hidden] { display: none; }
+.idv-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform .2s; transform-origin: center; user-select: none; }
+.idv-viewer.zoomed { align-items: flex-start; justify-content: flex-start; }
+.idv-viewer.zoomed img { max-width: none; max-height: none; width: 100%; }
+.idv-viewer iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.idv-tools { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.idv-gone { background: #F1F5F9; border-radius: 12px; padding: 18px; font-size: 13.5px; color: #475569; }
+.idv-cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.idv-cmp td { padding: 9px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.idv-cmp td:first-child { color: var(--text-muted); width: 34%; }
+.idv-cmp small { display: block; font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.45; }
+.idv-ok { color: #15803d; font-weight: 700; font-size: 12px; white-space: nowrap; }
+.idv-chk { display: flex; gap: 9px; align-items: flex-start; font-size: 13.5px; margin: 8px 0; line-height: 1.45; cursor: pointer; }
+.idv-chk input { margin-top: 3px; }
+.idv-wide { width: 100%; justify-content: center; margin-top: 10px; }
+.idv-wide[disabled] { opacity: .5; cursor: not-allowed; }
+.idv-reject { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.idv-reject label { font-size: 13px; font-weight: 600; }
+.idv-reject select, .idv-reject textarea { border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; font: inherit; font-size: 13.5px; background: #fff; }
+.idv-reject select { height: 40px; }
+.idv-reject textarea { min-height: 64px; resize: vertical; }
+.idv-reject-btn { color: #A32A21 !important; border-color: #F3C6C2 !important; }
+.idv-search input { height: 38px; width: 260px; max-width: 100%; border: 1px solid var(--border); border-radius: 9px; padding: 0 12px; font: inherit; font-size: 13px; }
+.stats-grid.stats-4i { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .idv-review { grid-template-columns: 1fr; } .idv-viewer { height: 340px; } }
+/* Search & filter (2026-10-15) */
+.idv-filters { grid-template-columns: 2fr 1fr 1.4fr 1fr 1fr 1.2fr; }
+@media (max-width: 1100px) { .idv-filters { grid-template-columns: 1fr 1fr 1fr; } }
+.idv-filters label { min-width: 0; }
+.idv-filters input, .idv-filters select { width: 100%; min-width: 0; }
+/* 2026-10-18: four cards don't fit side by side on a phone or small tablet. */
+@media (max-width: 800px) { .stats-grid.stats-4i { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Profile photos (2026-12-05): selfie beside the ID, tabs, Photo changes */
+.idv-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 0 0 18px; }
+.idv-tabs a { padding: 10px 14px; font-weight: 600; font-size: 14px; color: var(--text-secondary); border-bottom: 3px solid transparent; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.idv-tabs a.on { color: var(--teal); border-bottom-color: var(--teal); }
+.idv-tabs em { font-style: normal; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: #FEF3C7; color: #92400E; }
+.idv-selfie { display: flex; gap: 14px; align-items: center; }
+.idv-selfie p { margin: 0; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.idv-face { width: 150px; aspect-ratio: 1; flex: none; border-radius: 14px; overflow: hidden; border: 2px solid var(--teal); background: #E6F4F1; }
+.idv-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.idv-face-none { border: 2px dashed var(--border); color: var(--teal); font-weight: 700; font-size: 34px; display: flex; align-items: center; justify-content: center; }
+.idv-face-new { border-color: #D9A400; }
+.idv-pc-list { display: grid; gap: 16px; }
+.idv-pc { border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+.idv-pc header h3 { margin: 0 0 2px; font-size: 16px; }
+.idv-pc header h3 small { font-weight: 500; color: var(--text-muted); font-size: 12.5px; margin-left: 6px; }
+.idv-pc-cmp { display: flex; flex-wrap: wrap; gap: 22px; margin: 14px 0 6px; }
+.idv-pc-cmp figure { margin: 0; }
+.idv-pc-cmp figcaption { font-size: 12.5px; color: var(--text-muted); margin-top: 6px; }
+.idv-pc-hint { font-size: 13px; color: var(--text-muted); margin: 6px 0 12px; }
+.idv-pc-actions { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; }
+.idv-pc-reject { flex: 1 1 380px; display: flex; flex-direction: column; gap: 6px; }
+.idv-pc-reject label { font-size: 13px; font-weight: 600; }
+.idv-pc-reject-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.idv-pc-reject select, .idv-pc-reject input { height: 40px; border: 1px solid var(--border); border-radius: 9px; padding: 0 10px; font: inherit; font-size: 13.5px; background: #fff; min-width: 0; }
+.idv-pc-reject select { flex: 1 1 200px; }
+.idv-pc-reject input { flex: 2 1 200px; }
+@media (max-width: 600px) { .idv-selfie { flex-direction: column; align-items: flex-start; } .idv-face { width: 130px; } }

@@ -44,6 +44,9 @@ if ($referredTo === '' || $reason === '') {
 if (mb_strlen($referredTo) > 255) {
     $referredTo = mb_substr($referredTo, 0, 255);
 }
+if (mb_strlen($reason) > 5000) { // 2026-10-17: the reason box allows 5,000 characters
+    backToRecord($confinementId, "error", "The referral reason can be up to 5,000 characters.");
+}
 
 // Ownership + ongoing check, same pattern as every other confinement
 // action file.

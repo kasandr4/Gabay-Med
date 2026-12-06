@@ -1,0 +1,39 @@
+/* doctor-records.css
+   GabayMed — Doctor Portal: Patient Records + Appointment History
+   (2026-09-23).
+
+   Those two pages now use the admin portal's shared records layout
+   (includes/admin_list_ui.php + assets/css/admin-list.css). Admin pages get
+   two extra stat-card accents (purple, green) from admin-dashboard.css,
+   which the doctor pages don't load because that file also restyles the
+   admin sidebar. This file adds ONLY those two accents, with the exact
+   same values, so the metric cards look identical in both portals.
+   Load AFTER doctor-dashboard.css and admin-list.css. */
+
+:root {
+    --purple: #8b5cf6;
+    --purple-light: #f2edfe;
+    --green: #22a06b;
+    --green-light: #e7f7f0;
+}
+
+.stat-purple .stat-icon {
+    background: var(--purple-light);
+    color: var(--purple);
+}
+
+.stat-green .stat-icon {
+    background: var(--green-light);
+    color: var(--green);
+}
+
+/* Appointment History tabs (My Patients / All Visits, 2026-09-25): the
+   existing .tabs-nav / .tab-btn tabs, used as links between two pages. */
+.tabs-nav a.tab-btn {
+    display: inline-block;
+    text-decoration: none;
+}
+
+.records-tabs {
+    margin-bottom: 20px;
+}

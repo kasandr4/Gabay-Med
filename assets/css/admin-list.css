@@ -1,0 +1,1876 @@
+/* admin-list.css
+   GabayMed — shared admin records components (CHECKPOINT 1, 2026-09-22).
+   Load AFTER doctor-dashboard.css and admin-dashboard.css. Reuses their
+   tokens and base components (.stat-card, .card, .queue-table, .search-field,
+   .filter-select, .status-pill, .empty-state, .btn*) and only adds:
+     1. clickable metric cards
+     2. the filter toolbar + date-range selector
+     3. result bar, active-filter chips, pagination
+     4. pill tones
+     5. the floating details panel (al- prefixed so it can't collide with the
+        User Management drawer classes)
+     6. mobile layout
+*/
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---------- 1. Metric cards ---------- */
+.al-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.al-metric {
+    text-decoration: none;
+    color: inherit;
+    border: 2px solid transparent;
+    cursor: pointer;
+    /* Same size on every page (2026-12-05): a card whose label wraps to two
+       lines ("Discharge Medication") is no taller than the others. */
+    box-sizing: border-box;
+    min-height: 110px;
+}
+
+.al-metric:focus-visible {
+    outline: none;
+    border-color: var(--teal);
+}
+
+.al-metric-active {
+    border-color: var(--teal);
+    box-shadow: var(--shadow-lg);
+}
+
+/* ---------- 2. Toolbar ---------- */
+.al-card {
+    min-width: 0;
+}
+
+/* (2026-10-16) The hidden "sr-only" labels in the table header are
+   position: absolute. Without a positioned parent they escaped the table's
+   own scroll box, so on wide tables (Laboratory Records, Stock Batches) the
+   whole page could scroll sideways. Keep them inside the table's box. */
+.al-card .table-wrap {
+    position: relative;
+}
+
+.al-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.al-search {
+    flex: 1 1 260px;
+    min-width: 220px;
+}
+
+.al-search input[type="search"]::-webkit-search-cancel-button {
+    cursor: pointer;
+}
+
+.al-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.al-filters .filter-select,
+.al-range .filter-select {
+    min-width: 0;
+}
+
+.al-text-filter {
+    min-width: 180px;
+}
+
+.al-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.al-range-legend {
+    float: left;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    margin-right: 4px;
+    padding: 0;
+}
+
+.al-range-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.al-range-group[hidden] {
+    display: none;
+}
+
+.al-range-sep {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.al-toolbar-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.al-toolbar-actions .btn,
+.al-report-actions .btn {
+    padding: 10px 16px;
+}
+
+/* ---------- 3. Result bar, chips, pagination ---------- */
+.al-result-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border);
+}
+
+.al-result-count {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.al-report-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.al-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.al-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--teal-light);
+    color: var(--teal-dark);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.al-chip:hover {
+    background: var(--teal);
+    color: #ffffff;
+}
+
+.al-chip-label {
+    font-weight: 700;
+}
+
+.al-chip-x {
+    font-size: 15px;
+    line-height: 1;
+}
+
+.al-chip-clear {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+}
+
+.al-notice {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--amber-light);
+    color: #8a5a00;
+    font-size: 13.5px;
+}
+
+.al-table tbody tr {
+    cursor: pointer;
+}
+
+.al-table tbody tr:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: -2px;
+}
+
+.al-row-action {
+    text-align: right;
+    width: 1%;
+}
+
+.al-empty .al-empty-hint {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.al-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 18px;
+}
+
+.al-page {
+    min-width: 36px;
+    padding: 7px 11px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    text-decoration: none;
+    background: var(--surface);
+}
+
+a.al-page:hover {
+    border-color: var(--teal);
+    color: var(--teal-dark);
+}
+
+.al-page-current {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.al-page-disabled {
+    color: var(--text-muted);
+}
+
+.al-page-gap {
+    align-self: center;
+    color: var(--text-muted);
+}
+
+/* ---------- 4. Pill tones ---------- */
+.al-pill-teal   { background: var(--teal-light);  color: var(--teal-dark); }
+.al-pill-blue   { background: var(--blue-light);  color: var(--blue); }
+.al-pill-amber  { background: var(--amber-light); color: #b26b00; }
+.al-pill-red    { background: var(--red-light);   color: var(--red); }
+.al-pill-green  { background: var(--green-light, #e7f7f0);  color: var(--green, #22a06b); }
+.al-pill-purple { background: var(--purple-light, #f2edfe); color: var(--purple, #8b5cf6); }
+.al-pill-gray   { background: #eef1f4; color: var(--text-secondary); }
+
+/* ---------- 5. Floating details panel (2026-12-05) ----------
+   One panel for every module and portal (replaces the right-hand drawer and
+   the Patient Records pop-up). Design: docs/view-details-prototype.html.
+   Laptop: fits the window; only the list inside a tab scrolls.
+   Short window: the body scrolls, the header stays.
+   Phone (<= 600px): full screen, ONE scroll for the whole panel, header pinned. */
+body.al-panel-open {
+    overflow: hidden;
+}
+
+.al-panel-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(15, 23, 30, 0.5);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.al-panel-backdrop[hidden] {
+    display: none;
+}
+
+.al-panel-backdrop.active {
+    opacity: 1;
+}
+
+.al-panel {
+    width: min(1180px, 100%);
+    max-height: min(780px, 100%);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg);
+    transform: translateY(10px) scale(0.985);
+    transition: transform 0.18s ease;
+}
+
+/* With lists the panel takes its full height so the active tab has room. */
+.al-panel.al-panel-has-lists {
+    height: min(780px, 100%);
+}
+
+.al-panel-backdrop.active .al-panel {
+    transform: none;
+}
+
+/* ---- Header ---- */
+.al-panel-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.al-avatar {
+    flex: none;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--teal-light);
+    color: var(--teal-dark);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.al-avatar:empty {
+    visibility: hidden;
+}
+
+.al-panel-headtext {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.al-panel-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    overflow-wrap: break-word;
+}
+
+.al-panel-sub {
+    margin: 3px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.al-panel-sub:empty {
+    display: none;
+}
+
+.al-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.al-facts[hidden] {
+    display: none;
+}
+
+.al-fact {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.al-fact-key {
+    flex: none;
+}
+
+.al-fact b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.al-panel-actions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+#alPanelLink:empty {
+    display: none;
+}
+
+.al-panel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 13px;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+/* Page actions sent in the detail payload (`actions`, tone "danger"):
+   e.g. Archive on User Management. */
+.al-panel-btn.al-panel-btn-danger {
+    color: var(--red);
+    border-color: #f1c4c4;
+}
+
+.al-panel-btn.al-panel-btn-danger:hover {
+    background: var(--red-light);
+    color: var(--red);
+}
+
+/* Several header buttons (User Management): let them wrap. */
+#alPanelLink {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#alPanelLink:empty {
+    display: none;
+}
+
+.al-panel-close {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.al-panel-close:hover {
+    background: var(--bg);
+    color: var(--text-primary);
+}
+
+.al-panel-close:focus-visible,
+.al-panel-btn:focus-visible {
+    outline: 2px solid var(--teal-dark);
+    outline-offset: 2px;
+}
+
+/* ---- Body ---- */
+.al-panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 18px 22px 22px;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+/* Fact cards: side by side, --al-cols (1-4) set by admin-list.js */
+.al-fcards {
+    flex: none;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(var(--al-cols, 3), minmax(0, 1fr));
+}
+
+.al-fcard {
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg);
+    container-type: inline-size;
+}
+
+/* A narrow card (e.g. 5 grid units on a laptop) puts each label above its
+   value instead of squeezing both onto one line. */
+@container (max-width: 250px) {
+    .al-info-row {
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .al-info-key,
+    .al-info-value {
+        flex: none;
+        text-align: left;
+    }
+}
+
+/* ID thumbnails stay small in a card; the viewer shows them full size. */
+.al-fcard .al-id-item img,
+.al-fcard .al-id-pdf {
+    height: 96px;
+}
+
+.al-fcard-wide {
+    grid-column: span 2;
+}
+
+.al-fcard-wide .al-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 22px;
+}
+
+.al-fcard-wide .al-rows .al-info-row:last-child {
+    border-bottom: 1px solid var(--border);
+}
+
+.al-fcard-warn {
+    background: var(--red-light);
+    border-color: var(--red);
+}
+
+.al-fcard-warn .al-fcard-title {
+    color: var(--red);
+}
+
+.al-fcard-title {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.al-info-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+
+.al-info-row:last-child {
+    border-bottom: none;
+}
+
+.al-info-key {
+    flex: 1 1 45%;
+    min-width: 0;
+    color: var(--text-secondary);
+}
+
+.al-info-value {
+    flex: 1 1 55%;
+    min-width: 0;
+    text-align: right;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: pre-line;
+    overflow-wrap: break-word;
+}
+
+.al-fcard .al-panel-text {
+    padding: 6px 0 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+/* Lists: tab bar (or one heading) + the only scrolling area */
+.al-lists {
+    flex: 1 1 auto;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+}
+
+.al-tabs {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 0 8px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    scrollbar-width: thin;
+}
+
+.al-tab {
+    flex: none;
+    padding: 11px 12px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.al-tab:hover {
+    color: var(--text-primary);
+}
+
+.al-tab[aria-selected="true"] {
+    color: var(--teal-dark);
+    border-bottom-color: var(--teal-dark);
+}
+
+.al-tab:focus-visible {
+    outline: 2px solid var(--teal-dark);
+    outline-offset: -2px;
+}
+
+.al-tab-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--text-primary);
+    font-size: 11px;
+    text-align: center;
+}
+
+.al-tab[aria-selected="true"] .al-tab-count {
+    background: var(--teal-light);
+    color: var(--teal-dark);
+}
+
+/* A single list with nothing in it reserves no height. */
+.al-lists-compact {
+    flex: none;
+    min-height: 0;
+}
+
+.al-lists-head {
+    flex: none;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.al-lists-head .al-tab-count {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.al-list-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px 14px 12px;
+}
+
+.al-list-pane[hidden] {
+    display: none;
+}
+
+.al-pane-sub {
+    margin: 14px 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.al-table-scroll {
+    overflow-x: auto;
+}
+
+.al-mini-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.al-mini-table th {
+    padding: 9px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.al-mini-table td {
+    padding: 9px 8px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+
+.al-mini-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.al-cell {
+    min-width: 5.5em;
+    white-space: pre-line;
+    overflow-wrap: break-word;
+}
+
+.al-panel-text {
+    margin: 0;
+    padding: 12px 0;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.al-panel-empty,
+.al-panel-message {
+    margin: 0;
+    padding: 14px 0;
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.al-panel-message.al-error {
+    color: var(--red);
+}
+
+.al-print-only {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .al-panel-backdrop,
+    .al-panel {
+        transition: none;
+    }
+}
+
+/* Full-size picture viewer (nested over the record pop-up) */
+.al-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 2200;
+    background: rgba(10, 25, 25, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.al-viewer[hidden] {
+    display: none;
+}
+
+.al-viewer-card {
+    width: min(780px, 100%);
+    max-height: 94vh;
+    background: var(--surface, #fff);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+
+.al-viewer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--border);
+}
+
+.al-viewer-title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.al-viewer-sub {
+    margin: 2px 0 0;
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+
+.al-viewer-x {
+    border: 0;
+    background: var(--bg);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.al-viewer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 22px 0;
+}
+
+.al-viewer-bar [hidden] {
+    display: none;
+}
+
+.al-seg {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.al-seg button {
+    border: 0;
+    background: var(--surface, #fff);
+    color: inherit;
+    padding: 8px 16px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.al-seg button + button {
+    border-left: 1px solid var(--border);
+}
+
+.al-seg button.on {
+    background: var(--teal-dark);
+    color: #fff;
+}
+
+.al-viewer-stage {
+    margin: 14px 22px 0;
+    background: #0f1a1a;
+    border-radius: 12px;
+    height: min(52vh, 430px);
+    overflow: auto;
+    display: grid;
+    padding: 20px;
+}
+
+.al-viewer-stage img {
+    max-width: none;
+    margin: auto;
+    border-radius: 6px;
+    display: block;
+}
+
+.al-viewer-err {
+    margin: auto;
+    color: #d6e4e4;
+    text-align: center;
+}
+
+.al-viewer-note {
+    margin: 12px 22px 0;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--amber-light, #fdf3e3);
+    font-size: 14px;
+}
+
+.al-viewer-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 14px 22px 18px;
+}
+
+/* Valid ID card (doctor portal patient record) */
+.al-id-images {
+    display: flex;
+    gap: 12px;
+    margin: 6px 0 8px;
+}
+
+.al-id-item {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-decoration: none;
+    color: var(--text-secondary);
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    cursor: zoom-in;
+}
+
+.al-id-item:hover img,
+.al-id-item:focus-visible img {
+    border-color: var(--teal-dark);
+}
+
+.al-id-item:focus-visible {
+    outline: 2px solid var(--teal-dark);
+    outline-offset: 3px;
+    border-radius: 10px;
+}
+
+.al-id-item img {
+    width: 100%;
+    height: 170px;
+    object-fit: contain;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.al-id-pdf {
+    display: grid;
+    place-items: center;
+    height: 170px;
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+    font-weight: 600;
+    color: var(--teal-dark);
+}
+
+.al-id-cap {
+    font-size: 12.5px;
+    text-align: center;
+}
+
+/* ---- Details panel: narrower windows ---- */
+@media (max-width: 900px) {
+    .al-fcards {
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    }
+
+    .al-fcard-wide {
+        grid-column: 1 / -1;
+    }
+
+    /* Link + Print move to their own row; x stays top-right. */
+    .al-panel-head {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "av   text  close"
+            "act  act   act";
+        column-gap: 14px;
+        row-gap: 12px;
+    }
+
+    .al-avatar { grid-area: av; }
+    .al-panel-headtext { grid-area: text; }
+    .al-panel-close { grid-area: close; }
+
+    .al-panel-actions {
+        grid-area: act;
+        justify-content: flex-start;
+    }
+
+    /* No link button: Print sits beside x instead of taking a row. */
+    .al-panel-head:has(#alPanelLink:empty) {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        grid-template-areas: "av text act close";
+    }
+}
+
+/* ---- Details panel: short windows - chips swipe instead of wrapping ---- */
+@media (max-height: 620px) {
+    .al-facts {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .al-fact {
+        flex: none;
+        max-width: none;
+    }
+
+    .al-fact b {
+        overflow: visible;
+    }
+}
+
+/* ---- Details panel: phones - full screen, one scroll ---- */
+@media (max-width: 600px) {
+    .al-panel-backdrop {
+        padding: 0;
+    }
+
+    .al-panel,
+    .al-panel.al-panel-has-lists {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        display: block;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 0;
+    }
+
+    .al-panel-head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 12px 16px;
+        column-gap: 12px;
+        row-gap: 10px;
+    }
+
+    .al-avatar {
+        width: 40px;
+        height: 40px;
+        font-size: 15px;
+    }
+
+    .al-panel-title {
+        font-size: 18px;
+    }
+
+    /* Print becomes an icon button (aria-label="Print") to save room. */
+    .al-panel-btn[data-al-print] {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .al-panel-btn[data-al-print] span {
+        display: none;
+    }
+
+    /* Chips swipe sideways, never squash. */
+    .al-facts {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .al-facts::-webkit-scrollbar {
+        display: none;
+    }
+
+    .al-fact {
+        flex: none;
+        max-width: none;
+    }
+
+    .al-fact b {
+        overflow: visible;
+    }
+
+    .al-panel-body {
+        display: block;
+        overflow: visible;
+        padding: 14px 16px 28px;
+    }
+
+    .al-fcards {
+        grid-template-columns: minmax(0, 1fr);
+        margin-bottom: 14px;
+    }
+
+    .al-fcard-wide {
+        grid-column: auto;
+    }
+
+    .al-fcard-wide .al-rows {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .al-fcard-wide .al-rows .al-info-row:last-child {
+        border-bottom: none;
+    }
+
+    .al-lists {
+        display: block;
+        min-height: 0;
+    }
+
+    .al-tab {
+        padding: 12px 12px;
+    }
+
+    /* No vertical scroll of its own: the panel is the one scroll. Wide
+       tables still swipe sideways inside .al-table-scroll. */
+    .al-list-pane {
+        overflow: visible;
+    }
+
+    .al-table-scroll {
+        overflow-y: hidden;
+    }
+
+    .al-fcard .al-id-item img,
+    .al-fcard .al-id-pdf {
+        height: 130px;
+    }
+}
+
+/* ---- Details panel: Print button prints only the record, every list open ---- */
+@media print {
+    body.al-panel-open > *:not(#alPanel) {
+        display: none !important;
+    }
+
+    body.al-panel-open {
+        overflow: visible;
+        background: #fff;
+    }
+
+    .al-panel-backdrop {
+        position: static;
+        display: block;
+        padding: 0;
+        background: none;
+        opacity: 1;
+    }
+
+    .al-panel,
+    .al-panel.al-panel-has-lists {
+        display: block;
+        width: auto;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+        border-radius: 0;
+        box-shadow: none;
+        transform: none;
+    }
+
+    .al-panel-head {
+        position: static;
+        display: flex;
+        padding: 0 0 12px;
+    }
+
+    .al-panel-actions,
+    .al-panel-close,
+    .al-tabs {
+        display: none !important;
+    }
+
+    .al-facts {
+        flex-wrap: wrap;
+    }
+
+    .al-panel-body {
+        display: block;
+        overflow: visible;
+        padding: 12px 0 0;
+    }
+
+    .al-fcards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-bottom: 12px;
+    }
+
+    .al-fcard-wide {
+        grid-column: 1 / -1;
+    }
+
+    .al-fcard,
+    .al-mini-table tr {
+        break-inside: avoid;
+    }
+
+    .al-lists {
+        display: block;
+        min-height: 0;
+        overflow: visible;
+        border: 0;
+    }
+
+    .al-lists-head {
+        padding: 10px 0 4px;
+        background: none;
+    }
+
+    .al-list-pane,
+    .al-list-pane[hidden] {
+        display: block !important;
+        overflow: visible;
+        padding: 0;
+    }
+
+    .al-table-scroll {
+        overflow: visible;
+    }
+
+    .al-print-only {
+        display: block;
+    }
+}
+
+/* ---------- 6. Mobile ---------- */
+@media (max-width: 768px) {
+    .al-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    /* The search box's desktop sizing (flex: 1 1 260px, max-width: 320px)
+       turned into a 260px-tall, partly-narrow box once the toolbar stacks
+       into a column. Size it to its content and let it fill the width. */
+    .al-toolbar .al-search {
+        flex: 0 0 auto;
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+        box-sizing: border-box;
+    }
+
+    .al-filters,
+    .al-range,
+    .al-range-group {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .al-filters .filter-select,
+    .al-range .filter-select,
+    .al-text-filter {
+        width: 100%;
+    }
+
+    .al-toolbar-actions {
+        margin-left: 0;
+    }
+
+    .al-toolbar-actions .btn {
+        flex: 1;
+    }
+
+    .al-result-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .al-report-actions .btn {
+        flex: 1;
+    }
+
+    /* Stack table rows into labelled blocks instead of sideways scrolling. */
+    .al-table thead {
+        display: none;
+    }
+
+    .al-table,
+    .al-table tbody,
+    .al-table tr,
+    .al-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .al-table tr {
+        border-bottom: 1px solid var(--border);
+        padding: 8px 0;
+    }
+
+    .al-table tbody td {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 6px 4px;
+        border-bottom: none;
+        text-align: right;
+    }
+
+    .al-table tbody td::before {
+        content: attr(data-label);
+        color: var(--text-secondary);
+        font-weight: 600;
+        text-align: left;
+    }
+
+    .al-table .al-row-action {
+        width: 100%;
+    }
+
+    .al-table .al-row-action::before {
+        content: none;
+    }
+
+    .al-table .al-row-action .btn-view-consult {
+        width: 100%;
+    }
+}
+
+/* ---------- 6. Filter confirmation toast (2026-09-24) ----------
+   Same look as the "User updated." toast in User Management (.um-toast):
+   white card, teal left edge, top-right. Shown by assets/js/admin-filter-
+   toast.js after a filter is applied / removed / cleared. Amber edge for an
+   empty result or a filter problem. */
+.al-toast-host {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 2400;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 340px;
+}
+
+.al-toast {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--surface);
+    border-left: 4px solid var(--teal);
+    box-shadow: var(--shadow-lg);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateX(20px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.al-toast.al-toast-show {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.al-toast-warn {
+    border-left-color: var(--amber);
+}
+
+.al-toast-title {
+    font-weight: 600;
+}
+
+.al-toast-detail {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+@media print {
+    .al-toast-host {
+        display: none !important;
+    }
+}
+
+/* ---------- 6. Grid toolbar (al_render_toolbar_grid, default since 2026-12-05) ---------- */
+.al-toolbar-grid {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 16px;
+}
+
+.al-toolbar-grid .alg-top {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+}
+
+.al-toolbar-grid .alg-search {
+    flex: 1;
+    min-width: 0;
+}
+
+.al-toolbar-grid .alg-search .al-search {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+}
+
+.al-toolbar-grid .al-toolbar-actions {
+    margin-left: 0;
+    flex-shrink: 0;
+}
+
+.alg-field>label,
+.alg-field .al-range-legend {
+    display: block;
+    float: none;
+    width: 100%;
+    margin: 0 0 6px;
+    padding: 0;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.alg-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px 16px;
+}
+
+.alg-field {
+    min-width: 0;
+}
+
+.alg-field .filter-select {
+    width: 100%;
+    min-width: 0;
+}
+
+.alg-pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.alg-hint {
+    margin: 6px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--teal-dark);
+}
+
+.alg-hint[hidden] {
+    display: none;
+}
+
+.alg-sep {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.alg-span-2 {
+    grid-column: span 2;
+}
+
+.alg-span-3 {
+    grid-column: span 3;
+}
+
+.alg-span-4 {
+    grid-column: 1 / -1;
+}
+
+/* The date picker is a cell like the others: its mode select fills the cell
+   and the month / year / custom pickers open on a line below it. */
+.alg-date .al-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.alg-date .al-range>.filter-select {
+    flex: 1 1 100%;
+    width: 100%;
+}
+
+.alg-date .al-range-group {
+    display: flex;
+    flex: 1 1 100%;
+}
+
+/* The engine hides the pickers that don't match the chosen mode with [hidden]. */
+.alg-date .al-range-group[hidden] {
+    display: none;
+}
+
+.alg-date .al-month-pick {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.alg-date .al-range-group .filter-select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+/* Two-picker ranges (from -> to) stack inside a one-column cell instead of overflowing. */
+.alg-date [data-al-range-group="month_range"],
+.alg-date [data-al-range-group="years"],
+.alg-date [data-al-range-group="custom"] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.alg-date [data-al-range-group="years"] .al-range-sep,
+.alg-date [data-al-range-group="month_range"] .al-range-sep,
+.alg-date [data-al-range-group="custom"] .al-range-sep {
+    text-align: center;
+}
+
+.alg-date [data-al-range-group="years"] .filter-select,
+.alg-date [data-al-range-group="custom"] .filter-select {
+    flex: 0 0 auto;
+    width: 100%;
+}
+
+/* A date cell two or more columns wide: mode, month and year share ONE row
+   (Month | December | 2026). Two-picker ranges (from -> to) take their own row. */
+.alg-span-2 .al-range,
+.alg-span-3 .al-range,
+.alg-span-4 .al-range {
+    flex-wrap: wrap;
+}
+
+.alg-span-2 .al-range>.filter-select,
+.alg-span-3 .al-range>.filter-select,
+.alg-span-4 .al-range>.filter-select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+.alg-span-2 .al-range-group,
+.alg-span-3 .al-range-group,
+.alg-span-4 .al-range-group {
+    flex: 2 1 0;
+    min-width: 0;
+}
+
+.alg-span-2 [data-al-range-group="month_range"],
+.alg-span-2 [data-al-range-group="years"],
+.alg-span-2 [data-al-range-group="custom"],
+.alg-span-3 [data-al-range-group="month_range"],
+.alg-span-3 [data-al-range-group="years"],
+.alg-span-3 [data-al-range-group="custom"],
+.alg-span-4 [data-al-range-group="month_range"],
+.alg-span-4 [data-al-range-group="years"],
+.alg-span-4 [data-al-range-group="custom"] {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.alg-span-2 [data-al-range-group="years"] .filter-select,
+.alg-span-2 [data-al-range-group="custom"] .filter-select,
+.alg-span-3 [data-al-range-group="years"] .filter-select,
+.alg-span-3 [data-al-range-group="custom"] .filter-select,
+.alg-span-4 [data-al-range-group="years"] .filter-select,
+.alg-span-4 [data-al-range-group="custom"] .filter-select {
+    flex: 1 1 0;
+    width: auto;
+}
+
+@media (max-width: 900px) {
+
+    .alg-span-2 .al-range>.filter-select,
+    .alg-span-3 .al-range>.filter-select,
+    .alg-span-4 .al-range>.filter-select {
+        flex: 1 1 100%;
+    }
+
+    .alg-span-2 .al-range-group,
+    .alg-span-3 .al-range-group,
+    .alg-span-4 .al-range-group {
+        flex: 1 1 100%;
+    }
+}
+
+/* month name is the long one; the year only needs 4 digits */
+.alg-date .al-month-pick .filter-select:first-of-type {
+    flex: 2 1 0;
+}
+
+@media (max-width: 900px) {
+    .alg-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .alg-span-3,
+    .alg-span-4 {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 560px) {
+    .alg-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .alg-span-2,
+    .alg-span-3,
+    .alg-span-4 {
+        grid-column: auto;
+    }
+
+    .al-toolbar-grid .alg-top {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}
+/* ==========================================================================
+   Patient profile photo (2026-12-05)
+   The header avatar becomes a button with the photo (or initials + "+"),
+   opening the "Patient photo & ID" pop-up (admin-list.js openPhoto).
+   ========================================================================== */
+.al-avatar.al-avatar-ph {
+    width: 68px;
+    height: 68px;
+    background: none;
+    visibility: visible;
+}
+
+.al-photo-btn {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--teal);
+    background: var(--teal-light);
+    color: var(--teal-dark);
+    font: inherit;
+    font-size: 20px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+
+.al-photo-btn img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.al-photo-btn:hover,
+.al-photo-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--teal);
+}
+
+.al-photo-btn.al-photo-none {
+    box-shadow: 0 0 0 2px var(--border);
+    border-style: dashed;
+}
+
+.al-photo-cam {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--teal);
+    color: #fff;
+    border: 2px solid var(--surface);
+    font-size: 12px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+}
+
+.al-photo-dim {
+    position: fixed;
+    inset: 0;
+    z-index: 2100; /* over the panel (2000), under the ID viewer (2200) */
+    background: rgba(10, 22, 26, .55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.al-photo-dim[hidden] {
+    display: none;
+}
+
+.al-photo-card {
+    width: min(720px, 100%); /* as tall as its content (no notes) */
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg);
+}
+
+.al-photo-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.al-photo-title {
+    margin: 0;
+    font-size: 18px;
+}
+
+.al-photo-body {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start; /* photo level with the top of the cards */
+    gap: 20px;
+    padding: 20px;
+}
+
+.al-photo-big {
+    aspect-ratio: 1;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--teal-light);
+}
+
+.al-photo-big img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.al-photo-big-none {
+    border-style: dashed;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 16px;
+}
+
+.al-photo-big-none b {
+    font-size: 42px;
+    color: var(--teal);
+}
+
+.al-photo-right .al-fcard {
+    margin: 0 0 12px;
+}
+
+.al-photo-right .al-fcard:last-child {
+    margin-bottom: 0;
+}
+
+.al-photo-right .al-id-images {
+    margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+    .al-avatar.al-avatar-ph {
+        width: 52px;
+        height: 52px;
+    }
+
+    .al-photo-btn {
+        font-size: 16px;
+    }
+
+    .al-photo-cam {
+        width: 20px;
+        height: 20px;
+        font-size: 10px;
+    }
+
+    .al-photo-dim {
+        padding: 10px;
+    }
+
+    .al-photo-card {
+        border-radius: 16px;
+    }
+
+    .al-photo-body {
+        grid-template-columns: 1fr;
+        padding: 16px;
+    }
+
+    .al-photo-left {
+        max-width: 240px;
+        width: 100%;
+        margin: 0 auto;
+    }
+}
+
+@media print {
+    .al-photo-cam {
+        display: none;
+    }
+
+    .al-photo-btn {
+        box-shadow: none;
+    }
+}
+
+.al-photo-head .al-panel-close {
+    font-size: 24px;
+    line-height: 1;
+}

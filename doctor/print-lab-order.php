@@ -1,10 +1,10 @@
 <?php
 // doctor/print-lab-order.php
 // Printable lab order slip: the doctor gives this to the patient, who
-// carries it physically to the laboratory. There is no digital lab
-// module/portal yet, so this is the entire "handoff" - same paper-based
-// pattern as print-consultation.php's visit summary, just for lab tests
-// instead of findings/prescriptions.
+// carries it physically to the laboratory. The order also reaches the
+// Laboratory portal digitally (laboratory/queue.php, grouped by the same
+// LR-#### printed here), but the lab still receives the paper slip, same
+// pattern as print-consultation.php's visit summary.
 //
 // Scoped to the logged-in doctor's own orders only - same pattern as
 // print-consultation.php's "WHERE c.consultation_id = ? AND c.doctor_id = ?".
@@ -16,6 +16,9 @@
 //   instead, and prints only the specific lab_order_ids just submitted
 //   (a confinement can span many separate lab-order submissions over
 //   several days, unlike a consultation which is naturally one visit).
+//
+// Shows the lab request number(s) (LR-####) and each test's lab section
+// since the lab rework (Phase 4, 2026-09-23).
 
 require_once '../includes/auth_guard.php';
 require_role('doctor');
@@ -36,7 +39,7 @@ if ($confinementId > 0) {
     $stmt = $conn->prepare(
         "SELECT c.confinement_id, c.date_confined, c.room_location,
                 pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
-                doc.first_name AS doctor_first, doc.last_name AS doctor_last
+                doc.first_name AS doctor_first, doc.last_name AS doctor_last, doc.prc_license_no AS doctor_prc
          FROM confinements c
          LEFT JOIN users pat ON pat.user_id = c.patient_id
          LEFT JOIN users doc ON doc.user_id = c.attending_doctor_id
@@ -65,14 +68,21 @@ if ($confinementId > 0) {
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $types = 'i' . str_repeat('i', count($ids));
         $stmt = $conn->prepare(
-            "SELECT test_name, notes FROM lab_orders
-             WHERE confinement_id = ? AND lab_order_id IN ($placeholders)
-             ORDER BY lab_order_id ASC"
+            "SELECT lo.test_name, lo.notes, lr.request_no, ls.name AS section_name
+             FROM lab_orders lo
+             LEFT JOIN lab_requests lr ON lr.lab_request_id = lo.lab_request_id
+             LEFT JOIN lab_sections ls ON ls.section_id = lo.section_id
+            WHERE lo.confinement_id = ? AND lo.lab_order_id IN ($placeholders)
+             ORDER BY lo.lab_order_id ASC"
         );
         $stmt->bind_param($types, $confinementId, ...$ids);
     } else {
         $stmt = $conn->prepare(
-            "SELECT test_name, notes FROM lab_orders WHERE confinement_id = ? ORDER BY lab_order_id ASC"
+            "SELECT lo.test_name, lo.notes, lr.request_no, ls.name AS section_name
+             FROM lab_orders lo
+             LEFT JOIN lab_requests lr ON lr.lab_request_id = lo.lab_request_id
+             LEFT JOIN lab_sections ls ON ls.section_id = lo.section_id
+            WHERE lo.confinement_id = ? ORDER BY lo.lab_order_id ASC"
         );
         $stmt->bind_param("i", $confinementId);
     }
@@ -95,6 +105,7 @@ if ($confinementId > 0) {
     $departmentOrRoom = 'Inpatient' . ($record['room_location'] ? ' — ' . $record['room_location'] : '');
     $doctorFirst = $record['doctor_first'];
     $doctorLast = $record['doctor_last'];
+    $doctorPrc = $record['doctor_prc'] ?? null;
 } else {
     // --- Consultation path (unchanged) ----------------------------------
     // Same LEFT JOIN defensiveness as print-consultation.php: every patient
@@ -105,7 +116,7 @@ if ($confinementId > 0) {
         "SELECT c.consultation_id, c.created_at AS consultation_created_at,
                 a.appointment_id, a.created_at AS appointment_created_at, a.slot_start,
                 pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
-                doc.first_name AS doctor_first, doc.last_name AS doctor_last,
+                doc.first_name AS doctor_first, doc.last_name AS doctor_last, doc.prc_license_no AS doctor_prc,
                 d.department_name
          FROM consultations c
          JOIN appointments a ON a.appointment_id = c.appointment_id
@@ -126,7 +137,11 @@ if ($confinementId > 0) {
     }
 
     $stmt = $conn->prepare(
-        "SELECT test_name, notes FROM lab_orders WHERE consultation_id = ? ORDER BY lab_order_id ASC"
+        "SELECT lo.test_name, lo.notes, lr.request_no, ls.name AS section_name
+             FROM lab_orders lo
+             LEFT JOIN lab_requests lr ON lr.lab_request_id = lo.lab_request_id
+             LEFT JOIN lab_sections ls ON ls.section_id = lo.section_id
+            WHERE lo.consultation_id = ? ORDER BY lo.lab_order_id ASC"
     );
     $stmt->bind_param("i", $consultationId);
     $stmt->execute();
@@ -148,7 +163,16 @@ if ($confinementId > 0) {
     $departmentOrRoom = $record['department_name'];
     $doctorFirst = $record['doctor_first'];
     $doctorLast = $record['doctor_last'];
+    $doctorPrc = $record['doctor_prc'] ?? null;
 }
+
+// LR-#### + section on the slip (lab rework Phase 4). A slip normally
+// covers one lab request; "Print All" on a confinement, or older orders
+// placed before LR numbers existed, can cover several (or none) - then
+// the numbers are listed in the header AND an LR No. column tells the
+// lab which test belongs to which request.
+$slipRequestNos = array_values(array_unique(array_filter(array_column($labOrders, 'request_no'))));
+$slipShowRequestColumn = count(array_unique(array_map(fn($r) => $r['request_no'] ?? '', $labOrders))) > 1;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -272,11 +296,14 @@ if ($confinementId > 0) {
 
     <header class="doc-header">
         <div>
-            <h1>GabayMed</h1>
+            <h1>OMCDH</h1>
             <div style="font-size: 13px; color: #555;">Laboratory Order</div>
         </div>
         <div class="ref">
             Ref: <?php echo htmlspecialchars($referenceNumber); ?><br>
+            <?php if (!empty($slipRequestNos)): ?>
+                <?php echo count($slipRequestNos) === 1 ? 'Lab Request' : 'Lab Requests'; ?>: <?php echo htmlspecialchars(implode(', ', $slipRequestNos)); ?><br>
+            <?php endif; ?>
             <?php echo htmlspecialchars($orderedDate); ?>
         </div>
     </header>
@@ -290,6 +317,7 @@ if ($confinementId > 0) {
         <div>
             <div class="label">Ordering Physician</div>
             Dr. <?php echo htmlspecialchars(trim(($doctorFirst ?? '') . ' ' . ($doctorLast ?? ''))); ?>
+            <?php if (!empty($doctorPrc)): ?><br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo htmlspecialchars((string) $doctorPrc); ?></span><?php endif; ?>
         </div>
         <div>
             <div class="label"><?php echo $confinementId > 0 ? 'Room / Location' : 'Department'; ?></div>
@@ -306,14 +334,22 @@ if ($confinementId > 0) {
         <table class="lab-table">
             <thead>
                 <tr>
+                    <?php if ($slipShowRequestColumn): ?>
+                        <th>LR No.</th>
+                    <?php endif; ?>
                     <th>Test</th>
+                    <th>Section</th>
                     <th>Notes</th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($labOrders as $t): ?>
                     <tr>
+                        <?php if ($slipShowRequestColumn): ?>
+                            <td><?php echo htmlspecialchars($t['request_no'] ?? '—'); ?></td>
+                        <?php endif; ?>
                         <td><?php echo htmlspecialchars($t['test_name']); ?></td>
+                        <td><?php echo htmlspecialchars($t['section_name'] ?? 'To be assigned by the lab'); ?></td>
                         <td><?php echo htmlspecialchars($t['notes'] ?? ''); ?></td>
                     </tr>
                 <?php endforeach; ?>

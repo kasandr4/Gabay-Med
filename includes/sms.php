@@ -1,0 +1,379 @@
+<?php
+// includes/sms.php
+// Text messages through iProg SMS (https://www.iprogsms.com/api/v1/...),
+// with an admin on/off switch so credits are only used when SMS is ON
+// (admin -> System Settings -> SMS, sql/sms_settings_2026-12-06.sql).
+//
+// WHEN IS SMS ACTUALLY SENT? sms_status() decides, in this order:
+//   1. SMS_TEST_MODE=true in .env  -> OFF (override, e.g. while testing)
+//   2. sms_enabled setting is 0     -> OFF (the default)
+//   3. no API token                 -> OFF (and System Settings warns the admin)
+//   4. otherwise                    -> ON
+// The token is the one saved on System Settings (encrypted with APP_KEY), or
+// IPROG_SMS_API_TOKEN from .env when none is saved there.
+//
+// WHEN OFF, sms_send() never calls iProg (no credit used): it logs a 'test'
+// row and returns status 'test'. Sign-up and Forgot Password then show
+// "SMS is turned off - test code: 123456" - except when APP_ENV=production
+// (sms_show_test_code()), where the code is only emailed as before.
+//
+// Every message (sent / failed / test) is written to sms_log with only the
+// last 4 digits of the number, so the admin can see what used credits.
+// Never throws: a network or provider problem comes back as status 'failed'.
+
+require_once __DIR__ . '/../config/env.php';
+require_once __DIR__ . '/system_settings.php';
+
+const SMS_API_BASE = 'https://www.iprogsms.com/api/v1';
+const SMS_CREDITS_CACHE_SECONDS = 300;   // ask iProg for the balance at most every 5 minutes
+const SMS_LOW_CREDITS = 3;               // "Low credits" warning below this
+const SMS_HTTP_TIMEOUT = 10;             // seconds
+
+/** iProg base URL. IPROG_SMS_BASE_URL in .env overrides it (local testing only). */
+function sms_api_base(): string
+{
+    $override = trim((string) getenv('IPROG_SMS_BASE_URL'));
+    return $override !== '' ? rtrim($override, '/') : SMS_API_BASE;
+}
+
+/** true for "1", "true", "yes", "on" (any case). */
+function sms_env_flag(string $key): bool
+{
+    return in_array(strtolower(trim((string) getenv($key))), ['1', 'true', 'yes', 'on'], true);
+}
+
+function sms_is_production(): bool
+{
+    return strtolower(trim((string) getenv('APP_ENV'))) === 'production';
+}
+
+/** Show the code on screen when SMS is off? Never on the live site. */
+function sms_show_test_code(): bool
+{
+    return !sms_is_production();
+}
+
+// ---------------------------------------------------------------------------
+// Token encryption (AES-256-GCM, key derived from APP_KEY in .env)
+// ---------------------------------------------------------------------------
+
+/** 32-byte key from APP_KEY, or '' when APP_KEY isn't set. */
+function sms_crypto_key(): string
+{
+    $appKey = trim((string) getenv('APP_KEY'));
+    return $appKey === '' ? '' : hash('sha256', 'gabaymed-sms|' . $appKey, true);
+}
+
+/** 'v1:' + base64(iv | tag | ciphertext), or '' when it can't be encrypted. */
+function sms_encrypt(string $plain): string
+{
+    $key = sms_crypto_key();
+    if ($key === '' || $plain === '') {
+        return '';
+    }
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
+    return $cipher === false ? '' : 'v1:' . base64_encode($iv . $tag . $cipher);
+}
+
+/** The plain text, or '' when it's empty, damaged, or APP_KEY changed. */
+function sms_decrypt(string $stored): string
+{
+    $key = sms_crypto_key();
+    if ($key === '' || strncmp($stored, 'v1:', 3) !== 0) {
+        return '';
+    }
+    $raw = base64_decode(substr($stored, 3), true);
+    if ($raw === false || strlen($raw) < 29) {
+        return '';
+    }
+    $plain = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16));
+    return $plain === false ? '' : $plain;
+}
+
+// ---------------------------------------------------------------------------
+// Settings (read fresh, not through get_setting()'s per-request cache, so a
+// page that saves and then reads in the same request sees the new value)
+// ---------------------------------------------------------------------------
+
+function sms_setting_raw(mysqli $conn, string $key): string
+{
+    $stmt = $conn->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
+    $stmt->bind_param('s', $key);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_row();
+    $stmt->close();
+    return $row ? (string) $row[0] : '';
+}
+
+/** Writes an 'sms' category setting (the row exists from the migration). */
+function sms_setting_write(mysqli $conn, string $key, string $value, ?int $adminId = null): void
+{
+    $stmt = $conn->prepare(
+        "UPDATE system_settings SET setting_value = ?, updated_by = COALESCE(?, updated_by), updated_at = NOW()
+         WHERE setting_key = ? AND category = 'sms'"
+    );
+    $stmt->bind_param('sis', $value, $adminId, $key);
+    $stmt->execute();
+    $stmt->close();
+}
+
+/** The admin's switch (ignores the token and SMS_TEST_MODE). */
+function sms_switch_on(mysqli $conn): bool
+{
+    return sms_setting_raw($conn, 'sms_enabled') === '1';
+}
+
+/** Is a token saved on System Settings (and readable with today's APP_KEY)? */
+function sms_has_saved_token(mysqli $conn): bool
+{
+    return sms_saved_token($conn) !== '';
+}
+
+function sms_saved_token(mysqli $conn): string
+{
+    $stored = sms_setting_raw($conn, 'sms_api_token_enc');
+    return $stored === '' ? '' : sms_decrypt($stored);
+}
+
+/** True when a token is saved but can't be decrypted (APP_KEY missing or changed). */
+function sms_saved_token_unreadable(mysqli $conn): bool
+{
+    $stored = sms_setting_raw($conn, 'sms_api_token_enc');
+    return $stored !== '' && sms_decrypt($stored) === '';
+}
+
+/** The token to use: saved one first, then IPROG_SMS_API_TOKEN from .env. */
+function sms_token(mysqli $conn): string
+{
+    $saved = sms_saved_token($conn);
+    return $saved !== '' ? $saved : trim((string) getenv('IPROG_SMS_API_TOKEN'));
+}
+
+/** Where the token in use comes from: 'saved', 'env' or ''. */
+function sms_token_source(mysqli $conn): string
+{
+    if (sms_saved_token($conn) !== '') {
+        return 'saved';
+    }
+    return trim((string) getenv('IPROG_SMS_API_TOKEN')) !== '' ? 'env' : '';
+}
+
+/**
+ * ['on' => bool, 'reason' => 'on' | 'forced_off' | 'off' | 'no_token'].
+ * 'on' is the only state in which iProg is called.
+ */
+function sms_status(mysqli $conn): array
+{
+    if (sms_env_flag('SMS_TEST_MODE')) {
+        return ['on' => false, 'reason' => 'forced_off'];
+    }
+    if (!sms_switch_on($conn)) {
+        return ['on' => false, 'reason' => 'off'];
+    }
+    if (sms_token($conn) === '') {
+        return ['on' => false, 'reason' => 'no_token'];
+    }
+    return ['on' => true, 'reason' => 'on'];
+}
+
+function sms_is_on(mysqli $conn): bool
+{
+    return sms_status($conn)['on'];
+}
+
+// ---------------------------------------------------------------------------
+// Numbers
+// ---------------------------------------------------------------------------
+
+/** '639171234567' for any PH mobile format (+63 917..., 0917..., 917...), or '' if not one. */
+function sms_normalize_phone(string $phone): string
+{
+    $d = preg_replace('/\D/', '', $phone);
+    if (preg_match('/^09\d{9}$/', $d)) {
+        $d = '63' . substr($d, 1);
+    } elseif (preg_match('/^9\d{9}$/', $d)) {
+        $d = '63' . $d;
+    }
+    return preg_match('/^639\d{9}$/', $d) ? $d : '';
+}
+
+/** "••7784" */
+function sms_mask_tail(string $tail): string
+{
+    return $tail === '' ? '—' : "\u{2022}\u{2022}" . $tail;
+}
+
+// ---------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------
+
+/**
+ * One request to iProg. Returns ['ok' => bool (HTTP answered), 'code' => int,
+ * 'json' => ?array, 'error' => string]. The token is never logged.
+ */
+function sms_http(string $method, string $path, array $params): array
+{
+    $url = sms_api_base() . $path;
+    $body = http_build_query($params);
+    $ch = curl_init();
+    curl_setopt_array($ch, [
+        CURLOPT_URL            => $method === 'GET' ? $url . '?' . $body : $url,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => SMS_HTTP_TIMEOUT,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_HTTPHEADER     => ['Accept: application/json'],
+    ]);
+    if ($method === 'POST') {
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $raw = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $err = $raw === false ? curl_error($ch) : '';
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'code' => 0, 'json' => null, 'error' => 'Could not reach iProg SMS (' . $err . ').'];
+    }
+    $json = json_decode((string) $raw, true);
+    return ['ok' => true, 'code' => $code, 'json' => is_array($json) ? $json : null, 'error' => ''];
+}
+
+/** A short, safe message from an iProg reply (no token, max 200 chars). */
+function sms_reply_message(array $res, string $fallback): string
+{
+    $msg = $res['error'] !== '' ? $res['error'] : (string) ($res['json']['message'] ?? '');
+    if ($msg === '') {
+        $msg = $fallback . ($res['code'] ? " (HTTP {$res['code']})" : '');
+    }
+    return mb_substr(preg_replace('/api_token=[^&\s]+/i', 'api_token=***', $msg), 0, 200);
+}
+
+// ---------------------------------------------------------------------------
+// Sending
+// ---------------------------------------------------------------------------
+
+function sms_log(mysqli $conn, string $purpose, string $phone, string $status, ?string $ref, ?string $error, ?int $userId, ?int $sentBy): void
+{
+    try {
+        $tail = substr(preg_replace('/\D/', '', $phone), -4);
+        $stmt = $conn->prepare(
+            "INSERT INTO sms_log (purpose, phone_tail, status, provider_ref, error, user_id, sent_by) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        );
+        $stmt->bind_param('sssssii', $purpose, $tail, $status, $ref, $error, $userId, $sentBy);
+        $stmt->execute();
+        $stmt->close();
+    } catch (Throwable $e) {
+        error_log('sms.php: could not write sms_log: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Sends one text. Returns ['status' => 'sent' | 'failed' | 'test', 'error' => string].
+ *   test   - SMS is off (switch, SMS_TEST_MODE or no token): iProg was NOT
+ *            called and no credit was used.
+ *   failed - bad number, network problem, or iProg refused it.
+ */
+function sms_send(mysqli $conn, string $phone, string $message, string $purpose, ?int $userId = null, ?int $sentBy = null): array
+{
+    $status = sms_status($conn);
+    if (!$status['on']) {
+        sms_log($conn, $purpose, $phone, 'test', null, 'SMS off (' . $status['reason'] . ')', $userId, $sentBy);
+        return ['status' => 'test', 'error' => ''];
+    }
+    $number = sms_normalize_phone($phone);
+    if ($number === '') {
+        sms_log($conn, $purpose, $phone, 'failed', null, 'Not a Philippine mobile number.', $userId, $sentBy);
+        return ['status' => 'failed', 'error' => 'Not a Philippine mobile number.'];
+    }
+    $res = sms_http('POST', '/sms_messages', [
+        'api_token'    => sms_token($conn),
+        'phone_number' => $number,
+        'message'      => $message,
+    ]);
+    $json = $res['json'] ?? [];
+    $okStatus = $json['status'] ?? null;
+    if ($res['ok'] && ((int) $okStatus === 200 || $okStatus === 'success')) {
+        $ref = isset($json['message_id']) ? mb_substr((string) $json['message_id'], 0, 64) : null;
+        sms_log($conn, $purpose, $number, 'sent', $ref, null, $userId, $sentBy);
+        sms_credits_forget($conn); // the balance changed
+        return ['status' => 'sent', 'error' => ''];
+    }
+    $error = sms_reply_message($res, 'iProg SMS did not accept the message');
+    error_log("sms.php: {$purpose} SMS to ••" . substr($number, -4) . " failed: {$error}");
+    sms_log($conn, $purpose, $number, 'failed', null, $error, $userId, $sentBy);
+    return ['status' => 'failed', 'error' => $error];
+}
+
+/**
+ * A one-time code by SMS, or - when SMS is off - nothing sent and the code
+ * handed back for the page to show. Returns:
+ *   ['status' => 'sent' | 'failed' | 'test', 'test_code' => '' | '123456', 'error' => string]
+ * test_code is filled only when SMS is off AND sms_show_test_code().
+ */
+function sms_send_code(mysqli $conn, string $phone, string $code, string $purpose, string $what, int $minutes, ?int $userId = null): array
+{
+    $message = "Your GabayMed {$what} code is {$code}. It expires in {$minutes} minutes. Do not share this code with anyone.";
+    $r = sms_send($conn, $phone, $message, $purpose, $userId);
+    $r['test_code'] = ($r['status'] === 'test' && sms_show_test_code()) ? $code : '';
+    return $r;
+}
+
+/** The on-screen line for a test code. */
+function sms_test_code_line(string $code): string
+{
+    return "SMS is turned off \u{2014} test code: {$code}";
+}
+
+// ---------------------------------------------------------------------------
+// Credits (GET /account/sms_credits) - doesn't use a credit
+// ---------------------------------------------------------------------------
+
+function sms_credits_forget(mysqli $conn): void
+{
+    sms_setting_write($conn, 'sms_credits_cache', '');
+}
+
+/**
+ * ['ok' => bool, 'credits' => ?int, 'checked_at' => ?int, 'cached' => bool, 'error' => string].
+ * Uses the 5-minute cache unless $force. Needs a token, not the switch: the
+ * admin can see the balance before turning SMS on.
+ */
+function sms_credits(mysqli $conn, bool $force = false): array
+{
+    $token = sms_token($conn);
+    if ($token === '') {
+        return ['ok' => false, 'credits' => null, 'checked_at' => null, 'cached' => false, 'error' => 'No API token saved.'];
+    }
+    $cache = sms_setting_raw($conn, 'sms_credits_cache');
+    if (!$force && preg_match('/^(-?\d+(?:\.\d+)?)\|(\d+)$/', $cache, $m) && (time() - (int) $m[2]) < SMS_CREDITS_CACHE_SECONDS) {
+        return ['ok' => true, 'credits' => (int) floor((float) $m[1]), 'checked_at' => (int) $m[2], 'cached' => true, 'error' => ''];
+    }
+    $res = sms_http('GET', '/account/sms_credits', ['api_token' => $token]);
+    $balance = $res['json']['data']['load_balance'] ?? null;
+    if ($res['ok'] && is_numeric($balance)) {
+        $now = time();
+        sms_setting_write($conn, 'sms_credits_cache', $balance . '|' . $now);
+        return ['ok' => true, 'credits' => (int) floor((float) $balance), 'checked_at' => $now, 'cached' => false, 'error' => ''];
+    }
+    return ['ok' => false, 'credits' => null, 'checked_at' => null, 'cached' => false,
+        'error' => sms_reply_message($res, 'Could not read the credits')];
+}
+
+// ---------------------------------------------------------------------------
+// Recent messages (System Settings)
+// ---------------------------------------------------------------------------
+
+function sms_recent(mysqli $conn, int $limit = 10): array
+{
+    $limit = max(1, min(50, $limit));
+    $res = $conn->query("SELECT sms_id, created_at, purpose, phone_tail, status, error FROM sms_log ORDER BY sms_id DESC LIMIT {$limit}");
+    return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+}
+
+const SMS_PURPOSE_LABELS = [
+    'signup'         => 'Sign-up code',
+    'password_reset' => 'Password reset code',
+    'test'           => 'Test message',
+];

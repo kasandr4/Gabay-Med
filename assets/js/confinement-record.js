@@ -34,10 +34,18 @@ function initLabTestRows() {
         return div.innerHTML;
     }
 
+    // "Auto - Hematology" / "Auto - lab will assign" for a chosen test.
+    function autoSectionLabel(testName) {
+        if (!testName) return "Auto";
+        var suggested = (window.labTestSuggestedSection || {})[testName];
+        var match = (window.labSections || []).filter(function (s) { return s.id === suggested; })[0];
+        return match ? "Auto \u2014 " + match.name : "Auto \u2014 lab will assign";
+    }
+
     function addLabTestRow() {
         labTestRowCount++;
         var row = document.createElement("div");
-        row.className = "medicine-row medicine-row-3col";
+        row.className = "medicine-row lab-test-row";
         row.setAttribute("data-row-id", labTestRowCount);
 
         var optionsHtml = '<option value="">Select test</option>';
@@ -45,10 +53,24 @@ function initLabTestRows() {
             optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
         });
 
+        // Section (lab rework Phase 4): "Auto" (value "") lets the server
+        // route the test with the lab keyword map; picking a section is
+        // the doctor's override. The Auto label previews what the server
+        // will pick, from window.labTestSuggestedSection - a preview only,
+        // the server works it out again on save.
+        var sectionOptionsHtml = '<option value="">Auto</option>';
+        (window.labSections || []).forEach(function (section) {
+            sectionOptionsHtml += '<option value="' + section.id + '">' + escapeHtml(section.name) + "</option>";
+        });
+
         row.innerHTML =
             '<div>' +
             '<label>Test</label>' +
             '<select name="labTestName[]" required>' + optionsHtml + '</select>' +
+            '</div>' +
+            '<div>' +
+            '<label>Section</label>' +
+            '<select name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Notes</label>' +
@@ -63,6 +85,14 @@ function initLabTestRows() {
         row.querySelector(".medicine-remove-btn").addEventListener("click", function () {
             row.remove();
         });
+
+        var testSelect = row.querySelector('select[name="labTestName[]"]');
+        var autoOption = row.querySelector('select[name="labTestSection[]"] option[value=""]');
+        function refreshAutoLabel() {
+            autoOption.textContent = autoSectionLabel(testSelect.value);
+        }
+        testSelect.addEventListener("change", refreshAutoLabel);
+        refreshAutoLabel();
 
         labTestsList.appendChild(row);
     }
@@ -137,6 +167,8 @@ function initDischargeMedicineRows() {
         });
 
         medicinesList.appendChild(row);
+        // Dosage dropdowns (assets/js/dosage-builder.js, 2026-10-01).
+        if (window.GabayDosage) window.GabayDosage.enhance(row);
     }
 
     addMedicineBtn.addEventListener("click", addMedicineRow);

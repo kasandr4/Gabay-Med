@@ -37,6 +37,7 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/inventory_count_rules.php'; // due date, review window, one open count per medicine (2026-10-17)
 
 header('Content-Type: application/json');
 
@@ -115,10 +116,14 @@ function reconcileBatchesToStock($conn, $medicineId, $targetStock, $countNumber)
         $ins->bind_param('issii', $medicineId, $note, $batchNo, $delta, $delta);
         try {
             $ins->execute();
-        } catch (mysqli_sql_exception $e) {
+        } catch (\Throwable $e) {
             // 1265 = "Data truncated": strict-mode MySQL rejecting an ENUM value
             // the column doesn't have yet (migration 019 not run).
-            if ((int) $e->getCode() === 1265) {
+            // Caught as \Throwable and checked with instanceof (2026-10-16):
+            // the editor flagged `throw $e;` when $e was typed as
+            // mysqli_sql_exception (its PHP stubs don't always know the
+            // class). Same behaviour - anything else is re-thrown as is.
+            if ($e instanceof \mysqli_sql_exception && (int) $e->getCode() === 1265) {
                 throw new Exception('count_adjustment_source_missing');
             }
             throw $e;
@@ -193,6 +198,28 @@ switch ($action) {
             if (!$parsedAssignedDate || $parsedAssignedDate->format('Y-m-d') !== $assignedDate) {
                 respond(['success' => false, 'error' => 'Enter a valid assignment date.'], 422);
             }
+            // Date limits (2026-10-17): a count is assigned from today up to a
+            // year ahead, and is due on or after the day it's assigned.
+            if ($assignedDate < date('Y-m-d') || $assignedDate > date('Y-m-d', strtotime('+1 year'))) {
+                respond(['success' => false, 'error' => 'The assignment date must be from today up to one year ahead.'], 422);
+            }
+            // Rule 1: every count has a due date - 7 days after it's assigned
+            // unless the pharmacist picks another.
+            if ($dueDate === '') {
+                $dueDate = ic_default_due($assignedDate);
+            }
+            if ($dueDate !== '') {
+                $parsedDueDate = DateTime::createFromFormat('!Y-m-d', $dueDate);
+                if (!$parsedDueDate || $parsedDueDate->format('Y-m-d') !== $dueDate) {
+                    respond(['success' => false, 'error' => 'Enter a valid due date.'], 422);
+                }
+                if ($dueDate < $assignedDate || $dueDate > date('Y-m-d', strtotime($assignedDate . ' +1 year'))) {
+                    respond(['success' => false, 'error' => 'The due date must be on or after the assignment date, within one year.'], 422);
+                }
+            }
+            if (mb_strlen($notes) > 1000) {
+                respond(['success' => false, 'error' => 'Notes can be up to 1,000 characters.'], 422);
+            }
 
             if ($assignmentMode === 'range') {
                 if ($fromItem === false || $toItem === false || $fromItem < 1 || $toItem < $fromItem) {
@@ -219,6 +246,14 @@ switch ($action) {
 
             if ($assignedTo <= 0 || empty($medicineIds)) {
                 respond(['success' => false, 'error' => $assignmentMode === 'range' ? 'No medicines were found in that item number range.' : 'Select a staff member and at least one medicine.'], 422);
+            }
+
+            // Rule 4: a medicine can be in only one open count at a time.
+            $conflicts = ic_open_conflicts($conn, $medicineIds);
+            if ($conflicts) {
+                $names = array_map(fn($c) => $c['name'] . ' (' . $c['batch'] . ')', array_slice(array_values($conflicts), 0, 5));
+                $more = count($conflicts) > 5 ? ' and ' . (count($conflicts) - 5) . ' more' : '';
+                respond(['success' => false, 'error' => 'Already in an open count: ' . implode(', ', $names) . $more . '. Finish or cancel that count first, or leave these out.'], 409);
             }
 
             // Confirm assignedTo really is an active INVENTORY staff
@@ -314,7 +349,13 @@ switch ($action) {
                 'inventory-count.php',
                 'info'
             );
-            write_audit_log($conn, $pharmacistId, 'pharmacist', 'batch_assigned', 'inventory', "Assigned {$batchNumber} to staff user {$assignedTo} with " . count($medicineIds) . ' medicine items.');
+            // Name, not "staff user 36" (2026-10-16).
+            $assigneeStmt = $conn->prepare("SELECT CONCAT(first_name, ' ', last_name) AS n FROM users WHERE user_id = ?");
+            $assigneeStmt->bind_param('i', $assignedTo);
+            $assigneeStmt->execute();
+            $assigneeName = $assigneeStmt->get_result()->fetch_assoc()['n'] ?? ('staff user ' . $assignedTo);
+            $assigneeStmt->close();
+            write_audit_log($conn, $pharmacistId, 'pharmacist', 'batch_assigned', 'inventory', "Assigned {$batchNumber} to {$assigneeName} with " . count($medicineIds) . ' medicine item' . (count($medicineIds) === 1 ? '' : 's') . '.');
 
             respond(['success' => true, 'message' => 'Count batch assigned.', 'batch_id' => $batchId]);
             break;
@@ -329,7 +370,7 @@ switch ($action) {
             $remarks = $_POST['remarks'] ?? [];           // item_id => text
 
             $batchStmt = $conn->prepare(
-                "SELECT batch_id, batch_number, assigned_to, status FROM inventory_count_batches WHERE batch_id = ? AND assigned_by = ?"
+                "SELECT batch_id, batch_number, assigned_to, status, submitted_at FROM inventory_count_batches WHERE batch_id = ? AND assigned_by = ?"
             );
             $batchStmt->bind_param("ii", $batchId, $pharmacistId);
             $batchStmt->execute();
@@ -340,9 +381,15 @@ switch ($action) {
             if ($batch['status'] !== 'submitted') {
                 respond(['success' => false, 'error' => 'This batch is not awaiting review.'], 409);
             }
+            // Rule 3: a count is confirmed within IC_REVIEW_DAYS of being
+            // submitted - an older one no longer matches the shelf.
+            if (ic_is_stale($batch)) {
+                respond(['success' => false, 'error' => 'This count was submitted on ' . date('M j, Y', strtotime($batch['submitted_at'])) . ', more than ' . IC_REVIEW_DAYS . ' days ago, so it no longer matches the shelf. Send it back for a recount instead.'], 409);
+            }
 
+            $expectedCol = ic_has_expected($conn) ? 'ici.expected_count' : 'NULL';
             $itemsStmt = $conn->prepare(
-                "SELECT ici.item_id, ici.medicine_id, ici.system_count, ici.staff_count, im.name AS medicine_name,
+                "SELECT ici.item_id, ici.medicine_id, ici.system_count, $expectedCol AS expected_count, ici.staff_count, im.name AS medicine_name,
                         im.unit
                  FROM inventory_count_items ici
                  JOIN inventory_medicines im ON im.medicine_id = ici.medicine_id
@@ -352,6 +399,19 @@ switch ($action) {
             $itemsStmt->execute();
             $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $itemsStmt->close();
+
+            // Limits (2026-10-17): a final count is a whole number from 0 to
+            // 9,999,999 and a remark is up to 255 characters (its column size).
+            foreach ((array) $finalCounts as $fcValue) {
+                if ($fcValue !== null && $fcValue !== '' && !preg_match('/^\d{1,7}$/', trim((string) $fcValue))) {
+                    respond(['success' => false, 'error' => 'Each final count must be a whole number from 0 to 9,999,999.'], 422);
+                }
+            }
+            foreach ((array) $remarks as $rmValue) {
+                if (mb_strlen(trim((string) $rmValue)) > 255) {
+                    respond(['success' => false, 'error' => 'Each remark can be up to 255 characters.'], 422);
+                }
+            }
 
             $reportLines = [];
             $totalFinalCount = 0;
@@ -389,9 +449,12 @@ switch ($action) {
                         'medicine' => $item['medicine_name'],
                         'unit' => $item['unit'],
                         'system_count' => (int) $item['system_count'],
+                        // Rule 5: stock when the count was submitted (falls
+                        // back to the stock at assignment for older counts).
+                        'expected_count' => $item['expected_count'] !== null ? (int) $item['expected_count'] : (int) $item['system_count'],
                         'staff_count' => (int) $item['staff_count'],
                         'final_count' => $final,
-                        'difference' => $final - (int) $item['system_count'],
+                        'difference' => $final - ($item['expected_count'] !== null ? (int) $item['expected_count'] : (int) $item['system_count']),
                         'remarks' => $remark,
                     ];
 
@@ -507,7 +570,7 @@ switch ($action) {
             }
 
             $batchStmt = $conn->prepare(
-                "SELECT batch_id, batch_number, assigned_to, notes, status FROM inventory_count_batches WHERE batch_id = ? AND assigned_by = ?"
+                "SELECT batch_id, batch_number, assigned_to, notes, status, due_date, submitted_at FROM inventory_count_batches WHERE batch_id = ? AND assigned_by = ?"
             );
             $batchStmt->bind_param("ii", $batchId, $pharmacistId);
             $batchStmt->execute();
@@ -527,6 +590,11 @@ switch ($action) {
             $validItemIds = array_column($validStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'item_id');
             $validStmt->close();
             $recountItemIds = array_values(array_intersect($recountItemIds, $validItemIds));
+            // A count too old to confirm (rule 3) is recounted in full - the
+            // other lines are just as old as the ones that look wrong.
+            if (ic_is_stale($batch)) {
+                $recountItemIds = array_values(array_map('intval', $validItemIds));
+            }
             if (empty($recountItemIds)) {
                 respond(['success' => false, 'error' => 'Select at least one item to send back for recount.'], 422);
             }
@@ -551,10 +619,14 @@ switch ($action) {
                 $existingNotes = trim((string) ($batch['notes'] ?? ''));
                 $newNotes = $existingNotes !== '' ? $existingNotes . ' | Recount requested: ' . $recountNote : 'Recount requested: ' . $recountNote;
 
+                // A recount gets a fresh due date when the old one has passed
+                // or is too close (rule 1/2) - otherwise it would be overdue
+                // the moment it is sent back.
+                $recountDue = max((string) ($batch['due_date'] ?? ''), ic_default_due(date('Y-m-d')));
                 $revert = $conn->prepare(
-                    "UPDATE inventory_count_batches SET status = 'pending', submitted_at = NULL, notes = ? WHERE batch_id = ?"
+                    "UPDATE inventory_count_batches SET status = 'pending', submitted_at = NULL, notes = ?, due_date = ? WHERE batch_id = ?"
                 );
-                $revert->bind_param("si", $newNotes, $batchId);
+                $revert->bind_param("ssi", $newNotes, $recountDue, $batchId);
                 $revert->execute();
                 $revert->close();
 
@@ -574,6 +646,74 @@ switch ($action) {
             write_audit_log($conn, $pharmacistId, 'pharmacist', 'recount_requested', 'inventory', "Sent {$batch['batch_number']} back for recount on " . count($recountItemIds) . ' item(s).');
 
             respond(['success' => true, 'message' => 'Sent back for recount.']);
+            break;
+        }
+
+        // ------------------------------------------------------------
+        // Extend the due date of a count still being counted (2026-10-17,
+        // rule 2) - the way out of "Overdue".
+        // ------------------------------------------------------------
+    case 'extend_due': {
+            $batchId = (int) ($_POST['batch_id'] ?? 0);
+            $newDue = trim((string) ($_POST['due_date'] ?? ''));
+            $st = $conn->prepare("SELECT batch_id, batch_number, assigned_to, status, due_date FROM inventory_count_batches WHERE batch_id = ? AND assigned_by = ?");
+            $st->bind_param("ii", $batchId, $pharmacistId);
+            $st->execute();
+            $batch = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$batch) respond(['success' => false, 'error' => 'Batch not found.'], 404);
+            if ($batch['status'] !== 'pending') {
+                respond(['success' => false, 'error' => 'Only a count that is still being counted can get a new due date.'], 409);
+            }
+            $d = DateTime::createFromFormat('!Y-m-d', $newDue);
+            if (!$d || $d->format('Y-m-d') !== $newDue || $newDue < date('Y-m-d') || $newDue > date('Y-m-d', strtotime('+1 year'))) {
+                respond(['success' => false, 'error' => 'Choose a new due date from today up to one year ahead.'], 422);
+            }
+            $up = $conn->prepare("UPDATE inventory_count_batches SET due_date = ? WHERE batch_id = ?");
+            $up->bind_param("si", $newDue, $batchId);
+            $up->execute();
+            $up->close();
+            $when = date('M j, Y', strtotime($newDue));
+            create_notification($conn, (int) $batch['assigned_to'], "{$batch['batch_number']} is now due on {$when}.", 'inventory-count.php', 'info');
+            write_audit_log($conn, $pharmacistId, 'pharmacist', 'count_due_extended', 'inventory', "Due date of {$batch['batch_number']} changed" . ($batch['due_date'] ? ' from ' . date('M j, Y', strtotime($batch['due_date'])) : '') . " to {$when}.");
+            respond(['success' => true, 'message' => "Due date changed to {$when}."]);
+            break;
+        }
+
+        // ------------------------------------------------------------
+        // Cancel a count that hasn't been submitted yet (2026-10-17) - e.g.
+        // an overdue one to be reassigned. Nothing in stock changes; the
+        // medicines become free to be put in another count.
+        // ------------------------------------------------------------
+    case 'cancel_batch': {
+            $batchId = (int) ($_POST['batch_id'] ?? 0);
+            $st = $conn->prepare("SELECT batch_id, batch_number, assigned_to, status FROM inventory_count_batches WHERE batch_id = ? AND assigned_by = ?");
+            $st->bind_param("ii", $batchId, $pharmacistId);
+            $st->execute();
+            $batch = $st->get_result()->fetch_assoc();
+            $st->close();
+            if (!$batch) respond(['success' => false, 'error' => 'Batch not found.'], 404);
+            if ($batch['status'] !== 'pending') {
+                respond(['success' => false, 'error' => 'Only a count that hasn\'t been submitted yet can be cancelled.'], 409);
+            }
+            $conn->begin_transaction();
+            try {
+                $del = $conn->prepare("DELETE FROM inventory_count_items WHERE batch_id = ?");
+                $del->bind_param("i", $batchId);
+                $del->execute();
+                $del->close();
+                $del = $conn->prepare("DELETE FROM inventory_count_batches WHERE batch_id = ? AND status = 'pending'");
+                $del->bind_param("i", $batchId);
+                $del->execute();
+                $del->close();
+                $conn->commit();
+            } catch (Throwable $e) {
+                $conn->rollback();
+                respond(['success' => false, 'error' => 'Could not cancel this count. Please try again.'], 500);
+            }
+            create_notification($conn, (int) $batch['assigned_to'], "{$batch['batch_number']} was cancelled by the pharmacist - you don't need to count it.", 'inventory-count.php', 'info');
+            write_audit_log($conn, $pharmacistId, 'pharmacist', 'count_cancelled', 'inventory', "Cancelled {$batch['batch_number']} before it was submitted.");
+            respond(['success' => true, 'message' => "{$batch['batch_number']} cancelled."]);
             break;
         }
 

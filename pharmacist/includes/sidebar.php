@@ -26,6 +26,14 @@ require_once __DIR__ . '/../../includes/sidebar_collapse.php';
 
 // $conn is expected to already be available (every page including this
 // sidebar also includes config/db.php first).
+// Expired batches out of usable stock (2026-09-27, includes/expiry_sweep.php).
+// Runs here so it happens on every page of this portal; at most once per
+// request, and a single indexed lookup when nothing has expired.
+require_once __DIR__ . '/../../includes/expiry_sweep.php';
+if (isset($conn) && $conn instanceof mysqli) {
+    run_expiry_sweep($conn);
+}
+
 $unread_count = 0;
 if (isset($conn) && isset($_SESSION['user_id'])) {
     $unread_count = get_unread_notification_count($conn, $_SESSION['user_id']);
@@ -49,18 +57,35 @@ $pharmacistRoleLabel = $_SESSION['role_label'] ?? 'Pharmacist';
 //
 // Dispense Stock is handled by inventory-counting staff. Pharmacists retain
 // read-only visibility through the Dispense Log below.
+// Receipts waiting for the pharmacist (Storage Inspector, 2026-10-07).
+$receiptsWaiting = 0;
+if (isset($conn) && $conn instanceof mysqli) {
+    $rwRes = @$conn->query("SELECT COUNT(*) FROM inspections WHERE status = 'waiting'");
+    $receiptsWaiting = $rwRes ? (int) $rwRes->fetch_row()[0] : 0;
+}
+
+// Purchase requests waiting for review (2026-10-16 - Purchase Orders is now
+// a tab on the same page).
+$prWaiting = 0;
+if (isset($conn) && $conn instanceof mysqli) {
+    $pwRes = @$conn->query("SELECT COUNT(*) FROM purchase_requests WHERE status = 'open'");
+    $prWaiting = $pwRes ? (int) $pwRes->fetch_row()[0] : 0;
+}
+
 $navigation = [
     [
         'title' => 'Main',
         'items' => [
-            ['key' => 'dashboard', 'label' => 'Dashboard', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
+            ['key' => 'dashboard', 'label' => 'Home', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
         ],
     ],
     [
         'title' => 'Stock Movement',
         'items' => [
-            ['key' => 'record-stock-batch', 'label' => 'Record Stock Batch', 'href' => 'record-stock-batch.php', 'icon' => 'package'],
+            // Inspected deliveries/donations waiting for confirmation (2026-10-07).
+            ['key' => 'receipts-to-confirm', 'label' => 'Incoming Stock', 'href' => 'receipts-to-confirm.php', 'icon' => 'package', 'badge' => $receiptsWaiting],
             ['key' => 'medicine-catalog', 'label' => 'Medicine Catalog',       'href' => 'medicine-catalog.php', 'icon' => 'pill'],
+            ['key' => 'medicine-price-update', 'label' => 'Medicine Price Update', 'href' => 'medicine-price-update.php', 'icon' => 'trending-up'],
         ],
     ],
     [
@@ -68,14 +93,17 @@ $navigation = [
         'items' => [
             ['key' => 'inventory', 'label' => 'Inventory View', 'href' => 'inventory.php', 'icon' => 'box'],
             ['key' => 'expiry-tracking', 'label' => 'Expiry Tracking', 'href' => 'expiry-tracking.php', 'icon' => 'calendar'],
+            ['key' => 'expired-medicines', 'label' => 'Expired Medicines', 'href' => 'expired-medicines.php', 'icon' => 'archive'],
             ['key' => 'reorder-insights', 'label' => 'Reorder Insights', 'href' => 'reorder-insights.php', 'icon' => 'trending-up'],
         ],
     ],
     [
         'title' => 'Procurement',
         'items' => [
-            ['key' => 'purchase-requests', 'label' => 'Purchase Requests', 'href' => 'purchase-requests.php', 'icon' => 'file-text'],
-            ['key' => 'purchase-orders', 'label' => 'Purchase Orders', 'href' => 'purchase-orders.php', 'icon' => 'truck'],
+            // One page with tabs (To review / With the Storage Inspector /
+            // Received / Returned / Cancelled) - the separate Purchase
+            // Orders item is gone (2026-10-16).
+            ['key' => 'purchase-requests', 'label' => 'Purchase Requests', 'href' => 'purchase-requests.php', 'icon' => 'file-text', 'badge' => $prWaiting],
         ],
     ],
     [
@@ -89,7 +117,11 @@ $navigation = [
         'title' => 'Reports',
         'items' => [
             ['key' => 'reports', 'label' => 'Reports', 'href' => 'reports.php', 'icon' => 'file-text'],
+            ['key' => 'consumption-report', 'label' => 'Consumption Report', 'href' => 'consumption-report.php', 'icon' => 'trending-up'],
             ['key' => 'audit-trail', 'label' => 'Audit Trail', 'href' => 'audit-trail.php', 'icon' => 'history'],
+            // Backup & Archive was removed (2026-10-16, panel revisions):
+            // inventory counts, reports and stock batches stay in use, so
+            // they are never archived away from the pages that read them.
         ],
     ],
 ];
@@ -98,6 +130,7 @@ $navigation = [
 // portal's sidebar, so icons look consistent even though 'pill', 'scan'
 // and 'truck' are new to this portal).
 $icons = [
+    'archive' => '<rect x="2" y="3" width="20" height="5" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><line x1="10" y1="12" x2="14" y2="12"></line>',
     'dashboard'    => '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
     'scan'         => '<path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><line x1="7" y1="12" x2="17" y2="12"></line>',
     'box'          => '<path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path>',
@@ -111,7 +144,10 @@ $icons = [
     'file-text'    => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line>',
 ];
 ?>
-<?php sidebar_collapse_head('portal'); ?>
+<?php
+// Current module for the highlight (also what stays visible when the sidebar is collapsed).
+$sbActive = sidebar_active_key(sidebar_nav_keys($navigation), $current_page ?? '', ['dispense-log' => 'inventory', 'purchase-orders' => 'purchase-requests', 'record-stock-batch' => 'receipts-to-confirm', 'po-receiving' => 'receipts-to-confirm']);
+sidebar_collapse_head('portal'); ?>
 <!-- Mobile top navigation bar (hidden on desktop; shows hamburger + brand + notifications) -->
 <header class="mobile-topbar" id="mobileTopbar">
     <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
@@ -167,13 +203,16 @@ $icons = [
                 <span class="nav-section-title"><?php echo htmlspecialchars(strtoupper($section['title'])); ?></span>
                 <ul class="nav-section-list">
                     <?php foreach ($section['items'] as $item) : ?>
-                        <?php $isActive = (isset($current_page) && $current_page === $item['key']) ? 'active' : ''; ?>
+                        <?php $isActive = ($sbActive !== '' && $sbActive === $item['key']) ? 'active' : ''; ?>
                         <li>
-                            <a href="<?php echo htmlspecialchars($item['href']); ?>" class="nav-link <?php echo $isActive; ?>" title="<?php echo htmlspecialchars($item['label']); ?>" aria-label="<?php echo htmlspecialchars($item['label']); ?>">
+                            <a href="<?php echo htmlspecialchars($item['href']); ?>" class="nav-link <?php echo $isActive; ?>" <?php echo $isActive ? ' aria-current="page"' : ''; ?> title="<?php echo htmlspecialchars($item['label']); ?>" aria-label="<?php echo htmlspecialchars($item['label']); ?>">
                                 <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <?php echo $icons[$item['icon']] ?? ''; ?>
                                 </svg>
                                 <span class="nav-label"><?php echo htmlspecialchars($item['label']); ?></span>
+                                <?php if (!empty($item['badge'])): ?>
+                                    <span class="nav-badge"><?php echo $item['badge'] > 9 ? '9+' : (int) $item['badge']; ?></span>
+                                <?php endif; ?>
                             </a>
                         </li>
                     <?php endforeach; ?>
@@ -185,7 +224,7 @@ $icons = [
     <!-- User card + standalone Log Out button, matching the Admin/Doctor
          Portal's static sidebar-bottom pattern (no dropdown). -->
     <div class="sidebar-bottom">
-        <a href="profile.php" class="user-card" title="<?php echo htmlspecialchars($pharmacistFullName); ?>" aria-label="<?php echo htmlspecialchars($pharmacistFullName . ' - profile'); ?>">
+        <a href="profile.php" class="user-card<?php echo ($current_page ?? '') === 'profile' ? ' active' : ''; ?>" title="<?php echo htmlspecialchars($pharmacistFullName); ?>" aria-label="<?php echo htmlspecialchars($pharmacistFullName . ' - profile'); ?>">
             <div class="user-avatar"><?php echo htmlspecialchars($pharmacistInitial); ?></div>
             <div class="user-info">
                 <span class="user-name"><?php echo htmlspecialchars($pharmacistFullName); ?></span>
@@ -204,151 +243,26 @@ $icons = [
     </div>
 </aside>
 
-<!-- Notification floating popover (same markup/behavior as the other portals) -->
-<div class="notification-panel" id="notification-panel">
-    <div class="notification-panel-header">
-        <span>Notifications</span>
-        <button class="mark-all-read-btn" onclick="markAllNotificationsRead()">Mark all as read</button>
-    </div>
-    <div class="notification-list" id="notification-list">
-        <div class="notification-loading">Loading...</div>
-    </div>
-</div>
-<div class="notification-overlay" id="notification-overlay" onclick="toggleNotifications()"></div>
+<?php
+// Notification bell panel (2026-10-18 redesign) - shared by every portal:
+// includes/notification_panel.php + assets/css/notifications.css.
+require_once __DIR__ . '/../../includes/notification_panel.php';
+render_notification_panel();
+?>
 
 <?php sidebar_collapse_script(); ?>
 
-<script>
-    // Mobile sidebar open/close. Matches doctor-dashboard.css's actual
-    // convention exactly: .sidebar.active / .sidebar-overlay.active for the
-    // transform + fade, plus body.sidebar-open so .main-content becomes
-    // non-interactive while the off-canvas menu is open.
-    (function() {
-        const toggleBtn = document.getElementById('sidebarToggle');
-        const sidebar = document.getElementById('sidebar');
-        const overlay = document.getElementById('sidebarOverlay');
-        if (!toggleBtn || !sidebar || !overlay) return;
 
-        function closeSidebar() {
-            sidebar.classList.remove('active');
-            overlay.classList.remove('active');
-            document.body.classList.remove('sidebar-open');
-            toggleBtn.setAttribute('aria-expanded', 'false');
-        }
+<?php
+// Critical-stock pop-up: REMOVED for the pharmacist (2026-10-16, panel
+// revisions). The inventory staff raise the purchase requests, so the pop-up
+// stays on their side (staff/includes/sidebar.php). The pharmacist still sees
+// the "medicines below the reorder point" banner on Home, gets a bell
+// notification when a medicine becomes critical, and reviews the staff's
+// requests in Purchase Requests.
+?>
 
-        function openSidebar() {
-            sidebar.classList.add('active');
-            overlay.classList.add('active');
-            document.body.classList.add('sidebar-open');
-            toggleBtn.setAttribute('aria-expanded', 'true');
-        }
-        toggleBtn.addEventListener('click', () => {
-            sidebar.classList.contains('active') ? closeSidebar() : openSidebar();
-        });
-        overlay.addEventListener('click', closeSidebar);
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeSidebar();
-        });
-    })();
-
-    // Toggles the notification dropdown panel, loading its contents on open.
-    function toggleNotifications() {
-        const panel = document.getElementById('notification-panel');
-        const overlay = document.getElementById('notification-overlay');
-        const isOpening = !panel.classList.contains('panel-open');
-
-        panel.classList.toggle('panel-open');
-        overlay.classList.toggle('overlay-visible');
-
-        if (isOpening) {
-            loadNotifications();
-        }
-    }
-
-    function loadNotifications() {
-        fetch('includes/notifications_api.php?action=list')
-            .then(res => res.json())
-            .then(data => {
-                const list = document.getElementById('notification-list');
-                if (!data.notifications || data.notifications.length === 0) {
-                    list.innerHTML = '<div class="notification-empty">No notifications yet.</div>';
-                    return;
-                }
-                list.innerHTML = data.notifications.map((n, index) => `
-                    <div class="notification-item notification-item-animated ${n.is_read ? '' : 'unread'}"
-                         style="animation-delay: ${index * 70}ms"
-                         onclick="openNotification(${n.notification_id}, '${n.link || ''}')">
-                        <div class="notification-item-row">
-                            ${notificationIcon(n.type)}
-                            <div class="notification-item-body">
-                                <div class="notification-message">${escapeHtml(n.message)}</div>
-                                <div class="notification-time">${n.time_ago}</div>
-                            </div>
-                        </div>
-                    </div>
-                `).join('');
-            })
-            .catch(() => {
-                document.getElementById('notification-list').innerHTML = '<div class="notification-empty">Could not load notifications.</div>';
-            });
-    }
-
-    function openNotification(id, link) {
-        fetch('includes/notifications_api.php?action=mark_read&id=' + id)
-            .then(() => {
-                if (link) window.location.href = link;
-                else updateBellBadge();
-            });
-    }
-
-    function markAllNotificationsRead() {
-        fetch('includes/notifications_api.php?action=mark_all_read')
-            .then(() => {
-                loadNotifications();
-                updateBellBadge();
-            });
-    }
-
-    function updateBellBadge() {
-        fetch('includes/notifications_api.php?action=count')
-            .then(res => res.json())
-            .then(data => {
-                document.querySelectorAll('.bell-badge').forEach(b => b.remove());
-                if (data.count > 0) {
-                    document.querySelectorAll('.bell-btn').forEach(btn => {
-                        const badge = document.createElement('span');
-                        badge.className = 'bell-badge';
-                        badge.textContent = data.count > 9 ? '9+' : data.count;
-                        btn.appendChild(badge);
-                    });
-                }
-            });
-    }
-
-    // Minimal per-type icon (no colored border/background — just the icon
-    // itself in its type color) so a critical alert reads differently
-    // from a routine info notification at a glance, per type stored on
-    // notifications.type (see 006_add_notification_type.sql).
-    function notificationIcon(type) {
-        const icons = {
-            info: '<circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>',
-            success: '<circle cx="12" cy="12" r="10"></circle><polyline points="8 12 11 15 16 9"></polyline>',
-            warning: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>',
-            critical: '<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>',
-        };
-        const path = icons[type] || icons.info;
-        return `<span class="notification-icon notification-icon-${type || 'info'}">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>
-        </span>`;
-    }
-
-    function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
-    }
-
-    // Poll for new notifications every 30 seconds so the badge feels live
-    // without needing websockets — same interval doctor/admin sidebars use.
-    setInterval(updateBellBadge, 30000);
-</script>
+<!-- Red outline on empty / invalid fields in every form (2026-09-30). -->
+<script src="../assets/js/form-validate.js" defer></script>
+<!-- Phone / tablet layout fixes: wide tables scroll inside their card, no zoom-in on inputs (2026-10-18). -->
+<script src="../assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/responsive-fixes.js') ?>" defer></script>
