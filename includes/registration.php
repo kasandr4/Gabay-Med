@@ -21,6 +21,11 @@
 // its ID scans. A rejected sign-up's selfie is deleted with its ID scans (the
 // face of someone who never became a patient isn't kept), and an unverified
 // one's with its row.
+//
+// Privacy Notice + Terms of Use (2026-12-06, sql/terms_consent_2026-12-06.sql):
+// register.php saves when the box was ticked (terms_accepted_at); on approval
+// it is copied to users.terms_accepted_at - for a linked walk-in record too,
+// since the person agreed when they signed up online.
 
 require_once __DIR__ . '/mailer.php';
 require_once __DIR__ . '/profile_photos.php';
@@ -359,11 +364,11 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
                         address_street = COALESCE(address_street, ?), address_barangay = COALESCE(address_barangay, ?),
                         address_city = COALESCE(address_city, ?), address_province = COALESCE(address_province, ?),
                         address_region = COALESCE(address_region, ?), address_postal_code = COALESCE(address_postal_code, ?),
-                        address_psgc_code = COALESCE(address_psgc_code, ?), account_status = 'active'
+                        address_psgc_code = COALESCE(address_psgc_code, ?), terms_accepted_at = ?, account_status = 'active'
                  WHERE user_id = ? AND account_status = 'guest'"
             );
             $stmt->bind_param(
-                'sssssssssssssssi',
+                'ssssssssssssssssi',
                 $r['password_hash'],
                 $r['username'],
                 $r['middle_name'],
@@ -379,6 +384,7 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
                 $r['address_region'],
                 $r['address_postal_code'],
                 $r['address_psgc_code'],
+                $r['terms_accepted_at'],
                 $guestId
             );
             $stmt->execute();
@@ -390,11 +396,11 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
         } else {
             $stmt = $conn->prepare(
                 "INSERT INTO users (role, username, phone_number, password, email, first_name, middle_name, last_name, birthdate, philhealth_id, sex, address,
-                                    address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code, priority_type)
-                 VALUES ('patient', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular')"
+                                    address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code, terms_accepted_at, priority_type)
+                 VALUES ('patient', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular')"
             );
             $stmt->bind_param(
-                'ssssssssssssssssss',
+                'sssssssssssssssssss',
                 $r['username'],
                 $r['phone_number'],
                 $r['password_hash'],
@@ -412,7 +418,8 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
                 $r['address_province'],
                 $r['address_region'],
                 $r['address_postal_code'],
-                $r['address_psgc_code']
+                $r['address_psgc_code'],
+                $r['terms_accepted_at']
             );
             $stmt->execute();
             $userId = (int) $stmt->insert_id;

@@ -1,0 +1,323 @@
+/* assets/css/legal.css
+   Privacy Notice (privacy.php) and Terms of Use (terms.php), 2026-12-06.
+   Builds on the landing page's assets/css/style.css (header, nav, buttons,
+   colours, fonts); only the reading layout is here. */
+
+.lg-body {
+    background: var(--bg);
+}
+
+.lg-main {
+    padding: 40px 0 64px;
+}
+
+.lg-wrap {
+    max-width: 780px;
+}
+
+.lg-eyebrow {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--primary-dark);
+}
+
+.lg-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: clamp(32px, 6vw, 44px);
+    line-height: 1.1;
+    color: var(--ink);
+}
+
+.lg-updated {
+    margin: 10px 0 0;
+    font-size: 14px;
+    color: var(--ink-soft);
+}
+
+.lg-lead {
+    margin: 18px 0 0;
+    font-size: 17px;
+    line-height: 1.65;
+    color: var(--ink);
+}
+
+/* On this page */
+.lg-toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 24px 0 8px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--paper);
+}
+
+.lg-toc a {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--section);
+    color: var(--primary-dark);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.lg-toc a:hover {
+    background: var(--sage-pale);
+    text-decoration: underline;
+}
+
+/* Sections */
+.lg-section {
+    padding: 28px 0 4px;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 90px;
+}
+
+.lg-section:last-child {
+    border-bottom: 0;
+}
+
+.lg-section h2 {
+    margin: 0 0 12px;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 25px;
+    line-height: 1.25;
+    color: var(--ink);
+}
+
+.lg-section h3 {
+    margin: 20px 0 6px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.lg-section p,
+.lg-section li {
+    font-size: 16px;
+    line-height: 1.65;
+    color: var(--ink);
+}
+
+.lg-section p {
+    margin: 0 0 14px;
+}
+
+.lg-section ul {
+    margin: 0 0 16px;
+    padding-left: 22px;
+}
+
+.lg-section li+li {
+    margin-top: 6px;
+}
+
+.lg-section a,
+.lg-emergency a {
+    color: var(--primary-dark);
+    font-weight: 600;
+}
+
+.lg-callout {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--sage-pale);
+}
+
+.lg-emergency {
+    margin: 22px 0 0;
+    padding: 14px 16px;
+    border: 1px solid #f5c2c2;
+    border-left: 4px solid #c62828;
+    border-radius: 12px;
+    background: #fff5f5;
+    color: #7f1d1d;
+    font-size: 16px;
+    line-height: 1.55;
+}
+
+.lg-emergency a {
+    color: #b71c1c;
+}
+
+/* Name / email / phone lines */
+.lg-section ul.lg-facts {
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+    overflow: hidden;
+}
+
+.lg-section ul.lg-facts li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 0;
+    padding: 11px 16px;
+}
+
+.lg-section ul.lg-facts li+li {
+    border-top: 1px solid var(--line);
+}
+
+.lg-facts li>span:first-child {
+    flex: 0 0 12em;
+    color: var(--ink-soft);
+    font-size: 14.5px;
+}
+
+/* A fact the hospital still has to confirm */
+.lg-tbc {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: #fff3c4;
+    color: #7a5200;
+    font-weight: 600;
+    font-size: .95em;
+}
+
+.lg-see {
+    margin-top: 6px;
+}
+
+/* Outside services table */
+.lg-table-wrap {
+    margin: 4px 0 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+    overflow: hidden;
+}
+
+.lg-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+}
+
+.lg-table th,
+.lg-table td {
+    padding: 12px 14px;
+    text-align: left;
+    vertical-align: top;
+    line-height: 1.5;
+    color: var(--ink);
+}
+
+.lg-table th {
+    background: var(--section);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-soft);
+}
+
+.lg-table tbody tr+tr td {
+    border-top: 1px solid var(--line);
+}
+
+.lg-table td:first-child {
+    width: 24%;
+}
+
+.nav-links a[aria-current="page"] {
+    color: var(--primary-dark);
+    font-weight: 600;
+}
+
+/* Phone */
+@media (max-width: 640px) {
+    .lg-main {
+        padding: 26px 0 44px;
+    }
+
+    .lg-lead {
+        font-size: 16px;
+    }
+
+    .lg-toc {
+        padding: 12px;
+    }
+
+    .lg-section h2 {
+        font-size: 22px;
+    }
+
+    .lg-section p,
+    .lg-section li {
+        font-size: 15.5px;
+    }
+
+    .lg-facts li>span:first-child {
+        flex-basis: 100%;
+        font-size: 13px;
+    }
+
+    /* The table becomes one card per service. */
+    .lg-table thead {
+        display: none;
+    }
+
+    .lg-table,
+    .lg-table tbody,
+    .lg-table tr,
+    .lg-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .lg-table td:first-child {
+        width: 100%;
+        padding-bottom: 2px;
+        font-size: 16px;
+    }
+
+    .lg-table td {
+        padding: 4px 14px;
+    }
+
+    .lg-table td:last-child {
+        padding-bottom: 14px;
+    }
+
+    .lg-table td[data-label="For"]::before,
+    .lg-table td[data-label="Receives"]::before {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--ink-soft);
+    }
+
+    .lg-table td[data-label="For"]::before {
+        content: "What it is for";
+    }
+
+    .lg-table td[data-label="Receives"]::before {
+        content: "What it receives";
+    }
+
+    .lg-table tbody tr+tr td {
+        border-top: 0;
+    }
+
+    .lg-table tbody tr+tr {
+        border-top: 1px solid var(--line);
+    }
+
+    .lg-table tbody tr:first-child td:first-child {
+        padding-top: 12px;
+    }
+
+    .lg-table tbody tr+tr td:first-child {
+        padding-top: 12px;
+    }
+}

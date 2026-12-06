@@ -395,3 +395,11 @@
 @media (max-width: 720px) {
     .reg-photo-side { width: 100%; }
 }
+
+/* ---------- Privacy Notice + Terms of Use box (2026-12-06) ---------- */
+.reg-terms { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 10px; background: #f8fbfc; }
+.reg-terms .reg-consent { margin-top: 0; font-size: 14px; }
+.reg-terms .reg-consent a { color: var(--primary); font-weight: 600; text-decoration: underline; }
+.reg-terms.has-error { border-color: var(--error); background: #fff7f7; }
+.reg-terms-error { margin: 8px 0 0 26px; font-size: 13px; font-weight: 600; color: var(--error); }
+.reg-terms-error[hidden] { display: none; }

@@ -37,6 +37,7 @@ if ($status !== 'blocked') {
     <style>
         body {
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
             min-height: 100vh;
@@ -93,6 +94,9 @@ if ($status !== 'blocked') {
         <p class="blocked-contact">Please visit the front desk or call the clinic to reactivate your account.</p>
         <a href="../logout.php" class="btn btn-primary">Log Out</a>
     </div>
+    <?php // Privacy Notice / Terms of Use line (2026-12-06) - this page has no sidebar.
+    require_once __DIR__ . '/../includes/legal_links.php';
+    render_legal_links('../', 'light'); ?>
 </body>
 
 </html>

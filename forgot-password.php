@@ -252,6 +252,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <script src="assets/js/form-validate.js" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
+    <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->
+    <?php require_once __DIR__ . '/includes/public_footer.php'; render_public_footer(); ?>
 </body>
 
 </html>

@@ -53,6 +53,12 @@
 // photo - camera or file - is quality-checked in the browser (too small, too
 // dark, too bright, blurry) and again on the server before it is saved
 // (pp_store_upload in includes/profile_photos.php).
+//
+// PRIVACY NOTICE + TERMS OF USE (2026-12-06, sql/terms_consent_2026-12-06.sql):
+// a required box above the submit button links to privacy.php and terms.php
+// (new tab). Checked on the server (reg_error 'terms_consent'); the time is
+// saved as registration_requests.terms_accepted_at and copied to
+// users.terms_accepted_at on approval (reg_approve).
 
 // Needed for CSRF (added 2026-08-08, see below) - this page never called
 // it before since it's otherwise a no-login page with nothing else to
@@ -138,6 +144,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Profile photo (2026-12-05): from the camera button or the file button.
     $selfie_consent = !empty($_POST['selfie_consent']);
     $selfieFile = $_FILES['selfie'] ?? null;
+    // Privacy Notice + Terms of Use (2026-12-06, sql/terms_consent_2026-12-06.sql):
+    // required; the time it was ticked is saved as terms_accepted_at.
+    $terms_consent = !empty($_POST['terms_consent']);
     if (($selfieFile['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE && isset($_FILES['selfie_camera'])) {
         $selfieFile = $_FILES['selfie_camera'];
     }
@@ -275,6 +284,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$selfie_consent) {
         reg_error('selfie_consent', "Please agree that your photo is kept with your hospital record.");
     }
+    if (!$terms_consent) {
+        reg_error('terms_consent', "Please read and agree to the Privacy Notice and Terms of Use.");
+    }
 
     // Step 3: If no errors so far, check the database for an existing
     // record under this phone number. Two different outcomes here:
@@ -372,8 +384,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "INSERT INTO registration_requests
                 (first_name, middle_name, last_name, birthdate, sex, phone_number, email, philhealth_id, address,
                  address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code,
-                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, guest_user_id, requested_ip)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), ?, ?)"
+                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, terms_accepted_at, guest_user_id, requested_ip)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), NOW(), ?, ?)"
         );
         $stmt->bind_param(
             'sssssssssssssssssssssssssis',
@@ -737,6 +749,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </section>
 
         <div class="reg-actions">
+            <!-- Privacy Notice + Terms of Use (2026-12-06): required; checked on
+                 the server too (reg_error 'terms_consent'). The message is
+                 written here, under the box - form-validate.js only gives a
+                 checkbox a red outline. -->
+            <div class="reg-terms<?= isset($field_errors['terms_consent']) ? ' has-error' : '' ?>">
+                <label class="reg-consent" for="terms_consent">
+                    <input type="checkbox" id="terms_consent" name="terms_consent" value="1" <?= !empty($_POST['terms_consent']) ? 'checked' : '' ?> required<?= isset($field_errors['terms_consent']) ? ' aria-invalid="true" aria-describedby="terms_consent_error"' : '' ?>>
+                    <span>I have read and agree to the <a href="privacy.php" target="_blank" rel="noopener">Privacy Notice</a> and <a href="terms.php" target="_blank" rel="noopener">Terms of Use</a>.<span class="reg-req">*</span></span>
+                </label>
+                <?php if (isset($field_errors['terms_consent'])): ?>
+                    <p class="reg-terms-error" id="terms_consent_error" role="alert"><?= htmlspecialchars($field_errors['terms_consent']) ?></p>
+                <?php endif; ?>
+            </div>
             <button type="submit" class="btn-primary reg-submit">Continue &mdash; send code to my email</button>
             <p class="reg-note">Your account is created after your email is verified and the front desk has checked your ID.</p>
             <p class="reg-note"><span class="reg-req">*</span> Required</p>
@@ -1008,6 +1033,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     </script>
+    <script>
+        // Terms box: the server's message under it goes away once it is ticked.
+        (function () {
+            var box = document.getElementById('terms_consent');
+            var msg = document.getElementById('terms_consent_error');
+            if (!box || !msg) return;
+            box.addEventListener('change', function () {
+                msg.hidden = box.checked;
+                box.closest('.reg-terms').classList.toggle('has-error', !box.checked);
+            });
+        })();
+    </script>
+    <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->
+    <?php require_once __DIR__ . '/includes/public_footer.php'; render_public_footer(); ?>
 </body>
 
 </html>

@@ -465,61 +465,30 @@ $staffPortals = [
     </section>
   </main>
 
-  <footer>
-    <div class="wrap">
-      <div class="footer-grid">
-        <div class="footer-brand">
-          <span style="display: flex; align-items: center; gap: 10px">
-            <img src="logo-icon.png" alt="" style="height: 28px; width: 28px" />
-            <span class="logo-text">OMCDH</span>
-          </span>
-          <p>
-            Oriental Mindoro Central District Hospital's patient system,
-            connecting booking, laboratory, pharmacy and hospital stays in one
-            secure account.
-          </p>
-          <a class="emergency-pill" style="margin-top: 16px" href="tel:<?= h(hospital_tel($hospital['phone'])) ?>">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z" />
-            </svg>
-            Hospital: <?= h($hospital['phone']) ?>
-          </a>
-        </div>
-
-        <div class="footer-col">
-          <h5>Quick links</h5>
-          <a href="#how-it-works">How it works</a>
-          <a href="#laboratory">Laboratory tests</a>
-          <a href="#features">For patients</a>
-          <a href="patient/lookup-visit.php">Look up a visit</a>
-          <a href="register.php">Create account</a>
-        </div>
-
-        <div class="footer-col">
-          <h5>Departments</h5>
-          <?php foreach ($departments as $d): ?>
-            <a href="#services"><?= h($d['name']) ?></a>
-          <?php endforeach; ?>
-        </div>
-
-        <div class="footer-col" id="contact">
-          <h5>Contact</h5>
-          <p><?= h($hospital['address']) ?></p>
-          <p>Clinic hours: <?= h($hospital['hours']) ?></p>
-          <a href="tel:<?= h(hospital_tel($hospital['phone'])) ?>"><?= h($hospital['phone']) ?></a>
-          <a href="tel:<?= h(hospital_tel($hospital['mobile'])) ?>"><?= h($hospital['mobile']) ?></a>
-          <a href="mailto:<?= h($hospital['email']) ?>"><?= h($hospital['email']) ?></a>
-        </div>
-      </div>
-
-      <div class="footer-row">
-        <span>&copy; <?= date('Y') ?> Oriental Mindoro Central District Hospital. Built for better patient care.</span>
-        <div class="footer-links">
-          <a href="#contact">Contact</a>
-        </div>
-      </div>
-    </div>
-  </footer>
+  <?php
+  // Shared public footer (2026-12-06, includes/public_footer.php): hospital
+  // details from hospital_info(), Privacy Notice / Terms of Use, (c) year.
+  // The landing page adds its own two columns.
+  ob_start();
+  ?>
+  <div class="pf-col footer-col">
+    <h2 class="pf-h">Quick links</h2>
+    <a href="#how-it-works">How it works</a>
+    <a href="#laboratory">Laboratory tests</a>
+    <a href="#features">For patients</a>
+    <a href="patient/lookup-visit.php">Look up a visit</a>
+    <a href="register.php">Create account</a>
+  </div>
+  <div class="pf-col footer-col">
+    <h2 class="pf-h">Departments</h2>
+    <?php foreach ($departments as $d): ?>
+      <a href="#services"><?= h($d['name']) ?></a>
+    <?php endforeach; ?>
+  </div>
+  <?php
+  require_once __DIR__ . '/includes/public_footer.php';
+  render_public_footer(ob_get_clean());
+  ?>
 
   <script src="assets/js/page-transitions.js"></script>
   <script src="assets/js/script.js?v=<?= @filemtime(__DIR__ . '/assets/js/script.js') ?>" defer></script>

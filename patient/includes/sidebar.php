@@ -161,6 +161,9 @@ sidebar_collapse_head('patient'); ?>
             </svg>
             <span class="sidebar-logout-label">Log Out</span>
         </a>
+        <?php // Privacy Notice / Terms of Use line (2026-12-06).
+        require_once __DIR__ . '/../../includes/legal_links.php';
+        render_legal_links(); ?>
     </div>
 </aside>
 
