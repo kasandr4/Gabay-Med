@@ -1,445 +1,454 @@
-/* admin/reports.php — the cross-module Reports page that replaced
-   Hospital Reports / Inventory Reports. Screen layout + print rules.
-   Table/summary styling intentionally mirrors admin/report-print.php's
-   per-module report so a printed page of either looks like the same
-   family of document. */
+/* assets/css/admin-reports.css
+   Combined Reports page (admin/reports-combined.php), rebuilt 2026-12-06 from
+   docs/reports-draft.html. Builds on admin-list.css (grid filter bar,
+   .al-table, pills, pagination); only what this page adds is here.
+   The printout is a separate sheet (reports-combined-print.php), so there
+   are no print rules for the page itself beyond hiding it cleanly. */
 
-.reports-timeframe-form {
+/* ---------- Tabs ---------- */
+.cr-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.cr-tab {
+    padding: 12px 18px;
+    margin-bottom: -1px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+}
+
+.cr-tab:hover {
+    color: var(--teal-dark);
+}
+
+.cr-tab.is-on {
+    color: var(--teal-dark);
+    border-bottom-color: var(--teal);
+}
+
+/* ---------- Filter bar ---------- */
+.cr-form {
+    margin-bottom: 18px;
+}
+
+.cr-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+}
+
+.cr-grid-more {
+    margin-top: 14px;
+}
+
+/* Search-in chips (only while searching) */
+.cr-chips {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 20px;
+    gap: 6px;
+    margin-top: -4px;
+    font-size: 13px;
+    color: var(--text-secondary);
 }
 
-.reports-timeframe-form .tf-sep {
-    color: #6b7785;
+.cr-chip {
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: #f5f8f9;
+    color: var(--text-primary);
+    font-size: 13px;
+    text-decoration: none;
 }
 
-.reports-timeframe-form .tf-group[hidden] {
-    display: none;
+.cr-chip:hover {
+    border-color: var(--teal);
 }
 
-.reports-print-header,
-.reports-closing {
-    display: none;
+.cr-chip.is-on {
+    background: var(--teal);
+    border-color: var(--teal);
+    color: #fff;
 }
 
-/* Module picker (screen only - the whole form is hidden in print). */
-.reports-module-picker {
-    position: relative;
+/* Period: mode on its own row, then [Mon][Year] to [Mon][Year] on one row. */
+.cr-period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
 }
 
-.reports-module-picker summary {
-    cursor: pointer;
-    list-style: none;
-    user-select: none;
+.cr-period .cr-mode {
+    flex: 1 1 100%;
 }
 
-.reports-module-picker summary::-webkit-details-marker {
-    display: none;
-}
-
-.module-picker-panel {
-    position: absolute;
-    z-index: 20;
-    top: calc(100% + 6px);
-    left: 0;
-    min-width: 260px;
-    padding: 12px 14px;
-    background: #fff;
-    border: 1px solid #e7eaee;
-    border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(16, 24, 40, .12);
-}
-
-.module-picker-panel fieldset {
-    border: none;
-    margin: 0 0 8px;
-    padding: 0;
-}
-
-.module-picker-panel legend {
-    padding: 0;
-    margin-bottom: 4px;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .04em;
-    color: #6b7785;
-}
-
-.module-picker-panel label {
+.cr-line {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+}
+
+.cr-line[hidden],
+.cr-period select[hidden] {
+    display: none;
+}
+
+.cr-line .filter-select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+.cr-line .cr-y {
+    flex: 0 0 6.6em;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+/* Year modes: no month picker, so the year takes the line. */
+.cr-line .cr-m[hidden]+.cr-y {
+    flex: 1 1 0;
+}
+
+.cr-to {
+    flex: none;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+/* "More filters" */
+.cr-more {
+    margin-top: -2px;
+}
+
+.cr-more>summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 4px 0;
-    font-size: 13.5px;
+    list-style: none;
     cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--teal-dark);
 }
 
-.module-picker-actions {
+.cr-more>summary::-webkit-details-marker {
+    display: none;
+}
+
+.cr-more>summary::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 2px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+
+.cr-more[open]>summary::after {
+    margin-top: 3px;
+    transform: rotate(-135deg);
+}
+
+.cr-more .cr-more-close,
+.cr-more[open] .cr-more-open {
+    display: none;
+}
+
+.cr-more[open] .cr-more-close {
+    display: inline;
+}
+
+.cr-more>summary em {
+    font-style: normal;
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--teal-light);
+}
+
+/* ---------- Results ---------- */
+.cr-head {
     display: flex;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid #e7eaee;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
 }
 
-.reports-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 14px;
-    margin: 12px 0 18px;
-}
-
-.reports-summary table {
-    width: 100%;
-    border-collapse: collapse;
+.cr-title {
     margin: 0;
+    font-size: 20px;
+    letter-spacing: -.01em;
+    line-height: 1.3;
 }
 
-.reports-summary th,
-.reports-summary td,
-.reports-records-table th,
-.reports-records-table td {
-    border: 1px solid #d5dbe1;
-    padding: 6px 8px;
-    text-align: left;
+.cr-count {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+}
+
+.cr-table tbody tr {
+    cursor: default;
+}
+
+.cr-table tbody td {
     vertical-align: top;
+    padding: 12px 10px;
+}
+
+.cr-table thead th {
+    padding: 10px;
+    white-space: nowrap;
+}
+
+.cr-table td small {
+    display: block;
+    margin-top: 1px;
     font-size: 12.5px;
+    color: var(--text-secondary);
 }
 
-.reports-summary th,
-.reports-records-table th {
-    background: #f1f4f6;
-    font-weight: 700;
+.cr-item {
+    display: block;
 }
 
-.reports-summary td.num,
-.reports-summary th.num,
-.reports-records-table td.num,
-.reports-records-table th.num {
-    text-align: right;
+.cr-item+.cr-item {
+    margin-top: 4px;
 }
 
-.reports-summary tfoot td {
-    font-weight: 700;
-    background: #f8fafb;
+.cr-nowrap {
+    white-space: nowrap;
 }
 
-.module-section {
-    background: #fff;
-    border: 1px solid #e7eaee;
-    border-radius: 12px;
-    padding: 20px 22px;
-    margin-bottom: 22px;
+.cr-num {
+    text-align: right !important;
+    white-space: nowrap;
 }
 
-.module-section-group {
-    margin: 28px 0 6px;
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: .04em;
-    color: #6b7785;
+.cr-dim {
+    color: var(--text-muted);
 }
 
-.module-section h2 {
-    margin: 0 0 4px;
-    font-size: 17px;
+.cr-expired,
+.cr-expired small {
+    color: var(--red) !important;
 }
 
-.module-section .module-count {
-    color: #6b7785;
-    font-weight: 600;
-    font-size: 13px;
-    margin: 0 0 14px;
+.cr-table mark {
+    background: #ffe58a;
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 2px;
 }
 
-.reports-records-table-wrap {
-    overflow-x: auto;
+.cr-table .al-row-action {
+    vertical-align: middle;
 }
 
-.reports-records-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.reports-truncated-note {
-    margin: 8px 0 0;
-    padding: 8px 10px;
-    background: #fef3e0;
-    border-radius: 6px;
-    font-size: 12.5px;
-}
-
-.reports-empty {
-    padding: 14px;
+.cr-empty {
+    margin: 0;
+    padding: 30px 8px;
     text-align: center;
-    color: #6b7785;
-    border: 1px dashed #d5dbe1;
-    border-radius: 8px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border);
+}
+
+.cr-note {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+}
+
+/* ---------- Tablet / phone ---------- */
+@media (max-width: 1100px) {
+    .cr-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cr-grid-more {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+
+    /* admin-list.css stacks .al-table rows into label / value blocks here. */
+    .cr-table tbody td {
+        padding: 6px 4px;
+    }
+
+    .cr-table tbody td>div {
+        text-align: right;
+        min-width: 0;
+    }
+
+    .cr-table tbody td::before {
+        flex: none;
+        width: 8.5em;
+    }
+
+    .cr-grid-more {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cr-head .al-report-actions {
+        width: 100%;
+    }
+
+    .cr-head .al-report-actions .btn {
+        flex: 1;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 560px) {
+
+    .cr-grid,
+    .cr-grid-more {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cr-tabs {
+        margin-bottom: 14px;
+    }
+
+    .cr-tab {
+        flex: 1;
+        text-align: center;
+    }
+
+    .cr-title {
+        font-size: 17px;
+    }
+
+    .cr-line {
+        flex-basis: 100%;
+    }
 }
 
 @media print {
 
-    .sidebar,
-    .sidebar-overlay,
-    .notification-panel,
-    .notification-overlay,
-    .mobile-topbar,
-    .page-header,
-    .reports-timeframe-form,
-    .page-footer,
-    .reports-view-more,
-    .reports-summary {
+    .cr-form,
+    .cr-tabs,
+    .al-report-actions,
+    .al-pagination,
+    .al-row-action {
         display: none !important;
     }
+}
 
-    /* ---- Print layout reset (2026-09-24 fix) -------------------------------
-       Chrome/Edge evaluate @media (max-width) using a PORTRAIT page width even
-       when @page says "A4 landscape", so the phone-layout rules in
-       doctor-dashboard.css (max-width: 768px) were leaking into the printout:
-       .main-content got padding-top: 84px + 16px side padding (the wasted
-       band above the letterhead and the content sitting narrower than the
-       footer), and the app shell stayed a min-height:100vh flex box.
-       Print must not depend on the screen breakpoints, so the shell is
-       flattened here with !important. */
-    html,
-    body {
-        background: #fff !important;
-        height: auto !important;
-        overflow: visible !important;
-    }
+/* ---------- Fixes after the width checks ---------- */
+.cr-table .status-pill {
+    white-space: nowrap;
+}
 
-    .app-shell {
-        display: block !important;
-        min-height: 0 !important;
-    }
+/* A from/to line never squeezes below a readable "Sep 2026": it drops to its own row instead. */
+.cr-line {
+    min-width: 12.5em;
+}
 
-    .main-content {
-        display: block !important;
-        width: auto !important;
-        max-width: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
-
-    /* ---- Letterhead (2026-09-24): same treatment as admin/report-print.php
-       (Patient/Doctor/Appointment/Laboratory records etc.) so every printed
-       report in the admin portal shares one letterhead + footer style. Colors
-       are the exact seal-green/red/gold hexes report-print.php uses, scoped
-       to this block via custom properties rather than global vars so there's
-       no risk of colliding with other pages' CSS variables. */
-    .reports-print-header {
-        display: block;
-        --ink: #1a1f24;
-        --ink-soft: #3d4650;
-        --seal-green: #1d5c34;
-        --seal-red: #b8322a;
-        --seal-gold: #d8a928;
-        --strip: #f3f6f2;
-        color: var(--ink);
-        margin: 0 0 18px;
-    }
-
-    .reports-print-header .lh {
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        padding: 0 0 18px;
-    }
-
-    .reports-print-header .lh-seal {
-        width: 76px;
-        height: 76px;
-        object-fit: contain;
-        flex: none;
-    }
-
-    .reports-print-header .lh-text {
-        flex: 1 1 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-    }
-
-    .reports-print-header .lh-gov,
-    .reports-print-header .lh-contact {
-        font-size: 12px;
-        color: var(--ink-soft);
-    }
-
-    .reports-print-header .lh-name {
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 23px;
-        font-weight: 700;
-        color: var(--seal-green);
-        margin: 0;
-    }
-
-    .reports-print-header .stripes span {
-        display: block;
-        height: 3px;
-    }
-
-    .reports-print-header .stripes .s-green {
-        background: var(--seal-green);
-    }
-
-    .reports-print-header .stripes .s-red {
-        background: var(--seal-red);
-    }
-
-    .reports-print-header .stripes .s-gold {
-        background: var(--seal-gold);
-    }
-
-    .reports-print-header .title-strip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 6px 24px;
-        padding: 14px 0;
-        background: var(--strip);
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-
-    .reports-print-header .title-strip h1 {
-        margin: 0;
-        font-family: Georgia, "Times New Roman", serif;
-        font-size: 20px;
-    }
-
-    .reports-print-header .title-strip .facts {
-        font-size: 13px;
-        color: var(--ink-soft);
-    }
-
-    .reports-print-header .title-strip .facts strong {
-        color: var(--ink);
-    }
-
-    /* ---- Closing line (2026-12-03): prepared by + generated, once, at the
-       end of the report. Plain hexes (the custom properties above are scoped
-       to the letterhead). */
-    .reports-closing {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        flex-wrap: wrap;
-        gap: 6px 24px;
-        margin-top: 22px;
-        padding-top: 10px;
-        border-top: 1px solid #c5cfc6;
-        font-size: 12px;
-        color: #3d4650;
-        break-inside: avoid;
-        page-break-inside: avoid;
-    }
-
-    .reports-closing strong {
-        color: #1a1f24;
-    }
-
-    /* ---- Records tables (2026-09-24) ----------------------------------------
-       Print shows the full row-by-row record list of every module and
-       nothing else - the indicator/breakdown tables (.reports-summary,
-       hidden above) stay on screen only. Sections flow straight into each
-       other (no forced page breaks, no card padding); only a single row is
-       kept from splitting, and a heading is kept with its table so it can't
-       be stranded at the bottom of a page. The table is styled like
-       admin/report-print.php (seal-green header, zebra rows) and compacted
-       so far more rows fit on each page. */
-    .module-section-group {
-        margin: 14px 0 4px;
-        font-size: 11px;
-        color: #5b6470;
-        break-after: avoid;
-        page-break-after: avoid;
-    }
-
-    .module-section {
-        background: none;
-        border: none;
-        border-radius: 0;
-        box-shadow: none;
-        padding: 0;
-        margin: 0 0 16px;
-    }
-
-    .module-section h2 {
-        margin: 0 0 1px;
-        font-size: 14px;
-        break-after: avoid;
-        page-break-after: avoid;
-    }
-
-    .module-section .module-count {
-        margin: 0 0 6px;
-        font-size: 11px;
-        break-after: avoid;
-        page-break-after: avoid;
-    }
-
-    .reports-records-table-wrap {
-        overflow: visible;
-    }
-
-    .reports-records-table {
-        width: 100%;
-        border-collapse: collapse;
-    }
-
-    .reports-records-table th,
-    .reports-records-table td {
-        border: 1px solid #c5cfc6;
-        padding: 3px 7px;
-        font-size: 10.5px;
-        line-height: 1.3;
-    }
-
-    .reports-records-table th {
-        background: #1d5c34;
-        color: #fff;
-    }
-
-    .reports-records-table tbody tr:nth-child(even) td {
-        background: #f6f8f5;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-
-    .reports-records-table thead {
-        display: table-header-group;
-    }
-
-    .reports-records-table tr {
-        break-inside: avoid;
-        page-break-inside: avoid;
-    }
-
-    .reports-records-table th {
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-
-    .reports-truncated-note,
-    .reports-empty {
-        margin: 6px 0 0;
-        font-size: 11px;
+@media (max-width: 1100px) {
+    .cr-cell-period {
+        grid-column: 1 / -1;
     }
 }
-/* Phones (2026-10-18): the Modules list opens under the button, full width,
-   instead of hanging off the right edge of the screen. */
-@media (max-width: 600px) {
-    .module-picker-panel {
-        position: static;
+
+/* Laptop: names and symptoms get room instead of wrapping word by word. */
+@media (min-width: 769px) {
+    .cr-table td[data-label="Patient"] {
+        min-width: 150px;
+    }
+
+    .cr-table td[data-label="Symptoms"],
+    .cr-table td[data-label="Medicine"] {
+        min-width: 170px;
+    }
+
+    .cr-table td[data-label="Barangay"] {
+        min-width: 110px;
+    }
+}
+
+/* Laptop fit: the whole Records table (incl. Status + View) within ~1100px. */
+@media (min-width: 769px) {
+    .cr-table tbody td,
+    .cr-table thead th {
+        padding-left: 7px;
+        padding-right: 7px;
+    }
+
+    .cr-table td[data-label="Patient"] {
+        min-width: 125px;
+    }
+
+    .cr-table td[data-label="Symptoms"] {
+        min-width: 135px;
+    }
+
+    .cr-table td[data-label="Barangay"] {
         min-width: 0;
-        width: 100%;
-        margin-top: 6px;
-        box-sizing: border-box;
+        max-width: 120px;
+    }
+}
+
+@media (min-width: 769px) {
+    .cr-table {
+        font-size: 13.5px;
+    }
+
+    .cr-table td small {
+        font-size: 12px;
+    }
+
+    .cr-table td[data-label="Symptoms"] {
+        min-width: 120px;
+    }
+
+    .cr-table .btn-view-consult {
+        padding: 6px 12px;
+    }
+}
+
+/* Headings may wrap ("Medicines · / Lab") so short columns stay narrow. */
+@media (min-width: 769px) {
+    .cr-table thead th {
+        white-space: normal;
+        vertical-align: bottom;
+    }
+
+    .cr-table thead th.cr-num {
+        white-space: normal;
+    }
+}
+
+/* Confinement rows (2026-12-06): small grey tag under the date. */
+.cr-tag {
+    display: block;
+    width: fit-content;
+    margin-top: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #eef1f4;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+@media (max-width: 768px) {
+    .cr-tag {
+        margin-left: auto;
     }
 }

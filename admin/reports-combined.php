@@ -1,149 +1,137 @@
 <?php
 // admin/reports-combined.php
-// (2026-12-04: this is the former admin/reports.php, kept as the "Combined
-// report" - every module in ONE printable report. admin/reports.php is now the
-// tabbed Reports page, one tab per record type.)
-// "Reports" — Admin Portal. Replaces the old hospital-reports.php hub and
-// inventory-reports.php (both removed): those were hand-built, partly
-// fabricated dashboards. This page is built entirely from the same shared
-// records engine (includes/admin_list.php) every Records/Inventory module
-// list page already uses, so every number here is guaranteed to match
-// what you'd see if you opened that module's own page for the same period.
+// Combined Reports - Admin Portal (rebuilt 2026-12-06 from the approved draft
+// docs/reports-draft.html; replaces the module picker + stat cards version).
 //
-// One time frame (Years or Months, chosen above) is applied across every
-// selected module (all of them by default; tick just the ones you want in
-// the Modules picker) in Records (Patients, Doctors, Appointments, Laboratory) and
-// Inventory (Medicine Stock, Stock Batches, Stock Issued, Restock
-// Requests). Each module section shows its own indicator cards and
-// breakdown tables (from that module's own 'metrics'/'summary_groups'
-// definitions) plus the full row-by-row record list for the period.
-// On screen you see all of that; the printed / exported PDF is records-only
-// (summary tables hidden, compact row-by-row tables) - see the @media print
-// block in assets/css/admin-reports.css.
+// Two tabs (?tab=records|inventory, default records). Each tab is ONE filter
+// bar over ONE table, with its own Generate Report / Export PDF:
+//   Records   - every visit (appointment) AND every confinement in the
+//               period, mixed, newest first (confinement rows carry a grey
+//               "Confinement" tag; 2026-12-06):
+//               patient, age at the visit, barangay, doctor, symptoms,
+//               diagnoses, medicines + lab tests, status, View (the patient's
+//               floating details panel). Search covers names, symptoms,
+//               diagnoses (incl. their Filipino search terms: ubo, lagnat,
+//               sipon), medicines and lab tests.
+//   Inventory - every medicine: received / issued in the period, stock left
+//               today, nearest expiry, funding, stock status.
+// Period (both tabs): Year · Month · Month range · Year range · All dates;
+// titles read "... as of 2026" / "as of November 2025 – February 2026".
+//
+// Queries and titles live in includes/combined_report.php, shared with the
+// print sheet (reports-combined-print.php), so the printout is exactly the
+// table on screen. Filter state is in the URL; selects apply on change,
+// search and age apply on Enter / Apply (assets/js/admin-reports.js).
 
 require_once '../includes/auth_guard.php';
 require_role('admin');
 require_once '../config/db.php';
 require_once '../includes/admin_list_ui.php';
+require_once '../includes/combined_report.php';
 
-$today = date('F j, Y');
 $current_page = 'reports';
+$today = date('F j, Y');
+$tab = ($_GET['tab'] ?? 'records') === 'inventory' ? 'inventory' : 'records';
 
-// ------------------------------------------------------------------
-// Time frame: Years or Months, GET-driven. Reuses the same 'years' and
-// 'month_range' modes the per-module date-range picker already supports,
-// just surfaced here as a single top-of-page choice instead of buried in
-// each module's own filter bar.
-// ------------------------------------------------------------------
-$thisYear = (int) date('Y');
-$thisMonth = date('Y-m');
-$tfMode = (($_GET['tf'] ?? 'years') === 'months') ? 'months' : 'years';
-
-if ($tfMode === 'months') {
-    $rangeGet = [
-        'range'      => 'month_range',
-        'from_month' => $_GET['from_month'] ?? $thisMonth,
-        'to_month'   => $_GET['to_month'] ?? $thisMonth,
-    ];
+if ($tab === 'records') {
+    $s = cr_records_state($conn, $_GET);
+    $count = cr_records_count($conn, $s);
+    $total = $count['visits'] + $count['confinements'];   // rows in the table
+    $title = cr_records_title($s);
+    $countLine = cr_records_count_line($s, $count);
+    $params = cr_records_params($s);
 } else {
-    $rangeGet = [
-        'range'     => 'years',
-        'from_year' => $_GET['from_year'] ?? (string) $thisYear,
-        'to_year'   => $_GET['to_year'] ?? (string) $thisYear,
-    ];
+    $s = cr_inventory_state($_GET);
+    $total = cr_inventory_count($conn, $s);
+    $title = cr_inventory_title($s);
+    $countLine = number_format($total) . ' medicine' . ($total === 1 ? '' : 's');
+    $params = cr_inventory_params($s);
 }
-$range = al_date_range($rangeGet);
-
-// ------------------------------------------------------------------
-// Every module this report covers, grouped the same way the sidebar
-// groups them (Records / Inventory), in registry order.
-// ------------------------------------------------------------------
-$reportGroups = [
-    'Records'   => ['patients', 'doctors', 'appointments', 'laboratory'],
-    'Inventory' => ['inventory', 'stock-batches', 'stock-issued', 'restock-requests'],
-];
-
-$generatedAt = date('F j, Y g:i A');
-$generatedBy = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? '')) ?: 'Administrator';
-
-// ------------------------------------------------------------------
-// Module selection (2026-09-24): ?m[]=appointments&m[]=stock-batches
-// limits the on-screen report AND the printed/exported PDF to just those
-// modules. No m[] (first visit) = every module. Unknown keys are ignored,
-// and an empty/invalid selection falls back to "all" so the page is never
-// blank.
-// ------------------------------------------------------------------
-$allModuleKeys = array_merge(...array_values($reportGroups));
-$selectedKeys = array_values(array_intersect($allModuleKeys, array_map('strval', (array) ($_GET['m'] ?? []))));
-if (!$selectedKeys) {
-    $selectedKeys = $allModuleKeys;
+$pages = max(1, (int) ceil($total / CR_PER_PAGE));
+$s['page'] = min($s['page'], $pages);
+$offset = ($s['page'] - 1) * CR_PER_PAGE;
+$rows = $tab === 'records'
+    ? cr_records_rows($conn, $s, CR_PER_PAGE, $offset)
+    : cr_inventory_rows($conn, $s, CR_PER_PAGE, $offset);
+if ($tab === 'inventory') {
+    $countLine .= ' · ' . number_format(cr_inventory_issued_total($conn, $s)) . ' PCS issued in the period';
 }
-$isSubset = count($selectedKeys) < count($allModuleKeys);
+$words = $s['words'];
+$p = $s['period'];
+$printUrl = cr_url('reports-combined-print.php', $params);
+// Tabs keep the chosen period.
+$tabLink = fn(string $t) => cr_url('reports-combined.php', ['tab' => $t] + $p['params']);
 
-$sections = [];
-foreach ($reportGroups as $groupLabel => $keys) {
-    foreach ($keys as $key) {
-        if (!in_array($key, $selectedKeys, true)) continue;
-        $module = al_load_module($key);
-        if (!$module) continue; // module not installed yet - skip rather than fatal
-        $state = ['q' => '', 'filters' => [], 'range' => $range, 'sort' => '', 'page' => 1];
-        $total = al_count($conn, $module, $state);
-        $sections[] = [
-            'group'     => $groupLabel,
-            'module'    => $module,
-            'total'     => $total,
-            'metrics'   => al_period_metrics($conn, $module, $state),
-            'groups'    => al_summary_groups($conn, $module, $state),
-            'rows'      => $rows = al_rows($conn, $module, $state, AL_REPORT_MAX, 0),
-            'truncated' => $total > count($rows),
-        ];
-    }
-}
-
-$grandTotal = array_sum(array_column($sections, 'total'));
-$yearOptions = range($thisYear, $thisYear - 10);
-
-// ---- Print letterhead / footer details (2026-09-24) ----------------------
-// Same letterhead + footer treatment as admin/report-print.php (Patient,
-// Doctor, Appointment, Laboratory, Inventory reports), so a printed Reports
-// page belongs to the same document family instead of looking unbranded.
-$reportHospital = [
-    'name'  => 'Oriental Mindoro Central District Hospital',
-    'short' => 'OMCDH',
-];
-// Module titles for the picker checkboxes (same registry titles the
-// sections use), and a descriptive print title when only some modules are
-// selected - "List of All Appointments and Stock Batches" - matching the
-// "List of ..." titles of admin/report-print.php.
-$moduleTitles = [];
-foreach ($allModuleKeys as $k) {
-    $m = al_load_module($k);
-    if ($m) $moduleTitles[$k] = $m['title'];
-}
-$selectedTitles = array_values(array_filter(array_map(fn($k) => $moduleTitles[$k] ?? null, $selectedKeys)));
-if (!$isSubset || !$selectedTitles) {
-    $printTitle = 'Reports';
-} elseif (count($selectedTitles) > 3) {
-    $printTitle = 'Reports (' . count($selectedTitles) . ' modules)';
-} else {
-    $last = array_pop($selectedTitles);
-    $printTitle = 'List of All ' . ($selectedTitles ? implode(', ', $selectedTitles) . ' and ' : '') . $last;
-    $selectedTitles[] = $last;
-}
-// Heading on the sheet (2026-12-05): "List of All Patients as of September 2026";
-// with no period picked, "as of" today's date. No "Period / Total records"
-// line or footer notes any more.
-$printTitle .= ' as of ' . ($range['mode'] === 'all' ? date('F j, Y') : preg_replace('/^Year /', '', $range['label'])); // "as of 2026"
-$displayTitle = $printTitle;
-
-/** A PHP string as a CSS @page margin-box content string (see
- *  admin/report-print.php's rp_css_str(), duplicated here since this
- *  page's @page rule needs to live inline for the same reason - the
- *  footer/running-header text is generated per request). */
-function reports_css_str(string $s): string
+/** Period cell: mode select, then [month][year] "to" [month][year] on one row. */
+function cr_render_period(array $p): string
 {
-    $s = str_replace(['\\', '"', "\n", "\r", '<'], ['\\\\', '\\"', ' ', ' ', '\\3C '], $s);
-    return '"' . $s . '"';
+    $modes = ['year' => 'Year', 'month' => 'Month', 'mrange' => 'Month range (custom)', 'yrange' => 'Year range (custom)', 'all' => 'All dates'];
+    $years = cr_years([$p['y1'], $p['y2']]);
+    $mSel = function (string $name, int $sel, string $label): string {
+        $h = '<select class="filter-select cr-m" name="' . $name . '" aria-label="' . $label . '" data-cr-auto>';
+        foreach (CR_MONTHS as $i => $m) {
+            $h .= '<option value="' . ($i + 1) . '"' . ($i + 1 === $sel ? ' selected' : '') . '>' . substr($m, 0, 3) . '</option>';
+        }
+        return $h . '</select>';
+    };
+    $ySel = function (string $name, int $sel, string $label) use ($years): string {
+        $h = '<select class="filter-select cr-y" name="' . $name . '" aria-label="' . $label . '" data-cr-auto>';
+        foreach ($years as $y) {
+            $h .= '<option value="' . $y . '"' . ($y === $sel ? ' selected' : '') . '>' . $y . '</option>';
+        }
+        return $h . '</select>';
+    };
+    $h = '<div class="cr-period" data-cr-period>';
+    $h .= '<select class="filter-select cr-mode" name="period" id="crPeriod" data-cr-auto>';
+    foreach ($modes as $k => $l) {
+        $h .= '<option value="' . $k . '"' . ($p['mode'] === $k ? ' selected' : '') . '>' . $l . '</option>';
+    }
+    $h .= '</select>';
+    $h .= '<div class="cr-line" data-cr-line="1">' . $mSel('m1', $p['m1'], 'From month') . $ySel('y1', $p['y1'], 'Year') . '</div>';
+    $h .= '<div class="cr-line" data-cr-line="2"><span class="cr-to">to</span>' . $mSel('m2', $p['m2'], 'To month') . $ySel('y2', $p['y2'], 'To year') . '</div>';
+    return $h . '</div>';
+}
+
+/** Status select: visit statuses, then Confined / Discharged (confinement rows only), in two groups. */
+function cr_status_select(?string $sel): string
+{
+    $h = '<select class="filter-select" name="st" id="crSt" data-cr-auto><option value="">Any status</option>';
+    foreach (['Visits' => CR_STATUS_LABELS, 'Confinements' => CR_CONF_STATUS_LABELS] as $group => $opts) {
+        $h .= '<optgroup label="' . $group . '">';
+        foreach ($opts as $v => $l) {
+            $h .= '<option value="' . al_h($v) . '"' . ((string) $v === (string) $sel ? ' selected' : '') . '>' . al_h($l) . '</option>';
+        }
+        $h .= '</optgroup>';
+    }
+    return $h . '</select>';
+}
+
+/** <select> for a filter. */
+function cr_select(string $name, string $id, array $opts, ?string $sel, string $allLabel): string
+{
+    // Nothing to choose (e.g. no visit has a recorded barangay yet): shown, but disabled.
+    $h = '<select class="filter-select" name="' . $name . '" id="' . $id . '" data-cr-auto' . ($opts ? '' : ' disabled title="None recorded yet"') . '><option value="">' . al_h($allLabel) . '</option>';
+    foreach ($opts as $v => $l) {
+        $h .= '<option value="' . al_h($v) . '"' . ((string) $v === (string) $sel ? ' selected' : '') . '>' . al_h($l) . '</option>';
+    }
+    return $h . '</select>';
+}
+
+function cr_pagination(array $params, int $cur, int $pages): string
+{
+    if ($pages <= 1) return '';
+    $link = fn(int $pg, string $label) => '<a class="al-page" href="' . al_h(cr_url('reports-combined.php', $params + ($pg > 1 ? ['page' => $pg] : []))) . '">' . $label . '</a>';
+    $h = '<nav class="al-pagination" aria-label="Pages">';
+    $h .= $cur > 1 ? $link($cur - 1, '‹ Prev') : '<span class="al-page al-page-disabled">‹ Prev</span>';
+    $start = max(1, $cur - 2);
+    $end = min($pages, $cur + 2);
+    if ($start > 1) $h .= $link(1, '1') . ($start > 2 ? '<span class="al-page-gap">…</span>' : '');
+    for ($i = $start; $i <= $end; $i++) {
+        $h .= $i === $cur ? '<span class="al-page al-page-current" aria-current="page">' . $i . '</span>' : $link($i, (string) $i);
+    }
+    if ($end < $pages) $h .= ($end < $pages - 1 ? '<span class="al-page-gap">…</span>' : '') . $link($pages, (string) $pages);
+    $h .= $cur < $pages ? $link($cur + 1, 'Next ›') : '<span class="al-page al-page-disabled">Next ›</span>';
+    return $h . '</nav>';
 }
 ?>
 <!DOCTYPE html>
@@ -156,54 +144,7 @@ function reports_css_str(string $s): string
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-list.css">
-    <link rel="stylesheet" href="../assets/css/admin-reports.css">
-    <style>
-        /* Same @page margin-box footer + running header as
-           admin/report-print.php's letterhead reports, but defined inline
-           here (rather than in admin-reports.css) since the content
-           strings are generated per request.
-           IMPORTANT (2026-09-24 fix): @page must stay top-level, NOT
-           nested inside @media print - nesting it stopped Chrome's print
-           preview from picking up "size: A4 landscape" at all (it fell
-           back to Portrait), which is what pushed whole module sections
-           onto page 2 and left page 1 blank below the letterhead. */
-        @page {
-            size: A4 landscape;
-            margin: 14mm 12mm 16mm;
-
-            @top-left {
-                content: <?php echo reports_css_str($reportHospital['short'] . ' · ' . $printTitle); ?>;
-                font: 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #3d4650;
-                vertical-align: bottom;
-                padding-bottom: 2mm;
-            }
-
-
-
-            @bottom-center {
-                content: "Page " counter(page) " of " counter(pages);
-                font: bold 8.5pt "Segoe UI", Tahoma, sans-serif;
-                color: #1a1f24;
-                vertical-align: top;
-                padding-top: 2mm;
-                border-top: 1px solid #1d5c34;
-            }
-
-        }
-
-        /* Page 1 has the full letterhead, so no running header there
-           (same as admin/report-print.php's @page :first). */
-        @page :first {
-            @top-left {
-                content: none;
-            }
-
-            @top-right {
-                content: none;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="../assets/css/admin-reports.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/admin-reports.css'); ?>">
 </head>
 
 <body>
@@ -217,190 +158,194 @@ function reports_css_str(string $s): string
             <header class="page-header">
                 <div>
                     <h1>Reports</h1>
-                    <p class="page-subtitle">Every Records and Inventory module, in one report, for the time frame you choose.</p>
+                    <p class="page-subtitle">The whole hospital for the period you choose. Search and filter, then generate or export.</p>
                 </div>
                 <div class="header-actions">
                     <span class="header-date"><?php echo al_h($today); ?></span>
-                    <a class="btn btn-secondary" href="reports.php">&larr; Reports</a>
-                    <button type="button" class="btn btn-primary" onclick="window.print()"><?php echo al_icon('download', 16); ?> Print / Export PDF</button>
+                    <a class="btn btn-secondary" href="reports.php">&larr; Reports by record type</a>
                 </div>
             </header>
 
-            <form class="al-toolbar reports-timeframe-form" method="GET" action="reports-combined.php">
-                <select class="filter-select" name="tf" id="tfMode" onchange="this.form.submit()">
-                    <option value="years" <?php echo $tfMode === 'years' ? 'selected' : ''; ?>>Years</option>
-                    <option value="months" <?php echo $tfMode === 'months' ? 'selected' : ''; ?>>Months</option>
-                </select>
+            <nav class="cr-tabs" aria-label="Report">
+                <a class="cr-tab<?php echo $tab === 'records' ? ' is-on' : ''; ?>" href="<?php echo al_h($tabLink('records')); ?>" <?php echo $tab === 'records' ? 'aria-current="page"' : ''; ?>>Records</a>
+                <a class="cr-tab<?php echo $tab === 'inventory' ? ' is-on' : ''; ?>" href="<?php echo al_h($tabLink('inventory')); ?>" <?php echo $tab === 'inventory' ? 'aria-current="page"' : ''; ?>>Inventory</a>
+            </nav>
 
-                <span class="tf-group" id="tfYears" <?php echo $tfMode !== 'years' ? 'hidden' : ''; ?>>
-                    <select class="filter-select" name="from_year">
-                        <?php $fy = $range['params']['from_year'] ?? (string) $thisYear; ?>
-                        <?php foreach ($yearOptions as $y): ?>
-                            <option value="<?php echo $y; ?>" <?php echo ((string) $y === (string) $fy) ? 'selected' : ''; ?>><?php echo $y; ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <span class="tf-sep">to</span>
-                    <select class="filter-select" name="to_year">
-                        <?php $ty = $range['params']['to_year'] ?? (string) $thisYear; ?>
-                        <?php foreach ($yearOptions as $y): ?>
-                            <option value="<?php echo $y; ?>" <?php echo ((string) $y === (string) $ty) ? 'selected' : ''; ?>><?php echo $y; ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </span>
-
-                <span class="tf-group" id="tfMonths" <?php echo $tfMode !== 'months' ? 'hidden' : ''; ?>>
-                    <?php echo al_month_picker('from_month', (string) ($range['params']['from_month'] ?? $thisMonth), 'From month'); ?>
-                    <span class="tf-sep">to</span>
-                    <?php echo al_month_picker('to_month', (string) ($range['params']['to_month'] ?? $thisMonth), 'To month'); ?>
-                </span>
-
-                <details class="reports-module-picker" <?php echo $isSubset ? 'open' : ''; ?>>
-                    <summary class="filter-select">Modules: <strong id="modPickerCount"><?php echo $isSubset ? count($selectedKeys) . ' of ' . count($allModuleKeys) : 'All'; ?></strong></summary>
-                    <div class="module-picker-panel">
-                        <?php foreach ($reportGroups as $groupLabel => $keys): ?>
-                            <fieldset>
-                                <legend><?php echo al_h($groupLabel); ?></legend>
-                                <?php foreach ($keys as $k): if (!isset($moduleTitles[$k])) continue; ?>
-                                    <label>
-                                        <input type="checkbox" name="m[]" value="<?php echo al_h($k); ?>" <?php echo in_array($k, $selectedKeys, true) ? 'checked' : ''; ?>>
-                                        <?php echo al_h($moduleTitles[$k]); ?>
-                                    </label>
-                                <?php endforeach; ?>
-                            </fieldset>
-                        <?php endforeach; ?>
-                        <div class="module-picker-actions">
-                            <button type="button" class="btn" id="modAll">Select all</button>
-                            <button type="button" class="btn" id="modNone">Clear</button>
+            <?php if ($tab === 'records'): $f = $s['f'];
+                $o = $s['opts'];
+                $moreN = cr_records_more_count($s); ?>
+                <form class="card al-toolbar al-toolbar-grid cr-form" method="GET" action="reports-combined.php" data-cr-form aria-label="Records filters">
+                    <input type="hidden" name="tab" value="records">
+                    <?php if ($s['q'] !== '' && $s['in'] !== 'all'): ?><input type="hidden" name="in" value="<?php echo al_h($s['in']); ?>"><?php endif; ?>
+                    <div class="alg-top">
+                        <div class="alg-field alg-search"><label for="crQ">Search</label>
+                            <div class="search-field al-search"><?php echo al_icon('search', 17); ?>
+                                <input type="search" id="crQ" name="q" value="<?php echo al_h($s['q']); ?>" maxlength="<?php echo AL_TEXT_MAX; ?>" autocomplete="off"
+                                    placeholder="Patient name, symptom, diagnosis, medicine or lab test, e.g. fever, ubo, CBC">
+                            </div>
+                        </div>
+                        <div class="al-toolbar-actions">
+                            <a class="btn btn-secondary" href="reports-combined.php?tab=records">Reset</a>
+                            <button type="submit" class="btn btn-primary">Apply</button>
                         </div>
                     </div>
-                </details>
-
-                <button type="submit" class="btn btn-primary">Apply</button>
-                <?php if (!empty($range['error'])): ?>
-                    <span class="reports-truncated-note"><?php echo al_h($range['error']); ?></span>
-                <?php endif; ?>
-            </form>
-
-            <div class="reports-print-header">
-                <div class="lh">
-                    <img class="lh-seal" src="../assets/img/omcdh-seal.jpg" alt="Official seal of the Province of Oriental Mindoro">
-                    <div class="lh-text">
-                        <span class="lh-gov">Republic of the Philippines &middot; Province of Oriental Mindoro</span>
-                        <p class="lh-name"><?php echo al_h($reportHospital['name']); ?></p>
-                        <span class="lh-contact">GabayMed Hospital Management System</span>
-                    </div>
-                </div>
-                <div class="stripes" aria-hidden="true">
-                    <span class="s-green"></span>
-                    <span class="s-red"></span>
-                    <span class="s-gold"></span>
-                </div>
-                <div class="title-strip">
-                    <h1><?php echo al_h($displayTitle); ?></h1>
-                </div>
-            </div>
-
-            <?php $currentGroup = null;
-            foreach ($sections as $sec): ?>
-                <?php if ($sec['group'] !== $currentGroup): $currentGroup = $sec['group']; ?>
-                    <h3 class="module-section-group"><?php echo al_h($currentGroup); ?></h3>
-                <?php endif; ?>
-
-                <section class="module-section">
-                    <h2><?php echo al_h($sec['module']['title']); ?></h2>
-                    <p class="module-count"><?php echo number_format($sec['total']); ?> record<?php echo $sec['total'] === 1 ? '' : 's'; ?> &middot; <?php echo al_h($range['label']); ?></p>
-
-                    <div class="reports-summary">
-                        <?php if ($sec['metrics']): ?>
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Indicator</th>
-                                        <th class="num">Count</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($sec['metrics'] as [$label, $count]): ?>
-                                        <tr>
-                                            <td><?php echo al_h($label); ?></td>
-                                            <td class="num"><?php echo number_format($count); ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
-                        <?php endif; ?>
-                        <?php foreach ($sec['groups'] as $g): ?>
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th><?php echo al_h($g['label']); ?></th>
-                                        <th class="num">Count</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php if (!$g['rows']): ?>
-                                        <tr>
-                                            <td colspan="2">No records</td>
-                                        </tr>
-                                    <?php endif; ?>
-                                    <?php foreach ($g['rows'] as [$label, $count]): ?>
-                                        <tr>
-                                            <td><?php echo al_h($label); ?></td>
-                                            <td class="num"><?php echo number_format($count); ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                                <tfoot>
-                                    <tr>
-                                        <td>Total</td>
-                                        <td class="num"><?php echo number_format($g['total']); ?></td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        <?php endforeach; ?>
-                    </div>
-
-                    <?php if (!$sec['rows']): ?>
-                        <p class="reports-empty">No <?php echo al_h(strtolower($sec['module']['title'])); ?> in this period.</p>
-                    <?php else: ?>
-                        <div class="reports-records-table-wrap">
-                            <table class="reports-records-table">
-                                <thead>
-                                    <tr>
-                                        <th class="num">#</th>
-                                        <?php foreach ($sec['module']['columns'] as $c): ?>
-                                            <th><?php echo al_h($c['label']); ?></th>
-                                        <?php endforeach; ?>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php foreach ($sec['rows'] as $i => $r): ?>
-                                        <tr>
-                                            <td class="num"><?php echo $i + 1; ?></td>
-                                            <?php foreach ($sec['module']['columns'] as $c): ?>
-                                                <td><?php echo al_h(al_cell_text($c, $r)); ?></td>
-                                            <?php endforeach; ?>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                </tbody>
-                            </table>
+                    <?php if ($s['q'] !== ''): ?>
+                        <div class="cr-chips" role="group" aria-label="Search in">
+                            <span>Search in:</span>
+                            <?php foreach (CR_SEARCH_IN as $k => $l): $chipParams = ['in' => $k] + $params;
+                                if ($k === 'all') unset($chipParams['in']); ?>
+                                <a class="cr-chip<?php echo $s['in'] === $k ? ' is-on' : ''; ?>" href="<?php echo al_h(cr_url('reports-combined.php', $chipParams)); ?>" <?php echo $s['in'] === $k ? 'aria-current="true"' : ''; ?>><?php echo al_h($l); ?></a>
+                            <?php endforeach; ?>
                         </div>
-                        <?php if ($sec['truncated']): ?>
-                            <p class="reports-truncated-note">Showing the first <?php echo number_format(count($sec['rows'])); ?> of <?php echo number_format($sec['total']); ?> records for this module. Narrow the time frame to include the rest.</p>
-                        <?php endif; ?>
                     <?php endif; ?>
+                    <div class="alg-grid cr-grid">
+                        <div class="alg-field cr-cell-period"><label for="crPeriod">Period</label><?php echo cr_render_period($p); ?></div>
+                        <div class="alg-field"><label for="crDept">Department</label><?php echo cr_select('dept', 'crDept', $o['dept'], $f['dept'] ?? null, 'All departments'); ?></div>
+                        <div class="alg-field"><label for="crDoc">Doctor</label><?php echo cr_select('doc', 'crDoc', $o['doc'], $f['doc'] ?? null, 'All doctors'); ?></div>
+                        <div class="alg-field"><label for="crAf">Age range</label>
+                            <div class="alg-pair">
+                                <input type="number" class="filter-select" id="crAf" name="af" min="0" max="120" inputmode="numeric" placeholder="From" value="<?php echo $s['af'] ?? ''; ?>" aria-label="Age from">
+                                <span class="alg-sep">to</span>
+                                <input type="number" class="filter-select" name="at" min="0" max="120" inputmode="numeric" placeholder="To" value="<?php echo $s['at'] ?? ''; ?>" aria-label="Age to">
+                            </div>
+                            <?php $ageLabel = age_range_label($s['af'], $s['at']); ?>
+                            <p class="alg-hint" data-cr-age-hint data-bands="<?php echo al_h(json_encode(age_bands())); ?>" aria-live="polite" <?php echo $ageLabel === '' ? 'hidden' : ''; ?>><?php echo al_h($ageLabel); ?></p>
+                        </div>
+                    </div>
+                    <details class="cr-more" <?php echo $moreN ? 'open' : ''; ?>>
+                        <summary><span class="cr-more-open">More filters</span><span class="cr-more-close">Fewer filters</span><?php if ($moreN): ?><em><?php echo $moreN; ?></em><?php endif; ?></summary>
+                        <div class="alg-grid cr-grid-more">
+                            <div class="alg-field"><label for="crKind">Show</label><?php echo cr_select('kind', 'crKind', $o['kind'], $f['kind'] ?? null, 'Visits and confinements'); ?></div>
+                            <div class="alg-field"><label for="crSex">Sex</label><?php echo cr_select('sex', 'crSex', $o['sex'], $f['sex'] ?? null, 'All'); ?></div>
+                            <div class="alg-field"><label for="crCls">Classification</label><?php echo cr_select('cls', 'crCls', $o['cls'], $f['cls'] ?? null, 'All classifications'); ?></div>
+                            <div class="alg-field"><label for="crBrgy">Barangay</label><?php echo cr_select('brgy', 'crBrgy', $o['brgy'], $f['brgy'] ?? null, 'All barangays'); ?></div>
+                            <div class="alg-field"><label for="crSt">Status</label><?php echo cr_status_select($f['st'] ?? null); ?></div>
+                            <div class="alg-field"><label for="crConf">Patient history</label><?php echo cr_select('conf', 'crConf', $o['conf'], $f['conf'] ?? null, 'Any'); ?></div>
+                        </div>
+                    </details>
+                </form>
+            <?php else: $f = $s['f']; ?>
+                <form class="card al-toolbar al-toolbar-grid cr-form" method="GET" action="reports-combined.php" data-cr-form aria-label="Inventory filters">
+                    <input type="hidden" name="tab" value="inventory">
+                    <div class="alg-top">
+                        <div class="alg-field alg-search"><label for="crQ">Search</label>
+                            <div class="search-field al-search"><?php echo al_icon('search', 17); ?>
+                                <input type="search" id="crQ" name="q" value="<?php echo al_h($s['q']); ?>" maxlength="<?php echo AL_TEXT_MAX; ?>" autocomplete="off"
+                                    placeholder="Medicine, brand, barcode or batch number">
+                            </div>
+                        </div>
+                        <div class="al-toolbar-actions">
+                            <a class="btn btn-secondary" href="reports-combined.php?tab=inventory">Reset</a>
+                            <button type="submit" class="btn btn-primary">Apply</button>
+                        </div>
+                    </div>
+                    <div class="alg-grid cr-grid">
+                        <div class="alg-field cr-cell-period"><label for="crPeriod">Period</label><?php echo cr_render_period($p); ?></div>
+                        <div class="alg-field"><label for="crStock">Stock status</label><?php echo cr_select('stock', 'crStock', CR_STOCK_LABELS, $f['stock'] ?? null, 'All stock levels'); ?></div>
+                        <div class="alg-field"><label for="crExp">Expiry</label><?php echo cr_select('exp', 'crExp', CR_EXP_LABELS, $f['exp'] ?? null, 'Any expiry'); ?></div>
+                        <div class="alg-field"><label for="crFund">Funding source</label><?php echo cr_select('fund', 'crFund', CR_FUND_LABELS, $f['fund'] ?? null, 'Any source'); ?></div>
+                    </div>
+                </form>
+            <?php endif; ?>
 
-                    <p class="module-count reports-view-more" style="margin-top:14px">
-                        <a href="<?php echo al_h(al_url($sec['module']['page'], $range['params'] + ['range' => $range['mode']])); ?>">View full <?php echo al_h(strtolower($sec['module']['title'])); ?> records &rarr;</a>
-                    </p>
-                </section>
-            <?php endforeach; ?>
+            <section class="card cr-results" aria-live="polite">
+                <div class="cr-head">
+                    <div>
+                        <h2 class="cr-title"><?php echo al_h($title); ?></h2>
+                        <p class="cr-count" role="status"><?php echo al_h($countLine); ?></p>
+                    </div>
+                    <div class="al-report-actions">
+                        <a class="btn btn-secondary" target="_blank" rel="noopener" href="<?php echo al_h($printUrl); ?>"><?php echo al_icon('file', 16); ?> Generate Report</a>
+                        <a class="btn btn-primary" target="_blank" rel="noopener" href="<?php echo al_h(cr_url('reports-combined-print.php', $params + ['autoprint' => 1])); ?>"><?php echo al_icon('download', 16); ?> Export PDF</a>
+                    </div>
+                </div>
+                <?php if ($p['error']): ?><p class="al-notice"><?php echo al_h($p['error']); ?></p><?php endif; ?>
 
-            <?php /* Print only (see admin-reports.css): who prepared the report and when, once, at the end. */ ?>
-            <div class="reports-closing">
-                <span>Prepared by: <strong><?php echo al_h($generatedBy); ?></strong></span>
-                <span>Generated <strong><?php echo al_h($generatedAt); ?></strong></span>
-            </div>
+                <?php if ($tab === 'records'): ?>
+                    <?php if (!$rows): ?>
+                        <p class="cr-empty">No visits or confinements match. Try the Filipino term (lagnat, ubo, sipon), another period, or fewer filters.</p>
+                    <?php else: ?>
+                        <div class="table-wrap">
+                            <table class="queue-table al-table cr-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Date</th>
+                                        <th scope="col">Patient</th>
+                                        <th scope="col">Age · Sex</th>
+                                        <th scope="col">Barangay</th>
+                                        <th scope="col">Doctor · Department</th>
+                                        <th scope="col">Symptoms</th>
+                                        <th scope="col">Diagnosis</th>
+                                        <th scope="col">Medicines · Lab</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col"><span class="sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($rows as $r):
+                                        $ml = array_merge($r['medicines'], $r['labs']); ?>
+                                        <tr>
+                                            <td data-label="Date" class="cr-nowrap"><div><?php echo al_h(cr_date($r['row_date'])); ?><?php if ($r['row_type'] === 'confinement'): ?><span class="cr-tag">Confinement</span><?php endif; ?></div></td>
+                                            <td data-label="Patient"><div><b><?php echo cr_mark($r['patient_name'], $words); ?></b><small><?php echo al_h(CR_CLASS_LABELS[$r['priority_type']] ?? 'Regular'); ?><?php echo $r['was_confined'] ? ' · was confined' : ''; ?></small></div></td>
+                                            <td data-label="Age · Sex" class="cr-nowrap"><?php echo $r['age'] !== null ? (int) $r['age'] : '—'; ?> · <?php echo al_h(CR_SEX_LABELS[$r['sex']] ?? '—'); ?></td>
+                                            <td data-label="Barangay"><div><?php echo cr_barangay($r); ?></div></td>
+                                            <td data-label="Doctor · Department"><div><?php echo al_h($r['doctor_name'] ?? '—'); ?><small><?php echo al_h($r['department_name'] ?? ''); ?></small></div></td>
+                                            <td data-label="Symptoms"><div><?php echo $r['symptom_description'] !== null && $r['symptom_description'] !== '' ? cr_mark($r['symptom_description'], $words) : '<span class="cr-dim">—</span>'; ?></div></td>
+                                            <td data-label="Diagnosis"><div><?php echo cr_diagnosis_html($r['diagnoses'], $words); ?></div></td>
+                                            <td data-label="Medicines · Lab"><div><?php echo cr_list_html($ml, $words); ?></div></td>
+                                            <td data-label="Status"><?php [$stLabel, $stTone] = cr_row_status($r);
+                                                                        echo cr_pill($stLabel, $stTone); ?></td>
+                                            <td class="al-row-action"><button type="button" class="btn-view-consult" data-al-detail="<?php echo (int) $r['patient_id']; ?>">View</button></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <?php if (!$rows): ?>
+                        <p class="cr-empty">No medicines match these filters.</p>
+                    <?php else: ?>
+                        <div class="table-wrap">
+                            <table class="queue-table al-table cr-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Medicine</th>
+                                        <th scope="col" class="cr-num">PCS / Box</th>
+                                        <th scope="col" class="cr-num">Received</th>
+                                        <th scope="col" class="cr-num">Issued</th>
+                                        <th scope="col" class="cr-num">PCS Left</th>
+                                        <th scope="col" class="cr-num">Boxes Left</th>
+                                        <th scope="col">Nearest expiry</th>
+                                        <th scope="col">Funding</th>
+                                        <th scope="col">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($rows as $r): ?>
+                                        <tr>
+                                            <td data-label="Medicine"><div><b><?php echo cr_mark($r['name'], $words); ?></b><?php if ($r['brand_batch']): ?><small><?php echo cr_mark($r['brand_batch'], $words); ?></small><?php endif; ?></div></td>
+                                            <td data-label="PCS / Box" class="cr-num"><?php echo (int) $r['units_per_box'] > 1 ? number_format((int) $r['units_per_box']) : '—'; ?></td>
+                                            <td data-label="Received" class="cr-num"><?php echo number_format((int) $r['received']); ?></td>
+                                            <td data-label="Issued" class="cr-num"><?php echo number_format((int) $r['issued']); ?></td>
+                                            <td data-label="PCS Left" class="cr-num"><b><?php echo number_format((int) $r['current_stock']); ?></b></td>
+                                            <td data-label="Boxes Left" class="cr-num"><?php echo $r['boxes_left'] !== null ? number_format($r['boxes_left']) : '—'; ?></td>
+                                            <td data-label="Nearest expiry" class="cr-nowrap<?php echo $r['expired'] ? ' cr-expired' : ''; ?>"><div><?php echo al_h(cr_date($r['nearest_expiry'])); ?><?php if ($r['expired']): ?><small>expired</small><?php endif; ?></div></td>
+                                            <td data-label="Funding"><?php echo al_h($r['funding'] ?: '—'); ?></td>
+                                            <td data-label="Status"><?php echo cr_pill(CR_STOCK_LABELS[$r['stock_status']], CR_STOCK_TONES[$r['stock_status']]); ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <?php echo cr_pagination($params, $s['page'], $pages); ?>
+                <?php if ($tab === 'inventory'): ?>
+                    <p class="cr-note">Received and Issued count the chosen period; PCS Left is today.</p>
+                <?php endif; ?>
+            </section>
 
             <footer class="page-footer">
                 <p>&copy; <?php echo date('Y'); ?> GabayMed Hospital Management System</p>
@@ -409,63 +354,10 @@ function reports_css_str(string $s): string
         </main>
     </div>
 
-    <script>
-        // Toggle the Years / Months picker groups, same pattern as the
-        // per-module date-range picker (assets/js/admin-list.js).
-        (function() {
-            var mode = document.getElementById('tfMode');
-            var years = document.getElementById('tfYears');
-            var months = document.getElementById('tfMonths');
-            if (!mode) return;
-            mode.addEventListener('change', function() {
-                years.hidden = mode.value !== 'years';
-                months.hidden = mode.value !== 'months';
-            });
-        })();
+    <?php if ($tab === 'records' && ($patientsModule = al_load_module('patients'))) echo al_render_drawer($patientsModule); ?>
 
-        // Module picker: Select all / Clear, live count, and never submit an
-        // empty selection (the server would fall back to all modules anyway,
-        // but this way the person sees why nothing happened).
-        (function() {
-            var boxes = document.querySelectorAll('.reports-module-picker input[name="m[]"]');
-            var count = document.getElementById('modPickerCount');
-            if (!boxes.length) return;
-
-            function refresh() {
-                var n = 0;
-                boxes.forEach(function(b) {
-                    if (b.checked) n++;
-                });
-                count.textContent = (n === boxes.length) ? 'All' : (n + ' of ' + boxes.length);
-            }
-            boxes.forEach(function(b) {
-                b.addEventListener('change', refresh);
-            });
-            document.getElementById('modAll').addEventListener('click', function() {
-                boxes.forEach(function(b) {
-                    b.checked = true;
-                });
-                refresh();
-            });
-            document.getElementById('modNone').addEventListener('click', function() {
-                boxes.forEach(function(b) {
-                    b.checked = false;
-                });
-                refresh();
-            });
-            document.querySelector('.reports-timeframe-form').addEventListener('submit', function(e) {
-                var any = false;
-                boxes.forEach(function(b) {
-                    if (b.checked) any = true;
-                });
-                if (!any) {
-                    e.preventDefault();
-                    alert('Select at least one module to include in the report.');
-                }
-            });
-        })();
-    </script>
-    <script src="../assets/js/admin-filter-toast.js" defer></script>
+    <script src="../assets/js/admin-reports.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/admin-reports.js'); ?>" defer></script>
+    <?php if ($tab === 'records'): ?><script src="../assets/js/admin-list.js" defer></script><?php endif; ?>
 </body>
 
 </html>
