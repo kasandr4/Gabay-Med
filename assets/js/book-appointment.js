@@ -319,16 +319,17 @@ const GabayBooking = (function () {
         return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
     }
 
-    // The divider between Morning and Afternoon, worked out from the real
-    // gap in clinic_hours (so it can never disagree with the slots shown).
-    // Slot length is the smallest step between two consecutive times.
+    // The divider between Morning and Afternoon. 2026-12-07: "Lunch Break
+    // (12:00 PM – 1:00 PM)" with the times from window.GM_LUNCH (written
+    // once, includes/slot_grid.php); shown only where clinic_hours really
+    // has the gap. Slot length is the smallest step between two times.
     function middayGapLabel(hours) {
         const mins = hours.map(function (h) { const p = h.split(':').map(Number); return p[0] * 60 + p[1]; });
         let step = Infinity;
         for (let i = 1; i < mins.length; i++) if (mins[i] - mins[i - 1] > 0) step = Math.min(step, mins[i] - mins[i - 1]);
         for (let i = 1; i < mins.length; i++) {
             if (mins[i] - mins[i - 1] >= step * 1.5) {
-                return 'Midday Staff Rotation (' + formatHourLabel(minutesToHHMM(mins[i - 1] + step)) + ' - ' + formatHourLabel(minutesToHHMM(mins[i])) + ')';
+                return 'Lunch Break (' + (window.GM_LUNCH ? window.GM_LUNCH.label : formatHourLabel(minutesToHHMM(mins[i - 1] + step)) + ' – ' + formatHourLabel(minutesToHHMM(mins[i]))) + ')';
             }
         }
         return null;

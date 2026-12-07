@@ -12,6 +12,30 @@
 
 require_once __DIR__ . '/system_settings.php';
 
+// Lunch break (2026-12-07: was 11:00 AM - 1:00 PM, now 12:00 PM - 1:00 PM,
+// so 11:00 and 11:30 AM are bookable). The ONE place the break is written:
+// get_clinic_time_slots() leaves it out of every slot list (patient booking,
+// walk-in, follow-up, doctor reschedule, admin doctor schedule, Doctor
+// Availability / View day), and the pages show lunch_label() or read
+// window.GM_LUNCH (lunch_js()). A morning half day ending at 12:00 now gets
+// 11:00 and 11:30 too; afternoon schedules still start at 1:00 PM.
+if (!defined('LUNCH_START')) {
+    define('LUNCH_START', '12:00');
+    define('LUNCH_END', '13:00');
+}
+
+/** "12:00 PM – 1:00 PM" */
+function lunch_label(): string
+{
+    return date('g:i A', strtotime(LUNCH_START)) . ' – ' . date('g:i A', strtotime(LUNCH_END));
+}
+
+/** <script> that gives the page's JS the break once: window.GM_LUNCH = {start, end, label}. */
+function lunch_js(): string
+{
+    return '<script>window.GM_LUNCH = ' . json_encode(['start' => LUNCH_START, 'end' => LUNCH_END, 'label' => lunch_label()], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script>';
+}
+
 /**
  * Minutes since midnight for a 'H:i' or 'H:i:s' string. Small helper so
  * "closest to preferred time" comparisons in find_next_available_slot
@@ -62,7 +86,7 @@ function get_department_duration_minutes(mysqli $conn, int $departmentId): int
  * Every valid clinic slot start time ('H:i:s') for a given duration,
  * bounded by a specific day's actual duty hours ($dayStart/$dayEnd -
  * from resolve_effective_schedule(), NOT a hospital-wide constant), minus
- * the fixed 11AM-1PM lunch break wherever it overlaps that window.
+ * the lunch break (LUNCH_START-LUNCH_END, above) wherever it overlaps that window.
  *
  * FIXED 2026-09-08: this used to hardcode the window as 8AM-4PM
  * regardless of what any doctor's actual configured end time was - so a
@@ -86,8 +110,8 @@ function get_department_duration_minutes(mysqli $conn, int $departmentId): int
  */
 function get_clinic_time_slots(int $durationMinutes, string $dayStart = '08:00', string $dayEnd = '17:00'): array
 {
-    $lunchStart = '11:00';
-    $lunchEnd = '13:00';
+    $lunchStart = LUNCH_START;
+    $lunchEnd = LUNCH_END;
 
     $slots = [];
     foreach ([[$dayStart, min($dayEnd, $lunchStart)], [max($dayStart, $lunchEnd), $dayEnd]] as [$rangeStart, $rangeEnd]) {

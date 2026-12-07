@@ -7,7 +7,8 @@
 //
 // Free times use the SAME rules as patient booking and walk-in:
 // resolve_effective_schedule() (weekly schedule + overrides: leave, half
-// day), the department's slot length and the 11 AM - 1 PM lunch break
+// day), the department's slot length and the lunch break (LUNCH_START -
+// LUNCH_END in includes/slot_grid.php, 12:00 PM - 1:00 PM since 2026-12-07)
 // (get_clinic_time_slots()), the day's max patients, and every pending /
 // confirmed / completed appointment already on that time.
 

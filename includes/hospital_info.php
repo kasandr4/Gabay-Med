@@ -15,6 +15,8 @@
 //   (clinicfinderph.com) lists for OMCDH - CONFIRM THEM WITH THE HOSPITAL.
 //   Clinic hours match the booking system itself (includes/slot_grid.php:
 //   slots from 8:00 AM to 5:00 PM; doctors' schedules are Monday to Friday).
+//   The lunch break (no consultations) is 12:00 PM - 1:00 PM since
+//   2026-12-07 - set ONCE as LUNCH_START / LUNCH_END in includes/slot_grid.php.
 //
 //   2026-12-06: the Privacy Notice's own facts array (LEGAL_FACTS in
 //   includes/legal_info.php) was merged in here, so there is one copy.

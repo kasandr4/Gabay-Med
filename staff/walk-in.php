@@ -1512,7 +1512,7 @@ unset($_SESSION['wi_photo_flash']);
                                         <input type="hidden" name="department" value="<?= $h($view_dep) ?>">
                                         <input type="hidden" name="doctor_id" value="<?= $chosen['id'] ?>">
                                         <h4>Free times with Dr. <?= $h($chosen['name']) ?></h4>
-                                        <p>Taken times can't be picked. Lunch 11:00 AM – 1:00 PM is skipped.</p>
+                                        <p>Taken times can't be picked. Lunch <?= $h(lunch_label()) ?> is skipped.</p>
                                         <div class="wi-sl" role="radiogroup" aria-label="Time">
                                             <?php foreach ($chosen['slots'] as $s): ?>
                                                 <label class="<?= $s['free'] ? '' : 'taken' ?>">

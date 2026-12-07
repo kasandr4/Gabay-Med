@@ -885,6 +885,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
     $bookAppointmentJsPath = __DIR__ . '/../assets/js/book-appointment.js';
     $bookAppointmentJsVersion = file_exists($bookAppointmentJsPath) ? filemtime($bookAppointmentJsPath) : time();
     ?>
+    <?= lunch_js() /* window.GM_LUNCH: the lunch break label (includes/slot_grid.php) */ ?>
     <script src="../assets/js/book-appointment.js?v=<?= $bookAppointmentJsVersion ?>"></script>
     <?php $symptomPickerJsPath = __DIR__ . '/../assets/js/symptom-picker.js'; ?>
     <script src="../assets/js/symptom-picker.js?v=<?= file_exists($symptomPickerJsPath) ? filemtime($symptomPickerJsPath) : time() ?>"></script>

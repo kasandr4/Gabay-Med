@@ -9,7 +9,8 @@
 //   * the patient is a real patient record (picked, not a typed name)
 //   * the time is one of this doctor's free times that day
 //     (includes/follow_ups.php fu_day(): weekly schedule + overrides, slot
-//     length, lunch break, max patients, taken times)
+//     length, lunch break LUNCH_START-LUNCH_END from includes/slot_grid.php,
+//     max patients, taken times)
 //   * the patient has no other upcoming appointment (one at a time)
 //   * the UNIQUE keys on appointments are the final guard against a time
 //     taken a moment ago (caught below)

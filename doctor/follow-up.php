@@ -439,6 +439,7 @@ $current_page = 'follow-up';
     </script>
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script src="../assets/js/panel-filters.js"></script>
+    <?= lunch_js() /* window.GM_LUNCH (includes/slot_grid.php) */ ?>
     <script src="../assets/js/follow-up.js?v=<?= @filemtime(__DIR__ . '/../assets/js/follow-up.js') ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
