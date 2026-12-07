@@ -31,7 +31,7 @@
 // (one that has another code is shown but blocked - stops wrong links). The
 // code is saved with the inspection and written to the catalog when the
 // pharmacist confirms. "Not in the catalog? Add as new medicine" (or the
-// "+ New medicine" button under the list, without scanning) adds a row
+// "+ New medicine" button in Batch details, without scanning) adds a row
 // marked "New medicine" with Generic name / Strength / Form / Unit / pcs per
 // box; it has no shelf life yet, so only the expiry is checked. The
 // pharmacist adds it to the catalog (or matches it) before confirming
@@ -196,11 +196,7 @@ $current_page = 'receive-donations';
                         <?php endforeach; ?>
                         <p class="don-none" id="noMatch" hidden>No medicine matches.</p>
                     </div>
-                    <div class="don-pick-foot">
-                        <button type="button" class="don-clear" id="clearAll">Clear all</button>
-                        <button type="button" class="btn btn-secondary btn-sm" id="newMedBtn">+ New medicine</button>
-                    </div>
-                    <p class="don-hint">Not in the catalog? Add it as a new medicine; the pharmacist adds it to the catalog when confirming.</p>
+                    <button type="button" class="don-clear" id="clearAll">Clear all</button>
                 </section>
 
                 <!-- RIGHT: shared details + one row per ticked medicine -->
@@ -234,8 +230,13 @@ $current_page = 'receive-donations';
                     </div>
                     <div id="scanMsg" class="exp-toast" hidden aria-live="polite"></div>
 
-                    <div class="don-pick-head"><span>Batch details</span><span class="don-count" id="rowCount">0 medicines</span></div>
-                    <div class="don-empty" id="donEmpty">Scan a box, or tick medicines in the list on the left to add their rows here.</div>
+                    <!-- 2026-12-07: "+ New medicine" sits here, where the rows are worked on. -->
+                    <div class="don-pick-head don-batch-head"><span class="don-batch-title">Batch details</span>
+                        <span class="don-batch-acts"><span class="don-count" id="rowCount">0 medicines</span><button type="button" class="btn don-nm-btn" id="newMedBtn" data-new-med>+ New medicine</button></span>
+                    </div>
+                    <div class="don-empty" id="donEmpty">Scan a box, or tick medicines on the left to add their rows here.
+                        <div class="don-empty-new">Not in the catalog? <button type="button" class="btn don-nm-btn" data-new-med>+ New medicine</button></div>
+                    </div>
                     <div class="insp-items-wrap" id="donWrap" hidden>
                         <table class="insp-table insp-items don-items">
                             <thead>
@@ -789,7 +790,7 @@ $current_page = 'receive-donations';
                     if (g) askFor(g);
                     else {
                         toast.hidden = true;
-                        document.getElementById('newMedBtn').focus();
+                        (nmOpener && document.body.contains(nmOpener) && nmOpener.offsetParent ? nmOpener : document.getElementById('newMedBtn')).focus();
                     }
                 });
                 const add = function() {
@@ -849,11 +850,16 @@ $current_page = 'receive-donations';
                     }
                 });
             }
-            document.getElementById('newMedBtn').addEventListener('click', function() {
-                newMedForm(null);
-                toast.scrollIntoView({
-                    block: 'nearest',
-                    behavior: 'smooth'
+            // Both "+ New medicine" buttons (header + empty box) open the same form.
+            let nmOpener = null;
+            document.querySelectorAll('[data-new-med]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    nmOpener = b;
+                    newMedForm(null);
+                    toast.scrollIntoView({
+                        block: 'nearest',
+                        behavior: 'smooth'
+                    });
                 });
             });
 
