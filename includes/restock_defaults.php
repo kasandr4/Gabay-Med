@@ -16,6 +16,7 @@
 // The default (false) is unchanged.
 
 require_once __DIR__ . '/system_settings.php';
+require_once __DIR__ . '/unit_label.php'; // 'PCS' shown as 'pcs' in the notes (2026-12-06)
 
 /**
  * @param array $medicines rows with medicine_id, current_stock, minimum_stock
@@ -151,7 +152,7 @@ function restock_needs_by_category(mysqli $conn, array $medicines, bool $blind =
         $id = (int) $m['medicine_id'];
         $currentStock = (int) $m['current_stock'];
         $minimumStock = (int) $m['minimum_stock'];
-        $unit = $m['unit'];
+        $unit = unit_label($m['unit']); // notes only
 
         $isCritical = $currentStock <= 0 || ($minimumStock > 0 && $currentStock < $minimumStock * 0.5);
         if ($isCritical) {

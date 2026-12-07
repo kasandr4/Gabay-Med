@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 // admin/includes/records/stock-issued.php
 // Stock Issued module (EXIT LOG LEVEL) for the shared admin records
 // engine - CHECKPOINT 6, 2026-09-22.
@@ -186,10 +187,10 @@ return [
 
         return [
             'title'    => $e['medicine'],
-            'subtitle' => 'Stock issue #' . $e['log_id'] . ' · ' . (int) $e['units_deducted'] . ' ' . $e['unit'],
+            'subtitle' => 'Stock issue #' . $e['log_id'] . ' · ' . (int) $e['units_deducted'] . ' ' . unit_label($e['unit']),
             'badge'    => ['label' => date('M j, Y', strtotime($e['scanned_at'])), 'tone' => 'blue'],
             'facts'    => [
-                ['Units', number_format((int) $e['units_deducted']) . ' ' . $e['unit']],
+                ['Units', number_format((int) $e['units_deducted']) . ' ' . unit_label($e['unit'])],
                 ['Reason', ($rxRows[0][0] ?? '') === 'Reason' ? $rxRows[0][1] : 'Prescription'],
                 ['Released by', $e['staff']],
                 ['Batch', $e['batch_no']],
@@ -197,7 +198,7 @@ return [
             'sections' => [
                 ['title' => 'Issue', 'rows' => [
                     ['Issued', date('M j, Y g:i A', strtotime($e['scanned_at']))],
-                    ['Units deducted', number_format((int) $e['units_deducted']) . ' ' . $e['unit']],
+                    ['Units deducted', number_format((int) $e['units_deducted']) . ' ' . unit_label($e['unit'])],
                     ['Boxes scanned', (string) (int) $e['boxes_scanned']],
                     ['Released by', $e['staff']],
                     ['Barcode', $e['barcode']],
@@ -212,7 +213,7 @@ return [
                 ['title' => 'Medicine', 'rows' => [
                     ['Medicine', $e['medicine']],
                     ['Generic', $e['generic_name']],
-                    ['Stock on hand now', number_format((int) $e['current_stock']) . ' ' . $e['unit']],
+                    ['Stock on hand now', number_format((int) $e['current_stock']) . ' ' . unit_label($e['unit'])],
                 ]],
             ],
         ];

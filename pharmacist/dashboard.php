@@ -24,7 +24,7 @@
 
 require_once '../includes/auth_guard.php';
 require_once '../config/db.php'; // provides $conn (mysqli connection)
-require_once '../includes/pack_units.php'; // pack_unit_word(): "31 PCS", "399 Bottles" (2026-10-16)
+require_once '../includes/pack_units.php'; // pack_unit_word(): "31 pcs", "399 Bottles" (2026-10-16)
 require_once '../includes/expiry_sweep.php';
 // Expired batches out of stock before this page reads any stock numbers
 // (2026-09-27, includes/expiry_sweep.php).
@@ -215,7 +215,7 @@ if ($activityResult) {
             $unit = (int) $row['qty'] === 1 ? 'unit' : 'units';
             $detail = $row['qty'] . " {$unit} recorded by " . $row['actor'];
         } else {
-            $detail = $row['qty'] . " PCS dispensed by " . $row['actor'];
+            $detail = $row['qty'] . " pcs dispensed by " . $row['actor'];
         }
         $recentActivity[] = [
             "type"     => $row['type'],
@@ -313,7 +313,7 @@ $current_page = 'dashboard';
                     </div>
                     <div class="stat-info">
                         <span class="stat-value"><?php echo $piecesDispensedToday; ?></span>
-                        <span class="stat-label">PCS Dispensed Today</span>
+                        <span class="stat-label">pcs Dispensed Today</span>
                     </div>
                 </a>
                 <a href="inventory.php?filter=low_stock" class="stat-card stat-amber stat-card-link stat-link">

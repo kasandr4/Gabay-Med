@@ -26,6 +26,7 @@ require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/hospital_info.php';
 require_once '../includes/not_found.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $batchId = (int) ($_GET['batch_id'] ?? 0);
 $reportId = (int) ($_GET['report_id'] ?? 0);
@@ -329,7 +330,7 @@ unset($l);
                         <?php endforeach; ?>
                     </td>
                     <td><?php echo 'MED-' . str_pad((string) (int) ($l['medicine_id'] ?? 0), 5, '0', STR_PAD_LEFT); ?></td>
-                    <td><?php echo htmlspecialchars($l['unit'] ?? ''); ?></td>
+                    <td><?php echo htmlspecialchars(unit_label($l['unit'] ?? '')); ?></td>
                     <td class="num"><?php echo $money($l['unit_cost']); ?></td>
                     <td class="num"><?php echo number_format((int) ($l['expected_count'] ?? $l['system_count'] ?? 0)); ?></td>
                     <td class="num"><b><?php echo number_format((int) ($l['final_count'] ?? 0)); ?></b></td>

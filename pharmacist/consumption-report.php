@@ -26,6 +26,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/month_picker.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 // ---- What to show ------------------------------------------------------
 $view = in_array($_GET['view'] ?? '', ['year', 'month', 'day'], true) ? $_GET['view'] : 'month';
@@ -112,7 +113,7 @@ foreach ($raw as $r) {
     if (!isset($meds[$id])) {
         $meds[$id] = [
             'name' => $r['name'],
-            'unit' => $r['unit'],
+            'unit' => unit_label($r['unit']), // display label ('pcs'); screen + CSV only
             'total' => 0,
             'months' => array_fill(1, 12, 0),
             'days' => [],

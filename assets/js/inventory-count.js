@@ -281,7 +281,7 @@
         html += '<label class="ic-review-filter-field"><span>Unit</span><select id="reviewUnit"><option value="">All units</option>';
         const units = Array.from(new Set(items.map(function (item) { return item.unit || ''; }).filter(Boolean))).sort();
         units.forEach(function (unit) {
-            html += '<option value="' + escapeHtml(unit.toLowerCase()) + '">' + escapeHtml(unit) + '</option>';
+            html += '<option value="' + escapeHtml(unit.toLowerCase()) + '">' + escapeHtml(gmUnitLabel(unit)) + '</option>';
         });
         html += '</select></label></div>';
         html += '<div class="ic-review-table-wrap"><table class="ic-review-table">';
@@ -309,7 +309,7 @@
             const initialReason = splitRemarks(item.remarks || '').reason;
             html += '<tr data-item-id="' + itemId + '" data-recount="' + (initialReason === RECOUNT_REASON ? '1' : '0') + '" data-review-name="' + escapeHtml((medicineName + ' ' + itemNumber).toLowerCase()) + '" data-review-unit="' + escapeHtml(String(item.unit || '').toLowerCase()) + '">';
             html += '<td>' + (index + 1) + '</td>';
-            html += '<td>' + escapeHtml(medicineName) + '<span class="ic-count-row-meta">Item #' + escapeHtml(itemNumber) + ' | ' + escapeHtml(item.unit || '—') + '</span></td>';
+            html += '<td>' + escapeHtml(medicineName) + '<span class="ic-count-row-meta">Item #' + escapeHtml(itemNumber) + ' | ' + escapeHtml(gmUnitLabel(item.unit) || '—') + '</span></td>';
             html += '<td>' + formatDate(item.earliest_expiry) + '</td>';
             html += '<td>' + staffCount + '</td>';
             html += '<td>' + systemCount + '</td>';
@@ -630,3 +630,10 @@
         if (drawerBackdrop?.classList.contains('active')) closeDrawer();
     });
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

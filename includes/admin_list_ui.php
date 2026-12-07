@@ -11,6 +11,7 @@
 
 require_once __DIR__ . '/admin_list.php';
 require_once __DIR__ . '/month_picker.php';
+require_once __DIR__ . '/unit_label.php'; // unit_lc_html() for column headers (2026-12-06)
 
 function al_h($s): string
 {
@@ -206,7 +207,7 @@ function al_render_toolbar_grid(mysqli $conn, array $module, array $state): stri
         }
     }
     if ($module['sorts']) {
-        $s = '<select class="filter-select" name="sort" aria-label="Sort" data-al-autosubmit><option value="">Default order</option>';
+        $s = '<select class="filter-select" name="sort" aria-label="Sort" data-al-autosubmit><option value="">' . al_h($module['default_sort_label'] ?? 'Default order') . '</option>';
         foreach ($module['sorts'] as $sk => $so) {
             $s .= '<option value="' . al_h($sk) . '"' . ($state['sort'] === $sk ? ' selected' : '') . '>' . al_h($so['label']) . '</option>';
         }
@@ -286,12 +287,13 @@ function al_render_date_range(array $module, array $range): string
 // ------------------------------------------------------------------
 function al_render_result_bar(mysqli $conn, array $module, array $state, int $total): string
 {
-    $offset = ($state['page'] - 1) * AL_PER_PAGE;
+    $perPage = al_per_page($module);
+    $offset = ($state['page'] - 1) * $perPage;
     if ($total === 0) {
         $countText = 'No ' . strtolower($module['title']) . ' found';
     } else {
         $from = $offset + 1;
-        $to = min($offset + AL_PER_PAGE, $total);
+        $to = min($offset + $perPage, $total);
         $countText = 'Showing ' . number_format($from) . '–' . number_format($to) . ' of ' . number_format($total)
             . ' ' . ($total === 1 ? strtolower($module['singular']) : strtolower($module['title']));
     }
@@ -344,20 +346,26 @@ function al_render_table(array $module, array $rows): string
 {
     if (!$rows) {
         return '<div class="empty-state al-empty"><div class="empty-illustration">' . al_icon('search', 36) . '</div>'
-            . '<p>No ' . al_h(strtolower($module['title'])) . ' match your search or filters.</p>'
+            . '<p>' . al_h($module['empty_text'] ?? ('No ' . strtolower($module['title']) . ' match your search or filters.')) . '</p>'
             . '<p class="al-empty-hint">Try a different search term, a wider date range, or clear the filters.</p></div>';
     }
     $h = '<div class="table-wrap"><table class="queue-table al-table"><thead><tr>';
     foreach ($module['columns'] as $c) {
-        $h .= '<th scope="col">' . al_h($c['label']) . '</th>';
+        // unit_lc_html: the header is upper-cased by CSS; 'pcs' stays lower case (2026-12-06).
+        $h .= '<th scope="col">' . unit_lc_html(al_h($c['label'])) . '</th>';
     }
-    $h .= '<th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>';
+    // 'no_detail' (2026-12-07): a module with no detail endpoint (staff
+    // Submitted Inventory) draws no View button and no clickable rows.
+    $detail = empty($module['no_detail']);
+    $h .= ($detail ? '<th scope="col"><span class="sr-only">Actions</span></th>' : '') . '</tr></thead><tbody>';
     foreach ($rows as $r) {
-        $h .= '<tr data-al-detail="' . (int) $r['_id'] . '" tabindex="0">';
+        $h .= $detail ? '<tr data-al-detail="' . (int) $r['_id'] . '" tabindex="0">' : '<tr>';
         foreach ($module['columns'] as $c) {
             $h .= '<td data-label="' . al_h($c['label']) . '">' . al_cell_html($c, $r) . '</td>';
         }
-        $h .= '<td class="al-row-action"><button type="button" class="btn-view-consult" data-al-detail="' . (int) $r['_id'] . '">View</button></td>';
+        if ($detail) {
+            $h .= '<td class="al-row-action"><button type="button" class="btn-view-consult" data-al-detail="' . (int) $r['_id'] . '">View</button></td>';
+        }
         $h .= '</tr>';
     }
     return $h . '</tbody></table></div>';
@@ -365,7 +373,7 @@ function al_render_table(array $module, array $rows): string
 
 function al_render_pagination(array $module, array $state, int $total): string
 {
-    $pages = (int) ceil($total / AL_PER_PAGE);
+    $pages = (int) ceil($total / al_per_page($module));
     if ($pages <= 1) return '';
     $cur = min($state['page'], $pages);
     $params = al_state_params($state);
@@ -422,9 +430,10 @@ function al_render_drawer(array $module): string
 function al_render_module(mysqli $conn, array $module, array $state): string
 {
     $total = al_count($conn, $module, $state);
-    $pages = max(1, (int) ceil($total / AL_PER_PAGE));
+    $perPage = al_per_page($module);
+    $pages = max(1, (int) ceil($total / $perPage));
     if ($state['page'] > $pages) $state['page'] = $pages;
-    $rows = al_rows($conn, $module, $state, AL_PER_PAGE, ($state['page'] - 1) * AL_PER_PAGE);
+    $rows = al_rows($conn, $module, $state, $perPage, ($state['page'] - 1) * $perPage);
 
     return (empty($module['hide_metrics']) ? al_render_metrics($conn, $module, $state) : '')
         . '<section class="card al-card">'
@@ -433,5 +442,5 @@ function al_render_module(mysqli $conn, array $module, array $state): string
         . al_render_table($module, $rows)
         . al_render_pagination($module, $state, $total)
         . '</section>'
-        . al_render_drawer($module);
+        . (empty($module['no_detail']) ? al_render_drawer($module) : '');
 }

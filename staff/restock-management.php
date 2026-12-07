@@ -8,7 +8,8 @@
 //           medicine; it was removed so staff only request what the
 //           reorder logic flags.)
 //   Right - New Purchase Request: only the medicines ticked on the left,
-//           each with its unit and an editable Requested Qty (pre-filled
+//           each with its unit and an editable Requested Qty - one plain
+//           number in that unit since 2026-12-06, no boxes box (pre-filled
 //           from the existing reorder logic - see restock_defaults.php).
 // Ticking, unticking, removing from the right panel and Select All all
 // keep the two panels in sync, and a medicine can only ever appear once.
@@ -27,6 +28,22 @@
 // PHASE 5: once the Pharmacist has stocked in an approved PR, My Purchase
 // Requests shows it as "Received" (purchase_requests.received_at). Its
 // status stays 'approved', so Print / Export CSV keep working.
+//
+// TWO VIEWS (2026-12-06): layout and navigation only - the purchase-request
+// logic, the blind-count rules and the database are unchanged.
+//   View 1 (default, the sidebar link): restock-management.php
+//           My Purchase Requests only, with a "+ New Purchase Request" button.
+//   View 2: restock-management.php?view=new
+//           Restock Needs + New Purchase Request side by side, a "Back to My
+//           Purchase Requests" link and a breadcrumb. &from=warning (the
+//           critical-stock pop-up and inventory staff's critical-stock bell
+//           notifications) adds a yellow note above the cards.
+// Parameters are whitelisted: view only 'new' (anything else = view 1),
+// from only 'warning' (and only on view 2). Only the active view's HTML -
+// and only the data it needs - is produced. A successful submit returns to
+// view 1 on the "With the pharmacist" tab (?pr=pharmacist) with the success
+// message; a failed submit stays on view 2 with the selection kept (the
+// submit is a fetch, so the page never reloads on an error).
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
@@ -35,10 +52,16 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/restock_defaults.php';
 require_once '../includes/pr_units.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once '../includes/stat_icons.php'; // My Purchase Requests panels (2026-10-16)
 
 $staffId = (int) $_SESSION['user_id'];
 
+// Which view (whitelisted - see header comment).
+$view = (($_GET['view'] ?? '') === 'new') ? 'new' : 'list';
+$fromWarning = $view === 'new' && (($_GET['from'] ?? '') === 'warning');
+
+if ($view === 'new') {
 $medicines = [];
 $medResult = $conn->query(
     "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.minimum_stock, im.units_per_box, im.box_label,
@@ -92,6 +115,30 @@ $firstTab = array_key_first($tabDefs); // the tab shown when the page opens
 // Distinct medicines flagged across the tabs (one can sit in several).
 $flaggedCount = count($reasonById);
 
+// The PR itself is only ever written in Piece or Bottle (see
+// includes/pr_units.php) - the medicine's actual catalog unit (Capsule,
+// Tablet, Tube...) is folded into the displayed name instead, e.g.
+// "Amoxicillin 500mg (Capsule)" with unit "Piece", so nothing is lost.
+$jsMedicines = [];
+foreach ($medicines as $m) {
+    $jsMedicines[(int) $m['medicine_id']] = [
+        'name' => pr_display_name_with_form($m['name'], $m['unit']),
+        'unit' => unit_label(pr_unit_of_issue($m['unit'])), // shown only ('pcs'); the server sets the saved unit
+        'unit_price' => $m['unit_price'] !== null ? (float) $m['unit_price'] : null,
+        'qty' => (isset($reasonById[(int) $m['medicine_id']]) && $reasonById[(int) $m['medicine_id']]['suggested_qty'] !== null)
+            ? (int) $reasonById[(int) $m['medicine_id']]['suggested_qty']
+            : ($defaultQty[(int) $m['medicine_id']] ?? 1),
+    ];
+    // Suggestions are rounded UP to whole boxes - suppliers deliver boxes.
+    // (The form itself is a plain quantity since 2026-12-06 - no boxes box.)
+    $perBox = (int) ($m['units_per_box'] ?? 1) > 1 ? (int) $m['units_per_box'] : 0;
+    if ($perBox > 0) {
+        $jsMedicines[(int) $m['medicine_id']]['qty'] = (int) (ceil(max(1, $jsMedicines[(int) $m['medicine_id']]['qty']) / $perBox) * $perBox);
+    }
+}
+} // end view 'new' data
+
+if ($view === 'list') {
 // This staff member's own PRs, read-only. 'open' is what the pharmacist
 // side calls an unreviewed PR - to Staff it simply means "Submitted".
 //
@@ -151,6 +198,7 @@ $myTabHint = [
     'returned'   => 'Sent back to you with a reason. Fix what the pharmacist asked and submit a new request.',
     'all'        => 'Every request you submitted, newest first.',
 ];
+} // end view 'list' data
 
 function restock_status_label(string $status): string
 {
@@ -164,32 +212,8 @@ function restock_status_label(string $status): string
 }
 
 $submittedNo = '';
-if (isset($_GET['submitted']) && preg_match('/^PR-\d{4}-\d{4}$/', (string) $_GET['submitted'])) {
+if ($view === 'list' && isset($_GET['submitted']) && preg_match('/^PR-\d{4}-\d{4}$/', (string) $_GET['submitted'])) {
     $submittedNo = (string) $_GET['submitted'];
-}
-
-// The PR itself is only ever written in Piece or Bottle (see
-// includes/pr_units.php) - the medicine's actual catalog unit (Capsule,
-// Tablet, Tube...) is folded into the displayed name instead, e.g.
-// "Amoxicillin 500mg (Capsule)" with unit "Piece", so nothing is lost.
-$jsMedicines = [];
-foreach ($medicines as $m) {
-    $jsMedicines[(int) $m['medicine_id']] = [
-        'name' => pr_display_name_with_form($m['name'], $m['unit']),
-        'unit' => pr_unit_of_issue($m['unit']),
-        'unit_price' => $m['unit_price'] !== null ? (float) $m['unit_price'] : null,
-        'qty' => (isset($reasonById[(int) $m['medicine_id']]) && $reasonById[(int) $m['medicine_id']]['suggested_qty'] !== null)
-            ? (int) $reasonById[(int) $m['medicine_id']]['suggested_qty']
-            : ($defaultQty[(int) $m['medicine_id']] ?? 1),
-        // Requested in boxes (2026-10-06, 051_packaging_boxes_strips.sql).
-        'per_box' => (int) ($m['units_per_box'] ?? 1) > 1 ? (int) $m['units_per_box'] : 0,
-        'box_label' => $m['box_label'] ?? 'Box',
-    ];
-    // Suggestions are rounded UP to whole boxes - suppliers deliver boxes.
-    $perBox = $jsMedicines[(int) $m['medicine_id']]['per_box'];
-    if ($perBox > 0) {
-        $jsMedicines[(int) $m['medicine_id']]['qty'] = (int) (ceil(max(1, $jsMedicines[(int) $m['medicine_id']]['qty']) / $perBox) * $perBox);
-    }
 }
 
 $current_page = 'restock-management';
@@ -455,6 +479,68 @@ $current_page = 'restock-management';
             }
         }
 
+        /* Two views (2026-12-06) */
+        .my-pr .card-header {
+            align-items: flex-start;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .my-pr .card-header > div {
+            flex: 1 1 320px;
+            min-width: 0;
+        }
+
+        .my-pr .card-header .btn {
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+
+        .rm-crumb {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .rm-crumb a {
+            color: var(--teal-dark, #0f766e);
+            text-decoration: none;
+        }
+
+        .rm-crumb a:hover {
+            text-decoration: underline;
+        }
+
+        .rm-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0 0 14px;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--teal-dark, #0f766e);
+            text-decoration: none;
+        }
+
+        .rm-back:hover {
+            text-decoration: underline;
+        }
+
+        .rm-banner-warn {
+            background: #fff6e6;
+            border: 1px solid #f6d9a6;
+            color: #7a4b06;
+        }
+
+        @media (max-width: 640px) {
+            .my-pr .card-header .btn {
+                width: 100%;
+                justify-content: center;
+                text-align: center;
+            }
+        }
+
         /* This page's two-panel layout benefits from more width than the
            shared 1320px content cap (doctor-dashboard.css) allows — widened
            here only, so other pages using that shared cap are unaffected. */
@@ -471,12 +557,21 @@ $current_page = 'restock-management';
             <header class="page-header">
                 <div>
                     <h1>Restock Management</h1>
-                    <p class="page-subtitle">Tick the medicines that need restocking, adjust quantities, and submit a Purchase Request for the Head Pharmacist to review.</p>
+                    <?php if ($view === 'new'): ?>
+                        <nav aria-label="Breadcrumb">
+                            <p class="page-subtitle rm-crumb"><a href="restock-management.php">My Purchase Requests</a> <span aria-hidden="true">›</span> <span aria-current="page">New Purchase Request</span></p>
+                        </nav>
+                    <?php else: ?>
+                        <p class="page-subtitle">My Purchase Requests</p>
+                    <?php endif; ?>
                 </div>
             </header>
 
-            <?php if ($submittedNo !== ''): ?>
-                <p class="rm-banner rm-banner-success" role="status"><?php echo htmlspecialchars($submittedNo); ?> was submitted to the Head Pharmacist. Stock levels are unchanged until the delivery is received.</p>
+            <?php if ($view === 'new'): ?>
+            <a class="rm-back" href="restock-management.php"><span aria-hidden="true">←</span> Back to My Purchase Requests</a>
+
+            <?php if ($fromWarning): ?>
+                <p class="rm-banner rm-banner-warn" role="status"><span aria-hidden="true">⚠️</span> Opened from the critical-stock warning. Medicines that need restocking are listed below.</p>
             <?php endif; ?>
 
             <div class="rm-grid">
@@ -532,7 +627,7 @@ $current_page = 'restock-management';
                     </div>
                     <div class="rm-list" id="prList">
                         <div class="rm-pr-header">
-                            <span>Medicine</span><span>Unit</span><span>Requested Qty</span><span>Est. Unit Cost</span><span>Est. Cost</span><span></span>
+                            <span class="rm-pr-col-name">Medicine</span><span class="rm-pr-col-unit">Unit</span><span class="rm-pr-col-qty">Qty</span><span class="rm-pr-col-money rm-pr-col-uc">Unit Cost</span><span class="rm-pr-col-money rm-pr-col-lc">Est. Cost</span><span class="rm-pr-col-x" aria-hidden="true"></span>
                         </div>
                         <div id="prRows"></div>
                         <p class="rm-empty" id="prEmpty">Nothing selected yet. Tick a medicine on the left to add it here.</p>
@@ -545,13 +640,19 @@ $current_page = 'restock-management';
                     </div>
                 </section>
             </div>
+            <?php else: /* view 1: My Purchase Requests */ ?>
 
-            <section class="card my-pr" id="my-requests" style="margin-top: 20px;">
+            <?php if ($submittedNo !== ''): ?>
+                <p class="rm-banner rm-banner-success" role="status"><?php echo htmlspecialchars($submittedNo); ?> was submitted to the Head Pharmacist. Stock levels are unchanged until the delivery is received.</p>
+            <?php endif; ?>
+
+            <section class="card my-pr" id="my-requests">
                 <div class="card-header">
                     <div>
                         <h2>My Purchase Requests</h2>
-                        <span class="card-subtitle">Read-only. Once submitted, a request is handled by the Head Pharmacist. Approved requests can be printed or exported for manual forwarding.</span>
+                        <span class="card-subtitle">Once submitted, a request is handled by the Head Pharmacist. Approved requests can be printed or exported for manual forwarding.</span>
                     </div>
+                    <a class="btn btn-primary" href="restock-management.php?view=new"><span aria-hidden="true">+</span> New Purchase Request</a>
                 </div>
                 <?php if (!empty($myRequests)): ?>
                     <div class="stats-grid my-pr-panels">
@@ -619,10 +720,11 @@ $current_page = 'restock-management';
                     </div>
                 <?php endif; ?>
             </section>
+            <?php endif; /* end view switch */ ?>
         </main>
     </div>
     <script src="../assets/js/doctor-dashboard.js"></script>
-    <script src="../assets/js/pack-qty.js"></script>
+    <?php if ($view === 'list'): ?>
     <script>
         // My Purchase Requests: search the open tab by PR no. (2026-10-16)
         (function() {
@@ -641,6 +743,7 @@ $current_page = 'restock-management';
             });
         })();
     </script>
+    <?php else: /* view 2 scripts */ ?>
     <script>
         (function() {
             const medicines = <?php echo json_encode($jsMedicines); ?>;
@@ -696,8 +799,30 @@ $current_page = 'restock-management';
             // One place that redraws the right panel and every dependent
             // control from `selected`, so the checkboxes, the PR list, the
             // counter and the Select All label can never drift apart.
+            // Money in this card: peso sign + thousands commas + 2 decimals
+            // (3,335.60); no price -> a dash.
+            const pesoFmt = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             function peso(value) {
-                return value === null || value === undefined ? '\u2014' : '\u20b1' + Number(value).toFixed(2);
+                return value === null || value === undefined || isNaN(Number(value)) ? '\u2014' : '\u20b1' + pesoFmt.format(Number(value));
+            }
+
+            // One grid cell of a PR row: a small label (shown on phones only,
+            // where the header row is hidden) + the value.
+            function prCell(cls, label, content) {
+                const cell = document.createElement('div');
+                cell.className = cls;
+                const lbl = document.createElement('span');
+                lbl.className = 'rm-pr-lbl';
+                lbl.setAttribute('aria-hidden', 'true');
+                lbl.textContent = label;
+                cell.appendChild(lbl);
+                cell.appendChild(content);
+                return cell;
+            }
+            function textSpan(text) {
+                const s = document.createElement('span');
+                s.textContent = text;
+                return s;
             }
 
             // Recomputes the footer total from the line-cost cells already on
@@ -705,11 +830,11 @@ $current_page = 'restock-management';
             // so the total stays live while typing without losing focus.
             function recalcTotal() {
                 let total = 0;
-                prRows.querySelectorAll('.rm-pr-row').forEach(function(row) {
-                    const cells = row.querySelectorAll('.restock-row-price');
-                    const lineCostText = cells[1] ? cells[1].textContent : '';
-                    const value = parseFloat(lineCostText.replace(/[^0-9.]/g, ''));
-                    if (!isNaN(value) && lineCostText.indexOf('\u2014') === -1) total += value;
+                // Each row's line cost is kept as a plain number in data-value,
+                // never parsed back out of the formatted text.
+                prRows.querySelectorAll('.rm-pr-row .rm-pr-col-lc').forEach(function(cell) {
+                    const value = parseFloat(cell.dataset.value);
+                    if (!isNaN(value)) total += value;
                 });
                 document.getElementById('prTotalCost').textContent = peso(total);
             }
@@ -724,31 +849,32 @@ $current_page = 'restock-management';
                     row.dataset.medicineId = id;
 
                     const name = document.createElement('span');
-                    name.className = 'rm-pr-name';
+                    name.className = 'rm-pr-name rm-pr-col-name';
                     name.textContent = med.name;
 
-                    const unit = document.createElement('span');
-                    unit.textContent = med.unit;
+                    const unit = prCell('rm-pr-col-unit', 'Unit', textSpan(med.unit));
 
                     const input = document.createElement('input');
                     input.type = 'number';
                     input.min = '1';
                     input.step = '1';
                     input.value = qty;
+                    input.placeholder = 'Qty';
                     input.className = 'rm-qty-input';
                     input.setAttribute('aria-label', 'Requested quantity for ' + med.name);
 
-                    const unitCost = document.createElement('span');
-                    unitCost.className = 'restock-row-price';
-                    unitCost.textContent = peso(med.unit_price);
+                    const qtyCell = prCell('rm-pr-col-qty', 'Qty', input);
 
-                    const lineCost = document.createElement('span');
-                    lineCost.className = 'restock-row-price';
+                    const unitCost = prCell('rm-pr-col-money rm-pr-col-uc', 'Unit Cost', textSpan(peso(med.unit_price)));
+
+                    const lineCostValue = textSpan('');
+                    const lineCost = prCell('rm-pr-col-money rm-pr-col-lc', 'Est. Cost', lineCostValue);
 
                     function updateLine() {
                         const qtyNum = parseInt(input.value, 10);
-                        const lineTotal = (med.unit_price !== null && !isNaN(qtyNum) && qtyNum > 0) ? med.unit_price * qtyNum : null;
-                        lineCost.textContent = peso(lineTotal);
+                        const lineTotal = (med.unit_price !== null && !isNaN(qtyNum) && qtyNum > 0) ? Number(med.unit_price) * qtyNum : null;
+                        lineCostValue.textContent = peso(lineTotal);
+                        lineCost.dataset.value = lineTotal === null ? '' : String(lineTotal);
                         return lineTotal;
                     }
 
@@ -763,7 +889,7 @@ $current_page = 'restock-management';
 
                     const remove = document.createElement('button');
                     remove.type = 'button';
-                    remove.className = 'rm-remove';
+                    remove.className = 'rm-remove rm-pr-col-x';
                     remove.title = 'Remove';
                     remove.setAttribute('aria-label', 'Remove ' + med.name);
                     remove.textContent = '\u00d7';
@@ -772,23 +898,11 @@ $current_page = 'restock-management';
                         render();
                     });
 
-                    row.append(name, unit, input, unitCost, lineCost, remove);
-                    // Boxes <-> pieces on a line under the row (2026-10-06):
-                    // "[6] boxes = 600 PCS", round-up offered for part boxes.
-                    if (med.per_box > 0 && window.GabayPack) {
-                        const boxLine = document.createElement('div');
-                        boxLine.className = 'rm-box-line';
-                        row.appendChild(boxLine);
-                        window.GabayPack.linked(boxLine, input, {
-                            box: med.per_box,
-                            strip: 0,
-                            boxLabel: med.box_label || 'Box',
-                            stripLabel: 'Strip',
-                            unit: med.unit
-                        }, {
-                            into: boxLine
-                        });
-                    }
+                    // Plain quantity (2026-12-06): one number in the medicine's own
+                    // unit (the Unit column) - no boxes box, no "= N pcs" line.
+                    // Cells in --pr-cols order: Unit | Requested Qty | Est. Unit
+                    // Cost | Est. Cost | x (name on its own line above).
+                    row.append(name, unit, qtyCell, unitCost, lineCost, remove);
                     prRows.appendChild(row);
                 });
 
@@ -911,7 +1025,8 @@ $current_page = 'restock-management';
                     if (!res.ok || !result.success) {
                         throw new Error(result.error || 'Could not submit this purchase request.');
                     }
-                    window.location.href = 'restock-management.php?submitted=' + encodeURIComponent(result.pr_no);
+                    // Back to view 1 on the "With the pharmacist" tab (2026-12-06).
+                    window.location.href = 'restock-management.php?pr=pharmacist&submitted=' + encodeURIComponent(result.pr_no) + '#my-requests';
                 } catch (err) {
                     prError.textContent = err.message || 'Could not submit this purchase request.';
                     prError.hidden = false;
@@ -922,6 +1037,7 @@ $current_page = 'restock-management';
             render();
         })();
     </script>
+    <?php endif; ?>
 </body>
 
 </html>

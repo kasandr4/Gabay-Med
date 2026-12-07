@@ -36,6 +36,7 @@
 // pharmacist/expiry-tracking.php uses.
 
 require_once __DIR__ . '/../../../includes/system_settings.php';
+require_once __DIR__ . '/../../../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 function batches_expiry_days(mysqli $conn): array
 {
@@ -340,7 +341,7 @@ return [
                     ['Donor notes', $b['donor_notes']],
                 ]],
                 ['title' => 'Quantities', 'rows' => [
-                    ['Units received', number_format((int) $b['units_received']) . ' ' . $b['unit']],
+                    ['Units received', number_format((int) $b['units_received']) . ' ' . unit_label($b['unit'])],
                     ['Units remaining', number_format((int) $b['units_remaining'])],
                     ['Units used', number_format($used)],
                 ]],
@@ -353,7 +354,7 @@ return [
                 ['title' => 'Medicine', 'rows' => [
                     ['Medicine', $b['medicine']],
                     ['Generic', $b['generic_name']],
-                    ['Total stock on hand', number_format((int) $b['current_stock']) . ' ' . $b['unit']],
+                    ['Total stock on hand', number_format((int) $b['current_stock']) . ' ' . unit_label($b['unit'])],
                     ['Minimum level', number_format((int) $b['minimum_stock'])],
                 ]],
                 [

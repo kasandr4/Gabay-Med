@@ -1,35 +1,40 @@
 <?php
 // staff/submitted-inventory.php
 // Read-only history of every inventory batch submitted by this staff member.
+//
+// 2026-12-07: the list is drawn by the shared records engine (grid filter,
+// as in the other portals) from staff/includes/records/submitted-inventory.php:
+// search by batch no. or a medicine counted in the batch, Status, Submitted
+// date, Sort by, filter chips and pagination - all server-side, and always
+// limited to this staff member's own submitted batches (the module's
+// base_where). Blind count: nothing on this page selects or shows a system,
+// expected or final count.
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
 require_staff_type('inventory');
 require_once '../config/db.php';
+require_once '../includes/admin_list_ui.php';
 
-$staffId = (int) $_SESSION['user_id'];
-$batches = [];
-$stmt = $conn->prepare(
-    "SELECT icb.batch_number, icb.status, icb.submitted_at, icb.confirmed_at,
-            COUNT(ici.item_id) AS total_items
-     FROM inventory_count_batches icb
-     LEFT JOIN inventory_count_items ici ON ici.batch_id = icb.batch_id
-     WHERE icb.assigned_to = ? AND icb.submitted_at IS NOT NULL
-     GROUP BY icb.batch_id
-     ORDER BY icb.submitted_at DESC"
-);
-$stmt->bind_param('i', $staffId);
-$stmt->execute();
-$result = $stmt->get_result();
-while ($row = $result->fetch_assoc()) {
-    $batches[] = $row;
+$module = al_load_module('submitted-inventory', 'staff');
+if (!$module) {
+    http_response_code(500);
+    exit('The Submitted Inventory list is not installed.');
 }
-$stmt->close();
+$state = al_state($conn, $module, $_GET);
 
-$statusLabels = [
-    'submitted' => 'Submitted',
-    'confirmed' => 'Confirmed',
-];
+// Everything this staff member has submitted (no filters) - for the
+// subtitle, and to tell "nothing submitted yet" apart from "no match".
+$submittedTotal = al_count($conn, $module, al_state($conn, $module, []));
+
+$total = al_count($conn, $module, $state);
+$perPage = al_per_page($module);
+$pages = max(1, (int) ceil($total / $perPage));
+if ($state['page'] > $pages) {
+    $state['page'] = $pages;
+}
+$rows = al_rows($conn, $module, $state, $perPage, ($state['page'] - 1) * $perPage);
+
 $current_page = 'submitted-inventory';
 ?>
 <!DOCTYPE html>
@@ -41,6 +46,7 @@ $current_page = 'submitted-inventory';
     <title>Submitted Inventory - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/inventory-count.css">
+    <link rel="stylesheet" href="../assets/css/admin-list.css">
 </head>
 
 <body>
@@ -55,51 +61,30 @@ $current_page = 'submitted-inventory';
                 <a class="btn btn-secondary" href="inventory-count.php">Back to Assignments</a>
             </header>
 
-            <section class="card">
+            <section class="card al-card">
                 <div class="card-header">
                     <div>
                         <h2>Submission History</h2>
-                        <span class="card-subtitle"><?php echo count($batches); ?> submitted batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
+                        <span class="card-subtitle"><?php echo (int) $submittedTotal; ?> submitted batch<?php echo $submittedTotal === 1 ? '' : 'es'; ?></span>
                     </div>
                 </div>
-                <?php if (empty($batches)): ?>
+                <?php if ($submittedTotal === 0): ?>
                     <div class="empty-state">
                         <p>You have not submitted any inventory counts yet.</p>
                     </div>
                 <?php else: ?>
-                    <div class="table-wrap">
-                        <div class="list-search">
-                            <input type="search" data-list-search="#submittedTable" placeholder="Search batch number, status or date..." aria-label="Search batch number, status or date">
-                        </div>
-                        <table class="data-table" id="submittedTable">
-                            <thead>
-                                <tr>
-                                    <th>Batch #</th>
-                                    <th>Items</th>
-                                    <th data-filter-date>Submitted</th>
-                                    <th>Confirmed</th>
-                                    <th data-filter="All Statuses">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($batches as $batch): ?>
-                                    <tr>
-                                        <td><strong><?php echo htmlspecialchars($batch['batch_number']); ?></strong></td>
-                                        <td><?php echo (int) $batch['total_items']; ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($batch['submitted_at']))); ?></td>
-                                        <td><?php echo $batch['confirmed_at'] ? htmlspecialchars(date('M j, Y g:i A', strtotime($batch['confirmed_at']))) : '—'; ?></td>
-                                        <td><span class="status-pill status-ic-<?php echo htmlspecialchars($batch['status']); ?>"><?php echo htmlspecialchars($statusLabels[$batch['status']] ?? ucfirst($batch['status'])); ?></span></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                    <?php
+                    echo al_render_toolbar($conn, $module, $state);
+                    echo al_render_result_bar($conn, $module, $state, $total);
+                    echo al_render_table($module, $rows);
+                    echo al_render_pagination($module, $state, $total);
+                    ?>
                 <?php endif; ?>
             </section>
         </main>
     </div>
     <script src="../assets/js/doctor-dashboard.js"></script>
-    <script src="../assets/js/list-search.js"></script>
+    <script src="../assets/js/admin-list.js" defer></script>
 </body>
 
 </html>

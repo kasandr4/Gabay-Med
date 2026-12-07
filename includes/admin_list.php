@@ -30,6 +30,13 @@
 //                pill_map?]]
 //   default_sort                          ORDER BY expression
 //   sorts (optional) => [key => [label, sql]]
+//   default_sort_label (optional)         Sort menu's first option (default 'Default order')
+//   search raw (optional) => string[]     extra search conditions, each with
+//                                         '?' placeholders bound to the LIKE
+//                                         pattern (e.g. an EXISTS on a child table)
+//   per_page (optional)                   rows per page (default AL_PER_PAGE)
+//   empty_text (optional)                 empty-state line when nothing matches
+//   no_detail (optional)                  no View button / detail panel (no endpoint)
 //   metrics => [[key, label, preset[], accent, icon]]
 //   summary_groups (optional) => [[label, sql, labels?[]]]
 //   detail => fn(mysqli $conn, int $id): ?array   (drawer payload)
@@ -68,6 +75,7 @@ function al_registry(string $portal = 'admin'): array
         'user-closures',  // its Closure requests view (2026-12-06, includes/account_closure.php)
         'my-patients', // doctor portal only (doctor/includes/records/my-patients.php) - no admin file
         'expired-medicines', // pharmacist portal only (pharmacist/includes/records/expired-medicines.php)
+        'submitted-inventory', // staff portal only (staff/includes/records/submitted-inventory.php, 2026-12-07)
     ];
     $out = [];
     foreach ($known as $key) {
@@ -379,7 +387,7 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
     $params = [];
 
     // Search
-    if ($state['q'] !== '' && !empty($module['search']['cols'])) {
+    if ($state['q'] !== '' && (!empty($module['search']['cols']) || !empty($module['search']['raw']))) {
         $or = [];
         // Mobile numbers are saved as +639... (2026-10-15, 059_phone_plus63.sql);
         // a search typed the old way (0917...) looks for that too.
@@ -393,6 +401,14 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
                 $or[] = "$col LIKE ?";
                 $types .= 's';
                 $params[] = '%' . al_like_escape($phoneAlt) . '%';
+            }
+        }
+        // Raw conditions (2026-12-07): each '?' gets the same LIKE pattern.
+        foreach (($module['search']['raw'] ?? []) as $rawSql) {
+            $or[] = "($rawSql)";
+            for ($i = substr_count($rawSql, '?'); $i > 0; $i--) {
+                $types .= 's';
+                $params[] = '%' . al_like_escape($state['q']) . '%';
             }
         }
         $idCol = $module['search']['id_column'] ?? null;
@@ -434,6 +450,13 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
 
     $sql = $clauses ? 'WHERE ' . implode(' AND ', $clauses) : '';
     return [$sql, $types, $params];
+}
+
+/** Rows per page for a module ($module['per_page'], else AL_PER_PAGE). */
+function al_per_page(array $module): int
+{
+    $n = (int) ($module['per_page'] ?? AL_PER_PAGE);
+    return $n > 0 ? $n : AL_PER_PAGE;
 }
 
 function al_like_escape(string $s): string
@@ -591,7 +614,7 @@ function al_cell_text(array $col, array $row): string
         case 'pill':
             return $col['pill_map'][$v][0] ?? ucwords(str_replace('_', ' ', (string) $v));
         case 'pack':
-            // "432 (4 boxes + 32 PCS)" - see al_pack_parts().
+            // "432 (4 boxes + 32 pcs)" - see al_pack_parts().
             [$pieces, $breakdown] = al_pack_parts((string) $v);
             return number_format($pieces) . ($breakdown !== '' ? ' (' . $breakdown . ')' : '');
         default:
@@ -602,7 +625,7 @@ function al_cell_text(array $col, array $row): string
 /**
  * 'pack' columns (2026-10-06, boxes + pieces; strips removed 2026-12-03): the
  * column's SQL gives "pieces|per box|box label|unit"; returns
- * [pieces, "4 boxes + 32 PCS"] - the breakdown is '' when the
+ * [pieces, "4 boxes + 32 pcs"] - the breakdown is '' when the
  * medicine has no box size (it then reads in pieces only, as before).
  */
 function al_pack_parts(string $packed): array

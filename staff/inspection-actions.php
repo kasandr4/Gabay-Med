@@ -14,6 +14,10 @@
 //   line going into stock has no expiry, an expiry longer than the medicine's
 //   shelf life, or a lot already in stock with another expiry
 //   (includes/expiry_scan.php). Save draft is always allowed.
+//   2026-12-07 (sql/donation_new_medicine_2026-12-07.sql): save_donation also
+//   takes NEW medicines (not in the catalog yet) - saved without a
+//   medicine_id for the pharmacist to add or match; no shelf-life check for
+//   them. Product codes scanned on donations reach the catalog on confirm.
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
@@ -24,6 +28,7 @@ require_once '../includes/audit_log.php';
 require_once '../includes/notifications.php';
 require_once '../includes/inspections.php';
 require_once '../includes/expiry_scan.php';
+require_once '../includes/new_medicine.php';
 
 header('Content-Type: application/json');
 
@@ -321,27 +326,72 @@ if ($action === 'save_donation') {
     // medicine with Received, Expiry and Condition only (no lot no.,
     // rejected or problem). The condition decides what goes into stock
     // (INSPECTION_CONDITIONS), same as Inspect Deliveries.
+    // 2026-12-07: a line is either a catalog medicine (medicine_id) or a NEW
+    // medicine not in the catalog yet ('new' => generic / strength / form /
+    // unit / units_per_box, includes/new_medicine.php), saved without a
+    // medicine_id for the pharmacist to add to the catalog or match. A
+    // scanned product code must not belong to another medicine, and a
+    // medicine that already has a different code can't take this one (stops
+    // wrong links). The code is written to the catalog when the pharmacist
+    // confirms (inspection_confirm), not here.
     $lines = [];
     $blocked = [];
     $anyAccepted = false;
     $partial = false;
     $seen = [];
+    $codeTo = []; // product code => the line it was linked to in this donation
+    $forms = $units = null;
     $soon = date('Y-m-d', strtotime('+12 months'));
     foreach ((array) ($p['items'] ?? []) as $raw) {
         $medId = (int) ($raw['medicine_id'] ?? 0);
-        $stmt = $conn->prepare("SELECT name, shelf_life_months FROM inventory_medicines WHERE medicine_id = ?");
-        $stmt->bind_param('i', $medId);
-        $stmt->execute();
-        $med = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        if (!$med) {
-            respond(['success' => false, 'error' => 'Choose each medicine from the list (it must be in the medicine catalog).'], 422);
+        $new = null;
+        [$expiry, $source, $mfrLot, $gtin] = line_expiry($raw);
+        if ($medId === 0 && is_array($raw['new'] ?? null)) {
+            $forms ??= catalog_forms($conn);
+            $units ??= catalog_units($conn);
+            [$new, $err] = new_med_clean($raw['new'], $forms, $units);
+            if ($new === null) {
+                respond(['success' => false, 'error' => $err], 422);
+            }
+            if ($same = catalog_medicine_by_name($conn, $new['name'])) {
+                respond(['success' => false, 'error' => "{$same['name']} is already in the catalog - remove the New medicine row and pick it from the catalog instead."], 422);
+            }
+            if ($gtin !== null && ($owner = catalog_medicine_by_code($conn, $gtin))) {
+                respond(['success' => false, 'error' => "Product code {$gtin} already belongs to {$owner['name']} - remove the New medicine row and scan the box again."], 422);
+            }
+            $med = ['name' => $new['name'], 'shelf_life_months' => null];
+            $medKey = 'new:' . mb_strtolower($new['name']);
+        } else {
+            $stmt = $conn->prepare("SELECT name, shelf_life_months, barcode FROM inventory_medicines WHERE medicine_id = ?");
+            $stmt->bind_param('i', $medId);
+            $stmt->execute();
+            $med = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$med) {
+                respond(['success' => false, 'error' => 'Choose each medicine from the list (it must be in the medicine catalog).'], 422);
+            }
+            if ($gtin !== null) {
+                $owner = catalog_medicine_by_code($conn, $gtin);
+                if ($owner && (int) $owner['medicine_id'] !== $medId) {
+                    respond(['success' => false, 'error' => "Product code {$gtin} belongs to {$owner['name']}, not {$med['name']} - check the box and scan it again."], 422);
+                }
+                $own = expiry_clean_gtin($med['barcode']);
+                if ($own !== null && $own !== $gtin) {
+                    respond(['success' => false, 'error' => "{$med['name']} has another product code ({$own}) - this box ({$gtin}) can't be linked to it."], 422);
+                }
+            }
+            $medKey = (string) $medId;
         }
         $label = $med['name'];
-        [$expiry, $source, $mfrLot, $gtin] = line_expiry($raw);
+        if ($gtin !== null) {
+            if (isset($codeTo[$gtin]) && $codeTo[$gtin] !== $medKey) {
+                respond(['success' => false, 'error' => "Product code {$gtin} is linked to two different medicines in this donation - check the boxes."], 422);
+            }
+            $codeTo[$gtin] = $medKey;
+        }
         // 2026-10-14: the same medicine may come in boxes from different lots -
         // one row per lot. The same lot twice should be one row.
-        $seenKey = $medId . '|' . strtoupper((string) $mfrLot);
+        $seenKey = $medKey . '|' . strtoupper((string) $mfrLot);
         if (isset($seen[$seenKey])) {
             respond(['success' => false, 'error' => "{$label} is listed twice" . ($mfrLot !== null ? " with lot {$mfrLot}" : ' without a lot no.') . ' - combine them into one row, or enter each row\'s lot no.'], 422);
         }
@@ -383,7 +433,7 @@ if ($action === 'save_donation') {
         if ($rejected > 0) {
             $partial = true;
         }
-        $lines[] = [$medId, $received, $received, $accepted, $rejected, $problem, $note, null, $expiry, $condition, $mfrLot, $source, $gtin];
+        $lines[] = [$medId ?: null, $received, $received, $accepted, $rejected, $problem, $note, null, $expiry, $condition, $mfrLot, $source, $gtin, $new];
     }
     if ($blocked) {
         send_blocked($blocked);
@@ -431,13 +481,20 @@ if ($action === 'save_donation') {
             $stmt->close();
         }
         $ins = $conn->prepare(
-            "INSERT INTO inspection_items (inspection_id, medicine_id, qty_ordered, qty_delivered, qty_accepted, qty_rejected, problem_type, problem_note, lot_no, mfr_lot_no, expiry_date, expiry_source, gtin, item_condition)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO inspection_items (inspection_id, medicine_id, new_medicine_name, new_strength, new_form, new_unit, new_units_per_box,
+                                           qty_ordered, qty_delivered, qty_accepted, qty_rejected, problem_type, problem_note, lot_no, mfr_lot_no, expiry_date, expiry_source, gtin, item_condition)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         foreach ($lines as $l) {
-            $ins->bind_param('iiiiiissssssss', $inspectionId, $l[0], $l[1], $l[2], $l[3], $l[4], $l[5], $l[6], $l[7], $l[10], $l[8], $l[11], $l[12], $l[9]);
+            $nw = $l[13];
+            $nName = $nw['generic'] ?? null;
+            $nStrength = $nw['strength'] ?? null;
+            $nForm = $nw['form'] ?? null;
+            $nUnit = $nw['unit'] ?? null;
+            $nBox = $nw['units_per_box'] ?? null;
+            $ins->bind_param('iissssiiiiissssssss', $inspectionId, $l[0], $nName, $nStrength, $nForm, $nUnit, $nBox, $l[1], $l[2], $l[3], $l[4], $l[5], $l[6], $l[7], $l[10], $l[8], $l[11], $l[12], $l[9]);
             $ins->execute();
-            expiry_learn_gtin($conn, $l[0], $l[12]); // first scan of this medicine's box
+            // The product code goes to the catalog when the pharmacist confirms (2026-12-07).
         }
         $ins->close();
         $conn->commit();

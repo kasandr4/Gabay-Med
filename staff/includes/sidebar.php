@@ -249,7 +249,7 @@ render_notification_panel();
 if ($staffType === 'inventory' && isset($conn) && $conn instanceof mysqli) {
     require_once __DIR__ . '/../../includes/critical_stock.php';
     $critWasShown = !empty($_SESSION['critical_stock_shown']);
-    render_critical_stock_popup($conn, 'restock-management.php', 'Open Restock Management', true); // blind: no quantities (2026-12-06)
+    render_critical_stock_popup($conn, 'restock-management.php?view=new&from=warning', 'Go to Restock Management', true); // blind: no quantities; opens New Purchase Request (2026-12-06)
     // Inventory-count due-date reminder (2026-10-17, includes/count_due_reminder.php).
     // Waits for the next page when the critical-stock pop-up just opened.
     require_once __DIR__ . '/../../includes/count_due_reminder.php';

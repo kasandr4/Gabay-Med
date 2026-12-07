@@ -211,7 +211,7 @@ $current_page = 'packaging';
                         tr.hidden = !(ok && tr.cells[0].textContent.toLowerCase().includes(q));
                     });
                 }
-                // Box size is PCS per box; empty = pieces only.
+                // Box size is pcs per box; empty = pieces only.
                 function means(tr) {
                     const box = parseInt(tr.querySelector('.pk-box').value, 10) || 0;
                     const bl = tr.querySelector('.pk-box-label').value,

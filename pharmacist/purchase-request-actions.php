@@ -97,7 +97,7 @@ if ($action === 'parse_upload') {
     $unitRes = $conn->query("SELECT name FROM medicine_units");
     if ($unitRes) {
         while ($unitRow = $unitRes->fetch_assoc()) {
-            $validUnits[strtolower($unitRow['name'])] = true;
+            $validUnits[strtolower($unitRow['name'])] = $unitRow['name']; // lower -> catalog spelling (2026-12-06)
         }
     }
 
@@ -142,7 +142,8 @@ if ($action === 'parse_upload') {
             'generic_name' => $genericName,
             'brand' => trim($row['brand'] ?? ''),
             'strength' => trim($row['strength'] ?? ''),
-            'unit' => trim($row['unit'] ?? ''),
+            // Catalog spelling (2026-12-06): a file that says "pcs" is stored as 'PCS'.
+            'unit' => $validUnits[strtolower($unit)] ?? $unit,
             'units_per_box' => trim($row['units_per_box'] ?? ''),
             'qty_requested' => $qty,
             'unit_price_estimated' => $price,
@@ -299,7 +300,7 @@ if ($action === 'create') {
     $unitRes = $conn->query("SELECT name FROM medicine_units");
     if ($unitRes) {
         while ($row = $unitRes->fetch_assoc()) {
-            $validUnits[strtolower($row['name'])] = true;
+            $validUnits[strtolower($row['name'])] = $row['name']; // lower -> catalog spelling (2026-12-06)
         }
     }
 
@@ -308,7 +309,10 @@ if ($action === 'create') {
         $rowNo = $i + 1;
         $genericName = trim((string) ($item['generic_name'] ?? ''));
         $unit = trim((string) ($item['unit'] ?? ''));
-        $qty = (int) ($item['qty_requested'] ?? 0);
+        // Whole number >= 1 only (2026-12-06): "12.5" or "abc" is refused with
+        // the row's quantity error instead of being cut down to 12 / 0.
+        $qty = filter_var(trim((string) ($item['qty_requested'] ?? '')), FILTER_VALIDATE_INT);
+        $qty = $qty === false ? 0 : (int) $qty;
         $brand = trim((string) ($item['brand'] ?? ''));
         $strength = trim((string) ($item['strength'] ?? ''));
         $unitsPerBox = $item['units_per_box'] !== '' && $item['units_per_box'] !== null ? (int) $item['units_per_box'] : null;
@@ -344,6 +348,10 @@ if ($action === 'create') {
         }
         if ($unit !== '' && !isset($validUnits[strtolower($unit)])) {
             respond(['success' => false, 'error' => "Row {$rowNo}: \"{$unit}\" isn't a recognized unit. Choose one from the Medicine Catalog's unit list."], 422);
+        }
+        // Always save the catalog's own spelling ('pcs' on screen -> 'PCS' stored).
+        if ($unit !== '') {
+            $unit = $validUnits[strtolower($unit)];
         }
         if ($unitPriceEstimated !== null && $unitPriceEstimated < 0) {
             respond(['success' => false, 'error' => "Row {$rowNo}: estimated unit price can't be negative."], 422);
@@ -462,7 +470,7 @@ if ($action === 'update') {
     $unitRes = $conn->query("SELECT name FROM medicine_units");
     if ($unitRes) {
         while ($row = $unitRes->fetch_assoc()) {
-            $validUnits[strtolower($row['name'])] = true;
+            $validUnits[strtolower($row['name'])] = $row['name']; // lower -> catalog spelling (2026-12-06)
         }
     }
 
@@ -494,7 +502,10 @@ if ($action === 'update') {
         $rowNo = $i + 1;
         $genericName = trim((string) ($item['generic_name'] ?? ''));
         $unit = trim((string) ($item['unit'] ?? ''));
-        $qty = (int) ($item['qty_requested'] ?? 0);
+        // Whole number >= 1 only (2026-12-06): "12.5" or "abc" is refused with
+        // the row's quantity error instead of being cut down to 12 / 0.
+        $qty = filter_var(trim((string) ($item['qty_requested'] ?? '')), FILTER_VALIDATE_INT);
+        $qty = $qty === false ? 0 : (int) $qty;
         $brand = trim((string) ($item['brand'] ?? ''));
         $strength = trim((string) ($item['strength'] ?? ''));
         $unitsPerBox = $item['units_per_box'] !== '' && $item['units_per_box'] !== null ? (int) $item['units_per_box'] : null;
@@ -512,6 +523,10 @@ if ($action === 'update') {
         }
         if ($unit !== '' && !isset($validUnits[strtolower($unit)])) {
             respond(['success' => false, 'error' => "Row {$rowNo}: \"{$unit}\" isn't a recognized unit. Choose one from the Medicine Catalog's unit list."], 422);
+        }
+        // Always save the catalog's own spelling ('pcs' on screen -> 'PCS' stored).
+        if ($unit !== '') {
+            $unit = $validUnits[strtolower($unit)];
         }
 
         $validated[] = [

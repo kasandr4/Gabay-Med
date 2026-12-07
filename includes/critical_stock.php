@@ -21,7 +21,8 @@
 // turns critical later in the shift comes as a bell notification instead
 // (staff/dispense-actions.php: admins, pharmacists and inventory staff), and
 // the full list is always on Reorder Insights / Restock Management. Signing
-// out and in again shows the pop-up once more. "Close" just closes it.
+// out and in again shows the pop-up once more. "Later" just closes it
+// (renamed from "Close", 2026-12-06).
 //
 // BLIND (2026-12-06): Pharmacy Staff count stock blind, so with $blind = true
 // (staff/includes/sidebar.php) the pop-up shows a status pill (Out of stock /
@@ -109,7 +110,8 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
     $isNewOnly = false;
     $shown = array_slice($critical, 0, 8);
     $more = count($critical) - count($shown);
-    $unitLabel = fn(array $c, int $n) => htmlspecialchars($c['unit']) . ((strcasecmp((string) $c['unit'], 'PCS') === 0 || $n === 1) ? '' : '(s)');
+    require_once __DIR__ . '/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
+    $unitLabel = fn(array $c, int $n) => htmlspecialchars(unit_label($c['unit'])) . ((strcasecmp((string) $c['unit'], 'PCS') === 0 || $n === 1) ? '' : '(s)');
 ?>
     <div class="crit-backdrop" id="critStockPopup" role="dialog" aria-modal="true" aria-labelledby="critStockTitle">
         <div class="crit-box">
@@ -172,7 +174,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
             <?php endif; ?>
             <p class="crit-more">This shows once each time you sign in. A medicine that becomes critical later today comes to your notifications (the bell).</p>
             <div class="crit-actions">
-                <button type="button" class="crit-btn crit-btn-secondary" id="critStockLater">Close</button>
+                <button type="button" class="crit-btn crit-btn-secondary" id="critStockLater">Later</button>
                 <a class="crit-btn crit-btn-primary" href="<?php echo htmlspecialchars($actionHref); ?>"><?php echo htmlspecialchars($actionLabel); ?></a>
             </div>
         </div>

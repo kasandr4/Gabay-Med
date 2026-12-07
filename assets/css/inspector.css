@@ -215,3 +215,58 @@
     .insp-pr-list td.insp-act::before { content: none; }
     .insp-pr-list td.insp-act .btn { width: 100%; justify-content: center; }
 }
+/* ---- Receive Donations: any medicine + New medicine (2026-12-07) ---- */
+.don-pick-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 6px; }
+.don-pick-foot .don-clear { padding: 0; }
+.don-pick .don-hint { display: block; margin: 6px 0 0; }
+.nm-tag { display: inline-block; font-style: normal; background: #EDE9FE; color: #5B21B6; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+.insp-legend .nm-tag { margin-left: 0; }
+.don-items tr.is-new td.don-med-cell { box-shadow: inset 3px 0 0 #8B5CF6; }
+.nm-search { position: relative; margin-top: 8px; max-width: 560px; }
+.nm-search .nm-q { width: 100%; height: 36px; border: 1px solid #FDBA74; border-radius: 9px; padding: 0 10px; font: inherit; font-size: 13px; background: #fff; color: var(--text-primary, #0f172a); }
+.nm-search .nm-q:focus { outline: 2px solid #0f766e; outline-offset: 1px; border-color: #0f766e; }
+.nm-results { list-style: none; margin: 4px 0 0; padding: 4px; background: #fff; border: 1px solid var(--border, #dfe5ea); border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, .12); max-height: 320px; overflow: auto; color: var(--text-primary, #0f172a); }
+.nm-results li { padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+.nm-results li b { font-weight: 600; }
+.nm-results li small { display: block; font-size: 11.5px; color: var(--text-muted, #64748b); margin-top: 1px; }
+.nm-results li em { display: block; font-style: normal; font-size: 11.5px; font-weight: 600; color: #991b1b; margin-top: 2px; }
+.nm-results li.on { background: #E6FBF8; }
+.nm-results li.off { cursor: not-allowed; opacity: .7; }
+.nm-results li.nm-none { cursor: default; color: var(--text-muted, #64748b); }
+.nm-foot { margin-top: 8px; font-size: 12px; }
+.nm-foot a, .nm-none a, .nm-err a { color: #0f766e; font-weight: 600; }
+.nm-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; max-width: 760px; }
+.nm-form .nm-wide { grid-column: span 2; }
+.nm-form label { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: #41545a; min-width: 0; }
+.nm-form input, .nm-form select { margin-top: 4px; height: 36px; border: 1px solid var(--border, #dfe5ea); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; background: #fff; min-width: 0; }
+.nm-from { margin-top: 8px; font-size: 12px; color: #7c2d12; }
+.nm-err { margin: 8px 0 0; font-size: 12.5px; color: #991b1b; font-weight: 600; }
+.nm-acts { display: flex; gap: 8px; margin-top: 10px; }
+@media (max-width: 480px) { .nm-form { grid-template-columns: 1fr 1fr; } .nm-form .nm-wide { grid-column: 1 / -1; } }
+
+/* ---- Incoming Stock: new medicines to add or match (2026-12-07) ---- */
+.rc-new [hidden] { display: none !important; }
+.rc-new { border: 1px solid #DDD6FE; background: #FAF8FF; border-radius: 12px; padding: 14px 16px; margin: 14px 0 0; }
+.rc-new h3 { margin: 0 0 4px; font-size: 14.5px; }
+.rc-new > p { margin: 0 0 10px; font-size: 12.5px; color: var(--text-muted, #64748b); }
+.rc-new-line { border-top: 1px solid #E9E3FF; padding-top: 12px; margin-top: 12px; }
+.rc-new-line:first-of-type { border-top: 0; margin-top: 0; }
+.rc-new-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-bottom: 8px; font-size: 13px; }
+.rc-new-head small { color: var(--text-muted, #64748b); }
+.rc-new-tabs { display: inline-flex; border: 1px solid var(--border, #dfe5ea); border-radius: 9px; overflow: hidden; margin-bottom: 10px; }
+.rc-new-tabs button { border: 0; background: #fff; padding: 6px 12px; font: inherit; font-size: 12.5px; font-weight: 600; color: #41545a; cursor: pointer; }
+.rc-new-tabs button[aria-selected="true"] { background: #0f766e; color: #fff; }
+.rc-new-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.rc-new-form label { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: #41545a; }
+.rc-new-form input, .rc-new-form select { margin-top: 4px; height: 36px; border: 1px solid var(--border, #dfe5ea); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; background: #fff; min-width: 0; }
+.rc-new-form .rc-hint { font-weight: 400; color: var(--text-muted, #64748b); font-size: 11px; margin-top: 3px; }
+.rc-new-form .rc-acts { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.rc-new-form .rc-acts small { color: var(--text-muted, #64748b); }
+.rc-match { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.rc-match label { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: #41545a; flex: 1 1 340px; }
+.rc-match select { margin-top: 4px; height: 36px; border: 1px solid var(--border, #dfe5ea); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; background: #fff; }
+.rc-match input[type=search] { margin-top: 4px; height: 36px; border: 1px solid var(--border, #dfe5ea); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; }
+.rc-done { font-size: 12px; color: #0f766e; font-weight: 600; display: block; margin-top: 2px; }
+.insp-decide .btn[disabled] { opacity: .55; cursor: not-allowed; }
+@media (max-width: 900px) { .rc-new-form { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .rc-new-form { grid-template-columns: 1fr; } }

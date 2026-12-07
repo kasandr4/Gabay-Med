@@ -463,3 +463,55 @@ function validate_candidate_slot(mysqli $conn, int $doctorId, string $slotStartR
 
     return null;
 }
+
+// ============================================================
+// Which departments take outpatient bookings (2026-12-07)
+// ============================================================
+// ONE rule, the same one patient booking has always used
+// (patient/book-appointment.php only accepts a department with
+// departments.is_active = 1): a department is bookable for an OPD
+// appointment - by the patient online or by the front desk as a walk-in -
+// only while its departments.is_active is 1. Surgery is kept at 0, so it
+// never takes walk-ins or online bookings; surgeries are scheduled by the
+// doctor (Doctor > Surgery Schedule, includes/surgery.php), which doesn't
+// use these helpers. No department name or id is hard-coded here.
+
+/** Bookable departments [['department_id' => int, 'department_name' => string], ...] by name. */
+function bookable_departments(mysqli $conn): array
+{
+    $rows = $conn->query("SELECT department_id, department_name FROM departments WHERE is_active = 1 ORDER BY department_name")->fetch_all(MYSQLI_ASSOC);
+    foreach ($rows as &$r) {
+        $r['department_id'] = (int) $r['department_id'];
+    }
+    unset($r);
+    return $rows;
+}
+
+/** Ids of the bookable departments (int[]). */
+function bookable_department_ids(mysqli $conn): array
+{
+    return array_column(bookable_departments($conn), 'department_id');
+}
+
+/** True when $deptId is a bookable department. */
+function is_outpatient_bookable(mysqli $conn, int $deptId): bool
+{
+    return $deptId > 0 && in_array($deptId, bookable_department_ids($conn), true);
+}
+
+/** True when $doctorId is an active doctor whose department is bookable. */
+function is_outpatient_bookable_doctor(mysqli $conn, int $doctorId): bool
+{
+    if ($doctorId <= 0) {
+        return false;
+    }
+    $stmt = $conn->prepare(
+        "SELECT u.department_id FROM users u
+         WHERE u.user_id = ? AND u.role = 'doctor' AND u.is_active = 1"
+    );
+    $stmt->bind_param('i', $doctorId);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return $row && is_outpatient_bookable($conn, (int) $row['department_id']);
+}

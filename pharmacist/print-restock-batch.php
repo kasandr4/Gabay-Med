@@ -10,6 +10,7 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $restockBatchId = (int) ($_GET['restock_batch_id'] ?? 0);
 if ($restockBatchId <= 0) {
@@ -121,7 +122,7 @@ foreach ($items as $item) {
                     <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $item['source']))); ?></td>
                     <td><?php echo htmlspecialchars($item['batch_no'] ?: '—'); ?></td>
                     <td><?php echo $item['expiry_date'] ? htmlspecialchars(date('M j, Y', strtotime($item['expiry_date']))) : '—'; ?></td>
-                    <td class="num"><?php echo (int) $item['units_received']; ?> <?php echo htmlspecialchars($item['unit']); ?></td>
+                    <td class="num"><?php echo (int) $item['units_received']; ?> <?php echo htmlspecialchars(unit_label($item['unit'])); ?></td>
                 </tr>
             <?php endforeach; ?>
             <tr class="totals-row">

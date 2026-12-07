@@ -54,7 +54,7 @@ $rows = $tab === 'records'
     ? cr_records_rows($conn, $s, CR_PER_PAGE, $offset)
     : cr_inventory_rows($conn, $s, CR_PER_PAGE, $offset);
 if ($tab === 'inventory') {
-    $countLine .= ' · ' . number_format(cr_inventory_issued_total($conn, $s)) . ' PCS issued in the period';
+    $countLine .= ' · ' . number_format(cr_inventory_issued_total($conn, $s)) . ' pcs issued in the period';
 }
 $words = $s['words'];
 $p = $s['period'];
@@ -311,10 +311,10 @@ function cr_pagination(array $params, int $cur, int $pages): string
                                 <thead>
                                     <tr>
                                         <th scope="col">Medicine</th>
-                                        <th scope="col" class="cr-num">PCS / Box</th>
+                                        <th scope="col" class="cr-num"><span class="unit-lc">pcs</span> / Box</th>
                                         <th scope="col" class="cr-num">Received</th>
                                         <th scope="col" class="cr-num">Issued</th>
-                                        <th scope="col" class="cr-num">PCS Left</th>
+                                        <th scope="col" class="cr-num"><span class="unit-lc">pcs</span> Left</th>
                                         <th scope="col" class="cr-num">Boxes Left</th>
                                         <th scope="col">Nearest expiry</th>
                                         <th scope="col">Funding</th>
@@ -325,10 +325,10 @@ function cr_pagination(array $params, int $cur, int $pages): string
                                     <?php foreach ($rows as $r): ?>
                                         <tr>
                                             <td data-label="Medicine"><div><b><?php echo cr_mark($r['name'], $words); ?></b><?php if ($r['brand_batch']): ?><small><?php echo cr_mark($r['brand_batch'], $words); ?></small><?php endif; ?></div></td>
-                                            <td data-label="PCS / Box" class="cr-num"><?php echo (int) $r['units_per_box'] > 1 ? number_format((int) $r['units_per_box']) : '—'; ?></td>
+                                            <td data-label="pcs / Box" class="cr-num"><?php echo (int) $r['units_per_box'] > 1 ? number_format((int) $r['units_per_box']) : '—'; ?></td>
                                             <td data-label="Received" class="cr-num"><?php echo number_format((int) $r['received']); ?></td>
                                             <td data-label="Issued" class="cr-num"><?php echo number_format((int) $r['issued']); ?></td>
-                                            <td data-label="PCS Left" class="cr-num"><b><?php echo number_format((int) $r['current_stock']); ?></b></td>
+                                            <td data-label="pcs Left" class="cr-num"><b><?php echo number_format((int) $r['current_stock']); ?></b></td>
                                             <td data-label="Boxes Left" class="cr-num"><?php echo $r['boxes_left'] !== null ? number_format($r['boxes_left']) : '—'; ?></td>
                                             <td data-label="Nearest expiry" class="cr-nowrap<?php echo $r['expired'] ? ' cr-expired' : ''; ?>"><div><?php echo al_h(cr_date($r['nearest_expiry'])); ?><?php if ($r['expired']): ?><small>expired</small><?php endif; ?></div></td>
                                             <td data-label="Funding"><?php echo al_h($r['funding'] ?: '—'); ?></td>
@@ -343,7 +343,7 @@ function cr_pagination(array $params, int $cur, int $pages): string
 
                 <?php echo cr_pagination($params, $s['page'], $pages); ?>
                 <?php if ($tab === 'inventory'): ?>
-                    <p class="cr-note">Received and Issued count the chosen period; PCS Left is today.</p>
+                    <p class="cr-note">Received and Issued count the chosen period; pcs Left is today.</p>
                 <?php endif; ?>
             </section>
 

@@ -15,13 +15,20 @@
 // and where it came from (Scanned / Picked from label). The inspector can't
 // send a line whose expiry doesn't fit the medicine's shelf life, so there is
 // no check to do here - Confirm and Return work as before.
+// 2026-12-07 (sql/donation_new_medicine_2026-12-07.sql): a donation can carry
+// "New medicine" lines (not in the catalog yet). Each needs "Add to catalog"
+// (pre-filled with what the inspector typed + shelf life, reorder point, Rx)
+// or "Match to existing medicine" (typo / duplicate) before Confirm works
+// (receipt-actions.php, includes/new_medicine.php). Return still works.
 
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/inspections.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once '../includes/expiry_scan.php';
+require_once '../includes/new_medicine.php';
 
 $flash = $_SESSION['receipt_flash'] ?? null;
 unset($_SESSION['receipt_flash']);
@@ -65,9 +72,10 @@ $args = [];
 if ($f['q'] !== '') {
     $like = '%' . $f['q'] . '%';
     $where[] = "(i.iar_no LIKE ? OR COALESCE(i.po_no, po.po_no) LIKE ? OR pr.pr_no LIKE ? OR i.dr_no LIKE ? OR i.donation_ref LIKE ? OR i.supplier_name LIKE ? OR i.donor_name LIKE ? OR i.return_note LIKE ?
-                 OR EXISTS (SELECT 1 FROM inspection_items s JOIN inventory_medicines sm ON sm.medicine_id = s.medicine_id WHERE s.inspection_id = i.inspection_id AND (sm.name LIKE ? OR s.lot_no LIKE ? OR s.mfr_lot_no LIKE ?)))";
-    $types .= str_repeat('s', 11);
-    array_push($args, ...array_fill(0, 11, $like));
+                 OR EXISTS (SELECT 1 FROM inspection_items s JOIN inventory_medicines sm ON sm.medicine_id = s.medicine_id WHERE s.inspection_id = i.inspection_id AND (sm.name LIKE ? OR s.lot_no LIKE ? OR s.mfr_lot_no LIKE ?))
+                 OR EXISTS (SELECT 1 FROM inspection_items s WHERE s.inspection_id = i.inspection_id AND s.new_medicine_name LIKE ?))";
+    $types .= str_repeat('s', 12);
+    array_push($args, ...array_fill(0, 12, $like));
 }
 foreach (['type' => 'i.type', 'status' => 'i.status', 'result' => 'i.result'] as $k => $col) {
     if ($f[$k] !== '') {
@@ -144,6 +152,51 @@ if (isset($_GET['id'])) {
         $detail['inspector'] = $u ? trim($u['first_name'] . ' ' . $u['last_name']) : '';
     }
 }
+// New medicines on a waiting donation (2026-12-07): what the pharmacist must
+// add to the catalog or match before confirming, and the lists the forms use.
+$newLines = [];
+$catalogList = $formList = $unitList = [];
+if ($detail && $detail['type'] === 'donation' && $detail['status'] === 'waiting') {
+    $newLines = array_values(array_filter($detail['items'], fn($it) => $it['unresolved']));
+    if ($newLines) {
+        $catalogList = $conn->query("SELECT medicine_id, name, unit, barcode FROM inventory_medicines ORDER BY name")->fetch_all(MYSQLI_ASSOC);
+        $formList = catalog_forms($conn);
+        $unitList = catalog_units($conn);
+    }
+}
+$newOld = $_SESSION['rc_new_old'] ?? []; // what was typed, when adding failed
+unset($_SESSION['rc_new_old']);
+// Best guess for "Match": the catalog medicine whose name shares the most words with the typed one.
+// Only names sharing the generic name's first 5 letters count (a typo like
+// "Amoxicilin" still finds Amoxicillin); strength / form words then break ties.
+$guessMatch = function (array $it) use (&$catalogList): int {
+    $words = fn(string $s) => array_values(array_filter(preg_split('/[^a-z0-9]+/', mb_strtolower($s)), fn($w) => strlen($w) > 1));
+    $generic = $words((string) $it['new_medicine_name']);
+    if (!$generic) {
+        return 0;
+    }
+    $stem = substr($generic[0], 0, 5);
+    $extra = $words($it['new_strength'] . ' ' . $it['new_form']);
+    $best = 0;
+    $bestScore = 0;
+    foreach ($catalogList as $m) {
+        $name = mb_strtolower($m['name']);
+        if (!str_contains($name, $stem)) {
+            continue;
+        }
+        $score = 10;
+        foreach (array_merge($generic, $extra) as $w) {
+            if (str_contains($name, $w)) {
+                $score++;
+            }
+        }
+        if ($score > $bestScore) {
+            $bestScore = $score;
+            $best = (int) $m['medicine_id'];
+        }
+    }
+    return $best;
+};
 $soon = date('Y-m-d', strtotime('+12 months'));
 // Batch no. is GabayMed's: given on confirm (PR-2026-0009-01, or the donation's STK-#####).
 $batchCell = function (array $it) use ($detail): string {
@@ -252,9 +305,13 @@ $current_page = 'receipts-to-confirm';
                                 <tbody>
                                     <?php foreach ($detail['items'] as $it): $shortExp = $it['expiry_date'] && $it['expiry_date'] < $soon;
                                         $adds = inspection_condition_adds($it['item_condition']); ?>
-                                        <tr>
-                                            <td><strong><?php echo htmlspecialchars($it['medicine_name']); ?></strong></td>
-                                            <td><?php echo number_format((int) $it['qty_delivered']); ?> <?php echo htmlspecialchars($it['med_unit']); ?></td>
+                                        <tr<?php echo $it['unresolved'] ? ' class="rc-row-new"' : ''; ?>>
+                                            <td><strong><?php echo htmlspecialchars($it['medicine_name']); ?></strong><?php if ($it['is_new']): ?><span class="nm-tag">New medicine</span><?php endif; ?>
+                                                <?php if ($it['unresolved']): ?><small class="warn-t">Add to the catalog or match it below</small>
+                                                <?php elseif ($it['is_new'] && $it['new_resolution'] === 'added'): ?><span class="rc-done">&#10003; Added to the catalog</span>
+                                                <?php elseif ($it['is_new'] && $it['new_resolution'] === 'matched'): ?><span class="rc-done">&#10003; Matched to an existing medicine (typed: <?php echo htmlspecialchars(new_med_display_name((string) $it['new_medicine_name'], $it['new_strength'], $it['new_form'])); ?>)</span><?php endif; ?>
+                                                <?php if ($it['is_new'] && $it['gtin']): ?><small>Product code <?php echo htmlspecialchars($it['gtin']); ?></small><?php endif; ?></td>
+                                            <td><?php echo number_format((int) $it['qty_delivered']); ?> <?php echo htmlspecialchars(unit_label($it['med_unit'])); ?></td>
                                             <td><?php echo $batchCell($it); ?></td>
                                             <td><?php echo $lotCell($it); ?></td>
                                             <td><?php echo $it['expiry_date'] ? date('M j, Y', strtotime($it['expiry_date'])) : '—'; ?><?php if ($shortExp): ?><small class="warn-t">under 12 months</small><?php endif; ?></td>
@@ -267,13 +324,21 @@ $current_page = 'receipts-to-confirm';
                         <?php endif; ?>
                     </div>
                     <p class="insp-note">Batch no. = GabayMed's, given when you confirm. Lot no. = the manufacturer's, read from the box. Expiries come from the box (scanned, or month / year picked from the label) and were checked against each medicine's shelf life before the inspector could send this.</p>
+                    <?php if ($isWaiting && $newLines): ?>
+                        <?php include __DIR__ . '/includes/receipt-new-medicines.php'; ?>
+                    <?php endif; ?>
                     <?php if ($isWaiting): ?>
                         <div class="insp-decide">
                             <form method="POST" action="receipt-actions.php">
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="inspection_id" value="<?php echo (int) $detail['inspection_id']; ?>">
                                 <input type="hidden" name="action" value="confirm">
-                                <button type="submit" class="btn btn-primary" onclick="return confirm('Add the accepted quantities to stock?');">Confirm &amp; add to stock</button>
+                                <?php if ($newLines): ?>
+                                    <button type="submit" class="btn btn-primary" disabled title="Add or match every new medicine first">Confirm &amp; add to stock</button>
+                                    <small class="warn-t">Add or match the <?php echo count($newLines); ?> new medicine<?php echo count($newLines) === 1 ? '' : 's'; ?> above first.</small>
+                                <?php else: ?>
+                                    <button type="submit" class="btn btn-primary" onclick="return confirm('Add the accepted quantities to stock?');">Confirm &amp; add to stock</button>
+                                <?php endif; ?>
                             </form>
                             <form method="POST" action="receipt-actions.php" class="insp-return">
                                 <?php echo csrf_field(); ?>

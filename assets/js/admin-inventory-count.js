@@ -129,7 +129,7 @@
             const difference = staffCount === null ? null : staffCount - systemCount;
 
             html += '<tr>';
-            html += '<td>' + escapeHtml(item.medicine_name) + '<span class="ic-count-row-meta">' + escapeHtml(item.unit) + '</span></td>';
+            html += '<td>' + escapeHtml(item.medicine_name) + '<span class="ic-count-row-meta">' + escapeHtml(gmUnitLabel(item.unit)) + '</span></td>';
             html += '<td>' + systemCount + '</td>';
             html += '<td>' + (staffCount === null ? '—' : staffCount) + '</td>';
             if (difference === null) {
@@ -237,3 +237,10 @@
         }
     });
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

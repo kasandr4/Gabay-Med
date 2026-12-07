@@ -490,10 +490,10 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _\-]+/u', '', $title);
                         <tr>
                             <th class="num">#</th>
                             <th>Medicine</th>
-                            <th class="num">PCS / Box</th>
+                            <th class="num">pcs / Box</th>
                             <th class="num">Received</th>
                             <th class="num">Issued</th>
-                            <th class="num">PCS Left</th>
+                            <th class="num">pcs Left</th>
                             <th class="num">Boxes Left</th>
                             <th>Nearest expiry</th>
                             <th>Funding</th>

@@ -16,8 +16,15 @@
 //       patients booked vs. the day's limit (Full when reached), leave reason,
 //       and when a doctor who isn't in is next in (looks 60 days ahead).
 //   * Week view - every doctor x 7 days.
-//   * "View day" opens a side panel: hours, booked / admitted, where the
-//     schedule came from, the doctor's week, and the next free times today.
+//   * "View day" opens a FLOATING details panel (2026-12-07; same look as the
+//     records panels, assets/css/admin-list.css): day summary, the doctor's
+//     week, patients (with Check in) and time slots, loaded from
+//     staff/doctor-day-ajax.php - assets/js/doctor-day-panel.js.
+//     ?doctor=<id> in the address opens it on load (old links).
+//   * Front desk sees only doctors of departments that take outpatient
+//     bookings - the same rule as patient booking and walk-ins
+//     (includes/doctor_day.php, is_outpatient_bookable()). Surgery doctors
+//     appear nowhere here: no card, no tab, not in any "x of y in" count.
 // Everything comes from resolve_effective_schedule() (includes/schedule_resolver.php)
 // - the same source as booking and the admin's schedules - plus appointments.
 // Departments are whatever is set up in Admin; a department only gets a tab
@@ -30,6 +37,7 @@ require_once '../config/db.php';
 require_once '../includes/no_show_policy.php';
 require_once '../includes/schedule_resolver.php';
 require_once '../includes/slot_grid.php';
+require_once '../includes/doctor_day.php'; // shared with the View day panel (2026-12-07)
 
 run_no_show_sweep($conn);
 
@@ -84,6 +92,11 @@ if ($q !== '') {
 $stmt->execute();
 $doctors = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
+// Only departments that take outpatient bookings (not Surgery) - same rule
+// as patient booking / walk-ins. Doctors left out here are left out of every
+// card, tab and count below.
+$bookableDeptIds = bookable_department_ids($conn);
+$doctors = array_values(array_filter($doctors, fn($d) => in_array((int) ($d['department_id'] ?? 0), $bookableDeptIds, true)));
 
 // Schedules for the whole week (and the chosen day, if outside it - never).
 $sched = [];
@@ -92,7 +105,7 @@ foreach ($doctors as $doc) {
         $sched[(int) $doc['user_id']][$day] = resolve_effective_schedule($conn, (int) $doc['user_id'], $day);
     }
 }
-$isIn = fn(array $s): bool => in_array($s['calendar_status'], ['available', 'half_day'], true);
+$isIn = fn(array $s): bool => da_is_in($s);
 
 // Patients booked / admitted on the chosen day, per doctor.
 $booked = $admitted = [];
@@ -109,30 +122,14 @@ foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
 $stmt->close();
 
 /** When a doctor who isn't in on $from is next on duty (up to 60 days ahead). */
-$nextIn = function (int $doctorId, string $from) use ($conn): ?array {
-    for ($i = 1; $i <= 60; $i++) {
-        $d = date('Y-m-d', strtotime($from . " +$i days"));
-        $s = resolve_effective_schedule($conn, $doctorId, $d);
-        if ($s['on_duty']) {
-            return ['date' => $d, 'start' => $s['start']];
-        }
-    }
-    return null;
-};
+$nextIn = fn(int $doctorId, string $from): ?array => da_next_in($conn, $doctorId, $from);
 
-const DA_STATUS = [
-    'available' => ['Available', 'av'],
-    'half_day'  => ['Half day', 'half'],
-    'leave'     => ['On leave', 'leave'],
-    'off_duty'  => ['Off duty', 'off'],
-];
-const DA_LEAVE = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
-const DA_COLORS = ['#0f766e', '#2563eb', '#db2777', '#7c3aed', '#ea580c', '#0891b2', '#16a34a', '#b45309', '#4f46e5', '#be123c'];
+// DA_STATUS, DA_LEAVE, DA_COLORS: includes/doctor_day.php
 
 $fmtTime = fn(?string $t): string => $t ? date('g:i A', strtotime($t)) : '';
 $hours = fn(array $s): string => $s['start'] && $s['end'] ? date('g:i A', strtotime($s['start'])) . ' – ' . date('g:i A', strtotime($s['end'])) : '';
-$initials = fn(array $d): string => strtoupper(mb_substr($d['first_name'], 0, 1) . mb_substr(preg_replace('/^.*\s/', '', trim($d['last_name'])), 0, 1));
-$color = fn(int $id): string => DA_COLORS[$id % count(DA_COLORS)];
+$initials = fn(array $d): string => da_initials($d['first_name'], $d['last_name']);
+$color = fn(int $id): string => da_color($id);
 $leaveText = function (array $s): string {
     $kind = DA_LEAVE[$s['override_status'] ?? ''] ?? 'On leave';
     return $kind . ($s['reason'] ? ' — ' . $s['reason'] : '');
@@ -198,62 +195,10 @@ if (!$cards || !array_filter($cards, fn($c) => $isIn($c['s']))) {
     }
 }
 
-// ---- Side panel: one doctor's day ------------------------------------------
-$drawer = null;
-if ($drawerId > 0) {
-    foreach ($doctors as $doc) {
-        if ((int) $doc['user_id'] === $drawerId) {
-            $drawer = $doc;
-        }
-    }
-    if (!$drawer) {
-        $stmt = $conn->prepare("SELECT u.user_id, u.first_name, u.last_name, u.department_id, d.department_name FROM users u LEFT JOIN departments d ON d.department_id = u.department_id WHERE u.user_id = ? AND u.role = 'doctor' AND u.is_active = 1");
-        $stmt->bind_param('i', $drawerId);
-        $stmt->execute();
-        $drawer = $stmt->get_result()->fetch_assoc() ?: null;
-        $stmt->close();
-        if ($drawer) {
-            foreach ($week as $day) {
-                $sched[$drawerId][$day] = resolve_effective_schedule($conn, $drawerId, $day);
-            }
-        }
-    }
-    if ($drawer) {
-        $ds = $sched[$drawerId][$date];
-        $drawer['s'] = $ds;
-        $drawer['booked'] = $booked[$drawerId] ?? 0;
-        $drawer['admitted'] = $admitted[$drawerId] ?? 0;
-        $drawer['next'] = $isIn($ds) ? null : $nextIn($drawerId, $date);
-        // Free times that day (not booked, not already past).
-        $drawer['free'] = [];
-        $drawer['slots_total'] = 0;
-        if ($ds['on_duty'] && $ds['start'] && $ds['end'] && $date >= $today) {
-            $dur = get_department_duration_minutes($conn, (int) $drawer['department_id']);
-            $taken = [];
-            $stmt = $conn->prepare("SELECT TIME(slot_start) FROM appointments WHERE doctor_id = ? AND status IN ('pending','confirmed','completed') AND DATE(slot_start) = ?");
-            $stmt->bind_param('is', $drawerId, $date);
-            $stmt->execute();
-            foreach ($stmt->get_result()->fetch_all() as $r) {
-                $taken[substr($r[0], 0, 5)] = true;
-            }
-            $stmt->close();
-            $nowHm = date('H:i');
-            foreach (get_clinic_time_slots($dur, substr($ds['start'], 0, 5), substr($ds['end'], 0, 5)) as $slot) {
-                $hm = substr($slot, 0, 5);
-                $drawer['slots_total']++;
-                if (isset($taken[$hm]) || ($isToday && $hm <= $nowHm)) continue;
-                $drawer['free'][] = [$hm, date('H:i', strtotime($hm) + $dur * 60)];
-            }
-            $drawer['full'] = $ds['max_patients'] && $drawer['booked'] >= (int) $ds['max_patients'];
-        }
-    }
-}
-$sourceText = function (array $s): string {
-    if ($s['source'] === 'override') {
-        return 'Changed for this day (Admin › Weekly Overrides)';
-    }
-    return $s['source'] === 'recurring' ? 'Weekly schedule (no change this day)' : 'No schedule on this day of the week';
-};
+// ---- View day panel: ?doctor=<id> opens it on load, only for a doctor the
+// front desk may see (anyone else is simply ignored here; the endpoint
+// answers 404 for them too).
+$openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerId : 0;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -263,6 +208,7 @@ $sourceText = function (array $s): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doctor Availability - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
+    <link rel="stylesheet" href="../assets/css/admin-list.css"><!-- floating panel look (2026-12-07) -->
     <link rel="stylesheet" href="../assets/css/doctor-availability.css">
 </head>
 
@@ -399,7 +345,7 @@ $sourceText = function (array $s): string {
                                     <div class="da-next">Not scheduled <?php echo $isToday ? 'today' : 'this day'; ?><?php echo $c['next'] ? ' &middot; next in <b>' . date('D, M j', strtotime($c['next']['date'])) . ' &middot; ' . $fmtTime($c['next']['start']) . '</b>' : ' &middot; nothing in the next 60 days'; ?></div>
                                 <?php endif; ?>
                                 <div class="da-acts">
-                                    <a class="btn btn-secondary btn-sm" href="<?php echo htmlspecialchars($link(['doctor' => $id])); ?>">View day</a>
+                                    <button type="button" class="btn btn-secondary btn-sm" data-dv-open="<?php echo $id; ?>" data-dv-date="<?php echo $date; ?>" aria-haspopup="dialog">View day</button>
                                     <?php if ($isIn($s) && $date >= $today): ?>
                                         <?php if ($full): ?><span class="btn btn-primary btn-sm da-disabled" title="Fully booked this day">Book walk-in</span>
                                         <?php else: ?><a class="btn btn-primary btn-sm" href="walk-in.php">Book walk-in</a><?php endif; ?>
@@ -443,63 +389,23 @@ $sourceText = function (array $s): string {
         </main>
     </div>
 
-    <?php if ($drawer): $s = $drawer['s'];
-        [$label, $tone] = DA_STATUS[$s['calendar_status']];
-        $max = (int) ($s['max_patients'] ?? 0); ?>
-        <a class="da-shade" href="<?php echo htmlspecialchars($link(['doctor' => null])); ?>" aria-label="Close"></a>
-        <aside class="da-drawer" role="dialog" aria-label="Dr. <?php echo htmlspecialchars($drawer['first_name'] . ' ' . $drawer['last_name']); ?>">
-            <div class="da-drawer-head">
-                <div>
-                    <h2>Dr. <?php echo htmlspecialchars($drawer['first_name'] . ' ' . $drawer['last_name']); ?></h2>
-                    <div class="da-dep"><?php echo htmlspecialchars($drawer['department_name'] ?: 'No department'); ?> &middot; <?php echo date('l, M j', strtotime($date)); ?></div>
+    <!-- View day: floating details panel (filled by assets/js/doctor-day-panel.js) -->
+    <div class="al-panel-backdrop dv-backdrop" id="dvPanel" hidden data-endpoint="doctor-day-ajax.php" data-checkin="check-in-process.php" data-open-doctor="<?php echo (int) $openDoctor; ?>" data-open-date="<?php echo htmlspecialchars($date); ?>">
+        <div class="al-panel dv-panel" role="dialog" aria-modal="true" aria-labelledby="dvTitle">
+            <header class="al-panel-head dv-head">
+                <div class="al-avatar dv-avatar" id="dvAvatar" aria-hidden="true"></div>
+                <div class="al-panel-headtext">
+                    <h2 class="al-panel-title" id="dvTitle">Doctor's day</h2>
+                    <div class="al-panel-sub" id="dvSub"></div>
+                    <div class="al-facts" id="dvFacts" hidden></div>
                 </div>
-                <a class="btn btn-secondary btn-sm" href="<?php echo htmlspecialchars($link(['doctor' => null])); ?>">&times;</a>
-            </div>
-            <p><?php if ($nowIn($s)): ?><span class="da-pill p-av"><span class="da-dot"></span> In now &middot; until <?php echo $fmtTime($s['end']); ?></span>
-                <?php else: ?><span class="da-pill p-<?php echo $tone; ?>"><?php echo $label; ?></span><?php endif; ?></p>
-            <dl class="da-dl">
-                <?php if ($isIn($s)): ?>
-                    <dt>Hours</dt>
-                    <dd><?php echo $hours($s); ?></dd>
-                    <dt>Booked</dt>
-                    <dd><?php echo $drawer['booked']; ?><?php echo $max ? ' of ' . $max . ' patients · <b>' . max(0, $max - $drawer['booked']) . ' left</b>' : ''; ?></dd>
-                    <dt>Admitted</dt>
-                    <dd><?php echo $drawer['admitted']; ?><?php echo $drawer['booked'] > $drawer['admitted'] ? ' (' . ($drawer['booked'] - $drawer['admitted']) . ' still to come)' : ''; ?></dd>
-                <?php elseif ($s['calendar_status'] === 'leave'): ?>
-                    <dt>Leave</dt>
-                    <dd><?php echo htmlspecialchars($leaveText($s)); ?></dd>
-                <?php endif; ?>
-                <?php if (!$isIn($s)): ?><dt>Next in</dt>
-                    <dd><?php echo $drawer['next'] ? date('l, M j', strtotime($drawer['next']['date'])) . ' · ' . $fmtTime($drawer['next']['start']) : 'Not in the next 60 days'; ?></dd><?php endif; ?>
-                <dt>Schedule</dt>
-                <dd><?php echo $sourceText($s); ?></dd>
-            </dl>
-            <h3 class="da-h3">This week</h3>
-            <div class="da-mini">
-                <?php foreach ($week as $day): $ws = $sched[$drawerId][$day];
-                    [$wl, $wt] = DA_STATUS[$ws['calendar_status']]; ?>
-                    <a class="c-<?php echo $wt; ?><?php echo $day === $date ? ' sel' : ''; ?>" href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'doctor' => $drawerId])); ?>" title="<?php echo $wl; ?>"><?php echo date('D', strtotime($day)); ?><br><?php echo ['av' => '&#10003;', 'half' => '&frac12;', 'leave' => '&#10005;', 'off' => '&mdash;'][$wt]; ?></a>
-                <?php endforeach; ?>
-            </div>
-            <?php if ($isIn($s) && $date >= $today): ?>
-                <h3 class="da-h3">Free times <?php echo $isToday ? 'left today' : 'this day'; ?></h3>
-                <?php if (!empty($drawer['full'])): ?>
-                    <p class="da-muted">Fully booked (<?php echo $max; ?> patients).</p>
-                <?php elseif (!$drawer['free']): ?>
-                    <p class="da-muted">No free times left<?php echo $isToday ? ' today' : ''; ?>.</p>
-                <?php else: ?>
-                    <div class="da-slots">
-                        <?php foreach (array_slice($drawer['free'], 0, 8) as [$a, $b]): ?><span><?php echo date('g:i A', strtotime($a)) . ' – ' . date('g:i A', strtotime($b)); ?></span><?php endforeach; ?>
-                    </div>
-                    <?php if (count($drawer['free']) > 8): ?><p class="da-muted">+ <?php echo count($drawer['free']) - 8; ?> more</p><?php endif; ?>
-                <?php endif; ?>
-                <?php if (empty($drawer['full'])): ?>
-                    <a class="btn btn-primary da-wide" href="walk-in.php">Book a walk-in</a>
-                    <p class="da-muted">Opens Walk-In Booking &mdash; the doctor is matched from the patient's symptoms there.</p>
-                <?php endif; ?>
-            <?php endif; ?>
-        </aside>
-    <?php endif; ?>
+                <div class="al-panel-actions" id="dvActions"></div>
+                <button type="button" class="al-panel-close" data-dv-close aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+            </header>
+            <div class="al-panel-body dv-body" id="dvBody" aria-live="polite"></div>
+        </div>
+    </div>
+    <div class="dv-toast" id="dvToast" role="status" hidden></div>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script>
@@ -530,12 +436,9 @@ $sourceText = function (array $s): string {
                 q.value = '';
                 q.value = v;
             }
-            document.addEventListener('keydown', function(e) {
-                const c = document.querySelector('.da-drawer-head a');
-                if (e.key === 'Escape' && c && document.activeElement !== q) location.href = c.href;
-            });
         })();
     </script>
+    <script src="../assets/js/doctor-day-panel.js"></script>
 </body>
 
 </html>

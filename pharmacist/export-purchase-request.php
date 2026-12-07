@@ -19,6 +19,7 @@ if ($_SESSION['role'] === 'staff') {
     require_staff_type('inventory');
 }
 require_once '../config/db.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once '../includes/excel_helper.php';
 require_once '../includes/pack_units.php';
 
@@ -84,7 +85,7 @@ foreach ($items as $item) {
         $staffName,
         $approvedBy,
         $medicine,
-        $item['unit'],
+        unit_label($item['unit']),
         (int) $item['qty_requested'],
         // In boxes too (2026-10-06): blank when the medicine has no box size.
         (int) $item['units_per_box'] > 1

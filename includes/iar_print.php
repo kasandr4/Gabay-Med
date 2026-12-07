@@ -7,6 +7,7 @@
 // 2026-10-09: PO deliveries print Requested / Received / Variance + Condition.
 
 require_once __DIR__ . '/inspections.php';
+require_once __DIR__ . '/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 function iar_render(mysqli $conn, int $inspectionId): void
 {
@@ -212,7 +213,7 @@ function iar_render(mysqli $conn, int $inspectionId): void
                         <tr>
                             <td><?php echo $it['batch_id'] ? 'STK-' . str_pad((string) $it['batch_id'], 5, '0', STR_PAD_LEFT) : '—'; ?></td>
                             <td><?php echo htmlspecialchars($it['medicine_name']); ?><?php echo $it['lot_no'] ? '<br><small>Batch ' . htmlspecialchars($it['lot_no']) . '</small>' : ''; ?><?php echo !empty($it['mfr_lot_no']) ? '<br><small>Lot ' . htmlspecialchars($it['mfr_lot_no']) . '</small>' : ''; ?></td>
-                            <td><?php echo htmlspecialchars($it['med_unit']); ?></td>
+                            <td><?php echo htmlspecialchars(unit_label($it['med_unit'])); ?></td>
                             <td class="num"><?php echo number_format((int) $it['qty_ordered']); ?></td>
                             <td class="num"><b><?php echo number_format((int) $it['qty_delivered']); ?></b></td>
                             <td class="<?php echo $vTone === 'ok' ? '' : 'rej'; ?>"><?php echo $vLabel; ?></td>
@@ -240,7 +241,7 @@ function iar_render(mysqli $conn, int $inspectionId): void
                         <tr>
                             <td><?php echo htmlspecialchars($it['lot_no'] ?: '—'); ?></td>
                             <td><?php echo htmlspecialchars($it['medicine_name']); ?><?php echo !empty($it['mfr_lot_no']) ? '<br><small>Lot ' . htmlspecialchars($it['mfr_lot_no']) . '</small>' : ''; ?></td>
-                            <td><?php echo htmlspecialchars($it['med_unit']); ?></td>
+                            <td><?php echo htmlspecialchars(unit_label($it['med_unit'])); ?></td>
                             <td class="num"><b><?php echo number_format((int) $it['qty_delivered']); ?></b></td>
                             <td><?php echo $it['expiry_date'] ? date('M Y', strtotime($it['expiry_date'])) : '—'; ?></td>
                             <td class="<?php echo $adds ? '' : 'rej'; ?>"><?php echo htmlspecialchars(inspection_condition_label($it['item_condition'])); ?><?php echo $adds ? '' : ' — not accepted'; ?></td>

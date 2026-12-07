@@ -382,7 +382,7 @@ foreach ($past_confinements as $pc) {
                                                     <b><?= htmlspecialchars($med['medicine_name']) ?></b>
                                                     <?php if (!empty($med['instructions'])): ?><small><?= htmlspecialchars($med['instructions']) ?></small><?php endif; ?>
                                                 </div>
-                                                <?php if (!empty($med['quantity'])): ?><span class="pp-qty"><?= htmlspecialchars($med['quantity']) ?><?= is_numeric($med['quantity']) ? ' PCS' : '' ?></span><?php endif; ?>
+                                                <?php if (!empty($med['quantity'])): ?><span class="pp-qty"><?= htmlspecialchars($med['quantity']) ?><?= is_numeric($med['quantity']) ? ' pcs' : '' ?></span><?php endif; ?>
                                                 <span class="pp-pill is-sm <?= $rx_pill[$med['status']] ?? '' ?>"><?= htmlspecialchars($rx_labels[$med['status']] ?? ucfirst($med['status'])) ?></span>
                                             </div>
                                         <?php endforeach; ?>

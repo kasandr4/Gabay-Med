@@ -9,6 +9,13 @@
     align-items: start;
 }
 
+/* Wide screens: a bit more room for the New Purchase Request card. */
+@media (min-width: 1200px) {
+    .rm-grid {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    }
+}
+
 @media (max-width: 960px) {
     .rm-grid {
         grid-template-columns: minmax(0, 1fr);
@@ -184,36 +191,53 @@
     }
 }
 
-/* New Purchase Request rows: medicine | unit | qty | est. unit cost | est. cost | remove */
+/* New Purchase Request card (columns tightened 2026-12-07).
+   The header row and every item row share ONE template (--pr-cols) with
+   the same gap and padding, so each header sits exactly above its values.
+   Fixed widths for Unit / Qty / costs / x - only the medicine name (wide)
+   or an empty spacer column (narrower) takes the spare width, never the
+   cost columns. The layout follows the width of the list itself
+   (container query on #prList), not the window:
+     >= 640px  one row:  Medicine | Unit | Qty | Unit Cost | Est. Cost | x
+     470-639px two lines: name on top; Unit | Qty | (spacer) | costs | x
+     <  470px  phones: name / Unit + Qty + x / costs, each with a small
+               label (.rm-pr-lbl); the header row is hidden.
+   Unit / Qty left (the Qty box fills its column); costs right with
+   tabular figures; x centred. */
+#prList {
+    container-type: inline-size;
+    container-name: prlist;
+}
+
+#prPanel {
+    --pr-cols: 64px 88px minmax(0, 1fr) 92px 104px 28px;
+    --pr-gap: 12px;
+    --pr-pad: 10px 14px;
+}
+
 .rm-pr-header,
 .rm-pr-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 56px 80px 84px 90px 28px;
+    grid-template-columns: var(--pr-cols);
+    column-gap: var(--pr-gap);
+    row-gap: 6px;
     align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
+    padding: var(--pr-pad);
+    box-sizing: border-box;
 }
 
 .rm-pr-header {
     position: sticky;
     top: 0;
-    background: var(--surface);
+    z-index: 1;
+    background: var(--surface, #fff);
     border-bottom: 1px solid var(--border);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
+    line-height: 1.3;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--text-muted);
-}
-
-/* Requested Qty / Est. Unit Cost / Est. Cost — right-align the header
-   label to match the right-aligned qty input and .restock-row-price
-   values in the row below it, so the columns line up instead of the
-   header text hugging the left of a right-aligned column. */
-.rm-pr-header span:nth-child(3),
-.rm-pr-header span:nth-child(4),
-.rm-pr-header span:nth-child(5) {
-    text-align: right;
 }
 
 .rm-pr-row {
@@ -221,8 +245,101 @@
     font-size: 14px;
 }
 
-.rm-pr-name {
+.rm-pr-row .rm-pr-name {
+    font-weight: 600;
     overflow-wrap: anywhere;
+}
+
+/* Two-line layout (the default): name on its own line, then the fixed
+   columns, with the 1fr spacer (column 3) before the costs. */
+.rm-pr-col-name { grid-column: 1 / -1; }
+.rm-pr-col-unit { grid-column: 1; }
+.rm-pr-col-qty  { grid-column: 2; }
+.rm-pr-col-uc   { grid-column: 4; }
+.rm-pr-col-lc   { grid-column: 5; }
+.rm-pr-col-x    { grid-column: 6; }
+
+/* Column alignment - the header label and its values share the rule. */
+.rm-pr-col-unit,
+.rm-pr-col-qty {
+    min-width: 0;
+    text-align: left;
+}
+
+.rm-pr-col-money {
+    min-width: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.rm-pr-row .rm-pr-col-money {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.rm-pr-col-x {
+    justify-self: center;
+    text-align: center;
+}
+
+.rm-pr-lbl {
+    display: none;
+}
+
+/* Wide list: one row per medicine; the name takes the leftover width and
+   wraps (no ellipsis - staff need the full name and strength). */
+@container prlist (min-width: 640px) {
+    .rm-pr-header,
+    .rm-pr-row {
+        --pr-cols: minmax(160px, 1fr) 64px 88px 92px 104px 28px;
+    }
+
+    .rm-pr-col-name { grid-column: 1; }
+    .rm-pr-col-unit { grid-column: 2; }
+    .rm-pr-col-qty  { grid-column: 3; }
+    .rm-pr-col-uc   { grid-column: 4; }
+    .rm-pr-col-lc   { grid-column: 5; }
+    .rm-pr-col-x    { grid-column: 6; }
+}
+
+/* Phones: the fixed columns don't fit (they need ~464px), so each value
+   gets its own small label and the header row is hidden. Every row uses
+   the same areas, so nothing can overflow or overlap. */
+@container prlist (max-width: 469px) {
+    .rm-pr-header {
+        display: none;
+    }
+
+    .rm-pr-row {
+        --pr-pad: 10px 12px;
+        grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 28px;
+        grid-template-areas:
+            "name name name name"
+            "unit qty  qty  x"
+            "uc   uc   lc   lc";
+        column-gap: 10px;
+        row-gap: 8px;
+        align-items: end;
+    }
+
+    .rm-pr-row .rm-pr-col-name { grid-area: name; }
+    .rm-pr-row .rm-pr-col-unit { grid-area: unit; padding-bottom: 7px; }
+    .rm-pr-row .rm-pr-col-qty  { grid-area: qty; }
+    .rm-pr-row .rm-pr-col-uc   { grid-area: uc; }
+    .rm-pr-row .rm-pr-col-lc   { grid-area: lc; }
+    .rm-pr-row .rm-pr-col-x    { grid-area: x; padding-bottom: 4px; }
+
+    .rm-pr-lbl {
+        display: block;
+        margin-bottom: 3px;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+    }
 }
 
 .rm-qty-input {
@@ -233,6 +350,7 @@
     border-radius: 8px;
     font: inherit;
     color: var(--text-primary);
+    text-align: left;
 }
 
 .rm-remove {

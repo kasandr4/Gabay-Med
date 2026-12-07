@@ -596,9 +596,13 @@ $current_page = 'purchase-requests';
     <!-- Top-right notifications (shared .scan-toast styles, pharmacist-dashboard.css). -->
     <div id="prToastHost" class="scan-toast-host" aria-live="polite"></div>
 
-    <script src="../assets/js/pack-qty.js"></script>
     <script>
         (function() {
+            // 'PCS' is SHOWN as 'pcs' (2026-12-06); the stored unit travels in
+            // .f-unit's data-unit and is what gets saved - never the label.
+            function unitLabel(u) {
+                return /^(pcs|piece)$/i.test(String(u || '').trim()) ? 'pcs' : (u || '');
+            }
             const catalog = <?php echo json_encode($catalog); ?>;
             const openPrData = <?php echo json_encode($openPrData); ?>;
             let editingPrId = null; // set while the form is editing an existing PR (Modify)
@@ -747,31 +751,9 @@ $current_page = 'purchase-requests';
 
             const trashSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
-            // Request in boxes (2026-10-06, assets/js/pack-qty.js): for a
-            // medicine with a box size, the Qty field gets a linked Boxes box -
-            // type 6 boxes and Qty shows 600, or type 600 and Boxes shows 6; a
-            // quantity that isn't whole boxes offers "Round up". What's saved is
-            // still Qty in pieces. Swapped when the row's medicine changes.
-            function attachBoxes(row, match) {
-                if (!window.GabayPack) return;
-                const head = row.querySelector('.po-item-row-head');
-                const qty = row.querySelector('.f-qty');
-                const old = head.querySelector('.pq');
-                if (old) {
-                    head.insertBefore(qty, old);
-                    old.remove();
-                    delete head.dataset.pq;
-                }
-                if (match && match.units_per_box > 1) {
-                    window.GabayPack.linked(head, qty, {
-                        box: match.units_per_box,
-                        strip: 0,
-                        boxLabel: match.box_label || 'Box',
-                        stripLabel: 'Strip',
-                        unit: match.unit_of_issue || match.unit
-                    });
-                }
-            }
+            // Plain quantity (2026-12-06): Qty is one number in the medicine's own
+            // unit (the Unit box) - the linked Boxes box and "= N pcs" are gone.
+            // What's saved is unchanged: qty_requested in that unit.
 
             // Every row - one being added or one already in the request - is a
             // single line: Medicine | Strength | Unit | Qty | remove.
@@ -783,18 +765,12 @@ $current_page = 'purchase-requests';
                     <div class="po-item-row-head">
                         <input type="text" class="f-name" list="catalogNames" maxlength="150" placeholder="Medicine (generic name)" aria-label="Medicine" value="${escapeHtml(data.generic_name)}">
                         <input type="text" class="f-strength" maxlength="50" placeholder="Strength" aria-label="Strength" value="${escapeHtml(data.strength)}">
-                        <input type="text" class="f-unit" readonly tabindex="-1" aria-label="Unit" value="${escapeHtml(data.unit || '')}">
+                        <input type="text" class="f-unit" readonly tabindex="-1" aria-label="Unit" value="${escapeHtml(unitLabel(data.unit))}" data-unit="${escapeHtml(data.unit || '')}">
                         <input type="number" class="f-qty" min="1" step="1" placeholder="Qty" aria-label="Quantity" value="${escapeHtml(data.qty_requested)}">
                         <button type="button" class="po-remove-row" title="Remove row">${trashSvg}</button>
                     </div>
                 `;
                 row.dataset.medicineId = data.medicine_id || '';
-                // Boxes <-> pieces for an item already in the request.
-                if (data.medicine_id) {
-                    attachBoxes(row, Object.values(catalogByName).find(function(m) {
-                        return String(m.id) === String(data.medicine_id);
-                    }));
-                }
                 // No Notes box any more; an existing item's saved notes are
                 // kept here and sent back unchanged on save.
                 row.dataset.notes = data.notes || '';
@@ -807,11 +783,10 @@ $current_page = 'purchase-requests';
                         row.querySelector('.f-strength').value = match.strength || '';
                         // Unit is fixed, not chosen - always the medicine's
                         // Piece/Bottle unit of issue (see includes/pr_units.php).
-                        row.querySelector('.f-unit').value = match.unit_of_issue;
-                        attachBoxes(row, match);
+                        row.querySelector('.f-unit').value = unitLabel(match.unit_of_issue);
+                        row.querySelector('.f-unit').dataset.unit = match.unit_of_issue;
                     } else {
                         row.dataset.medicineId = '';
-                        attachBoxes(row, null);
                     }
                     splitStrengthFromName(row);
                 });
@@ -1091,7 +1066,7 @@ $current_page = 'purchase-requests';
                         medicine_id: row.dataset.medicineId || null,
                         generic_name: row.querySelector('.f-name').value.trim(),
                         strength: row.querySelector('.f-strength').value.trim(),
-                        unit: row.querySelector('.f-unit').value,
+                        unit: row.querySelector('.f-unit').dataset.unit || '', // stored unit, not the 'pcs' label
                         qty_requested: row.querySelector('.f-qty').value,
                         notes: row.dataset.notes || '',
                     };

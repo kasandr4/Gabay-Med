@@ -23,6 +23,19 @@
 // Boxes of one medicine from different lots get one row per lot. Send is
 // blocked while a line has no expiry, one longer than its shelf life, or a
 // lot already in stock with another expiry (assets/js/expiry-scan.js).
+// 2026-12-07 (sql/donation_new_medicine_2026-12-07.sql): scanning works for
+// ANY medicine without ticking it first. A product code not linked yet opens
+// a search over the WHOLE catalog in the scan message (2+ letters, up to 8
+// matches, arrow keys + Enter); ticked medicines with no code stay listed
+// first as quick buttons. Only medicines with NO product code can be picked
+// (one that has another code is shown but blocked - stops wrong links). The
+// code is saved with the inspection and written to the catalog when the
+// pharmacist confirms. "Not in the catalog? Add as new medicine" (or the
+// "+ New medicine" button under the list, without scanning) adds a row
+// marked "New medicine" with Generic name / Strength / Form / Unit / pcs per
+// box; it has no shelf life yet, so only the expiry is checked. The
+// pharmacist adds it to the catalog (or matches it) before confirming
+// (includes/new_medicine.php). Inspect Deliveries is unchanged.
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
@@ -32,6 +45,8 @@ require_once '../includes/csrf.php';
 require_once '../includes/inspections.php';
 require_once '../includes/pack_units.php';
 require_once '../includes/expiry_scan.php';
+require_once '../includes/new_medicine.php';
+require_once '../includes/unit_label.php';
 
 $flash = $_SESSION['inspection_flash'] ?? null;
 unset($_SESSION['inspection_flash']);
@@ -48,14 +63,16 @@ $open = $conn->query(
      WHERE type = 'donation' AND status IN ('draft','returned') ORDER BY created_at DESC"
 )->fetch_all(MYSQLI_ASSOC);
 
-// Catalog for the checklist, with packaging and what is in stock now.
+// Catalog for the checklist and the scan search, with packaging and what is
+// in stock now (the stock count is only shown in the checklist, as before).
 $medicines = [];
-$res = $conn->query("SELECT medicine_id, name, unit, current_stock, units_per_box, box_label, barcode, shelf_life_months FROM inventory_medicines ORDER BY name ASC");
+$res = $conn->query("SELECT medicine_id, name, strength, unit, current_stock, units_per_box, box_label, barcode, shelf_life_months FROM inventory_medicines ORDER BY name ASC");
 while ($res && ($m = $res->fetch_assoc())) {
     $pk = pack_of($m);
     $medicines[] = [
         'id' => (int) $m['medicine_id'],
         'name' => $m['name'],
+        'form' => preg_match('/\(([A-Za-z][A-Za-z \/-]{2,38})\)[^()]*$/', $m['name'], $fm) ? $fm[1] : '',
         'unit' => $pk['unit'],
         'stock' => (int) $m['current_stock'],
         'box' => $pk['box'],
@@ -65,14 +82,29 @@ while ($res && ($m = $res->fetch_assoc())) {
         'shelf' => $m['shelf_life_months'] !== null ? (int) $m['shelf_life_months'] : null,
     ];
 }
+// Lists for the "New medicine" form: forms already used in the catalog
+// names, units from the catalog's controlled list.
+$forms = catalog_forms($conn);
+$units = array_map(fn($u) => [$u, unit_label($u)], catalog_units($conn));
+
 $prefill = [];
 foreach ($existing['items'] ?? [] as $it) {
-    $prefill[] = [
-        'medicine_id' => (int) $it['medicine_id'],
+    $row = [
+        'medicine_id' => $it['medicine_id'] !== null ? (int) $it['medicine_id'] : 0,
         'received' => (int) $it['qty_delivered'],
         'condition' => $it['item_condition'],
         'initial' => ['expiry' => $it['expiry_date'], 'source' => $it['expiry_source'], 'lot' => $it['mfr_lot_no'], 'gtin' => $it['gtin']]
     ];
+    if ($it['medicine_id'] === null) {
+        $row['new'] = [
+            'generic' => $it['new_medicine_name'],
+            'strength' => $it['new_strength'],
+            'form' => $it['new_form'],
+            'unit' => $it['new_unit'],
+            'units_per_box' => $it['new_units_per_box'] !== null ? (int) $it['new_units_per_box'] : null,
+        ];
+    }
+    $prefill[] = $row;
 }
 $knownLots = expiry_known_lots($conn);
 $checked = array_filter(explode(',', $existing['checklist'] ?? ''));
@@ -88,7 +120,7 @@ $current_page = 'receive-donations';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Receive Donations - Storage Inspector - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
-    <link rel="stylesheet" href="../assets/css/inspector.css">
+    <link rel="stylesheet" href="../assets/css/inspector.css?v=<?= @filemtime(__DIR__ . '/../assets/css/inspector.css') ?>">
     <style>
         /* Wider page for the two cards, like Record Stock Batch. */
         .main-content {
@@ -149,7 +181,7 @@ $current_page = 'receive-donations';
                 <section class="card don-pick">
                     <div class="card-header">
                         <div>
-                            <h2>Select medicines</h2><span class="card-subtitle">Tick everything in this donation.</span>
+                            <h2>Select medicines</h2><span class="card-subtitle">Tick everything in this donation, or just scan the boxes.</span>
                         </div>
                     </div>
                     <div class="don-pick-head"><span>Medicine catalog</span><span class="don-count" id="selCount">0 selected</span></div>
@@ -164,7 +196,11 @@ $current_page = 'receive-donations';
                         <?php endforeach; ?>
                         <p class="don-none" id="noMatch" hidden>No medicine matches.</p>
                     </div>
-                    <button type="button" class="don-clear" id="clearAll">Clear all</button>
+                    <div class="don-pick-foot">
+                        <button type="button" class="don-clear" id="clearAll">Clear all</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="newMedBtn">+ New medicine</button>
+                    </div>
+                    <p class="don-hint">Not in the catalog? Add it as a new medicine; the pharmacist adds it to the catalog when confirming.</p>
                 </section>
 
                 <!-- RIGHT: shared details + one row per ticked medicine -->
@@ -192,11 +228,11 @@ $current_page = 'receive-donations';
                                 <path d="M7 8v8M10 8v8M13 8v8M16 8v8" />
                             </svg></span>
                         <div class="exp-scan-main">
-                            <b>Scan a box</b><small>Scan the square 2D code on each box with the USB scanner: its medicine row is added (or filled) with the lot no. and expiry. No 2D code? Tick the medicine on the left and pick the month and year printed on the box.</small>
+                            <b>Scan a box</b><small>Scan the square 2D code on each box with the USB scanner: its medicine row is added (or filled) with the lot no. and expiry. A box the catalog doesn't know yet asks which medicine it is. No 2D code? Tick the medicine on the left and pick the month and year printed on the box.</small>
                             <div class="exp-scan-row"><input type="text" id="scanIn" autocomplete="off" spellcheck="false" placeholder="Scan here…" aria-label="Scan a box"><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></div>
                         </div>
                     </div>
-                    <div id="scanMsg" class="exp-toast" hidden></div>
+                    <div id="scanMsg" class="exp-toast" hidden aria-live="polite"></div>
 
                     <div class="don-pick-head"><span>Batch details</span><span class="don-count" id="rowCount">0 medicines</span></div>
                     <div class="don-empty" id="donEmpty">Scan a box, or tick medicines in the list on the left to add their rows here.</div>
@@ -219,6 +255,7 @@ $current_page = 'receive-donations';
                         <span><i class="exp-src src-scan">Scanned</i> read from the box's 2D code</span>
                         <span><i class="exp-src src-pick">Picked from label</i> month / year chosen from the box (saved as the month's last day)</span>
                         <span><i class="exp-src src-none">Not set</i> scan or pick before sending</span>
+                        <span><i class="nm-tag">New medicine</i> not in the catalog yet: the pharmacist adds it when confirming</span>
                         <span>Boxes of one medicine from different lots each get their own row.</span>
                     </div>
                     <div class="exp-block" id="expBlock" hidden></div>
@@ -266,16 +303,26 @@ $current_page = 'receive-donations';
             const csrf = <?php echo json_encode(csrf_token()); ?>;
             const inspectionId = <?php echo (int) ($existing['inspection_id'] ?? 0); ?>;
             const MEDS = <?php echo json_encode($medicines); ?>;
+            const FORMS = <?php echo json_encode($forms); ?>;
+            const UNITS = <?php echo json_encode($units); ?>;
             const ADDS = <?php echo json_encode($addsKeys); ?>;
             const LABELS = <?php echo json_encode(array_map(fn($c) => $c[0], INSPECTION_CONDITIONS)); ?>;
             const LOTS = <?php echo json_encode((object) $knownLots); ?>;
             const ES = window.ExpiryScan;
             const byId = {},
-                byGtin = {};
+                byGtin = {},
+                byName = {};
+            const squash = function(s) {
+                return String(s || '').toLowerCase().replace(/\s+/g, '');
+            };
             MEDS.forEach(function(m) {
+                m.id = String(m.id);
                 byId[m.id] = m;
+                byName[squash(m.name)] = m;
                 if (m.gtin) byGtin[m.gtin] = m;
             });
+            const NEWS = []; // new medicines (not in the catalog) added on this page
+            let newSeq = 0;
             const body = document.getElementById('donRows');
             const rows = []; // <tr>s, in order; one medicine may have several (one per lot)
             let ready = false;
@@ -283,6 +330,9 @@ $current_page = 'receive-donations';
                 return Math.max(0, parseInt(v, 10) || 0);
             };
             const esc = ES.esc;
+            const unitLabel = function(u) {
+                return /^(pcs|piece)$/i.test(String(u || '').trim()) ? 'pcs' : String(u || '');
+            };
             const unitWord = function(k, unit) {
                 return (String(unit).toUpperCase() === 'PCS' || k === 1) ? unit : unit + 's';
             };
@@ -291,7 +341,7 @@ $current_page = 'receive-donations';
             };
             const rowsOf = function(id) {
                 return rows.filter(function(tr) {
-                    return +tr.dataset.med === +id;
+                    return tr.dataset.med === String(id);
                 });
             };
 
@@ -303,13 +353,49 @@ $current_page = 'receive-donations';
                 }
             }
 
+            // A new medicine typed by the inspector: {generic, strength, form, unit, units_per_box}.
+            // One per name; a second lot of it reuses the same one.
+            function newMed(d, gtin) {
+                const name = d.generic + ' ' + d.strength + ' (' + d.form + ')';
+                const same = NEWS.find(function(x) {
+                    return squash(x.name) === squash(name);
+                });
+                if (same) return same;
+                const box = d.units_per_box && +d.units_per_box > 1 ? +d.units_per_box : 0;
+                const m = {
+                    id: 'n' + (++newSeq),
+                    isNew: true,
+                    name: name,
+                    form: d.form,
+                    data: {
+                        generic: d.generic,
+                        strength: d.strength,
+                        form: d.form,
+                        unit: d.unit,
+                        units_per_box: d.units_per_box ? +d.units_per_box : null
+                    },
+                    unit: unitLabel(d.unit),
+                    box: box,
+                    box_label: 'Box',
+                    pack: box ? '1 box = ' + box.toLocaleString() + ' ' + unitWord(box, unitLabel(d.unit)) : '',
+                    shelf: null,
+                    gtin: gtin || ''
+                };
+                byId[m.id] = m;
+                NEWS.push(m);
+                if (m.gtin) byGtin[m.gtin] = m;
+                return m;
+            }
+
             function addRow(med, d) {
                 d = d || {};
                 const tr = document.createElement('tr');
-                tr.className = 'insp-item';
+                tr.className = 'insp-item' + (med.isNew ? ' is-new' : '');
                 tr.dataset.med = med.id;
-                tr.innerHTML =
-                    '<td class="don-med-cell"><strong>' + esc(med.name) + '</strong><small>' + med.stock.toLocaleString() + ' ' + esc(unitWord(med.stock, med.unit)) + ' in stock now</small></td>' +
+                const medCell = med.isNew ?
+                    '<td class="don-med-cell"><strong>' + esc(med.name) + '</strong><span class="nm-tag">New medicine</span><small>' + esc(med.unit) + (med.pack ? ' · ' + esc(med.pack) : '') + ' · not in the catalog yet</small></td>' :
+                    '<td class="don-med-cell"><strong>' + esc(med.name) + '</strong><small>' + med.stock.toLocaleString() + ' ' + esc(unitWord(med.stock, med.unit)) + ' in stock now</small></td>';
+                tr.innerHTML = medCell +
                     '<td class="ii-received-cell"><input type="number" class="ii-received" min="0" step="1" placeholder="count" value="' + (d.received ? d.received : '') + '" aria-label="Received">' +
                     '<span class="don-unit">' + esc(unitWord(2, med.unit)) + '</span><div class="ii-pack"></div></td>' +
                     '<td class="ii-lot-cell"></td><td class="ii-exp-cell"><div class="ii-src-box"></div><div class="ii-exp-box"></div></td>' +
@@ -350,12 +436,13 @@ $current_page = 'receive-donations';
                 }
                 // Lot no. / Expiry / Source (2026-10-14): scanned or picked, never
                 // typed. A new expiry picks the condition (same as Inspect Deliveries).
+                // A new medicine has no shelf life yet: only the expiry is checked.
                 tr.expLine = new ES.Line(tr, {
                     lotCell: tr.querySelector('.ii-lot-cell'),
                     expCell: tr.querySelector('.ii-exp-box'),
                     srcCell: tr.querySelector('.ii-src-box'),
                     shelf: med.shelf,
-                    knownLots: LOTS[med.id] || null,
+                    knownLots: med.isNew ? null : (LOTS[med.id] || null),
                     initial: d.initial || {},
                     onChange: function(line, dateChanged) {
                         if (!ready || !tr.expLine) return; // still being built
@@ -379,7 +466,16 @@ $current_page = 'receive-donations';
                 const i = rows.indexOf(tr);
                 if (i !== -1) rows.splice(i, 1);
                 tr.remove();
-                if (!rowsOf(tr.dataset.med).length) tick(tr.dataset.med, false);
+                if (!rowsOf(tr.dataset.med).length) {
+                    tick(tr.dataset.med, false);
+                    // A new medicine with no rows left is forgotten (and its code with it).
+                    const m = byId[tr.dataset.med];
+                    if (m && m.isNew) {
+                        NEWS.splice(NEWS.indexOf(m), 1);
+                        delete byId[m.id];
+                        if (m.gtin && byGtin[m.gtin] === m) delete byGtin[m.gtin];
+                    }
+                }
                 refresh();
             }
 
@@ -410,6 +506,9 @@ $current_page = 'receive-donations';
                     else out++;
                     if (!tr.expLine) return;
                     const problem = tr.expLine.check();
+                    // A new medicine has no shelf life yet: say so instead of "Within shelf life".
+                    const flag = tr.querySelector('.exp-flag .g');
+                    if (flag && byId[tr.dataset.med] && byId[tr.dataset.med].isNew) flag.textContent = '\u2713 Expiry OK \u00b7 no shelf life yet (new medicine)';
                     if (problem && adds) problems.push(byId[tr.dataset.med].name + ': ' + problem);
                 });
                 document.getElementById('donSum').textContent = rows.length ?
@@ -432,7 +531,7 @@ $current_page = 'receive-donations';
 
             document.querySelectorAll('.don-check').forEach(function(c) {
                 c.addEventListener('change', function() {
-                    const med = byId[parseInt(c.value, 10)];
+                    const med = byId[c.value];
                     c.closest('.don-med').classList.toggle('on', c.checked);
                     if (c.checked) {
                         if (!rowsOf(med.id).length) addRow(med);
@@ -461,12 +560,22 @@ $current_page = 'receive-donations';
                 rows.slice().forEach(removeRow);
             });
             (<?php echo json_encode($prefill); ?>).forEach(function(d) {
-                if (byId[d.medicine_id]) addRow(byId[d.medicine_id], d);
+                let med = null;
+                if (d.new) med = newMed(d.new, '');
+                else med = byId[String(d.medicine_id)];
+                if (!med) return;
+                addRow(med, d);
+                // A code linked in this draft is known again (it reaches the catalog on confirm).
+                const key = ES.gtinKey(d.initial && d.initial.gtin);
+                if (key && !byGtin[key] && !med.gtin) {
+                    med.gtin = key;
+                    byGtin[key] = med;
+                }
             });
             ready = true;
             refresh();
 
-            // ---- Scanning (2026-10-14) ----
+            // ---- Scanning (2026-10-14; any medicine 2026-12-07) ----
             const scanIn = document.getElementById('scanIn');
             const toast = document.getElementById('scanMsg');
 
@@ -494,12 +603,259 @@ $current_page = 'receive-donations';
                     if (mine.length) extra = ' Another lot of the same medicine, so it has its own row.';
                 }
                 tr.expLine.setScanned(g.expiry, g.lot, g.gtin);
-                say('ok', '&#10003; <b>' + esc(med.name) + '</b>: lot ' + esc(g.lot || '—') + ', expiry ' + esc(ES.fmt(g.expiry)) + ' filled in from the box. Enter how many were received.' + extra);
+                say('ok', '&#10003; <b>' + esc(med.name) + '</b>' + (med.isNew ? ' <span class="nm-tag">New medicine</span>' : '') + ': lot ' + esc(g.lot || '—') + ', expiry ' + esc(ES.fmt(g.expiry)) + ' filled in from the box. Enter how many were received.' + extra);
                 const rec = tr.querySelector('.ii-received');
                 if (!rec.value) setTimeout(function() {
                     (tr.querySelector('.ii-pack input') || rec).focus();
                 }, 0);
             }
+
+            // Links this box's product code to a medicine with no code yet, then fills its row.
+            function linkAndPlace(m, g) {
+                const key = ES.gtinKey(g.gtin);
+                if (key && m.gtin && m.gtin !== key) return; // has another product code: blocked
+                if (key && !m.gtin) {
+                    m.gtin = key;
+                    byGtin[key] = m;
+                }
+                place(m, g);
+            }
+
+            // Search over the WHOLE catalog (and new medicines added here): every
+            // word must be in the name, form or unit; names starting with the
+            // first word come first. Up to 8.
+            function searchMeds(q) {
+                const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+                if (!words.length || q.replace(/\s/g, '').length < 2) return [];
+                const hits = NEWS.concat(MEDS).filter(function(m) {
+                    const hay = (m.name + ' ' + (m.form || '') + ' ' + (m.unit || '')).toLowerCase();
+                    return words.every(function(w) {
+                        return hay.indexOf(w) !== -1;
+                    });
+                });
+                hits.sort(function(a, b) {
+                    const sa = a.name.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1,
+                        sb = b.name.toLowerCase().indexOf(words[0]) === 0 ? 0 : 1;
+                    return sa - sb || a.name.localeCompare(b.name);
+                });
+                return hits.slice(0, 8);
+            }
+
+            function medFacts(m) {
+                return [m.form, m.unit, m.pack].filter(Boolean).map(esc).join(' · ');
+            }
+
+            // The box's code isn't linked yet: which medicine is it?
+            function askFor(g) {
+                const key = ES.gtinKey(g.gtin);
+                const seen = {};
+                const quick = rows.map(function(tr) {
+                    return byId[tr.dataset.med];
+                }).filter(function(m) {
+                    if (!m || m.gtin || seen[m.id]) return false;
+                    seen[m.id] = 1;
+                    return true;
+                });
+                say('ask', 'Product code <b>' + esc(g.gtin || '?') + '</b> (lot ' + esc(g.lot || '—') + ', expiry ' + esc(ES.fmt(g.expiry)) + ') isn\'t linked to a medicine in the catalog yet. Which medicine is this box?' +
+                    (quick.length ? '<div class="exp-link-row">' + quick.map(function(m) {
+                        return '<button type="button" data-med="' + esc(m.id) + '">' + esc(m.name) + '</button>';
+                    }).join('') + '</div>' : '') +
+                    '<div class="nm-search"><input type="text" class="nm-q" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="nmResults" autocomplete="off" spellcheck="false" placeholder="' + (quick.length ? 'Not listed? ' : '') + 'Search the catalog: type 2+ letters, e.g. amox" aria-label="Search the medicine catalog">' +
+                    '<ul class="nm-results" id="nmResults" role="listbox" hidden></ul></div>' +
+                    '<div class="nm-foot">The code is saved to the medicine you pick, so the next box is found by itself. Medicines that already have another product code can\'t be picked. <a href="#" class="nm-addnew">Not in the catalog? Add as new medicine</a></div>');
+                toast.querySelectorAll('[data-med]').forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        linkAndPlace(byId[b.dataset.med], g);
+                    });
+                });
+                toast.querySelector('.nm-addnew').addEventListener('click', function(e) {
+                    e.preventDefault();
+                    newMedForm(g);
+                });
+                wireSearch(toast.querySelector('.nm-q'), toast.querySelector('.nm-results'), g);
+                if (!quick.length) toast.querySelector('.nm-q').focus();
+            }
+
+            function wireSearch(input, list, g) {
+                let hits = [],
+                    active = -1;
+                const pickable = function(m) {
+                    return !m.gtin;
+                };
+                const setActive = function(i) {
+                    active = i;
+                    list.querySelectorAll('[role=option]').forEach(function(li, k) {
+                        li.classList.toggle('on', k === i);
+                        li.setAttribute('aria-selected', k === i ? 'true' : 'false');
+                        if (k === i) {
+                            input.setAttribute('aria-activedescendant', li.id);
+                            li.scrollIntoView({
+                                block: 'nearest'
+                            });
+                        }
+                    });
+                    if (i < 0) input.removeAttribute('aria-activedescendant');
+                };
+                const choose = function(i) {
+                    const m = hits[i];
+                    if (!m || !pickable(m)) return;
+                    linkAndPlace(m, g);
+                };
+                const render = function() {
+                    const q = input.value.trim();
+                    hits = searchMeds(q);
+                    active = -1;
+                    if (q.replace(/\s/g, '').length < 2) {
+                        list.hidden = true;
+                        input.setAttribute('aria-expanded', 'false');
+                        return;
+                    }
+                    list.innerHTML = hits.length ? hits.map(function(m, k) {
+                        const ok = pickable(m);
+                        return '<li role="option" id="nmOpt' + k + '" data-k="' + k + '" aria-selected="false"' + (ok ? '' : ' aria-disabled="true" class="off"') + '>' +
+                            '<b>' + esc(m.name) + '</b>' + (m.isNew ? '<span class="nm-tag">New medicine</span>' : '') +
+                            '<small>' + medFacts(m) + '</small>' +
+                            (ok ? '' : '<em>Has another product code</em>') + '</li>';
+                    }).join('') : '<li class="nm-none">No medicine matches "' + esc(q) + '". <a href="#" class="nm-addnew2">Add as new medicine</a></li>';
+                    list.hidden = false;
+                    input.setAttribute('aria-expanded', 'true');
+                    const first = hits.findIndex(pickable);
+                    if (first !== -1) setActive(first);
+                    const add2 = list.querySelector('.nm-addnew2');
+                    if (add2) add2.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        newMedForm(g, q);
+                    });
+                };
+                input.addEventListener('input', render);
+                input.addEventListener('keydown', function(e) {
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        if (!hits.length) return;
+                        const step = e.key === 'ArrowDown' ? 1 : -1;
+                        let i = active;
+                        for (let t = 0; t < hits.length; t++) {
+                            i = (i + step + hits.length) % hits.length;
+                            if (pickable(hits[i])) {
+                                setActive(i);
+                                break;
+                            }
+                        }
+                    } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (active >= 0) choose(active);
+                    } else if (e.key === 'Escape') {
+                        input.value = '';
+                        render();
+                    }
+                });
+                list.addEventListener('mousedown', function(e) {
+                    const li = e.target.closest('[role=option]');
+                    if (!li) return;
+                    e.preventDefault();
+                    choose(+li.dataset.k);
+                });
+            }
+
+            // "New medicine" form, inside the scan message. g = the scanned box
+            // (product code, lot, expiry) or null for "+ New medicine" without scanning.
+            function newMedForm(g, typed) {
+                const opt = function(v, l) {
+                    return '<option value="' + esc(v) + '">' + esc(l) + '</option>';
+                };
+                say('ask nm-box', '<b>New medicine</b> &mdash; not in the catalog yet. The pharmacist adds it to the catalog when confirming this donation.' +
+                    '<div class="nm-form">' +
+                    '<label class="nm-wide"><span>Generic name <span class="req">*</span></span><input type="text" data-f="generic" maxlength="120" placeholder="e.g. Amoxicillin"></label>' +
+                    '<label><span>Strength <span class="req">*</span></span><input type="text" data-f="strength" maxlength="50" placeholder="e.g. 500mg"></label>' +
+                    '<label><span>Form <span class="req">*</span></span><select data-f="form"><option value="">Choose…</option>' + FORMS.map(function(f) {
+                        return opt(f, f);
+                    }).join('') + '</select></label>' +
+                    '<label><span>Unit <span class="req">*</span></span><select data-f="unit"><option value="">Choose…</option>' + UNITS.map(function(u) {
+                        return opt(u[0], u[1]);
+                    }).join('') + '</select></label>' +
+                    '<label><span>Pcs per box</span><input type="number" data-f="units_per_box" min="1" max="99999" step="1" placeholder="optional"></label>' +
+                    '</div>' +
+                    (g ? '<div class="nm-from">From the box: product code <b>' + esc(g.gtin || '—') + '</b> · lot ' + esc(g.lot || '—') + ' · expiry ' + esc(ES.fmt(g.expiry)) + '</div>' :
+                        '<div class="nm-from">No box scanned: pick the expiry month and year from the label in its row.</div>') +
+                    '<p class="nm-err" hidden></p>' +
+                    '<div class="nm-acts"><button type="button" class="btn btn-primary btn-sm" data-act="add">Add row</button><button type="button" class="btn btn-secondary btn-sm" data-act="cancel">' + (g ? 'Back' : 'Cancel') + '</button></div>');
+                const f = function(k) {
+                    return toast.querySelector('[data-f="' + k + '"]');
+                };
+                const err = toast.querySelector('.nm-err');
+                if (typed && !/^\d+$/.test(typed)) f('generic').value = typed;
+                f('generic').focus();
+                toast.querySelector('[data-act="cancel"]').addEventListener('click', function() {
+                    if (g) askFor(g);
+                    else {
+                        toast.hidden = true;
+                        document.getElementById('newMedBtn').focus();
+                    }
+                });
+                const add = function() {
+                    const d = {
+                        generic: f('generic').value.trim().replace(/\s+/g, ' '),
+                        strength: f('strength').value.trim().replace(/\s+/g, ' '),
+                        form: f('form').value,
+                        unit: f('unit').value,
+                        units_per_box: f('units_per_box').value.trim()
+                    };
+                    const fail = function(msg, el) {
+                        err.innerHTML = msg;
+                        err.hidden = false;
+                        if (el) el.focus();
+                    };
+                    if (d.generic.length < 2) return fail('Enter the generic name.', f('generic'));
+                    if (!d.strength) return fail('Enter the strength (e.g. 500mg).', f('strength'));
+                    if (!d.form) return fail('Choose the form.', f('form'));
+                    if (!d.unit) return fail('Choose the unit.', f('unit'));
+                    if (d.units_per_box !== '' && (!/^\d{1,5}$/.test(d.units_per_box) || +d.units_per_box < 1)) return fail('Pcs per box: a whole number (or leave it blank).', f('units_per_box'));
+                    // Already in the catalog under this exact name: pick that one instead.
+                    const name = d.generic + ' ' + d.strength + ' (' + d.form + ')';
+                    const inCat = byName[squash(name)];
+                    if (inCat) {
+                        const key = g ? ES.gtinKey(g.gtin) : '';
+                        const ok = !key || !inCat.gtin || inCat.gtin === key;
+                        fail('<b>' + esc(inCat.name) + '</b> is already in the catalog. ' + (ok ? '<a href="#" class="nm-use">Use it instead</a>' : 'It has another product code, so this box can\'t be it &mdash; check the box.'));
+                        const use = err.querySelector('.nm-use');
+                        if (use) use.addEventListener('click', function(e) {
+                            e.preventDefault();
+                            if (g) linkAndPlace(inCat, g);
+                            else {
+                                if (!rowsOf(inCat.id).length) addRow(inCat);
+                                toast.hidden = true;
+                            }
+                        });
+                        return;
+                    }
+                    const key = g ? ES.gtinKey(g.gtin) : '';
+                    const m = newMed(d, key);
+                    if (g) {
+                        if (key && m.gtin && m.gtin !== key) return fail('This new medicine already has another product code (' + esc(m.gtin) + ') on this page &mdash; check the box.');
+                        linkAndPlace(m, g);
+                    } else {
+                        const tr = addRow(m);
+                        say('ok', '&#10003; <b>' + esc(m.name) + '</b> <span class="nm-tag">New medicine</span> added. Enter how many were received and pick the expiry month and year from the label.');
+                        setTimeout(function() {
+                            (tr.querySelector('.ii-pack input') || tr.querySelector('.ii-received')).focus();
+                        }, 0);
+                    }
+                };
+                toast.querySelector('[data-act="add"]').addEventListener('click', add);
+                toast.querySelector('.nm-form').addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        add();
+                    }
+                });
+            }
+            document.getElementById('newMedBtn').addEventListener('click', function() {
+                newMedForm(null);
+                toast.scrollIntoView({
+                    block: 'nearest',
+                    behavior: 'smooth'
+                });
+            });
 
             function handleCode(code) {
                 const g = ES.parse(code);
@@ -516,38 +872,15 @@ $current_page = 'receive-donations';
                     place(byGtin[key], g);
                     return true;
                 }
-                // Product code not known yet: which medicine is it? (once - saved on Save)
-                const seen = {};
-                const choices = rows.map(function(tr) {
-                    return byId[tr.dataset.med];
-                }).filter(function(m) {
-                    if (m.gtin || seen[m.id]) return false;
-                    seen[m.id] = 1;
-                    return true;
-                });
-                say('ask', 'Product code <b>' + esc(g.gtin || '?') + '</b> (lot ' + esc(g.lot || '—') + ', expiry ' + esc(ES.fmt(g.expiry)) + ') isn\'t linked to a medicine in the catalog yet. ' +
-                    (choices.length ? 'Which one is this box?<div class="exp-link-row">' + choices.map(function(m) {
-                        return '<button type="button" data-med="' + m.id + '">' + esc(m.name) + '</button>';
-                    }).join('') + '</div>' : '') +
-                    '<div style="margin-top:6px;font-size:12px">' + (choices.length ? 'Not listed? ' : '') + 'Tick the medicine on the left first, then scan the box again. The code is saved to that medicine, so the next box is found by itself. Not in the catalog at all? Ask the pharmacist to add it.</div>');
-                toast.querySelectorAll('[data-med]').forEach(function(b) {
-                    b.addEventListener('click', function() {
-                        const m = byId[+b.dataset.med];
-                        if (key && !m.gtin) {
-                            m.gtin = key;
-                            byGtin[key] = m;
-                        }
-                        place(m, g);
-                    });
-                });
-                return false;
+                askFor(g);
+                return 'asked';
             }
             ES.scanBar(scanIn, function(code) {
-                if (!handleCode(code)) scanIn.focus();
+                if (handleCode(code) === false) scanIn.focus();
             });
             document.getElementById('camBtn').addEventListener('click', function() {
                 ES.camera(function(code) {
-                    if (!handleCode(code)) scanIn.focus();
+                    if (handleCode(code) === false) scanIn.focus();
                 });
             });
 
@@ -565,11 +898,14 @@ $current_page = 'receive-donations';
                         return c.value;
                     }),
                     items: rows.map(function(tr) {
+                        const m = byId[tr.dataset.med];
                         return Object.assign({
-                            medicine_id: n(tr.dataset.med),
+                            medicine_id: m.isNew ? 0 : n(m.id),
                             received: tr.querySelector('.ii-received').value,
                             condition: tr.querySelector('.ii-condition').value
-                        }, tr.expLine.value());
+                        }, m.isNew ? {
+                            new: m.data
+                        } : {}, tr.expLine.value());
                     })
                 };
                 const fd = new FormData();

@@ -9,6 +9,7 @@ require_role('staff');
 require_staff_type('storage_inspector');
 require_once '../config/db.php';
 require_once '../includes/inspection_reports.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $f = insp_filters();
 $rows = insp_find($conn, $f, 'report');
@@ -229,7 +230,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
                 <td><?php echo htmlspecialchars($p['medicine']); ?></td>
                 <td><?php echo htmlspecialchars($p['lot_no'] ?: '—'); ?></td>
                 <td><?php echo htmlspecialchars($p['problem_label'] . ($p['problem_note'] && !$p['is_po'] ? ' — ' . $p['problem_note'] : '')); ?></td>
-                <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars($p['unit']); ?></td>
+                <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars(unit_label($p['unit'])); ?></td>
             </tr>
         <?php endforeach; ?>
         <?php if (!$problems): ?><tr>

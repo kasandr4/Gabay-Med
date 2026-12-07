@@ -12,7 +12,7 @@
 //     opens by itself
 //   * search by patient name or reference no. (GM-... / GMC-...), or scan a QR
 //     with the camera / a USB scanner (the QR holds the signed reference no.)
-//   * amounts in boxes + PCS (includes/pack_units.php; strips removed 2026-12-03)
+//   * amounts in boxes + pcs (includes/pack_units.php; strips removed 2026-12-03)
 //   * STOCK NUMBERS HIDDEN (2026-10-16, panel revisions): the counter only
 //     sees whether a medicine is Available / Low / Not enough for the full
 //     amount - never how many are left. The pharmacist still sees stock
@@ -473,7 +473,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                                             <th>Medicine</th>
                                             <th>Prescribed</th>
                                             <th>Stock</th>
-                                            <th>PCS to give</th>
+                                            <th><span class="unit-lc">pcs</span> to give</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -496,7 +496,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                                                             <?php /* Blind (2026-12-06): no max= / data-stock=, and the box keeps the PRESCRIBED amount even when stock is short - never the stock figure. dispense-actions.php refuses more than is in stock, without a number. */ ?>
                                                             <input type="number" min="1" step="1" class="dm-pcs" value="<?= $l['parsed_qty'] !== null ? (int) $l['parsed_qty'] : '' ?>"
                                                                 data-line="<?= (int) $l['line_id'] ?>" data-medicine="<?= (int) $l['medicine_id'] ?>"
-                                                                data-pack="<?= $h(json_encode($l['pack'])) ?>" aria-label="PCS of <?= $h($l['name']) ?> to give" required>
+                                                                data-pack="<?= $h(json_encode($l['pack'])) ?>" aria-label="pcs of <?= $h($l['name']) ?> to give" required>
                                                             <em class="dm-pack-out"></em>
                                                         </div>
                                                         <?php if ($short): ?><span class="dm-s dm-warn-t">Not enough in stock. Dispense only what is on the shelf.</span><?php endif; ?>

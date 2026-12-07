@@ -35,7 +35,7 @@ if ($_SESSION['role'] === 'staff') {
     require_staff_type('inventory');
 }
 require_once '../config/db.php';
-require_once '../includes/pack_units.php';
+require_once '../includes/pack_units.php'; // also loads unit_label()
 
 $prId = (int) ($_GET['pr_id'] ?? 0);
 if ($prId <= 0) {
@@ -394,7 +394,7 @@ function pri_item_description(array $item): string
                             <div class="qty-boxes">(<?php echo htmlspecialchars(pack_breakdown((int) $item['qty_requested'], pack_of(['units_per_box' => (int) $item['units_per_box'], 'units_per_strip' => null, 'box_label' => $item['box_label'], 'strip_label' => 'Strip', 'unit' => $item['unit'] ?: 'PCS']))); ?>)</div>
                         <?php endif; ?>
                     </td>
-                    <td class="center"><?php echo htmlspecialchars($item['unit'] ?: '—'); ?></td>
+                    <td class="center"><?php echo htmlspecialchars(unit_label($item['unit']) ?: '—'); ?></td>
                     <td><?php echo htmlspecialchars(pri_item_description($item)); ?></td>
                     <?php if ($unitCost !== null): ?>
                         <td class="num"><?php echo number_format((float) $unitCost, 2); ?></td>

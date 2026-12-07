@@ -2728,3 +2728,10 @@ button.status-chip {
         hyphens: auto;
     }
 }
+
+/* Unit word inside an upper-cased column header stays lower case:
+   "<span class=unit-lc>pcs</span> Left" reads "pcs LEFT" (2026-12-06,
+   includes/unit_label.php unit_lc_html()). */
+.unit-lc {
+    text-transform: none;
+}

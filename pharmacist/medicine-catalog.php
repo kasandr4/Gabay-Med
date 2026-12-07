@@ -12,6 +12,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -355,7 +356,7 @@ $current_page = 'medicine-catalog';
                                         <td><span class="mc-medicine-id"><?php echo 'MED-' . str_pad((string) $batch['medicine_id'], 4, '0', STR_PAD_LEFT); ?></span></td>
                                         <td><strong><?php echo htmlspecialchars($batch['name']); ?></strong><?php if ($batch['generic_name'] !== $batch['name']): ?><span class="mc-muted"><?php echo htmlspecialchars($batch['generic_name']); ?></span><?php endif; ?></td>
                                         <td><?php echo htmlspecialchars($batch['brand'] ?: '—'); ?></td>
-                                        <td><?php echo htmlspecialchars($batch['unit']); ?><?php if (!$batch['unit_id']): ?><span class="mc-legacy-flag">Legacy</span><?php endif; ?></td>
+                                        <td><?php echo htmlspecialchars(unit_label($batch['unit'])); ?><?php if (!$batch['unit_id']): ?><span class="mc-legacy-flag">Legacy</span><?php endif; ?></td>
                                         <td><?php echo $batch['expiry_date'] ? htmlspecialchars(date('M j, Y', strtotime($batch['expiry_date']))) : '—'; ?></td>
                                         <td><?php echo $batch['unit_price'] !== null ? '₱' . number_format((float) $batch['unit_price'], 2) : '—'; ?></td>
                                         <td><?php echo $batch['selling_price'] !== null ? '₱' . number_format((float) $batch['selling_price'], 2) : '—'; ?></td>
@@ -402,7 +403,7 @@ $current_page = 'medicine-catalog';
                             ?>
                                 <tr data-id="<?php echo (int) $m['medicine_id']; ?>" data-rx="<?php echo $isRx ? '1' : '0'; ?>" data-confirm="<?php echo $toConfirm ? '1' : '0'; ?>">
                                     <td><?php echo htmlspecialchars($m['name']); ?></td>
-                                    <td><?php echo htmlspecialchars($m['unit']); ?></td>
+                                    <td><?php echo htmlspecialchars(unit_label($m['unit'])); ?></td>
                                     <td>
                                         <div class="rx-toggle" role="group" aria-label="Classification">
                                             <button type="button" data-set="1" class="<?php echo $isRx ? 'on' : ''; ?>">&#8478; Rx</button>
@@ -447,7 +448,7 @@ $current_page = 'medicine-catalog';
                             <?php foreach ($shelfMedicines as $m): ?>
                                 <tr data-id="<?php echo (int) $m['medicine_id']; ?>" data-code="<?php echo (string) $m['barcode'] === '' ? '0' : '1'; ?>">
                                     <td><?php echo htmlspecialchars($m['name']); ?></td>
-                                    <td><?php echo htmlspecialchars($m['unit']); ?></td>
+                                    <td><?php echo htmlspecialchars(unit_label($m['unit'])); ?></td>
                                     <td class="shelf-cell"><input type="number" class="shelf-months" min="1" max="120" step="1" value="<?php echo $m['shelf_life_months'] !== null ? (int) $m['shelf_life_months'] : ''; ?>" aria-label="Shelf life in months"> months</td>
                                     <td><input type="text" class="shelf-code" inputmode="numeric" maxlength="14" placeholder="scanned on first box" value="<?php echo htmlspecialchars((string) $m['barcode']); ?>" aria-label="Product code"></td>
                                     <td class="shelf-state"></td>
@@ -475,7 +476,7 @@ $current_page = 'medicine-catalog';
                     </form>
                     <ul class="mc-reference-list">
                         <?php foreach ($units as $unit): ?>
-                            <li><span><?php echo htmlspecialchars($unit['name']); ?></span><button class="mc-remove-reference" type="button" data-action="remove_unit" data-id="<?php echo (int) $unit['unit_id']; ?>" aria-label="Remove unit">&times;</button></li>
+                            <li><span><?php echo htmlspecialchars(unit_label($unit['name'])); ?></span><button class="mc-remove-reference" type="button" data-action="remove_unit" data-id="<?php echo (int) $unit['unit_id']; ?>" aria-label="Remove unit">&times;</button></li>
                         <?php endforeach; ?>
                     </ul>
                 </div>

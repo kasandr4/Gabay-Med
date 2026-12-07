@@ -19,6 +19,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $reportId = filter_var($_GET['report_id'] ?? null, FILTER_VALIDATE_INT);
 $format = strtolower(trim($_GET['format'] ?? ''));
@@ -56,7 +57,7 @@ foreach ($lines as $line) {
     $rows[] = [
         (string) ($line['item_number'] ?? ''),
         (string) ($line['medicine'] ?? ''),
-        (string) ($line['unit'] ?? ''),
+        unit_label((string) ($line['unit'] ?? '')),
         (string) (int) ($line['system_count'] ?? 0),
         (string) (int) ($line['staff_count'] ?? 0),
         (string) (int) ($line['final_count'] ?? 0),

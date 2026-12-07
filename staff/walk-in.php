@@ -60,6 +60,13 @@ require_once '../includes/input_rules.php';
 require_once '../includes/profile_photos.php';
 require_once '../includes/audit_log.php';
 
+// Walk-ins only go to departments that take outpatient bookings - the same
+// rule as patient booking (bookable_departments() / is_outpatient_bookable*(),
+// includes/slot_grid.php: departments.is_active = 1). Surgery doesn't: it is
+// scheduled by the doctor (Doctor > Surgery Schedule). 2026-12-07.
+const WI_NOT_BOOKABLE = "Surgery is scheduled by the doctor and can't be booked as a walk-in. Book the patient with a department doctor first.";
+const WI_NEEDS_REFERRAL = "This needs a doctor's referral for surgery. Book the patient with a department doctor first.";
+
 const WI_PRIORITY = ['regular' => 'Regular', 'senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'Indigenous Peoples (IP)'];
 const WI_LEAVE = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
 const WI_COLORS = ['#0f766e', '#2563eb', '#db2777', '#7c3aed', '#ea580c', '#0891b2', '#16a34a', '#b45309', '#4f46e5', '#be123c'];
@@ -337,13 +344,41 @@ $current_page = 'walk-in';
 
 // Fresh start: no step in the URL and not a POST.
 if (!isset($_GET['step']) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
-    unset($_SESSION['walkin'], $_SESSION['walkin_done']);
+    unset($_SESSION['walkin'], $_SESSION['walkin_done'], $_SESSION['walkin_prefer']);
 }
 if (!isset($_SESSION['walkin'])) {
     $_SESSION['walkin'] = [];
 }
 $walkin = &$_SESSION['walkin'];
 $errors = [];
+
+// walk-in.php?doctor_id=N[&date=Y-m-d] - from Doctor Availability's View day
+// panel (2026-12-07). A doctor whose department takes no walk-ins (a surgeon)
+// gets the message instead of a booking. A bookable doctor, for today, is
+// remembered (walkin_prefer) and picked in step 3 once the patient and the
+// reason are in - if that doctor's department fits the patient. Walk-ins are
+// booked for the same day, so another date only gets a note.
+if (ctype_digit((string) ($_GET['doctor_id'] ?? ''))) {
+    $urlDoctorId = (int) $_GET['doctor_id'];
+    $urlDeptId = get_doctor_department_id($conn, $urlDoctorId);
+    if ($urlDeptId !== null && !is_outpatient_bookable($conn, $urlDeptId)) {
+        $errors[] = WI_NOT_BOOKABLE;
+    } elseif ($urlDeptId !== null && is_outpatient_bookable_doctor($conn, $urlDoctorId)) {
+        $urlDate = (string) ($_GET['date'] ?? date('Y-m-d'));
+        $pst = $conn->prepare("SELECT u.first_name, u.last_name, d.department_name FROM users u JOIN departments d ON d.department_id = u.department_id WHERE u.user_id = ?");
+        $pst->bind_param('i', $urlDoctorId);
+        $pst->execute();
+        $pdoc = $pst->get_result()->fetch_assoc();
+        $pst->close();
+        $pname = 'Dr. ' . trim($pdoc['first_name'] . ' ' . $pdoc['last_name']);
+        if ($urlDate === date('Y-m-d')) {
+            $_SESSION['walkin_prefer'] = ['doctor_id' => $urlDoctorId, 'name' => $pname, 'dept' => $pdoc['department_name']];
+            $_SESSION['walkin_note'] = ['ok', "Booking a walk-in with {$pname} ({$pdoc['department_name']}) today. Pick the patient first."];
+        } else {
+            $_SESSION['walkin_note'] = ['bad', 'Walk-ins are booked for today only. For another day the patient books online, or come back on that day.'];
+        }
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf('walk-in.php');
@@ -695,7 +730,7 @@ if ($step !== 'done') {
     }
 }
 
-$all_departments = $conn->query("SELECT department_id, department_name FROM departments WHERE is_active = 1 ORDER BY department_name")->fetch_all(MYSQLI_ASSOC);
+$all_departments = bookable_departments($conn); // bookable only - never Surgery (same rule as patient booking)
 $allowed_departments = walkin_allowed_departments($all_departments, $patient);
 $allowed_names = array_column($allowed_departments, 'department_name');
 
@@ -763,8 +798,15 @@ if ($patient_identified && $action === 'submit_symptoms') {
                 ? "\"None of these fit / not sure\" goes to Pediatrics for a patient under 18 - the doctor can refer if needed."
                 : "\"None of these fit / not sure\" goes to the general doctor (Internal Medicine), who can refer if needed.")
             : 'Matched from the symptoms picked.';
+        // Symptoms that point to a department taking no walk-ins (Surgery):
+        // don't offer it - say why and let staff pick another department.
+        $matchBookable = in_array($match['department'], array_column($all_departments, 'department_name'), true);
+        if (!$matchBookable) {
+            $_SESSION['walkin_note'] = ['bad', WI_NEEDS_REFERRAL];
+            $changed = true;
+        }
         if ($changed || !isset($walkin['confirmed_department'])) {
-            $walkin['confirmed_department'] = in_array($match['department'], $allowed_names, true) ? $match['department'] : ($allowed_names[0] ?? $match['department']);
+            $walkin['confirmed_department'] = in_array($match['department'], $allowed_names, true) ? $match['department'] : ($allowed_names[0] ?? '');
             $walkin['department_override'] = $walkin['confirmed_department'] !== $match['department'];
             unset($walkin['doctor_id'], $walkin['doctor_name'], $walkin['slot_start'], $walkin['slot_end']);
         }
@@ -811,8 +853,20 @@ if ($patient_identified && $action === 'select_slot') {
         }
     }
     $slotFree = $doc && $doc['bookable'] && in_array(['t' => $slot, 'free' => true], $doc['slots'], true);
+    // A real department that takes no walk-ins, or a doctor who belongs only
+    // to one (a surgeon), even if the form was changed by hand.
+    $pickedDeptId = get_doctor_department_id($conn, $doctorId);
+    $deptStmt = $conn->prepare("SELECT department_id FROM departments WHERE department_name = ?");
+    $deptStmt->bind_param('s', $deptName);
+    $deptStmt->execute();
+    $postedDept = $deptStmt->get_result()->fetch_assoc();
+    $deptStmt->close();
+    $notBookable = ($postedDept && !is_outpatient_bookable($conn, (int) $postedDept['department_id']))
+        || ($pickedDeptId !== null && !is_outpatient_bookable($conn, $pickedDeptId));
 
-    if (!in_array($deptName, $allowed_names, true)) {
+    if ($notBookable) {
+        $errors[] = WI_NOT_BOOKABLE;
+    } elseif (!in_array($deptName, $allowed_names, true)) {
         $errors[] = $deptName === 'OB-GYN' ? "OB-GYN is for female patients only." : "That department isn't available for this patient.";
     } elseif (!$doc) {
         $errors[] = "Please pick a doctor.";
@@ -864,6 +918,8 @@ if ($patient_identified && $action === 'confirm_booking' && isset($walkin['slot_
             unset($walkin['slot_start'], $walkin['slot_end']);
             $_SESSION['walkin_note'] = ['bad', "That time was just taken or has passed - the next free time is picked below."];
             walkin_go('3');
+        } elseif (!is_outpatient_bookable_doctor($conn, (int) $walkin['doctor_id'])) {
+            $errors[] = WI_NOT_BOOKABLE;
         } elseif (!$deptId || !in_array($walkin['confirmed_department'], $allowed_names, true)) {
             $errors[] = "That department isn't available for this patient - please pick the doctor again.";
         } else {
@@ -905,6 +961,7 @@ if ($patient_identified && $action === 'confirm_booking' && isset($walkin['slot_
                     " on " . date('M j, Y \a\t g:i A', strtotime($walkin['slot_start'])) . ".", "todays-queue.php");
 
                 $_SESSION['walkin_done'] = $newId;
+                unset($_SESSION['walkin_prefer']);
                 $_SESSION['walkin'] = [];
                 walkin_go('done');
             } catch (mysqli_sql_exception $e) {
@@ -992,7 +1049,11 @@ $view_dep = null;
 $chosen = null;
 $chosen_slot = null;
 if ($step === '3') {
-    $view_dep = $_GET['dep'] ?? ($walkin['confirmed_department'] ?? null);
+    // From View day's "Book walk-in": that doctor's department first (while
+    // no doctor has been picked yet and it fits the patient).
+    $prefer = $_SESSION['walkin_prefer'] ?? null;
+    $preferDep = ($prefer && empty($walkin['doctor_id']) && in_array($prefer['dept'], $allowed_names, true)) ? $prefer['dept'] : null;
+    $view_dep = $_GET['dep'] ?? ($preferDep ?? ($walkin['confirmed_department'] ?? null));
     if (!in_array($view_dep, $allowed_names, true)) {
         $view_dep = in_array($walkin['confirmed_department'] ?? '', $allowed_names, true) ? $walkin['confirmed_department'] : ($allowed_names[0] ?? null);
     }
@@ -1008,7 +1069,7 @@ if ($step === '3') {
             $doctors = $list;
         }
     }
-    $wantDoc = (int) ($_GET['doc'] ?? ($walkin['doctor_id'] ?? 0));
+    $wantDoc = (int) ($_GET['doc'] ?? ($walkin['doctor_id'] ?? ($prefer['doctor_id'] ?? 0)));
     foreach ($doctors as $d) {
         if ($d['bookable'] && $d['id'] === $wantDoc) {
             $chosen = $d;

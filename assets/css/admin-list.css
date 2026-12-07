@@ -1662,6 +1662,13 @@ body.al-panel-open {
         flex-direction: column;
         align-items: stretch;
     }
+
+    /* 2026-12-07: a date cell that spanned 2+ columns on wider screens kept
+       align-items:center here, so its "All dates" select shrank and sat in
+       the middle of the cell on phones. Fill the cell like the others. */
+    .alg-date .al-range {
+        align-items: stretch;
+    }
 }
 /* ==========================================================================
    Patient profile photo (2026-12-05)

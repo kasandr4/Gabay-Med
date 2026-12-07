@@ -17,6 +17,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once 'includes/price_update_helpers.php';
 
 if (empty($_SESSION['csrf_token'])) {
@@ -495,7 +496,7 @@ $current_page = 'medicine-price-update';
                                         ?>
                                             <tr>
                                                 <td><strong><?php echo htmlspecialchars($medicine['name']); ?></strong><?php if ($medicine['strength']): ?> <span class="mpu-sub"><?php echo htmlspecialchars($medicine['strength']); ?></span><?php endif; ?><span class="mpu-id">ID <?php echo (int) $medicine['medicine_id']; ?></span></td>
-                                                <td><?php echo htmlspecialchars($medicine['unit']); ?></td>
+                                                <td><?php echo htmlspecialchars(unit_label($medicine['unit'])); ?></td>
                                                 <td class="num"><?php echo $medicine['unit_price'] !== null ? '₱' . number_format((float) $medicine['unit_price'], 2) : '—'; ?></td>
                                                 <td class="num"><?php echo $medicine['selling_price'] !== null ? '₱' . number_format((float) $medicine['selling_price'], 2) : '—'; ?></td>
                                                 <td>
@@ -748,7 +749,7 @@ $current_page = 'medicine-price-update';
                         const strong = document.createElement('strong');
                         strong.textContent = item.medicine_name;
                         medCell.appendChild(strong);
-                        medCell.appendChild(note('ID ' + item.medicine_id + (item.unit ? ' \u00b7 ' + item.unit : '')));
+                        medCell.appendChild(note('ID ' + item.medicine_id + (item.unit ? ' \u00b7 ' + (/^(pcs|piece)$/i.test(item.unit) ? 'pcs' : item.unit) : '')));
                     } else {
                         medCell.appendChild(note(item.file_name || 'Not matched'));
                     }

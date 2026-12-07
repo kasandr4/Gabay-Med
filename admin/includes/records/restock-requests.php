@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 // admin/includes/records/restock-requests.php
 // Restock Requests module (PURCHASE REQUEST LEVEL) for the shared admin
 // records engine - CHECKPOINT 6, 2026-09-22.
@@ -218,7 +219,7 @@ return [
                 $r['generic_name'],
                 $r['brand'],
                 $r['strength'],
-                (string) (int) $r['qty_requested'] . ' ' . $r['unit'],
+                (string) (int) $r['qty_requested'] . ' ' . unit_label($r['unit']),
                 $r['notes'],
             ];
         }

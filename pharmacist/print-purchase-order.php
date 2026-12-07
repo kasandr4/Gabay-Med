@@ -10,6 +10,7 @@ require_once '../includes/auth_guard.php';
 // 064_remove_capitol.sql).
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $poId = (int) ($_GET['po_id'] ?? 0);
 if ($poId <= 0) {
@@ -277,7 +278,7 @@ function po_item_description(array $item): string
                 <tr>
                     <td class="center"><?php echo $i + 1; ?></td>
                     <td class="num"><?php echo (int) $item['qty_ordered']; ?></td>
-                    <td class="center"><?php echo htmlspecialchars($item['unit']); ?></td>
+                    <td class="center"><?php echo htmlspecialchars(unit_label($item['unit'])); ?></td>
                     <td><?php echo htmlspecialchars(po_item_description($item)); ?></td>
                     <?php if ($unitCost !== null): ?>
                         <td class="num"><?php echo number_format((float) $unitCost, 2); ?></td>

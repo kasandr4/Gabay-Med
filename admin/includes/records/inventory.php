@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../../../includes/pack_units.php';
+require_once __DIR__ . '/../../../includes/pack_units.php'; // loads unit_label.php too
 // admin/includes/records/inventory.php
 // Inventory module definition (MEDICINE / STOCK LEVEL) for the shared
 // admin records engine - CHECKPOINT 6, 2026-09-22.
@@ -194,13 +194,13 @@ return [
         // beyond the whole boxes show in the detail drawer.
         [
             'key' => 'pcs_per_box',
-            'label' => 'PCS / Box',
+            'label' => 'pcs / Box', // header: 'pcs' kept lower case (unit_lc_html)
             'type' => 'number',
             'sql' => 'CASE WHEN im.units_per_box > 1 THEN im.units_per_box END'
         ],
         [
             'key' => 'stock',
-            'label' => 'PCS Left',
+            'label' => 'pcs Left',
             'sql' => "CONCAT(FORMAT(im.current_stock, 0), IF(im.unit = 'PCS', '', CONCAT(' ', im.unit, IF(im.current_stock = 1, '', 's'))))"
         ],
         [
@@ -405,14 +405,14 @@ return [
             'subtitle' => trim(($med['generic_name'] ? $med['generic_name'] . ' · ' : '') . ($med['strength'] ?: '')),
             'badge'    => ['label' => $stockState[0], 'tone' => $stockState[1]],
             'facts'    => [
-                ['On hand', number_format((int) $med['current_stock']) . ' ' . $med['unit']],
+                ['On hand', number_format((int) $med['current_stock']) . ' ' . unit_label($med['unit'])],
                 ['Boxes left', pack_of($med)['box'] ? pack_breakdown((int) $med['current_stock'], pack_of($med)) : null],
                 ['Minimum level', number_format((int) $med['minimum_stock'])],
                 ['Expiring in ' . $warnDays . ' days', number_format($expiringSoon)],
             ],
             'sections' => [
                 ['title' => 'Stock', 'rows' => [
-                    ['On hand', number_format((int) $med['current_stock']) . ' ' . $med['unit']],
+                    ['On hand', number_format((int) $med['current_stock']) . ' ' . unit_label($med['unit'])],
                     // Boxes + loose PCS (no strips since 2026-12-03).
                     ['Boxes left', ($pk = pack_of($med))['box'] ? pack_breakdown((int) $med['current_stock'], $pk) : '—'],
                     ['Packaging', $pk['box'] ? pack_description($pk) : 'No box size set (pieces only)'],
@@ -424,7 +424,7 @@ return [
                     ['Generic', $med['generic_name']],
                     ['Manufacturer', $med['manufacturer']],
                     ['Strength', $med['strength']],
-                    ['Unit', $med['unit']],
+                    ['Unit', unit_label($med['unit'])],
                     ['Barcode', $med['barcode']],
                     ['Added', date('M j, Y', strtotime($med['created_at']))],
                 ]],

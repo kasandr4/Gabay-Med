@@ -129,7 +129,7 @@
             html += '<span><span class="ic-count-row-name">' + escapeHtml(item.medicine_name) + '</span>';
             html += '<span class="ic-count-row-meta">';
             html += 'Brand: ' + escapeHtml(item.brand || '—');
-            html += ' | Unit: ' + escapeHtml(item.unit || '—');
+            html += ' | Unit: ' + escapeHtml(gmUnitLabel(item.unit) || '—');
             html += ' | Expiry: ' + escapeHtml(item.expiry_date || '—');
             html += '</span></span>';
             html += '<input class="ic-count-input" type="number" min="0" step="1" inputmode="numeric"';
@@ -315,3 +315,10 @@
         }
     });
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}
