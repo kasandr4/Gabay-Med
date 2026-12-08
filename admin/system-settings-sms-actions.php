@@ -119,7 +119,7 @@ if ($action === 'credits') {
     sms_json([
         'success'    => true,
         'credits'    => $r['credits'],
-        'low'        => $r['credits'] < SMS_LOW_CREDITS,
+        'low'        => $r['credits'] <= SMS_LOW_CREDITS,
         'checked_at' => date('M j, g:i A', $r['checked_at']),
         'cached'     => $r['cached'],
     ]);

@@ -2,13 +2,15 @@
 // includes/registration.php
 //
 // Sign-up verification (2026-10-14, 058_signup_verification.sql) - shared by
-// register.php (the form), register-verify.php (email code + waiting
+// register.php (the form), register-verify.php (SMS / email code + waiting
 // screen), login.php (why a pending sign-up can't sign in yet) and the front
 // desk's staff/id-verification*.php + staff/id-file.php.
 //
 // Create Account saves a SIGN-UP REQUEST, not an account:
-//   email_pending -> the 6-digit email code was sent, not entered yet
-//   id_pending    -> email verified; waiting for the front desk to check the ID
+//   email_pending -> the 6-digit code was sent, not entered yet (by SMS when
+//                    the admin's SMS switch is on, by email when it's off -
+//                    2026-12-08, otp_channel() in includes/sms.php)
+//   id_pending    -> code verified; waiting for the front desk to check the ID
 //   approved      -> the account was created (user_id) or a walk-in record linked
 //   rejected      -> the front desk said why (reject_reason, emailed)
 // A request that never verifies its email is deleted after 24 hours; the ID
@@ -84,8 +86,7 @@ function reg_id_label(?string $type): string
 /** "juan@gmail.com" -> "ju•••@gmail.com" for screens shown before sign-in. */
 function reg_mask_email(string $email): string
 {
-    [$user, $domain] = array_pad(explode('@', $email, 2), 2, '');
-    return mb_substr($user, 0, 2) . '•••@' . $domain;
+    return otp_mask_email($email);
 }
 
 /** The site's own address, for links in emails (http://localhost/GabayMed/). */
@@ -210,18 +211,27 @@ function reg_load(mysqli $conn, int $requestId): ?array
 }
 
 /**
- * Makes a new code, saves its hash and emails it. Returns ['ok' => bool,
- * 'error' => string, 'dev_code' => string] - dev_code only when sending
- * failed and APP_DEBUG_SHOW_CODE=true (same dev mode as Forgot Password).
+ * Makes a new code, saves its hash and sends it by ONE channel (2026-12-08):
+ * $channel ?? otp_channel() - SMS when the admin's SMS switch is on, email
+ * when it's off. Returns:
+ *   ['status' => 'sent' | 'failed' | 'refused', 'channel' => 'sms' | 'email',
+ *    'to' => masked destination, 'error' => message, 'dev_code' => string]
+ * 'refused' = nothing was sent (too many codes / wait for the cooldown).
+ * $skipCooldown: "Send the code by email instead" right after a failed SMS
+ * (the failed text didn't reach anyone, so no need to wait a minute).
+ * The email_code_* columns hold the code whichever channel carried it.
  */
-function reg_send_code(mysqli $conn, array $req): array
+function reg_send_code(mysqli $conn, array $req, ?string $channel = null, bool $skipCooldown = false): array
 {
+    $channel = $channel ?? otp_channel($conn);
+    $to = ['phone' => (string) $req['phone_number'], 'email' => (string) $req['email'], 'name' => (string) $req['first_name']];
+    $refused = fn(string $msg) => ['status' => 'refused', 'channel' => $channel, 'to' => otp_mask($channel, $to), 'error' => $msg, 'dev_code' => ''];
     if ((int) $req['email_codes_sent'] >= REG_CODE_MAX_SENDS) {
-        return ['ok' => false, 'error' => 'Too many codes were sent for this sign-up. Please sign up again.', 'dev_code' => ''];
+        return $refused('Too many codes were sent for this sign-up. Please sign up again.');
     }
-    if ($req['email_code_sent_at'] && strtotime($req['email_code_sent_at']) > time() - REG_CODE_RESEND_SECONDS) {
+    if (!$skipCooldown && $req['email_code_sent_at'] && strtotime($req['email_code_sent_at']) > time() - REG_CODE_RESEND_SECONDS) {
         $wait = REG_CODE_RESEND_SECONDS - (time() - strtotime($req['email_code_sent_at']));
-        return ['ok' => false, 'error' => "Please wait {$wait} seconds before asking for another code.", 'dev_code' => ''];
+        return $refused("Please wait {$wait} seconds before asking for another code.");
     }
     $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     $hash = password_hash($code, PASSWORD_BCRYPT);
@@ -238,30 +248,19 @@ function reg_send_code(mysqli $conn, array $req): array
 
     $name = htmlspecialchars($req['first_name']);
     $body = "<p>Hi {$name},</p>"
-        . "<p>Your code to verify your email for your GabayMed account is:</p>"
+        . "<p>Your code to verify your GabayMed sign-up is:</p>"
         . "<p style=\"font-size:30px;font-weight:bold;letter-spacing:6px;font-family:monospace;\">{$code}</p>"
         . "<p>It expires in {$minutes} minutes. After this, the OMCDH front desk will check the ID you uploaded, and we'll email you when your account is ready.</p>"
         . "<p>If you didn't sign up for GabayMed, you can ignore this email.</p>"
         . "<p>- GabayMed, Oriental Mindoro Central District Hospital</p>";
-    $ok = send_email($req['email'], $req['first_name'], 'Your GabayMed sign-up code', $body);
-    $dev = '';
-    if (!$ok && getenv('APP_DEBUG_SHOW_CODE') === 'true') {
-        $dev = $code;
-    }
 
-    // SMS (2026-12-06, includes/sms.php): the same code is also texted to the
-    // mobile number when SMS is ON. When it's OFF nothing is sent (no credit)
-    // and - except on the live site - the page shows the code as a test code.
-    $sms = sms_send_code($conn, (string) $req['phone_number'], $code, 'signup', 'sign-up', $minutes);
-
-    return [
-        'ok'            => true,
-        'error'         => $ok ? '' : 'mail_failed',
-        'dev_code'      => $dev,
-        'sms'           => $sms['status'],      // sent | failed | test
-        'sms_test_code' => $sms['test_code'],   // '' unless SMS is off and not production
-        'phone_tail'    => substr(preg_replace('/\D/', '', (string) $req['phone_number']), -4),
-    ];
+    return otp_deliver($conn, $channel, $to, $code, [
+        'purpose' => 'signup',
+        'what'    => 'sign-up',
+        'minutes' => $minutes,
+        'subject' => 'Your GabayMed sign-up code',
+        'html'    => $body,
+    ]);
 }
 
 /**

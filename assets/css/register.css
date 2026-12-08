@@ -403,3 +403,5 @@
 .reg-terms.has-error { border-color: var(--error); background: #fff7f7; }
 .reg-terms-error { margin: 8px 0 0 26px; font-size: 13px; font-weight: 600; color: var(--error); }
 .reg-terms-error[hidden] { display: none; }
+.reg-myemail { font-size: 13px; color: var(--text-muted); margin: -4px 0 12px; }
+.reg-myemail a { color: var(--primary-text, #09758D); font-weight: 600; }

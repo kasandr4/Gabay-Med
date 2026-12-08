@@ -13,9 +13,17 @@
 // IPROG_SMS_API_TOKEN from .env when none is saved there.
 //
 // WHEN OFF, sms_send() never calls iProg (no credit used): it logs a 'test'
-// row and returns status 'test'. Sign-up and Forgot Password then show
-// "SMS is turned off - test code: 123456" - except when APP_ENV=production
-// (sms_show_test_code()), where the code is only emailed as before.
+// row and returns status 'test'.
+//
+// ONE-TIME CODES (2026-12-08): the switch decides the CHANNEL - otp_channel():
+//   SMS ON  -> the code goes by SMS only (to the mobile number)
+//   SMS OFF -> the code goes by email only (includes/mailer.php, Gmail)
+// SMS_TEST_MODE=true (or no token) counts as OFF. otp_deliver() sends one
+// code by one channel; sign-up (includes/registration.php) and Forgot
+// Password (forgot-password.php) both use it. If an SMS fails, those pages
+// offer "Send the code by email instead". There is no on-screen test code
+// any more: only APP_DEBUG_SHOW_CODE=true with APP_ENV=local shows the code,
+// and only when the EMAIL itself couldn't be sent (otp_debug_code_allowed()).
 //
 // Every message (sent / failed / test) is written to sms_log with only the
 // last 4 digits of the number, so the admin can see what used credits.
@@ -26,7 +34,7 @@ require_once __DIR__ . '/system_settings.php';
 
 const SMS_API_BASE = 'https://www.iprogsms.com/api/v1';
 const SMS_CREDITS_CACHE_SECONDS = 300;   // ask iProg for the balance at most every 5 minutes
-const SMS_LOW_CREDITS = 3;               // "Low credits" warning below this
+const SMS_LOW_CREDITS = 2;               // "Low credits" warning at this many or fewer
 const SMS_HTTP_TIMEOUT = 10;             // seconds
 
 /** iProg base URL. IPROG_SMS_BASE_URL in .env overrides it (local testing only). */
@@ -47,10 +55,13 @@ function sms_is_production(): bool
     return strtolower(trim((string) getenv('APP_ENV'))) === 'production';
 }
 
-/** Show the code on screen when SMS is off? Never on the live site. */
-function sms_show_test_code(): bool
+/**
+ * Show a code on screen? Only when the email carrying it failed AND this is a
+ * local copy (APP_ENV=local) with APP_DEBUG_SHOW_CODE=true. Never live.
+ */
+function otp_debug_code_allowed(): bool
 {
-    return !sms_is_production();
+    return strtolower(trim((string) getenv('APP_ENV'))) === 'local' && sms_env_flag('APP_DEBUG_SHOW_CODE');
 }
 
 // ---------------------------------------------------------------------------
@@ -274,11 +285,13 @@ function sms_log(mysqli $conn, string $purpose, string $phone, string $status, ?
  *   test   - SMS is off (switch, SMS_TEST_MODE or no token): iProg was NOT
  *            called and no credit was used.
  *   failed - bad number, network problem, or iProg refused it.
+ * $ignoreSwitch: send even though the admin's switch is off (Forgot Password
+ * for an account with no email). SMS_TEST_MODE and a missing token still win.
  */
-function sms_send(mysqli $conn, string $phone, string $message, string $purpose, ?int $userId = null, ?int $sentBy = null): array
+function sms_send(mysqli $conn, string $phone, string $message, string $purpose, ?int $userId = null, ?int $sentBy = null, bool $ignoreSwitch = false): array
 {
     $status = sms_status($conn);
-    if (!$status['on']) {
+    if (!$status['on'] && !($ignoreSwitch && $status['reason'] === 'off' && sms_token($conn) !== '')) {
         sms_log($conn, $purpose, $phone, 'test', null, 'SMS off (' . $status['reason'] . ')', $userId, $sentBy);
         return ['status' => 'test', 'error' => ''];
     }
@@ -306,24 +319,82 @@ function sms_send(mysqli $conn, string $phone, string $message, string $purpose,
     return ['status' => 'failed', 'error' => $error];
 }
 
-/**
- * A one-time code by SMS, or - when SMS is off - nothing sent and the code
- * handed back for the page to show. Returns:
- *   ['status' => 'sent' | 'failed' | 'test', 'test_code' => '' | '123456', 'error' => string]
- * test_code is filled only when SMS is off AND sms_show_test_code().
- */
-function sms_send_code(mysqli $conn, string $phone, string $code, string $purpose, string $what, int $minutes, ?int $userId = null): array
+// ---------------------------------------------------------------------------
+// One-time codes: which channel, masked destinations, delivery
+// ---------------------------------------------------------------------------
+
+/** 'sms' when SMS is on (switch + token, no SMS_TEST_MODE), otherwise 'email'. */
+function otp_channel(mysqli $conn): string
 {
-    $message = "Your GabayMed {$what} code is {$code}. It expires in {$minutes} minutes. Do not share this code with anyone.";
-    $r = sms_send($conn, $phone, $message, $purpose, $userId);
-    $r['test_code'] = ($r['status'] === 'test' && sms_show_test_code()) ? $code : '';
-    return $r;
+    return sms_is_on($conn) ? 'sms' : 'email';
 }
 
-/** The on-screen line for a test code. */
-function sms_test_code_line(string $code): string
+/** Can a text go out if we ignore the admin's switch (has a token, no SMS_TEST_MODE)? */
+function otp_sms_possible(mysqli $conn): bool
 {
-    return "SMS is turned off \u{2014} test code: {$code}";
+    $s = sms_status($conn);
+    return $s['on'] || ($s['reason'] === 'off' && sms_token($conn) !== '');
+}
+
+/** "+639171234567" -> "0917•••4567". */
+function otp_mask_phone(string $phone): string
+{
+    $n = sms_normalize_phone($phone);
+    if ($n === '') {
+        $d = preg_replace('/\D/', '', $phone);
+        return $d === '' ? "\u{2014}" : "\u{2022}\u{2022}\u{2022}" . substr($d, -4);
+    }
+    $local = '0' . substr($n, 2);
+    return substr($local, 0, 4) . "\u{2022}\u{2022}\u{2022}" . substr($local, -4);
+}
+
+/** "kasandra@gmail.com" -> "ka•••@gmail.com". */
+function otp_mask_email(string $email): string
+{
+    [$user, $domain] = array_pad(explode('@', $email, 2), 2, '');
+    return mb_substr($user, 0, 2) . "\u{2022}\u{2022}\u{2022}@" . $domain;
+}
+
+function otp_mask(string $channel, array $to): string
+{
+    return $channel === 'sms' ? otp_mask_phone((string) ($to['phone'] ?? '')) : otp_mask_email((string) ($to['email'] ?? ''));
+}
+
+/**
+ * Sends one code by ONE channel. Nothing is sent by the other.
+ *   $to   = ['phone' => ..., 'email' => ..., 'name' => ...]
+ *   $text = ['purpose' => 'signup' | 'password_reset', 'what' => 'sign-up',
+ *            'minutes' => 10, 'subject' => ..., 'html' => email body]
+ * Returns ['status' => 'sent' | 'failed', 'channel' => 'sms' | 'email',
+ *          'to' => masked destination, 'error' => reason (for logs, never
+ *          the token), 'dev_code' => '' | code (otp_debug_code_allowed() and
+ *          the email failed)].
+ */
+function otp_deliver(mysqli $conn, string $channel, array $to, string $code, array $text, ?int $userId = null, bool $ignoreSwitch = false): array
+{
+    $out = ['status' => 'failed', 'channel' => $channel, 'to' => otp_mask($channel, $to), 'error' => '', 'dev_code' => ''];
+    if ($channel === 'sms') {
+        $message = "Your GabayMed {$text['what']} code is {$code}. It expires in {$text['minutes']} minutes. Do not share this code with anyone.";
+        $r = sms_send($conn, (string) ($to['phone'] ?? ''), $message, $text['purpose'], $userId, null, $ignoreSwitch);
+        if ($r['status'] === 'sent') {
+            $out['status'] = 'sent';
+        } else {
+            $out['error'] = $r['status'] === 'test' ? 'SMS is off.' : $r['error'];
+        }
+        return $out;
+    }
+    require_once __DIR__ . '/mailer.php';
+    $email = (string) ($to['email'] ?? '');
+    if ($email !== '' && send_email($email, (string) ($to['name'] ?? ''), $text['subject'], $text['html'])) {
+        $out['status'] = 'sent';
+        return $out;
+    }
+    $out['error'] = $email === '' ? 'No email address.' : (mailer_last_error() ?: 'The email could not be sent.');
+    error_log("sms.php: {$text['purpose']} code email for user " . ($userId ?? '-') . " failed: {$out['error']}");
+    if (otp_debug_code_allowed()) {
+        $out['dev_code'] = $code;
+    }
+    return $out;
 }
 
 // ---------------------------------------------------------------------------

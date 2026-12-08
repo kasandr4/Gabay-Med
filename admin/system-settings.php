@@ -175,7 +175,7 @@ $groups = array_merge(array_intersect_key(array_flip(array_keys($categoryLabels)
 require_once '../includes/sms.php';
 $categoryLabels['sms'] = 'SMS (iProg SMS)';
 $categoryIcons['sms'] = 'sms';
-$categoryBlurbs['sms'] = 'Send sign-up and Forgot Password codes by text message as well as email. Off by default, so no credits are used until you turn it on.';
+$categoryBlurbs['sms'] = 'Choose how sign-up and Forgot Password codes are sent: by SMS (iProg credits) or by email (free). Appointment reminders always go by email.';
 $groups['sms'] = [];
 $smsStatus = sms_status($conn);
 $smsSwitch = sms_switch_on($conn);
@@ -986,10 +986,10 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                 <?php if ($tab === 'sms'):
                     $smsRecent = sms_recent($conn, 10);
                     $smsStateLabel = [
-                        'on'         => 'Codes are sent by SMS and email.',
-                        'off'        => 'Codes are sent by email only. No credits are used.',
-                        'no_token'   => 'The switch is on, but there is no API token - codes are sent by email only.',
-                        'forced_off' => 'SMS_TEST_MODE in .env is forcing SMS off - codes are sent by email only.',
+                        'on'         => 'Codes are sent by SMS (not by email).',
+                        'off'        => 'Codes are sent by email. No credits are used.',
+                        'no_token'   => 'The switch is on, but there is no API token - codes are sent by email.',
+                        'forced_off' => 'SMS_TEST_MODE in .env is forcing SMS off - codes are sent by email.',
                     ][$smsStatus['reason']];
                 ?>
                 <div class="sms-pane" id="cat-sms">
@@ -1006,7 +1006,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                                 <?php if ($smsForced): ?>
                                     <div class="sms-alert">SMS_TEST_MODE is set in the .env file, so SMS stays off whatever this switch says. Remove it from .env to send real messages.</div>
                                 <?php elseif ($smsSwitch && $smsStatus['reason'] === 'no_token'): ?>
-                                    <div class="sms-alert">SMS is switched on, but no API token is saved - codes are not being texted. Paste your iProg API token below.</div>
+                                    <div class="sms-alert">SMS is switched on, but no API token is saved - codes are going by email. Paste your iProg API token below.</div>
                                 <?php endif; ?>
                                 <?php if ($smsUnreadable): ?>
                                     <div class="sms-alert">The saved token can't be read - APP_KEY in .env is missing or was changed. Paste the token again (or remove it).</div>
@@ -1017,8 +1017,8 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                                 <div class="st-rows">
                                     <div class="st-row">
                                         <div class="st-row-info">
-                                            <label for="smsEnabled"><b>Send OTP codes by SMS</b></label>
-                                            <p>When on, sign-up and Forgot Password codes are also texted to the patient's mobile number (1 credit per message). When off, nothing is sent by SMS.</p>
+                                            <label for="smsEnabled"><b>Send verification codes by SMS</b></label>
+                                            <p>On: codes go by SMS (uses iProg credits). Off: codes go by email (free).</p>
                                             <span class="st-used">Used in: Sign-up · Forgot Password</span>
                                         </div>
                                         <div class="st-row-input">
@@ -1064,7 +1064,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                                     <p class="sms-muted">Save an API token to see your credits.</p>
                                 <?php else: ?>
                                     <div class="sms-credits"><b id="smsCreditNum">…</b> <span>credits left</span></div>
-                                    <div class="sms-low" id="smsLow" hidden>Low credits - top up your iProg SMS account.</div>
+                                    <div class="sms-low" id="smsLow" hidden>Low credits (<?php echo SMS_LOW_CREDITS; ?> or fewer) - top up your iProg SMS account, or turn SMS off so codes go by email.</div>
                                     <p class="sms-muted" id="smsCreditNote">Checking…</p>
                                     <button type="button" class="btn btn-secondary btn-sm" id="smsRefresh">Refresh</button>
                                 <?php endif; ?>
@@ -1086,7 +1086,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                     <section class="card st-pane">
                         <div class="st-pane-head">
                             <h2>Recent SMS</h2>
-                            <p>The last 10 messages. "Test" means SMS was off - nothing was sent and no credit was used.</p>
+                            <p>The last 10 messages. "Failed" shows the reason when you point at it. "Test" means SMS was off - nothing was sent and no credit was used.</p>
                         </div>
                         <?php if (!$smsRecent): ?>
                             <p class="sms-muted sms-empty">No messages yet.</p>
@@ -1311,7 +1311,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                     e.preventDefault();
                     var phone = document.getElementById('smsTestPhone').value.trim();
                     if (testBtn.disabled || phone === '') return;
-                    if (!window.confirm('This uses 1 credit. Send?')) return;
+                    if (!window.confirm('This uses 1 SMS credit. Send?')) return;
                     testBtn.disabled = true;
                     testNote.className = 'sms-muted';
                     testNote.textContent = 'Sending…';

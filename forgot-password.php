@@ -1,179 +1,231 @@
 <?php
 // forgot-password.php
-// Step 1 of "Forgot password?": the person enters their username (their
-// login ID since 2026-09-27) or the email on their account. If that account has an email on
-// file, a 6-digit code is sent through Gmail (includes/mailer.php), then they
-// are taken to reset-password.php to enter the code and a new password.
+// Step 1 of "Forgot password?": the person enters their username, mobile
+// number or email. If it matches an account a 6-digit code is sent; either
+// way they go to reset-password.php to enter it.
 //
-// The person always lands on step 2 with the same message whether or not an
-// account matched, so this page can't be used to find out which numbers or
-// emails are registered. Email is optional at registration, so accounts with
-// no email on file can't use this - they need the hospital administrator.
+// NO ACCOUNT ENUMERATION (2026-12-08): the next screen, its wording, the
+// 60-second "please wait" message and the response time are the SAME whether
+// or not an account matched:
+//   "If an account matches, we sent a 6-digit code to its registered email
+//    or mobile number."
+// No masked destination, no "this account has no email", no "the SMS
+// failed". The cooldown is counted per typed username/number/email in this
+// browser (so a made-up one gets it too); the per-account limits in the
+// database (one code a minute, RESET_MAX_REQUESTS_PER_HOUR an hour) are
+// applied silently. Every request is padded to about 2-2.6 seconds so a
+// real send (Gmail / iProg) can't be told apart by timing.
 //
-// The code: 6 digits, only a bcrypt hash is stored (see 030_password_reset_codes.sql),
-// valid RESET_CODE_MINUTES, single use. Asking for a new code voids the earlier
-// one, and each account is limited to RESET_MAX_REQUESTS_PER_HOUR codes per hour (and each browser to 3 requests per 10 minutes, with a visible message)
-// so this can't be used to spam someone's inbox.
+// WHICH CHANNEL (otp_channel() in includes/sms.php): the admin's SMS switch.
+//   ON  -> SMS only, to the account's mobile number
+//   OFF -> email only (includes/mailer.php)
+// An account without that channel uses the other one (staff-made and older
+// accounts can have no email - then the code goes by SMS even with the
+// switch off). Failures are logged (System Settings -> SMS -> Recent SMS,
+// audit log), not shown.
 //
-// DEV MODE: if Gmail isn't working yet, add APP_DEBUG_SHOW_CODE=true to .env and
-// the code is shown on screen whenever sending fails, so the rest of the flow
-// can still be tested. NEVER leave that on in production.
+// "Send the code by email instead": while the switch is ON the next page
+// offers it to EVERYONE (action=email_instead here). It emails a new code only
+// when the last request matched an account that has an email; the reply is
+// the same either way. Once per request.
 //
-// SMS (2026-12-06, includes/sms.php): when SMS is ON (admin -> System
-// Settings -> SMS) the code is ALSO texted to the account's mobile number,
-// so an account with no email can reset its password too. When SMS is OFF
-// nothing is texted (no credit used); outside production (APP_ENV) the next
-// page then shows "SMS is turned off - test code: 123456" so the flow can be
-// tested, and a phone-only account can use that. In production with SMS off,
-// phone-only accounts still need the hospital administrator.
+// The code: 6 digits (random_int), only a bcrypt hash is stored, valid
+// RESET_CODE_MINUTES, single use, RESET_MAX_WRONG_GUESSES wrong tries; a new
+// code voids the earlier one. Also 3 requests per browser per 10 minutes.
+//
+// DEV MODE: APP_DEBUG_SHOW_CODE=true with APP_ENV=local says why nothing was
+// sent / shows the code when the email failed. Never on the live site.
 
 session_start();
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
-require_once 'includes/mailer.php';
 require_once 'includes/audit_log.php';
 require_once 'includes/password_reset.php';
-require_once 'includes/sms.php';
+
+const FP_MIN_SECONDS = 2.0;    // every request takes at least this long...
+const FP_JITTER_SECONDS = 0.6; // ...plus up to this much at random
 
 $errors = [];
-$smsOn = sms_is_on($conn);
+$channelNow = otp_channel($conn);
+$started = microtime(true);
 
 if (!empty($_SESSION['csrf_flash'])) {
     $errors[] = $_SESSION['csrf_flash']['message'];
     unset($_SESSION['csrf_flash']);
 }
 
+/** The one message shown after every request. */
+function fp_generic_notice(): string
+{
+    return 'If an account matches, we sent a 6-digit code to its registered email or mobile number. The code expires in '
+        . RESET_CODE_MINUTES . ' minutes.';
+}
+
+/** Waits until the request has taken FP_MIN_SECONDS (+ jitter). */
+function fp_pad(float $started): void
+{
+    $target = FP_MIN_SECONDS + random_int(0, (int) (FP_JITTER_SECONDS * 1000)) / 1000;
+    $left = $target - (microtime(true) - $started);
+    if ($left > 0) {
+        usleep((int) ($left * 1000000));
+    }
+}
+
+/**
+ * Goes to reset-password.php with the same screen for everyone. $after (the
+ * actual send, for a real account) runs AFTER the redirect has gone to the
+ * browser and the session is closed, so a slow Gmail / iProg call doesn't
+ * make a real account's response slower than a made-up one's. Only in local
+ * DEV MODE does it run first (so a failed email's code can be shown).
+ */
+function fp_finish(float $started, string $notice, string $error = '', ?callable $after = null): void
+{
+    $_SESSION['reset_notice'] = $notice;
+    $_SESSION['reset_error'] = $error;
+    unset($_SESSION['reset_ok']); // a new request starts the code step again
+    if ($after && otp_debug_code_allowed()) {
+        $after();
+        $after = null;
+    }
+    fp_pad($started);
+    if ($after) {
+        session_write_close();
+        ignore_user_abort(true);
+        set_time_limit(60);
+        header('Location: reset-password.php');
+        header('Connection: close');
+        header('Content-Length: 0');
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
+        $after();
+        exit;
+    }
+    header('Location: reset-password.php');
+    exit;
+}
+
+/** Sends a code for a real account and logs how it went (nothing is shown). */
+function fp_send(mysqli $conn, array $user, string $channel, bool $ignoreSwitch, string $note): array
+{
+    $r = reset_send_code($conn, $user, $channel, $ignoreSwitch);
+    $how = ($r['channel'] === 'sms' ? 'texted' : 'emailed') . ($r['status'] === 'sent' ? '' : ' - FAILED: ' . rtrim(mb_substr($r['error'], 0, 150), '.'));
+    write_audit_log($conn, (int) $user['user_id'], $user['role'], 'password_reset_requested', 'auth', "Reset code {$how}." . ($note !== '' ? ' ' . $note : ''));
+    return $r;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     require_csrf('forgot-password.php');
+    $action = (string) ($_POST['action'] ?? 'send');
 
+    // ---- "Send the code by email instead" (offered to everyone while SMS is on)
+    if ($action === 'email_instead') {
+        $fb = $_SESSION['reset_fallback'] ?? null;
+        unset($_SESSION['reset_fallback']);
+        $_SESSION['reset_offer_email'] = false; // once per request
+        $notice = 'If an account matches and has an email address, we sent a new code there. The code expires in '
+            . RESET_CODE_MINUTES . ' minutes. Check your spam folder too.';
+        $user = (is_array($fb) && ($fb['until'] ?? 0) > time()) ? reset_user_by_id($conn, (int) $fb['user_id']) : null;
+        $after = null;
+        if ($user && filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL)
+            && reset_codes_last_hour($conn, (int) $user['user_id']) < RESET_MAX_REQUESTS_PER_HOUR) {
+            $after = function () use ($conn, $user) {
+                $r = fp_send($conn, $user, 'email', false, 'Sent by email on request (after a text).');
+                if ($r['dev_code'] !== '') {
+                    $_SESSION['reset_notice'] = "DEV MODE (local only): the email failed - your code is: {$r['dev_code']}";
+                }
+            };
+        }
+        $_SESSION['reset_sent_at'] = time();
+        fp_finish($started, $notice, '', $after);
+    }
+
+    // ---- Send a code
     $identifier = trim($_POST['identifier'] ?? '');
 
-    // Visible per-browser throttle: at most 3 code requests every 10 minutes.
-    // This is the limit people will actually run into while testing, so it says
-    // so out loud - and because it counts requests, not accounts, it reveals
-    // nothing about which numbers/emails are registered.
+    // Per-browser throttle: at most 3 requests every 10 minutes (counts
+    // requests, not accounts, so it reveals nothing).
     $_SESSION['reset_sends'] = array_values(array_filter($_SESSION['reset_sends'] ?? [], function ($t) {
         return $t > time() - 600;
     }));
-    $throttled = count($_SESSION['reset_sends']) >= 3;
+    // Per typed value: one request a minute - for made-up ones too.
+    $key = hash('sha256', strtolower($identifier));
+    $lastFor = array_filter($_SESSION['reset_last_for'] ?? [], function ($t) {
+        return $t > time() - RESET_RESEND_SECONDS;
+    });
+    $_SESSION['reset_last_for'] = $lastFor;
 
     if ($identifier === '') {
-        $errors[] = "Please enter your username or email.";
+        $errors[] = "Please enter your username, mobile number or email.";
     } elseif (strlen($identifier) > 100) {
         $errors[] = "That doesn't look right. Please check and try again.";
-    } elseif ($throttled) {
+    } elseif (count($_SESSION['reset_sends']) >= 3) {
         $wait = max(1, (int) ceil(($_SESSION['reset_sends'][0] + 600 - time()) / 60));
         $errors[] = "You've requested a code several times just now. Please wait about {$wait} minute(s) and try again - or use the last code we sent you.";
+    } elseif (isset($lastFor[$key])) {
+        $wait = RESET_RESEND_SECONDS - (time() - $lastFor[$key]);
+        $_SESSION['reset_identifier'] = $identifier;
+        fp_finish($started, '', "We just sent a code. Please wait {$wait} seconds before asking for another one.");
     } else {
         $_SESSION['reset_sends'][] = time();
-        $notice = $smsOn
-            ? 'If that account exists, a 6-digit code has been sent to the email address and/or mobile number on file. It expires in '
-                . RESET_CODE_MINUTES . ' minutes. Check your spam folder if you don\'t see the email.'
-            : 'If that account exists and has an email address on file, a 6-digit code has been sent. It expires in '
-                . RESET_CODE_MINUTES . ' minutes. Check your spam folder if you don\'t see it.';
+        $_SESSION['reset_last_for'][$key] = time();
+        $_SESSION['reset_identifier'] = $identifier;
+        $_SESSION['reset_sent_at'] = time();
+        $_SESSION['reset_offer_email'] = $channelNow === 'sms';
+        unset($_SESSION['reset_fallback']);
+        $notice = fp_generic_notice();
         $devNote = '';
+        $after = null;
 
         $user = find_resettable_user($conn, $identifier);
-        $hasEmail = $user && filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL);
-        $hasPhone = $user && sms_normalize_phone((string) ($user['phone_number'] ?? '')) !== '';
-        // A phone-only account can get its code by SMS when SMS is on, or -
-        // when it's off - as an on-screen test code (never in production).
-        $canText = $hasPhone && ($smsOn || sms_show_test_code());
-
         if (!$user) {
-            $devNote = 'no active account matches that username/email.';
-        } elseif (!$hasEmail && !$canText) {
-            $devNote = 'that account has no valid email address on file' . ($hasPhone ? ' and SMS is off.' : ' or mobile number.');
-        }
-
-        if ($hasEmail || $canText) {
+            $devNote = 'no active account matches that username, mobile number or email.';
+        } else {
             $userId = (int) $user['user_id'];
+            $hasEmail = (bool) filter_var($user['email'] ?? '', FILTER_VALIDATE_EMAIL);
+            $hasPhone = sms_normalize_phone((string) ($user['phone_number'] ?? '')) !== '';
 
-            $stmt = $conn->prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND created_at > (NOW() - INTERVAL 1 HOUR)");
-            $stmt->bind_param("i", $userId);
-            $stmt->execute();
-            $recent = (int) $stmt->get_result()->fetch_assoc()['n'];
-            $stmt->close();
+            // The switch decides; an account without that channel uses the other.
+            $channel = $channelNow;
+            $ignoreSwitch = false;
+            $note = '';
+            if ($channel === 'email' && !$hasEmail && $hasPhone && otp_sms_possible($conn)) {
+                [$channel, $ignoreSwitch, $note] = ['sms', true, 'No email on the account, so it went by SMS.'];
+            } elseif ($channel === 'sms' && !$hasPhone && $hasEmail) {
+                [$channel, $note] = ['email', 'No mobile number on the account, so it went by email.'];
+            }
+            $possible = ($channel === 'email' && $hasEmail) || ($channel === 'sms' && $hasPhone);
+            $since = reset_seconds_since_last_code($conn, $userId);
 
-            if ($recent >= RESET_MAX_REQUESTS_PER_HOUR) {
+            if (!$possible) {
+                $devNote = 'that account has no ' . ($channel === 'email' ? 'email address' : 'mobile number') . ' and the other channel is not available.';
+            } elseif ($since !== null && $since < RESET_RESEND_SECONDS) {
+                $devNote = 'this account got a code less than a minute ago (another browser), so nothing was sent.';
+            } elseif (reset_codes_last_hour($conn, $userId) >= RESET_MAX_REQUESTS_PER_HOUR) {
                 $devNote = 'this account already had ' . RESET_MAX_REQUESTS_PER_HOUR . ' codes in the last hour, so nothing was sent.';
-            }
-
-            if ($recent < RESET_MAX_REQUESTS_PER_HOUR) {
-                $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-                $codeHash = password_hash($code, PASSWORD_BCRYPT);
-                $ip = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
-                $minutes = RESET_CODE_MINUTES;
-
-                $conn->begin_transaction();
-                // A new code voids any earlier one that hasn't been used.
-                $stmt = $conn->prepare("UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL");
-                $stmt->bind_param("i", $userId);
-                $stmt->execute();
-                $stmt->close();
-
-                $stmt = $conn->prepare("INSERT INTO password_resets (user_id, token_hash, expires_at, requested_ip) VALUES (?, ?, NOW() + INTERVAL $minutes MINUTE, ?)");
-                $stmt->bind_param("iss", $userId, $codeHash, $ip);
-                $stmt->execute();
-                $stmt->close();
-                $conn->commit();
-
-                $name = htmlspecialchars($user['first_name']);
-                $body = "<p>Hi {$name},</p>"
-                    . "<p>Your GabayMed password reset code is:</p>"
-                    . "<p style=\"font-size:30px;font-weight:bold;letter-spacing:6px;font-family:monospace;\">{$code}</p>"
-                    . "<p>This code expires in {$minutes} minutes and can only be used once.</p>"
-                    . "<p>If you didn't ask for this, you can ignore this email - your password won't change.</p>"
-                    . "<p>- GabayMed</p>";
-
-                $ok = $hasEmail && send_email($user['email'], $user['first_name'], 'Your GabayMed verification code', $body);
-                if ($hasEmail && !$ok) {
-                    error_log("forgot-password.php: reset code email to user {$userId} could not be sent (see the mailer.php line above).");
-                    if (getenv('APP_DEBUG_SHOW_CODE') === 'true') {
-                        // mailer_last_error() comes from the updated includes/mailer.php; the
-                        // guard keeps this page working even with the older mailer.
-                        $why = function_exists('mailer_last_error') ? mailer_last_error() : '';
-                        $notice = "Email sending failed (DEV MODE)" . ($why !== '' ? " - reason: {$why}" : '')
-                            . " - your code is: {$code}";
+            } else {
+                if ($channel === 'sms' && $hasEmail) {
+                    // For "Send the code by email instead" on the next page.
+                    $_SESSION['reset_fallback'] = ['user_id' => $userId, 'until' => time() + 600];
+                }
+                // Sent after the response (fp_finish) - see there.
+                $after = function () use ($conn, $user, $channel, $ignoreSwitch, $note) {
+                    $r = fp_send($conn, $user, $channel, $ignoreSwitch, $note);
+                    if ($r['dev_code'] !== '') {
+                        $_SESSION['reset_notice'] = "DEV MODE (local only): the email failed - your code is: {$r['dev_code']}";
                     }
-                }
-
-                // The same code by SMS (or, with SMS off, as a test code).
-                $sms = ['status' => '', 'test_code' => ''];
-                if ($hasPhone) {
-                    $sms = sms_send_code($conn, (string) $user['phone_number'], $code, 'password_reset', 'password reset', $minutes, $userId);
-                    if ($sms['test_code'] !== '') {
-                        $notice .= ' ' . sms_test_code_line($sms['test_code']);
-                    }
-                }
-
-                $how = [];
-                if ($hasEmail) {
-                    $how[] = $ok ? 'emailed' : 'could not be emailed';
-                }
-                if ($sms['status'] === 'sent') {
-                    $how[] = 'texted';
-                } elseif ($sms['status'] === 'failed') {
-                    $how[] = 'could not be texted';
-                } elseif ($sms['status'] === 'test') {
-                    $how[] = 'not texted (SMS off)';
-                }
-                write_audit_log($conn, $userId, $user['role'], 'password_reset_requested', 'auth', 'Reset code ' . implode(', ', $how) . '.');
+                };
             }
         }
 
-        // DEV MODE only: say out loud why nothing was sent (this reveals whether an
-        // account exists, so it must never be on in production).
-        if ($devNote !== '' && getenv('APP_DEBUG_SHOW_CODE') === 'true') {
-            $notice = "Nothing was emailed (DEV MODE): {$devNote}";
+        // DEV MODE only: say why nothing was sent (reveals whether an account
+        // exists, so local only).
+        if ($devNote !== '' && otp_debug_code_allowed()) {
+            $notice = "Nothing was sent (DEV MODE, local only): {$devNote}";
         }
-
-        // Same destination and message whether or not anything was sent.
-        $_SESSION['reset_identifier'] = $identifier;
-        $_SESSION['reset_notice'] = $notice;
-        header('Location: reset-password.php');
-        exit;
+        fp_finish($started, $notice, '', $after);
     }
 }
 ?>
@@ -206,8 +258,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <h1 class="auth-headline">Locked out? <span>We'll get you back in.</span></h1>
             <p class="auth-subtext">
-                Enter your username or email and we'll send a 6-digit code
-                to the email address<?= $smsOn ? ' and mobile number' : '' ?> on your account.
+                Enter your username, mobile number or email and we'll send a 6-digit code
+                to the email address or mobile number on your account.
             </p>
         </div>
 
@@ -217,7 +269,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="auth-form-container">
 
                 <h2 class="auth-title">Forgot your password?</h2>
-                <p class="auth-description">We'll <?= $smsOn ? 'email and text' : 'email' ?> you a 6-digit code to choose a new one.</p>
+                <p class="auth-description">We'll send you a 6-digit code to choose a new one.</p>
 
                 <?php if (!empty($errors)): ?>
                     <div class="error-banner">
@@ -231,8 +283,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <?= csrf_field() ?>
 
                     <div class="form-group">
-                        <label for="identifier">Username or Email</label>
-                        <input type="text" id="identifier" name="identifier" placeholder="juan.delacruz or you@gmail.com"
+                        <label for="identifier">Username, mobile number or email</label>
+                        <input type="text" id="identifier" name="identifier" placeholder="juan.delacruz, 0917 123 4567 or you@gmail.com"
                             value="<?= htmlspecialchars($_POST['identifier'] ?? '') ?>" required autofocus>
                     </div>
 

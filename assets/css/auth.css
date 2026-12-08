@@ -454,3 +454,40 @@ body.pt-leaving {
     transition: none;
   }
 }
+
+/* ===== "We couldn't send the SMS" box with "Send the code by email instead"
+   (2026-12-08) - register-verify.php and reset-password.php ===== */
+.otp-fallback {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 0 0 16px;
+  text-align: left;
+}
+
+.otp-fallback b {
+  color: #991b1b;
+}
+
+.otp-fallback p {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  color: #334155;
+}
+
+.otp-alt-btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid var(--primary);
+  background: #fff;
+  color: var(--primary-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.otp-alt-btn:hover {
+  background: #f0fafc;
+}

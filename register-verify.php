@@ -2,7 +2,7 @@
 // register-verify.php
 // Sign-up verification, steps 2 and 3 (2026-10-14, 058_signup_verification.sql).
 //
-//   Step 2 - Verify email: the 6-digit code register.php emailed (10 minutes,
+//   Step 2 - Enter the code: the 6-digit code register.php sent (10 minutes,
 //            single use, 5 wrong tries). "Send a new code" (one a minute, 5
 //            per sign-up) and "Change email" (if it was mistyped).
 //   Step 3 - ID check: once the code is right the sign-up waits for the front
@@ -10,10 +10,23 @@
 //            then just says so; the person is emailed when the account is
 //            ready (or why it wasn't approved).
 //
+// WHICH CHANNEL (2026-12-08, otp_channel() in includes/sms.php): the admin's
+// SMS switch decides. ON -> the code goes by SMS only; OFF -> by email only.
+// The screen follows the channel of the last code ("We sent a 6-digit code to
+// 0917•••4567" / "... to ka•••@gmail.com"). If the SMS couldn't be sent the
+// page says so and offers "Send the code by email instead" (no minute wait,
+// since the text reached no one). A resend uses the same channel as the last
+// code. The old "SMS is turned off - test code" screen is gone; only
+// APP_DEBUG_SHOW_CODE=true with APP_ENV=local shows a code, and only when the
+// email itself failed.
+//
+// The email isn't checked when the code goes by SMS, so the SMS screen shows
+// it masked - "Your email: ka•••@gmail.com · Change" - and Change opens
+// register.php?edit=1 with everything kept (2026-12-08).
+//
 // Which sign-up: the one register.php (or login.php, for a sign-up whose
-// email was never verified) put in $_SESSION['reg_request_id']. Helpers in
-// includes/registration.php. Same DEV MODE as Forgot Password: with
-// APP_DEBUG_SHOW_CODE=true in .env the code is shown when Gmail can't send it.
+// code was never entered) put in $_SESSION['reg_request_id']. Helpers in
+// includes/registration.php.
 
 session_start();
 require_once 'config/db.php';
@@ -27,44 +40,53 @@ $req = $requestId > 0 ? reg_load($conn, $requestId) : null;
 $errors = [];
 $notice = '';
 $devCode = '';
-$smsLine = '';   // "SMS is turned off - test code: 123456" (not on the live site)
+
+// The last code sent for this sign-up: channel, masked destination, sent/failed.
+$last = $_SESSION['reg_last'] ?? null;
+if (!is_array($last) || (int) ($last['id'] ?? 0) !== $requestId) {
+    $last = null;
+}
 
 /**
- * What a reg_send_code() result means for this page (SMS 2026-12-06). The
- * code goes by email AND by SMS when SMS is on, so a failed email is not a
- * dead end if the text went out. $okNotice is shown when everything worked.
+ * What a reg_send_code() result means for this page. $okNotice is shown when
+ * the code went out ('' = the lead line says enough).
  */
-$takeSend = function (array $sent, string $okNotice, string $mailFailed) use (&$errors, &$notice, &$devCode, &$smsLine): void {
-    $texted = ($sent['sms'] ?? '') === 'sent';
-    $tail = (string) ($sent['phone_tail'] ?? '');
-    if (($sent['sms_test_code'] ?? '') !== '') {
-        $smsLine = sms_test_code_line($sent['sms_test_code']);
-    }
-    if ($sent['error'] === '') {
-        if ($okNotice !== '') {
-            $notice = $okNotice . ($texted ? " It was also texted to \u{2022}\u{2022}{$tail}." : '');
-        }
-    } elseif ($sent['error'] === 'mail_failed') {
-        if ($texted) {
-            $notice = "We couldn't send the email just now, but the code was texted to \u{2022}\u{2022}{$tail}.";
-        } else {
-            $errors[] = $mailFailed;
-        }
-        $devCode = $sent['dev_code'];
-    } else {
+$takeSend = function (array $sent, string $okNotice) use (&$errors, &$notice, &$devCode, &$last, $requestId): void {
+    if ($sent['status'] === 'refused') {
         $errors[] = $sent['error'];
+        return;
     }
+    $last = ['id' => $requestId, 'channel' => $sent['channel'], 'to' => $sent['to'], 'status' => $sent['status']];
+    $_SESSION['reg_last'] = $last;
+    if ($sent['status'] === 'sent') {
+        if ($okNotice !== '') {
+            $notice = str_replace('{to}', $sent['to'], $okNotice);
+        }
+        return;
+    }
+    if ($sent['channel'] === 'email') {
+        $errors[] = "We couldn't send the email just now. Try \"send a new code\" in a minute, or check that the email address is right.";
+        $devCode = $sent['dev_code'];
+    }
+    // A failed SMS is shown by the "We couldn't send the SMS" box below.
 };
 
 if (!empty($_SESSION['csrf_flash'])) {
     $errors[] = $_SESSION['csrf_flash']['message'];
     unset($_SESSION['csrf_flash']);
 }
+// After "Change" (register.php?edit=1): the details were saved.
+if (!empty($_SESSION['reg_edit_notice'])) {
+    $notice = (string) $_SESSION['reg_edit_notice'];
+    unset($_SESSION['reg_edit_notice']);
+}
 // The code register.php just sent (or tried to send).
 if (!empty($_SESSION['reg_send_result'])) {
     $sent = $_SESSION['reg_send_result'];
     unset($_SESSION['reg_send_result']);
-    $takeSend($sent, '', "We couldn't send the email just now. Try \"Send a new code\" in a minute, or check that the email address is right.");
+    if (isset($sent['status'])) {
+        $takeSend($sent, '');
+    }
 }
 
 if ($req && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -76,15 +98,22 @@ if ($req && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $code = preg_replace('/\D/', '', (string) ($_POST['code'] ?? ''));
         $problem = reg_check_code($conn, $req, $code);
         if ($problem === '') {
+            unset($_SESSION['reg_last']);
             session_regenerate_id(true);
             header('Location: register-verify.php');
             exit;
         }
         $errors[] = $problem;
     } elseif ($action === 'resend') {
-        $sent = reg_send_code($conn, $req);
-        $takeSend($sent, 'A new code was sent to ' . reg_mask_email($req['email']) . '. The earlier code no longer works.',
-            "We couldn't send the email just now. Please try again in a minute.");
+        // Same channel as the last code: email stays email; otherwise the
+        // switch decides (SMS, or email if the admin turned SMS off since).
+        $channel = ($last['channel'] ?? '') === 'email' ? 'email' : otp_channel($conn);
+        $sent = reg_send_code($conn, $req, $channel);
+        $takeSend($sent, 'A new code was sent to {to}. The earlier code no longer works.');
+    } elseif ($action === 'email_instead') {
+        $smsFailed = ($last['channel'] ?? '') === 'sms' && ($last['status'] ?? '') === 'failed';
+        $sent = reg_send_code($conn, $req, 'email', $smsFailed);
+        $takeSend($sent, 'We sent the code by email to {to} instead. The earlier code no longer works.');
     } elseif ($action === 'change_email') {
         $newEmail = trim((string) ($_POST['email'] ?? ''));
         if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL) || strlen($newEmail) > 255) {
@@ -106,9 +135,8 @@ if ($req && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute();
                 $stmt->close();
                 $req = reg_load($conn, (int) $req['request_id']);
-                $sent = reg_send_code($conn, $req);
-                $takeSend($sent, 'Email changed. A new code was sent to ' . reg_mask_email($newEmail) . '.',
-                    "Email changed, but we couldn't send the code just now. Try \"Send a new code\" in a minute.");
+                $sent = reg_send_code($conn, $req, 'email');
+                $takeSend($sent, 'Email changed. A new code was sent to {to}.');
             }
         }
     }
@@ -122,9 +150,22 @@ if ($status === 'email_pending' && $req['email_code_sent_at']) {
 }
 // The sign-up is finished from this browser's point of view.
 if (in_array($status, ['approved', 'rejected'], true)) {
-    unset($_SESSION['reg_request_id']);
+    unset($_SESSION['reg_request_id'], $_SESSION['reg_last']);
 }
 $step = $status === 'email_pending' ? 2 : 3;
+
+// What the code screen says.
+$channel = 'email';
+$sentTo = '';
+$smsFailed = false;
+$emailMasked = '';
+if ($req && $status === 'email_pending') {
+    $channel = $last['channel'] ?? otp_channel($conn);
+    $to = ['phone' => (string) $req['phone_number'], 'email' => (string) $req['email']];
+    $sentTo = $last['to'] ?? otp_mask($channel, $to);
+    $smsFailed = $channel === 'sms' && ($last['status'] ?? '') === 'failed';
+    $emailMasked = otp_mask_email((string) $req['email']);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -132,7 +173,7 @@ $step = $status === 'email_pending' ? 2 : 3;
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $status === 'email_pending' ? 'Verify your email' : 'Sign-up status' ?> - GabayMed</title>
+    <title><?= $status === 'email_pending' ? 'Enter your code' : 'Sign-up status' ?> - GabayMed</title>
     <link rel="stylesheet" href="assets/css/auth.css">
     <link rel="stylesheet" href="assets/css/register.css">
     <noscript>
@@ -160,23 +201,39 @@ $step = $status === 'email_pending' ? 2 : 3;
     <?php else: ?>
         <div class="reg-steps" aria-label="Sign-up steps">
             <span class="done">&#10003; Your details</span>
-            <span class="<?= $step === 2 ? 'on' : 'done' ?>"><?= $step === 2 ? '2 &middot; Verify email' : '&#10003; Verify email' ?></span>
+            <span class="<?= $step === 2 ? 'on' : 'done' ?>"><?= $step === 2 ? '2 &middot; Enter code' : '&#10003; Code verified' ?></span>
             <span class="<?= $step === 3 ? 'on' : '' ?>">3 &middot; ID check</span>
         </div>
 
         <?php if ($status === 'email_pending'): ?>
             <main class="reg-card reg-card-narrow reg-center">
-                <div class="reg-big-ic reg-ic-teal" aria-hidden="true">&#9993;</div>
-                <h1 class="reg-done-title">Check your email</h1>
-                <p class="reg-lead">We sent a 6-digit code to <strong><?= htmlspecialchars(reg_mask_email($req['email'])) ?></strong><?php if (sms_is_on($conn)): ?> and by text to <strong><?= htmlspecialchars(sms_mask_tail(substr(preg_replace('/\D/', '', (string) $req['phone_number']), -4))) ?></strong><?php endif; ?>. It expires in <?= REG_CODE_MINUTES ?> minutes.</p>
+                <div class="reg-big-ic <?= $smsFailed ? 'reg-ic-red' : 'reg-ic-teal' ?>" aria-hidden="true"><?= $channel === 'sms' ? '&#128241;' : '&#9993;' ?></div>
+                <h1 class="reg-done-title"><?= $channel === 'sms' ? 'Check your phone' : 'Check your email' ?></h1>
+                <?php if ($smsFailed): ?>
+                    <p class="reg-lead">Your code couldn't be sent to <strong><?= htmlspecialchars($sentTo) ?></strong>.</p>
+                <?php else: ?>
+                    <p class="reg-lead">We sent a 6-digit code to <strong><?= htmlspecialchars($sentTo) ?></strong>. It expires in <?= REG_CODE_MINUTES ?> minutes.</p>
+                <?php endif; ?>
+                <?php if ($channel === 'sms'): ?>
+                    <!-- The email isn't checked when the code goes by SMS: show it so a typo can be fixed now. -->
+                    <p class="reg-myemail">Your email: <strong><?= htmlspecialchars($emailMasked) ?></strong> &middot; <a href="register.php?edit=1">Change</a></p>
+                <?php endif; ?>
                 <?php if ($errors): ?>
                     <div class="error-banner reg-left"><?php foreach ($errors as $e): ?><div><?= htmlspecialchars($e) ?></div><?php endforeach; ?></div>
                 <?php endif; ?>
-                <?php if ($smsLine !== ''): ?>
-                    <div class="reg-dev"><?= htmlspecialchars($smsLine) ?></div>
+                <?php if ($smsFailed): ?>
+                    <div class="otp-fallback" role="alert">
+                        <b>We couldn't send the SMS.</b>
+                        <p>We can send the code to your email, <strong><?= htmlspecialchars($emailMasked) ?></strong>, instead.</p>
+                        <form method="POST" action="register-verify.php">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="email_instead">
+                            <button type="submit" class="otp-alt-btn">Send the code by email instead</button>
+                        </form>
+                    </div>
                 <?php endif; ?>
                 <?php if ($devCode !== ''): ?>
-                    <div class="reg-dev">DEV MODE (APP_DEBUG_SHOW_CODE): your code is <strong><?= htmlspecialchars($devCode) ?></strong></div>
+                    <div class="reg-dev">DEV MODE (APP_DEBUG_SHOW_CODE, local only): the email couldn't be sent - your code is <strong><?= htmlspecialchars($devCode) ?></strong></div>
                 <?php endif; ?>
                 <?php if ($notice !== ''): ?>
                     <div class="success-banner reg-left"><?= htmlspecialchars($notice) ?></div>
@@ -186,33 +243,44 @@ $step = $status === 'email_pending' ? 2 : 3;
                     <input type="hidden" name="action" value="verify">
                     <label for="code" class="reg-sr">6-digit code</label>
                     <input type="text" id="code" name="code" class="reg-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus>
-                    <button type="submit" class="btn-primary reg-submit">Verify email</button>
+                    <button type="submit" class="btn-primary reg-submit">Verify</button>
                 </form>
                 <div class="reg-code-more">
-                    Didn't get it? Check your spam folder, or
+                    Didn't get it? <?= $channel === 'email' ? 'Check your spam folder, or' : '' ?>
                     <form method="POST" action="register-verify.php" class="reg-inline">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="resend">
                         <button type="submit" class="reg-linkbtn" id="resendBtn" data-wait="<?= (int) $resendWait ?>" <?= $resendWait > 0 ? ' disabled' : '' ?>>send a new code<?= $resendWait > 0 ? ' (in ' . $resendWait . 's)' : '' ?></button>
                     </form>
-                    &middot; <button type="button" class="reg-linkbtn" id="changeEmailBtn">change email</button>
+                    <?php if ($channel === 'email'): ?>
+                        &middot; <button type="button" class="reg-linkbtn" id="changeEmailBtn">change email</button>
+                    <?php elseif (!$smsFailed): ?>
+                        &middot;
+                        <form method="POST" action="register-verify.php" class="reg-inline">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="email_instead">
+                            <button type="submit" class="reg-linkbtn" data-wait="<?= (int) $resendWait ?>" <?= $resendWait > 0 ? ' disabled' : '' ?>>send it by email instead</button>
+                        </form>
+                    <?php endif; ?>
                 </div>
-                <form method="POST" action="register-verify.php" class="reg-change" id="changeEmail" hidden>
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="action" value="change_email">
-                    <label for="new_email">Correct email address</label>
-                    <div class="reg-change-row">
-                        <input type="email" id="new_email" name="email" required placeholder="juan@example.com" autocomplete="email">
-                        <button type="submit" class="btn-primary">Send code</button>
-                    </div>
-                </form>
-                <p class="reg-footer">Your account is created after your email is verified and the front desk has checked your ID.</p>
+                <?php if ($channel === 'email'): ?>
+                    <form method="POST" action="register-verify.php" class="reg-change" id="changeEmail" hidden>
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="change_email">
+                        <label for="new_email">Correct email address</label>
+                        <div class="reg-change-row">
+                            <input type="email" id="new_email" name="email" required placeholder="juan@example.com" autocomplete="email">
+                            <button type="submit" class="btn-primary">Send code</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
+                <p class="reg-footer">Your account is created after you enter the code and the front desk has checked your ID.</p>
             </main>
 
         <?php elseif ($status === 'id_pending'): ?>
             <main class="reg-card reg-card-narrow reg-center">
                 <div class="reg-big-ic reg-ic-amber" aria-hidden="true">&#9203;</div>
-                <h1 class="reg-done-title">Email verified &mdash; now we check your ID</h1>
+                <h1 class="reg-done-title">Code verified &mdash; now we check your ID</h1>
                 <div class="success-banner reg-left">Your sign-up request <strong><?= htmlspecialchars($req['request_no']) ?></strong> is with the OMCDH front desk. They'll compare your <?= htmlspecialchars(reg_id_label($req['id_type'])) ?> with the details you gave.</div>
                 <ul class="reg-list">
                     <li>Usually checked within <strong>1 working day</strong> (Monday to Friday, 8 AM &ndash; 5 PM).</li>
@@ -255,19 +323,21 @@ $step = $status === 'email_pending' ? 2 : 3;
             if (code) code.addEventListener('input', function() {
                 code.value = code.value.replace(/\D/g, '').slice(0, 6);
             });
-            // "send a new code (in 45s)" counts down.
-            const resend = document.getElementById('resendBtn');
-            if (resend && +resend.dataset.wait > 0) {
-                let left = +resend.dataset.wait;
+            // "send a new code (in 45s)" counts down; "send it by email
+            // instead" waits the same minute.
+            document.querySelectorAll('.reg-linkbtn[data-wait]').forEach(function(b) {
+                let left = +b.dataset.wait;
+                if (left <= 0) return;
+                const label = b.id === 'resendBtn' ? 'send a new code' : 'send it by email instead';
                 const t = setInterval(function() {
                     left--;
                     if (left <= 0) {
                         clearInterval(t);
-                        resend.disabled = false;
-                        resend.textContent = 'send a new code';
-                    } else resend.textContent = 'send a new code (in ' + left + 's)';
+                        b.disabled = false;
+                        b.textContent = label;
+                    } else if (b.id === 'resendBtn') b.textContent = label + ' (in ' + left + 's)';
                 }, 1000);
-            }
+            });
         })();
     </script>
 </body>

@@ -59,6 +59,15 @@
 // (new tab). Checked on the server (reg_error 'terms_consent'); the time is
 // saved as registration_requests.terms_accepted_at and copied to
 // users.terms_accepted_at on approval (reg_approve).
+//
+// EDIT MODE (2026-12-08): register.php?edit=1 - the "Change" link on the
+// code screen (register-verify.php) - reopens THIS browser's sign-up that is
+// still waiting for its code, with every field filled in from the saved
+// request, so a mistyped email or number can be fixed before the account is
+// made. The photo and ID files stay unless a new one is chosen; the password
+// stays if both password boxes are left blank. Saving updates the same
+// request (no new one). A new code is sent only when the place the last one
+// went to changed (the number for SMS, the email for email).
 
 // Needed for CSRF (added 2026-08-08, see below) - this page never called
 // it before since it's otherwise a no-login page with nothing else to
@@ -81,6 +90,34 @@ require_once 'includes/profile_photos.php';
 require_once 'includes/input_rules.php';
 
 reg_cleanup($conn);
+
+// Edit mode (see the header): only this browser's own sign-up, and only while
+// it's still waiting for its code.
+$editReq = null;
+if (isset($_GET['edit']) || !empty($_POST['edit_request'])) {
+    $editRid = (int) ($_SESSION['reg_request_id'] ?? 0);
+    $editRow = $editRid > 0 ? reg_load($conn, $editRid) : null;
+    if (!$editRow || $editRow['status'] !== 'email_pending') {
+        header('Location: register-verify.php');
+        exit;
+    }
+    $editReq = $editRow;
+}
+$editId = $editReq ? (int) $editReq['request_id'] : 0;
+if ($editReq && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    // Fill the form from the saved request (addresses are restored by name).
+    $_POST = [
+        'first_name' => $editReq['first_name'], 'middle_name' => (string) $editReq['middle_name'], 'last_name' => $editReq['last_name'],
+        'birthdate' => $editReq['birthdate'], 'sex' => $editReq['sex'], 'phone_number' => $editReq['phone_number'],
+        'email' => $editReq['email'], 'philhealth_id' => (string) $editReq['philhealth_id'], 'username' => $editReq['username'],
+        'address_region' => (string) $editReq['address_region'], 'address_province' => (string) $editReq['address_province'],
+        'address_city' => (string) $editReq['address_city'], 'address_barangay' => (string) $editReq['address_barangay'],
+        'address_street' => (string) $editReq['address_street'], 'address_postal_code' => (string) $editReq['address_postal_code'],
+        'address_psgc_code' => (string) $editReq['address_psgc_code'],
+        'id_type' => $editReq['id_type'], 'id_number' => $editReq['id_number'],
+        'selfie_consent' => '1', 'id_consent' => '1', 'terms_consent' => '1',
+    ];
+}
 
 $errors = [];
 // Field-level errors (2026-09-30): which input each error belongs to, so
@@ -228,7 +265,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $philhealth_id = substr($philhealth_digits, 0, 2) . '-' . substr($philhealth_digits, 2, 9) . '-' . substr($philhealth_digits, 11, 1);
     }
 
-    if ($password === '') {
+    // Edit mode: both boxes blank = keep the password from the first try.
+    $keepPassword = $editReq && $password === '' && $confirm_password === '';
+    if ($keepPassword) {
+        // kept
+    } elseif ($password === '') {
         reg_error('password', "Password is required.");
     } else {
         // Build up a list of what's missing, so the user knows exactly what to fix
@@ -256,7 +297,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($password !== $confirm_password) {
+    if (!$keepPassword && $password !== $confirm_password) {
         reg_error('confirm_password', "Passwords do not match.");
     }
 
@@ -271,14 +312,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (mb_strlen($id_number) > 50 || !preg_match('/^[A-Za-z0-9 \-\/.]{4,50}$/', $id_number)) {
         reg_error('id_number', "The ID number can only have letters, numbers, spaces and dashes.");
     }
-    if (($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+    if (!$editReq && ($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         reg_error('id_front', "Upload a photo or scan of the front of your ID.");
     }
     if (!$id_consent) {
         reg_error('id_consent', "Please agree to let OMCDH check your ID.");
     }
     // Profile photo (2026-12-05): checked and saved with the ID files below.
-    if (!$hasSelfie) {
+    if (!$hasSelfie && !$editReq) {
         reg_error('selfie', "Take or upload a photo of your face.");
     }
     if (!$selfie_consent) {
@@ -321,14 +362,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // A sign-up still in progress holds its username, email and mobile
     // number (2026-10-14) - so two people can't both wait for the same one.
     if (empty($errors)) {
-        if (reg_pending_holds($conn, 'phone_number', $phone_number)) {
-            reg_error('phone_number', "A sign-up with this mobile number is already waiting to be verified. Check your email for the code, or wait for the front desk to check your ID.");
+        if (reg_pending_holds($conn, 'phone_number', $phone_number, $editId)) {
+            reg_error('phone_number', "A sign-up with this mobile number is already waiting to be verified. Enter the code we sent you, or wait for the front desk to check your ID.");
         }
-        if (reg_pending_holds($conn, 'username', $username)) {
+        if (reg_pending_holds($conn, 'username', $username, $editId)) {
             reg_error('username', "That username is already taken. Please choose another.");
         }
-        if (reg_pending_holds($conn, 'email', $email)) {
-            reg_error('email', "A sign-up with this email is already waiting to be verified. Check your email for the code.");
+        if (reg_pending_holds($conn, 'email', $email, $editId)) {
+            reg_error('email', "A sign-up with this email is already waiting to be verified. Enter the code we sent you.");
         }
     }
 
@@ -352,7 +393,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // approves the ID (reg_approve() in includes/registration.php) - which
     // also links the walk-in record found above, if any.
     $selfieName = null;
-    if (empty($errors)) {
+    $front = null;
+    $back = null;
+    if (empty($errors) && (!$editReq || $hasSelfie)) {
         $selfieName = pp_store_upload($selfieFile, true, 'your');
         if (!is_string($selfieName) || !preg_match('/^[a-f0-9]{32}\.jpg$/', $selfieName)) {
             reg_error('selfie', is_string($selfieName) ? $selfieName : 'Take or upload a photo of your face.');
@@ -360,20 +403,94 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     if (empty($errors)) {
-        $front = reg_store_id_file($_FILES['id_front'] ?? null, true, 'front');
+        $front = reg_store_id_file($_FILES['id_front'] ?? null, !$editReq, 'front');
         $back = is_string($front) ? null : reg_store_id_file($_FILES['id_back'] ?? null, false, 'back');
         if (is_string($front)) {
             reg_error('id_front', $front);
         } elseif (is_string($back)) {
             reg_error('id_back', $back);
-            reg_delete_files(['id_front_path' => $front[0]]);
+            reg_delete_files(['id_front_path' => $front[0] ?? null]);
         }
     }
     if (!empty($errors) && $selfieName !== null) {
         pp_delete_file($selfieName);
         $selfieName = null;
     }
-    if (empty($errors)) {
+    if (empty($errors) && $editReq) {
+        $before = $editReq;
+        $cols = [
+            'first_name' => $first_name, 'middle_name' => $middle_name !== '' ? $middle_name : null, 'last_name' => $last_name,
+            'birthdate' => $birthdate, 'sex' => $sex, 'phone_number' => $phone_number, 'email' => $email,
+            'philhealth_id' => $philhealth_id, 'address' => $address,
+            'address_street' => $addr['street'] !== '' ? $addr['street'] : null,
+            'address_barangay' => $addr['barangay'] !== '' ? $addr['barangay'] : null,
+            'address_city' => $addr['city'] !== '' ? $addr['city'] : null,
+            'address_province' => $addr['province'] !== '' ? $addr['province'] : null,
+            'address_region' => $addr['region'] !== '' ? $addr['region'] : null,
+            'address_postal_code' => $addr['postal_code'] !== '' ? $addr['postal_code'] : null,
+            'address_psgc_code' => $addr_psgc, 'username' => $username, 'id_type' => $id_type, 'id_number' => $id_number,
+        ];
+        $types = str_repeat('s', count($cols));
+        $cols['guest_user_id'] = $existing_guest_id;
+        $types .= 'i';
+        if (!$keepPassword) {
+            $cols['password_hash'] = password_hash($password, PASSWORD_BCRYPT);
+            $types .= 's';
+        }
+        $oldFiles = [];
+        if (is_array($front)) {
+            // A new front replaces the whole ID (its back too, or none).
+            $cols += ['id_front_path' => $front[0], 'id_front_mime' => $front[1], 'id_back_path' => $back[0] ?? null, 'id_back_mime' => $back[1] ?? null];
+            $types .= 'ssss';
+            $oldFiles = ['id_front_path' => $before['id_front_path'], 'id_back_path' => $before['id_back_path']];
+        } elseif (is_array($back)) {
+            $cols += ['id_back_path' => $back[0], 'id_back_mime' => $back[1]];
+            $types .= 'ss';
+            $oldFiles = ['id_back_path' => $before['id_back_path']];
+        }
+        if ($selfieName !== null) {
+            $cols['selfie_path'] = $selfieName;
+            $types .= 's';
+        }
+        $set = implode(', ', array_map(fn($c) => "{$c} = ?", array_keys($cols)));
+        $vals = array_values($cols);
+        $vals[] = $editId;
+        try {
+            $stmt = $conn->prepare("UPDATE registration_requests SET {$set} WHERE request_id = ? AND status = 'email_pending'");
+            $stmt->bind_param($types . 'i', ...$vals);
+            $stmt->execute();
+            $stmt->close();
+            reg_delete_files($oldFiles);
+            if ($selfieName !== null) {
+                pp_delete_file($before['selfie_path']);
+            }
+            // A new code only when the place the last one went to changed.
+            $last = $_SESSION['reg_last'] ?? null;
+            $lastChannel = (is_array($last) && (int) ($last['id'] ?? 0) === $editId) ? $last['channel'] : otp_channel($conn);
+            $phoneChanged = $phone_number !== $before['phone_number'];
+            $emailChanged = strcasecmp($email, $before['email']) !== 0;
+            $updated = reg_load($conn, $editId);
+            if (($lastChannel === 'sms' && $phoneChanged) || ($lastChannel === 'email' && $emailChanged)) {
+                $_SESSION['reg_send_result'] = reg_send_code($conn, $updated, $lastChannel, true);
+                $_SESSION['reg_edit_notice'] = 'Your details were saved. We sent a new code - the earlier one no longer works.';
+            } else {
+                if (is_array($last) && (int) ($last['id'] ?? 0) === $editId) {
+                    $last['to'] = otp_mask($lastChannel, ['phone' => $phone_number, 'email' => $email]);
+                    $_SESSION['reg_last'] = $last;
+                }
+                $_SESSION['reg_edit_notice'] = 'Your details were saved. The code we sent still works.';
+            }
+            header('Location: register-verify.php');
+            exit;
+        } catch (mysqli_sql_exception $e) {
+            reg_delete_files(['id_front_path' => $front[0] ?? null, 'id_back_path' => $back[0] ?? null]);
+            pp_delete_file($selfieName);
+            $errors[] = $e->getCode() === 1062
+                ? 'That username, email or mobile number was just taken. Please choose another.'
+                : 'Something went wrong while saving your changes. Please try again.';
+        }
+    }
+    if (empty($errors) && !$editReq) {
         $hashed_password = password_hash($password, PASSWORD_BCRYPT);
         $middle_value = $middle_name !== '' ? $middle_name : null;
         $addr_values = array_map(fn($v) => $v !== '' ? $v : null, $addr);
@@ -478,14 +595,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <?php // Account created / waiting screens moved to register-verify.php (2026-10-14). 
     ?>
-    <div class="reg-steps" aria-label="Sign-up steps"><span class="on">1 &middot; Your details</span><span>2 &middot; Verify email</span><span>3 &middot; ID check</span></div>
+    <div class="reg-steps" aria-label="Sign-up steps"><span class="on">1 &middot; Your details</span><span>2 &middot; Enter code</span><span>3 &middot; ID check</span></div>
     <div class="reg-intro">
-        <h1>Create your patient account</h1>
-        <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
+        <?php if ($editReq): ?>
+            <h1>Check and correct your details</h1>
+            <p>Fix anything that's wrong and press Save. Your photo, ID and password stay as they are unless you choose new ones.</p>
+        <?php else: ?>
+            <h1>Create your patient account</h1>
+            <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
+        <?php endif; ?>
     </div>
 
     <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data">
         <?= csrf_field() ?>
+        <?php if ($editReq): ?><input type="hidden" name="edit_request" value="1"><?php endif; ?>
 
         <?php if (!empty($errors)): ?>
             <div class="error-banner reg-errors">
@@ -619,7 +742,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="reg-field">
                     <label for="password">Password<span class="reg-req">*</span></label>
                     <div class="password-field-wrapper">
-                        <input type="password" id="password" name="password" placeholder="At least 8 characters" required
+                        <input type="password" id="password" name="password" placeholder="<?= $editReq ? 'Leave blank to keep it' : 'At least 8 characters' ?>" <?= $editReq ? '' : 'required' ?>
                             oninput="checkPasswordStrength()" autocomplete="new-password">
                         <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -632,7 +755,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="reg-field">
                     <label for="confirm_password">Confirm Password<span class="reg-req">*</span></label>
                     <div class="password-field-wrapper">
-                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter your password" required autocomplete="new-password">
+                        <input type="password" id="confirm_password" name="confirm_password" placeholder="<?= $editReq ? 'Leave blank to keep it' : 'Re-enter your password' ?>" <?= $editReq ? '' : 'required' ?> autocomplete="new-password">
                         <button type="button" class="toggle-password" onclick="togglePassword('confirm_password', this)" aria-label="Show password">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -669,7 +792,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
                                 <circle cx="12" cy="13" r="3.5" />
                             </svg>
-                            No photo yet
+                            <?= $editReq ? 'Your photo is saved' : 'No photo yet' ?>
                         </span>
                         <img id="selfiePreview" alt="Your photo" hidden>
                     </div>
@@ -692,6 +815,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input type="file" id="selfie_camera" name="selfie_camera" class="reg-photo-input" accept="image/jpeg,image/png" capture="user" tabindex="-1" aria-hidden="true" data-fv-own>
                     </div>
                     <p class="reg-photo-hint" id="selfieHint">Click &lsquo;I agree&rsquo; first to take or upload your photo.</p>
+                    <?php if ($editReq): ?><p class="reg-photo-hint">Your photo from before is kept. Take or upload a new one only to replace it.</p><?php endif; ?>
                     <p class="reg-photo-msg" id="selfieMsg" role="alert" <?= isset($field_errors['selfie']) ? '' : 'hidden' ?>><?= htmlspecialchars($field_errors['selfie'] ?? '') ?></p>
                 </div>
             </div>
@@ -726,7 +850,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <span class="reg-drop-text"><b>Choose a file or drag it here</b><small>JPG, PNG or PDF &middot; up to 5 MB &middot; the whole card, readable, not blurry</small></span>
                     <span class="reg-drop-btn">Browse&hellip;</span>
                 </label>
-                <input type="file" id="id_front" name="id_front" class="reg-file" accept="image/jpeg,image/png,application/pdf" required>
+                <input type="file" id="id_front" name="id_front" class="reg-file" accept="image/jpeg,image/png,application/pdf" <?= $editReq ? '' : 'required' ?>>
+                <?php if ($editReq): ?><div class="reg-hint">Your ID from before is kept. Choose a file only to replace it.</div><?php endif; ?>
                 <div class="reg-file-chosen" data-for="id_front" hidden></div>
             </div>
             <div class="reg-field">
@@ -762,8 +887,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p class="reg-terms-error" id="terms_consent_error" role="alert"><?= htmlspecialchars($field_errors['terms_consent']) ?></p>
                 <?php endif; ?>
             </div>
-            <button type="submit" class="btn-primary reg-submit">Continue &mdash; send code to my email</button>
-            <p class="reg-note">Your account is created after your email is verified and the front desk has checked your ID.</p>
+            <?php if ($editReq): ?>
+                <button type="submit" class="btn-primary reg-submit">Save changes</button>
+                <p class="reg-note"><a href="register-verify.php">Cancel &mdash; back to the code</a></p>
+            <?php else: ?>
+                <button type="submit" class="btn-primary reg-submit">Continue &mdash; send my code</button>
+            <?php endif; ?>
+            <p class="reg-note">Your account is created after you enter the code and the front desk has checked your ID.</p>
             <p class="reg-note"><span class="reg-req">*</span> Required</p>
             <p class="reg-footer">Already have an account? <a href="login.php">Sign in</a></p>
         </div>
@@ -995,6 +1125,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Sending the form: needs "I agree" and a photo that passed.
             form.addEventListener('submit', function(e) {
                 if (consent.checked && state === 'ok' && ((file.files && file.files[0]) || (cam.files && cam.files[0]))) return;
+                // Edit mode: the saved photo is kept when no new one is chosen.
+                if (<?= $editReq ? 'true' : 'false' ?> && consent.checked && state === 'none') return;
                 e.preventDefault();
                 if (state === 'none') triedSubmit = true;
                 render();

@@ -6,6 +6,90 @@
 const RESET_CODE_MINUTES = 10;
 const RESET_MAX_REQUESTS_PER_HOUR = 5;
 const RESET_MAX_WRONG_GUESSES = 5;
+const RESET_RESEND_SECONDS = 60;   // wait between codes for one account (2026-12-08)
+
+require_once __DIR__ . '/sms.php';
+
+/** Seconds since this account's last code, or null if it never had one. */
+function reset_seconds_since_last_code(mysqli $conn, int $userId): ?int
+{
+    $stmt = $conn->prepare("SELECT TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) FROM password_resets WHERE user_id = ?");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $v = $stmt->get_result()->fetch_row()[0];
+    $stmt->close();
+    return $v === null ? null : (int) $v;
+}
+
+/** Codes this account got in the last hour. */
+function reset_codes_last_hour(mysqli $conn, int $userId): int
+{
+    $stmt = $conn->prepare("SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > (NOW() - INTERVAL 1 HOUR)");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $n = (int) $stmt->get_result()->fetch_row()[0];
+    $stmt->close();
+    return $n;
+}
+
+/** The same columns as find_resettable_user(), by id (for "Send the code by email instead"). */
+function reset_user_by_id(mysqli $conn, int $userId): ?array
+{
+    $stmt = $conn->prepare(
+        "SELECT user_id, role, first_name, email, phone_number FROM users
+         WHERE user_id = ? AND is_active = 1 AND account_status = 'active' AND password IS NOT NULL LIMIT 1"
+    );
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $u = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return $u ?: null;
+}
+
+/**
+ * Makes a new reset code (voiding any earlier unused one), stores its hash
+ * and sends it by ONE channel - otp_deliver() in includes/sms.php. Returns
+ * otp_deliver()'s result. $ignoreSwitch: text even though the SMS switch is
+ * off (an account with no email address).
+ */
+function reset_send_code(mysqli $conn, array $user, string $channel, bool $ignoreSwitch = false): array
+{
+    $userId = (int) $user['user_id'];
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $codeHash = password_hash($code, PASSWORD_BCRYPT);
+    $ip = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
+    $minutes = RESET_CODE_MINUTES;
+
+    $conn->begin_transaction();
+    $stmt = $conn->prepare("UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO password_resets (user_id, token_hash, expires_at, requested_ip) VALUES (?, ?, NOW() + INTERVAL {$minutes} MINUTE, ?)");
+    $stmt->bind_param('iss', $userId, $codeHash, $ip);
+    $stmt->execute();
+    $stmt->close();
+    $conn->commit();
+
+    $name = htmlspecialchars((string) $user['first_name']);
+    $body = "<p>Hi {$name},</p>"
+        . "<p>Your GabayMed password reset code is:</p>"
+        . "<p style=\"font-size:30px;font-weight:bold;letter-spacing:6px;font-family:monospace;\">{$code}</p>"
+        . "<p>This code expires in {$minutes} minutes and can only be used once.</p>"
+        . "<p>If you didn't ask for this, you can ignore this email - your password won't change.</p>"
+        . "<p>- GabayMed</p>";
+    return otp_deliver($conn, $channel, [
+        'phone' => (string) ($user['phone_number'] ?? ''),
+        'email' => (string) ($user['email'] ?? ''),
+        'name'  => (string) $user['first_name'],
+    ], $code, [
+        'purpose' => 'password_reset',
+        'what'    => 'password reset',
+        'minutes' => $minutes,
+        'subject' => 'Your GabayMed verification code',
+        'html'    => $body,
+    ], $userId, $ignoreSwitch);
+}
 
 /**
  * Finds the active, password-holding account the person typed: an email if it

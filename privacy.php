@@ -198,7 +198,7 @@ legal_page_start('Privacy Notice', 'privacy.php');
         <ul>
           <li>Passwords are hashed, so they cannot be read.</li>
           <li>Each staff member sees only what their role allows.</li>
-          <li>New accounts are checked: you verify your email, and the front desk checks your valid ID.</li>
+          <li>New accounts are checked: you enter a code we send by SMS or email, and the front desk checks your valid ID.</li>
           <li>Too many wrong passwords lock sign-in for a while.</li>
           <li>Actions in patient records are logged.</li>
         </ul>
