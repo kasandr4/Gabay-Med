@@ -10,7 +10,7 @@
 // does nothing — code that reads these values is expected to fall back to
 // a safe local-dev default, not fail hard.
 
-function load_env($path)
+function load_env(string $path)
 {
     if (!is_readable($path)) {
         return;

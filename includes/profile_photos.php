@@ -218,7 +218,7 @@ function pp_store_file(string $source)
  * grayscale (0.299 R + 0.587 G + 0.114 B). Returns
  * ['brightness' => average 0-255, 'sharpness' => variance of the Laplacian].
  */
-function pp_photo_stats($img): array
+function pp_photo_stats(\GdImage $img): array
 {
     $n = PP_CHECK_SIZE;
     $w = imagesx($img);
