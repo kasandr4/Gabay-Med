@@ -101,7 +101,7 @@ function um_records_module(bool $archived): array
                     $out = [];
                     $res = $conn->query('SELECT department_id, department_name, is_active FROM departments ORDER BY department_name');
                     while ($r = $res->fetch_assoc()) {
-                        $out[(string) $r['department_id']] = $r['department_name'] . ((int) $r['is_active'] ? '' : ' (inactive)');
+                        $out[(string) $r['department_id']] = $r['department_name'] . ((int) $r['is_active'] ? '' : ' (not bookable)');
                     }
                     $out['none'] = 'No department';
                     return $out;
@@ -254,7 +254,8 @@ function um_user_detail(mysqli $conn, int $id): ?array
     // Role details for the Account card.
     $assignment = [];
     if ($u['role'] === 'doctor') {
-        $assignment[] = ['Department', $hasDept ? $u['department_name'] : null];
+        $assignment[] = ['Department', $hasDept ? $u['department_name'] . ((int) ($u['department_bookable'] ?? 1) ? '' : ' (not bookable)') : null];
+        $assignment[] = ['Doctor code', $u['short_code'] ?? null];
         $assignment[] = ['PRC License No.', $u['prc_license_no']];
         $assignment[] = ['PTR No.', $u['ptr_no']];
     } elseif ($u['role'] === 'laboratory') {
@@ -274,6 +275,14 @@ function um_user_detail(mysqli $conn, int $id): ?array
             ['Date registered', $fmtDate($u['date_registered'])],
         ],
         'sections' => [
+            ...(!empty($u['missing_fields']) ? [[
+                'title' => 'Incomplete profile',
+                'tone'  => 'amber',
+                'rows'  => [
+                    ['Missing', implode(', ', $u['missing_fields'])],
+                    ['To fix', 'Edit this user and fill these in. Other changes can be saved meanwhile.'],
+                ],
+            ]] : []),
             ['title' => 'Personal Information', 'rows' => [
                 ['Sex', $u['sex'] ? ucfirst($u['sex']) : null],
                 ['Birthdate', $fmtDate($u['birthdate'])],
@@ -294,6 +303,9 @@ function um_user_detail(mysqli $conn, int $id): ?array
                 ['Password', (int) ($u['must_change_password'] ?? 0) ? 'Temporary - must be changed at next sign-in' : 'Set by the user'],
             ])],
         ],
+        // "Incomplete profile" (2026-12-08): a second pill next to the
+        // status, and an amber card listing what's still missing.
+        'badges' => !empty($u['missing_fields']) ? [['label' => 'Incomplete profile', 'tone' => 'amber', 'title' => 'Missing: ' . implode(', ', $u['missing_fields'])]] : [],
         'tabs' => $tabs,
         // Buttons in the panel header; admin/user-management.php opens
         // its own pop-ups for them (admin-list.js sends "al:action").

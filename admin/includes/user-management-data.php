@@ -107,6 +107,7 @@ function um_decorate_user(array $row): array
         $row['role_label'] .= ' · ' . ($row['lab_section_name'] ?: 'All Sections');
     }
     $row['department_name'] = $row['department_name'] ?: 'No Department';
+    $row['missing_fields'] = um_missing_profile_fields($row);
 
     $statusKey = um_resolve_status($row);
     $row['status_key'] = $statusKey;
@@ -115,10 +116,33 @@ function um_decorate_user(array $row): array
     return $row;
 }
 
+/**
+ * "Incomplete profile" (2026-12-08): what a DOCTOR account is still
+ * missing of the details the Add User form requires (accounts made by
+ * scripts/import-hospital-doctors.php start without them). Labels in form
+ * order; [] when complete or not a doctor.
+ *
+ * @return string[]
+ */
+function um_missing_profile_fields(array $u): array
+{
+    if (($u['role'] ?? '') !== 'doctor') {
+        return [];
+    }
+    $checks = [
+        'Email'           => $u['email'] ?? '',
+        'Mobile number'   => $u['phone'] ?? ($u['phone_number'] ?? ''),
+        'Sex'             => $u['sex'] ?? '',
+        'Address'         => $u['address'] ?? '',
+        'PRC License No.' => $u['prc_license_no'] ?? '',
+    ];
+    return array_keys(array_filter($checks, fn($v) => trim((string) $v) === ''));
+}
+
 const UM_USER_SELECT_FIELDS = "u.user_id AS id, u.username, u.first_name, u.middle_name, u.last_name, u.email,
         u.phone_number AS phone, u.role, u.staff_type, u.lab_section_id, u.lab_position, ls.name AS lab_section_name,
         u.prc_license_no, u.ptr_no,
-        u.department_id, d.department_name,
+        u.department_id, d.department_name, u.short_code, d.is_active AS department_bookable,
         u.status, u.account_status, u.is_active, u.archived_at, u.sex, u.birthdate, u.address,
         u.created_at AS date_registered, u.must_change_password,
         (SELECT COUNT(*) FROM users ch WHERE ch.guardian_id = u.user_id AND ch.password IS NULL AND ch.archived_at IS NULL) AS children_count";

@@ -73,7 +73,10 @@ $csrfToken = csrf_token();
 $today = date('F j, Y');
 
 // Departments / lab sections for the Add / Edit form.
-$departments = $conn->query("SELECT department_id, department_name FROM departments WHERE is_active = 1 ORDER BY department_name")->fetch_all(MYSQLI_ASSOC);
+// Every department (2026-12-08): Surgery and Anesthesiology aren't bookable
+// by patients (departments.is_active = 0) but still have doctors, so they
+// must be choosable here - marked "not bookable".
+$departments = $conn->query("SELECT department_id, department_name, is_active FROM departments ORDER BY department_name")->fetch_all(MYSQLI_ASSOC);
 $labSections = $conn->query("SELECT section_id, name FROM lab_sections WHERE is_active = 1 ORDER BY sort_order, name")->fetch_all(MYSQLI_ASSOC);
 
 // Role tabs: links that keep the other filters; counts use the same query.
@@ -299,13 +302,17 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                                                 <?php if ((int) ($u['children_count'] ?? 0) > 0): ?>
                                                     <a class="um-children-note" href="patients.php?guardian=<?= (int) $u['id'] ?>" title="Children added under this account (Patient Records)"><?= (int) $u['children_count'] ?> <?= (int) $u['children_count'] === 1 ? 'child' : 'children' ?></a>
                                                 <?php endif; ?>
+                                                <?php if (!empty($u['missing_fields'])): ?>
+                                                    <span class="um-incomplete" title="Missing: <?= $x(implode(', ', $u['missing_fields'])) ?>">Incomplete profile</span>
+                                                    <small class="um-incomplete-list">Missing: <?= $x(implode(', ', $u['missing_fields'])) ?></small>
+                                                <?php endif; ?>
                                             </div>
                                         </td>
                                         <td data-label="Username"><?= $x($u['username'] ?? '—') ?></td>
                                         <td data-label="Email"><?= $x($u['email'] ?: '—') ?></td>
                                         <td data-label="Phone"><?= $x($u['phone'] ?: '—') ?></td>
                                         <td data-label="Role"><?= $x($u['role_label']) ?></td>
-                                        <td data-label="Department"><?= $x(!empty($u['department_id']) ? $u['department_name'] : '—') ?></td>
+                                        <td data-label="Department"><?= $x(!empty($u['department_id']) ? $u['department_name'] : '—') ?><?php if (!empty($u['short_code'])): ?> <span class="um-code" title="Doctor code"><?= $x($u['short_code']) ?></span><?php endif; ?></td>
                                         <td data-label="Status"><span class="status-pill um-status-pill status-um-<?= $x($u['status_key']) ?>"><?= $x($u['status_label']) ?></span></td>
                                         <td data-label="<?= $x($dateHeading) ?>"><?= $x($regTs ? date('M j, Y', $regTs) : '—') ?></td>
                                         <td>
@@ -475,9 +482,13 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                             <select name="department_id">
                                 <option value="">Select department…</option>
                                 <?php foreach ($departments as $dept): ?>
-                                    <option value="<?= (int) $dept['department_id'] ?>"><?= $x($dept['department_name']) ?></option>
+                                    <option value="<?= (int) $dept['department_id'] ?>"><?= $x($dept['department_name']) ?><?= (int) $dept['is_active'] ? '' : ' (not bookable)' ?></option>
                                 <?php endforeach; ?>
                             </select>
+                        </label>
+                        <!-- Doctor code (2026-12-08): initials on the duty calendar, unique. -->
+                        <label class="um-field um-field-shortcode" hidden><span>Doctor code <small class="um-optional">(e.g. JB)</small></span>
+                            <input type="text" name="short_code" maxlength="4" pattern="[A-Za-z]{2,4}" autocapitalize="characters" placeholder="JB" title="2 to 4 letters: the doctor's initials">
                         </label>
                     </div>
                     <!-- role=staff: which job (013_staff_subtype.sql). -->

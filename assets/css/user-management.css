@@ -1463,3 +1463,37 @@ body.modal-open {
         width: 100%;
     }
 }
+
+/* Incomplete profile (2026-12-08): a doctor account still missing email,
+   mobile, sex, address or PRC No. (e.g. made by the doctor list import). */
+.um-incomplete {
+    display: inline-block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--amber-text, #9b6207);
+    background: var(--amber-light, #fef3e0);
+    border: 1px solid #f3d29c;
+    border-radius: 999px;
+    padding: 0 8px;
+}
+
+.um-incomplete-list {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--amber-text, #9b6207);
+}
+
+/* Doctor code next to the department (2026-12-08). */
+.um-code {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    color: #334155;
+    background: #eef1f4;
+    border-radius: 4px;
+    padding: 0 5px;
+}

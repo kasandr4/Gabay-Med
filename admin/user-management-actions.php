@@ -138,7 +138,7 @@ $validStatuses = ['active', 'blocked', 'confined', 'deceased'];
  * format, email format if provided. Returns an array of error strings
  * (empty = valid).
  */
-function validateUserFields(string $firstName, string $lastName, string $phone, string $role, ?string $email): array
+function validateUserFields(string $firstName, string $lastName, string $phone, string $role, ?string $email, bool $phoneRequired = true): array
 {
     global $validRoles;
     $errors = [];
@@ -156,7 +156,7 @@ function validateUserFields(string $firstName, string $lastName, string $phone, 
         $errors[] = "Please choose a valid role.";
     }
     // +63 format (2026-10-15): saved as +639XXXXXXXXX.
-    if ($pe = phone_error($phone)) {
+    if ($pe = phone_error($phone, $phoneRequired)) {
         $errors[] = $pe;
     }
     if ($email !== null && $email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -171,18 +171,22 @@ function findDuplicateUser(mysqli $conn, string $phone, ?string $email, ?int $ex
 {
     $errors = [];
 
-    $sql = "SELECT user_id FROM users WHERE phone_number = ?" . ($excludeUserId ? " AND user_id != ?" : "");
-    $stmt = $conn->prepare($sql);
-    if ($excludeUserId) {
-        $stmt->bind_param("si", $phone, $excludeUserId);
-    } else {
-        $stmt->bind_param("s", $phone);
+    // A blank mobile number (an existing incomplete account, 2026-12-08)
+    // is saved as NULL and can't clash with anyone.
+    if ($phone !== '') {
+        $sql = "SELECT user_id FROM users WHERE phone_number = ?" . ($excludeUserId ? " AND user_id != ?" : "");
+        $stmt = $conn->prepare($sql);
+        if ($excludeUserId) {
+            $stmt->bind_param("si", $phone, $excludeUserId);
+        } else {
+            $stmt->bind_param("s", $phone);
+        }
+        $stmt->execute();
+        if ($stmt->get_result()->fetch_assoc()) {
+            $errors[] = "A user with that phone number already exists.";
+        }
+        $stmt->close();
     }
-    $stmt->execute();
-    if ($stmt->get_result()->fetch_assoc()) {
-        $errors[] = "A user with that phone number already exists.";
-    }
-    $stmt->close();
 
     if ($email !== null) {
         $sql = "SELECT user_id FROM users WHERE email = ?" . ($excludeUserId ? " AND user_id != ?" : "");
@@ -217,7 +221,7 @@ function findDuplicateUser(mysqli $conn, string $phone, ?string $email, ?int $ex
  * 7-digit PRC License No. that no other account uses; PTR No. is optional.
  * Other roles have neither (cleared on save).
  */
-function resolveLicense(mysqli $conn, string $role, string $prcRaw, string $ptrRaw, int $excludeUserId): array
+function resolveLicense(mysqli $conn, string $role, string $prcRaw, string $ptrRaw, int $excludeUserId, bool $allowBlankPrc = false): array
 {
     // Laboratory accounts need one too (2026-10-14, 056_lab_results.sql):
     // DOH AO 2021-0037 - every lab result carries the medical
@@ -230,6 +234,14 @@ function resolveLicense(mysqli $conn, string $role, string $prcRaw, string $ptrR
     }
     $prc = preg_replace('/\D/', '', $prcRaw);
     $ptr = trim($ptrRaw);
+    if ($prc === '' && $allowBlankPrc) {
+        // Existing account whose PRC No. was never on file (2026-12-08):
+        // other changes can still be saved; PTR is still checked.
+        if ($ptr !== '' && !preg_match('/^\d{1,20}$/', $ptr)) {
+            return [null, null, 'PTR No. can only have numbers.'];
+        }
+        return [null, $ptr !== '' ? $ptr : null, null];
+    }
     if ($prc === '') {
         return [null, null, $role === 'laboratory' ? 'PRC License No. is required for laboratory staff (it is printed on every lab result).' : 'PRC License No. is required for doctors.'];
     }
@@ -248,6 +260,42 @@ function resolveLicense(mysqli $conn, string $role, string $prcRaw, string $ptrR
         return [null, null, 'Another account already has that PRC License No.'];
     }
     return [$prc, $ptr !== '' ? $ptr : null, null];
+}
+
+/**
+ * Doctor code (2026-12-08, users.short_code): the doctor's initials on the
+ * duty calendar, e.g. JB. Doctors only (cleared for other roles); optional;
+ * 2-4 letters, saved in capitals, unique. Returns [code|null, error|null].
+ */
+function resolveShortCode(mysqli $conn, string $role, string $raw, int $excludeUserId): array
+{
+    if ($role !== 'doctor') {
+        return [null, null];
+    }
+    $code = strtoupper(trim($raw));
+    if ($code === '') {
+        return [null, null];
+    }
+    if (!preg_match('/^[A-Z]{2,4}$/', $code)) {
+        return [null, 'Doctor code must be 2 to 4 letters (e.g. JB).'];
+    }
+    $stmt = $conn->prepare("SELECT 1 FROM users WHERE short_code = ? AND user_id <> ? LIMIT 1");
+    $stmt->bind_param('si', $code, $excludeUserId);
+    $stmt->execute();
+    $taken = (bool) $stmt->get_result()->fetch_row();
+    $stmt->close();
+    if ($taken) {
+        return [null, "Another doctor already has the code {$code}."];
+    }
+    return [$code, null];
+}
+
+function saveShortCode(mysqli $conn, int $userId, ?string $code): void
+{
+    $stmt = $conn->prepare("UPDATE users SET short_code = ? WHERE user_id = ?");
+    $stmt->bind_param('si', $code, $userId);
+    $stmt->execute();
+    $stmt->close();
 }
 
 function saveLicense(mysqli $conn, int $userId, ?string $prc, ?string $ptr): void
@@ -376,6 +424,10 @@ switch ($action) {
             if ($licenseError !== null) {
                 $errors[] = $licenseError;
             }
+            [$shortCode, $shortCodeError] = resolveShortCode($conn, $role, (string) ($_POST['short_code'] ?? ''), 0);
+            if ($shortCodeError !== null) {
+                $errors[] = $shortCodeError;
+            }
             if (!empty($errors)) {
                 respond(['success' => false, 'error' => implode(' ', $errors)], 422);
             }
@@ -439,6 +491,7 @@ switch ($action) {
             }
 
             saveLicense($conn, $newId, $prcLicense, $ptrNo);
+            saveShortCode($conn, $newId, $shortCode);
             saveLabPosition($conn, (int) $newId, $role, $_POST['lab_position'] ?? null);
             write_audit_log($conn, $adminId, 'admin', 'user_created', 'accounts',
                 'Created the ' . (UM_ROLE_LABELS[$role] ?? $role) . " account {$username} for " . trim($firstName . ' ' . $lastName) . ' with a temporary password.',
@@ -493,8 +546,17 @@ switch ($action) {
             $addressRaw = trim($_POST['address'] ?? '');
             $address = $addressRaw === '' ? null : $addressRaw;
 
-            $errors = validateUserFields($firstName, $lastName, $phone, $role, $email);
-            if ($sex === null) {
+            // INCOMPLETE PROFILES (2026-12-08): an account that never had an
+            // email, mobile number, sex, address or PRC No. (e.g. a doctor
+            // made by scripts/import-hospital-doctors.php) can still be
+            // edited - department, code, name, status - with those left
+            // blank. Only a field that is blank NOW may stay blank; one that
+            // is on file can't be cleared. Anything typed in is still checked
+            // (format, uniqueness). Add User still requires them all.
+            $wasBlank = fn(string $k) => trim((string) ($existing[$k] ?? '')) === '';
+
+            $errors = validateUserFields($firstName, $lastName, $phone, $role, $email, !$wasBlank('phone'));
+            if ($sex === null && !$wasBlank('sex')) {
                 $errors[] = "Please select the user's sex."; // required (2026-10-10)
             }
             // Birthdate (optional here): when given, 18 or older and never
@@ -507,22 +569,27 @@ switch ($action) {
             }
             // 2026-10-10: email and address are required; a changed phone
             // number must be 11 digits (09XXXXXXXXX).
-            if ($email === null) {
+            if ($email === null && !$wasBlank('email')) {
                 $errors[] = "Please provide the user's email address.";
             }
-            if ($address === null) {
+            if ($address === null && !$wasBlank('address')) {
                 $errors[] = "Please provide the user's address.";
             }
             $phone = phone_normalize($phone) ?? $phone; // +639XXXXXXXXX (2026-10-15)
+            $phoneValue = $phone === '' ? null : $phone; // blank stays NULL (unique column)
             if ($labSectionError !== null) {
                 $errors[] = $labSectionError;
             }
             // The username can't be changed here (2026-12-05): it stays what
             // the server made; any posted value is ignored.
             $username = $existing['username'];
-            [$prcLicense, $ptrNo, $licenseError] = resolveLicense($conn, $role, (string) ($_POST['prc_license_no'] ?? ''), (string) ($_POST['ptr_no'] ?? ''), $userId);
+            [$prcLicense, $ptrNo, $licenseError] = resolveLicense($conn, $role, (string) ($_POST['prc_license_no'] ?? ''), (string) ($_POST['ptr_no'] ?? ''), $userId, $wasBlank('prc_license_no'));
             if ($licenseError !== null) {
                 $errors[] = $licenseError;
+            }
+            [$shortCode, $shortCodeError] = resolveShortCode($conn, $role, (string) ($_POST['short_code'] ?? ''), $userId);
+            if ($shortCodeError !== null) {
+                $errors[] = $shortCodeError;
             }
             if (!empty($errors)) {
                 respond(['success' => false, 'error' => implode(' ', $errors)], 422);
@@ -548,7 +615,7 @@ switch ($action) {
                 $middleValue,
                 $lastName,
                 $username,
-                $phone,
+                $phoneValue,
                 $email,
                 $role,
                 $staffType,
@@ -563,6 +630,7 @@ switch ($action) {
             $stmt->close();
 
             saveLicense($conn, $userId, $prcLicense, $ptrNo);
+            saveShortCode($conn, $userId, $shortCode);
             saveLabPosition($conn, $userId, $role, $_POST['lab_position'] ?? null);
             respond(['success' => true, 'message' => 'User updated.']);
         }

@@ -266,6 +266,20 @@
     const licenseRow = userForm ? userForm.querySelector('.um-form-row-license') : null;
     const USERNAME_HELP = 'Created automatically from the name and role.';
 
+    // Incomplete profiles (2026-12-08): when editing, a required detail that
+    // is blank ON FILE (email, phone, sex, address, PRC) isn't required, so
+    // the admin can save other changes; the server applies the same rule.
+    // Add User keeps every field required.
+    let blankOnFile = {};
+    const OPTIONAL_IF_BLANK = { email: 'email', phone: 'phone', sex: 'sex', address: 'address', prc_license_no: 'prc_license_no' };
+    function applyBlankOnFile() {
+        Object.keys(OPTIONAL_IF_BLANK).forEach(function (name) {
+            const input = field(name);
+            if (!input || name === 'prc_license_no') return; // PRC: syncRoleFields (role-dependent)
+            input.required = !blankOnFile[name];
+        });
+    }
+
     function isEditMode() {
         return field('action') && field('action').value === 'update_user';
     }
@@ -287,12 +301,14 @@
             sel.required = isDoc;
             if (!isDoc) sel.value = '';
         }
+        const codeField = userForm.querySelector('.um-field-shortcode');
+        if (codeField) codeField.hidden = role !== 'doctor';
         if (licenseRow) {
             const isDoctor = role === 'doctor';
             const isLab = role === 'laboratory';
             licenseRow.hidden = !(isDoctor || isLab);
             const prc = licenseRow.querySelector('[name="prc_license_no"]');
-            if (prc) prc.required = isDoctor || isLab;
+            if (prc) prc.required = (isDoctor || isLab) && !blankOnFile.prc_license_no;
             const ptr = licenseRow.querySelector('[name="ptr_no"]');
             if (ptr) ptr.closest('label').hidden = !isDoctor;
         }
@@ -367,6 +383,13 @@
             showToast('That user is not on this page any more. Refresh and try again.', true);
             return;
         }
+        blankOnFile = {};
+        if (u) {
+            Object.keys(OPTIONAL_IF_BLANK).forEach(function (name) {
+                blankOnFile[name] = String(u[OPTIONAL_IF_BLANK[name]] || '').trim() === '';
+            });
+        }
+        applyBlankOnFile();
 
         if (u) {
             userModalTitle.textContent = 'Edit User';
@@ -383,6 +406,7 @@
             field('lab_section_id').value = u.lab_section_id || '';
             field('lab_position').value = u.lab_position || 'medtech';
             field('prc_license_no').value = u.prc_license_no || '';
+            field('short_code').value = u.short_code || '';
             field('ptr_no').value = u.ptr_no || '';
             field('sex').value = u.sex || '';
             field('birthdate').value = u.birthdate || '';

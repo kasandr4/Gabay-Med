@@ -359,7 +359,8 @@ $slipShowRequestColumn = count(array_unique(array_map(fn($r) => $r['request_no']
         <div>
             <div class="label">Ordering Physician</div>
             Dr. <?php echo htmlspecialchars(trim(($doctorFirst ?? '') . ' ' . ($doctorLast ?? ''))); ?>
-            <?php if (!empty($doctorPrc)): ?><br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo htmlspecialchars((string) $doctorPrc); ?></span><?php endif; ?>
+            <?php // PRC: a blank line to fill in by hand while not on file (2026-12-08). ?>
+            <br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo !empty($doctorPrc) ? htmlspecialchars((string) $doctorPrc) : '________'; ?></span>
         </div>
         <div>
             <div class="label"><?php echo $confinementId > 0 ? 'Room / Location' : 'Department'; ?></div>

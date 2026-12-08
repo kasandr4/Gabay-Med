@@ -218,7 +218,7 @@
 
         function cardNode(s) {
             var wide = !!(s.rows && s.rows.length > 6);
-            var card = el('section', 'al-fcard' + (wide ? ' al-fcard-wide' : '') + (s.tone === 'warn' ? ' al-fcard-warn' : ''));
+            var card = el('section', 'al-fcard' + (wide ? ' al-fcard-wide' : '') + (s.tone === 'warn' ? ' al-fcard-warn' : '') + (s.tone === 'amber' ? ' al-fcard-amber' : ''));
             if (s.title) card.appendChild(el('h3', 'al-fcard-title', s.title));
             sectionContent(s, card);
             return { node: card, units: wide ? 2 : 1 };
@@ -509,6 +509,13 @@
             if (d.badge && d.badge.label) {
                 subEl.appendChild(el('span', 'status-pill al-pill al-pill-' + (d.badge.tone || 'gray'), d.badge.label));
             }
+            // Extra pills after the status, e.g. "Incomplete profile" (2026-12-08).
+            (d.badges || []).forEach(function (b) {
+                if (!b || !b.label) return;
+                var pill = el('span', 'status-pill al-pill al-pill-' + (b.tone || 'gray'), b.label);
+                if (b.title) pill.title = b.title;
+                subEl.appendChild(pill);
+            });
 
             factsEl.textContent = '';
             (d.facts || []).forEach(function (f) {

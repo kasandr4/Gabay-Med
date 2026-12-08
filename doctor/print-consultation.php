@@ -244,7 +244,8 @@ $vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birt
         <div>
             <div class="label">Attending Physician</div>
             Dr. <?php echo htmlspecialchars(trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last'] ?? ''))); ?>
-            <?php if (!empty($record['doctor_prc'])): ?><br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo htmlspecialchars((string) $record['doctor_prc']); ?></span><?php endif; ?>
+            <?php // PRC: a blank line to fill in by hand while not on file (2026-12-08). ?>
+            <br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo !empty($record['doctor_prc']) ? htmlspecialchars((string) $record['doctor_prc']) : '________'; ?></span>
         </div>
         <div>
             <div class="label">Department</div>
