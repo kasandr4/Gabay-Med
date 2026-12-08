@@ -34,18 +34,20 @@ if (!function_exists('hospital_info')) {
         return [
             'name'            => 'Oriental Mindoro Central District Hospital',
             'short'           => 'OMCDH',
-            // From the public clinic directory - confirm with OMCDH (see above).
+            // Address, phone and email: from OMCDH's own printed Doctors Schedule
+            // of Duties (Dec 2026). Mobile: still from the public clinic
+            // directory - confirm with OMCDH.
             'address'         => 'Papandayan, Pinamalayan, Oriental Mindoro',
-            'phone'           => '(043) 738-9362',
+            'phone'           => '(043) 398 0350',
             'mobile'          => '0928 505 8526',
-            'email'           => 'omcdh_hospital@yahoo.com',
+            'email'           => 'omcdh@ormindoro.gov.ph',
+            // Chief of Hospital - printed under "Approved by" on the duty schedule.
+            // Leave '' to print a blank line for a handwritten name and signature.
+            'chief_name'      => 'DANTE A. NUESTRO, MD, MHA',
+            'chief_title'     => 'Chief of Hospital',
             // Clinic / office hours (from the booking system's own slots).
             'hours'           => 'Monday to Friday, 8:00 AM – 5:00 PM',
             'hours_short'     => '8 AM – 5 PM',
-            // Privacy Notice facts - not confirmed yet.
-            'dpo_name'        => HOSPITAL_TBC,   // Data Protection Officer's full name
-            'dpo_email'       => HOSPITAL_TBC,
-            'retention_years' => HOSPITAL_TBC,   // years medical records are kept (DOH rule)
         ];
     }
 
