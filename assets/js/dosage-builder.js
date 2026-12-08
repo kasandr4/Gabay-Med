@@ -6,16 +6,23 @@
    Upgrades a medicine row (doctor/consultation.php via consultation.js, and
    discharge medicines in doctor/confinement-record.php via
    confinement-record.js) that has select[name="medicine_id[]"],
-   input[name="quantity[]"] and input[name="instructions[]"]:
+   input[name="quantity[]"] and input[name="instructions[]"].
 
-     Dose [1] tablet(s)  |  How often [3 times a day]  |  With food [After meals]
-     When  [x] Morning [x] Noon [x] Evening [ ] Bedtime
-     Days  [Daily | Every other day | Every 3 days | __ days a week]  For [7] days
-     Notes [free text]
+   LAYOUT (2026-12-08, docs/prescription-row-draft.html):
+
+     Medicine [..........................]  Quantity [21]  [x]
+                                            Suggested: 3 a day x 7 days
+     Dose for intake [1] capsule | How often | With food | For how many days
+     When  (o) Morning (o) Noon ...         | Which days [Daily]
+     Notes (optional) [free text]
+     Instructions (Sig) · generated from the choices above
+     [ 1 capsule every 8 hours, daily for 7 days. ]
+     Use usual dose (1 capsule)        <- only when the dose differs
+     [ amber over-maximum warning ]    <- only when over the usual maximum
 
    The choices are turned into ONE instruction line - e.g. "1 tablet 3 times
    a day (morning, noon, evening), after meals, daily for 7 days" - written
-   into the row's instructions[] field (now hidden, shown as a live preview),
+   into the row's instructions[] field (hidden, shown as a live preview),
    so the server, the pharmacy, the patient's pages and the reseta keep
    working exactly as before. The quantity is suggested (dose x times a day x
    days; liquids in bottles from the bottle size in the medicine's name;
@@ -27,11 +34,13 @@
    RECOMMENDED DOSE (2026-10-04, 048_medicine_dosing.sql): a medicine with a
    recommendation (window.medicineOptions[].dosing) pre-fills the dropdowns
    with its usual adult dose when it is picked - unless the doctor already
-   adjusted this row's dose, in which case a "Use recommended dose" button
-   is offered instead of overwriting. The usual dose (and a children's
-   weight/age hint for pediatric liquids) is shown under the row, and an
-   amber warning appears when the chosen dose goes over the usual daily
-   maximum. Nothing is enforced: the doctor decides. */
+   adjusted this row's dose, in which case it is not overwritten. When the
+   row differs from the usual dose a small "Use usual dose" link restores it.
+   A children's weight/age hint for pediatric liquids is shown under the
+   dose, and an amber warning appears when the chosen dose goes over the
+   usual daily maximum. Nothing is enforced: the doctor decides.
+
+   Until a medicine is picked the dose fields are disabled. */
 (function () {
     'use strict';
 
@@ -51,33 +60,70 @@
     const WHEN = [['morning', 'Morning'], ['noon', 'Noon'], ['evening', 'Evening'], ['bedtime', 'Bedtime']];
     const FOOD = [['', '—'], ['before meals', 'Before meals'], ['after meals', 'After meals'], ['with meals', 'With meals'], ['on an empty stomach', 'Empty stomach']];
 
+    const EMPTY_NO_MED = 'Select a medicine first.';
+    const EMPTY_NO_DOSE = 'Choose the dose and how often above.';
+
     function injectStyles() {
         if (document.getElementById('dosage-builder-styles')) return;
+        const R = '.medicine-row[data-dosage="1"]';
         const css = [
-            '.medicine-row[data-dosage="1"]{grid-template-columns:minmax(0,1fr) 130px minmax(0,1fr) 40px}',
-            '.medicine-row[data-dosage="1"] select{min-width:0;max-width:100%}',
-            '.medicine-row>.dz{grid-column:1/-1;display:grid !important;flex-direction:initial;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;padding:12px;margin-top:2px;border-top:1px dashed var(--border,#dce6e6)}',
-            '.dz label{display:block;font-size:12px;font-weight:600;color:var(--text-secondary,#55666b);margin-bottom:4px}',
-            '.dz select,.dz input[type=number],.dz input[type=text]{width:100%;box-sizing:border-box;height:36px;padding:0 8px;border:1px solid var(--border,#dce6e6);border-radius:8px;font:inherit;font-size:13.5px;background:#fff}',
-            '.dz .dz-dose{display:flex;gap:6px;align-items:center}.dz .dz-dose input{max-width:80px}.dz .dz-unit{font-size:13px;color:var(--text-secondary,#55666b);white-space:nowrap}',
+            // Row 1: Medicine | Quantity | x - labels one height (16px), so
+            // the inputs and the x line up (x top = label 16px + gap 6px).
+            R + '{grid-template-columns:minmax(0,1fr) 180px 40px;align-items:start;gap:14px;padding:16px}',
+            R + '>div{gap:6px;min-width:0}',
+            R + ' label{line-height:16px;min-height:16px}',
+            R + '>div>select,' + R + '>div>input{height:40px;padding:0 12px;box-sizing:border-box;width:100%;min-width:0;max-width:100%}',
+            R + '>.medicine-remove-btn{width:40px;height:40px;padding:0;margin-top:22px}',
+            // One line: starts under the Quantity input and, when longer
+            // (liquids), grows to the left under Medicine - never wraps.
+            R + ' .dz-qty-hint{display:block;align-self:flex-end;margin-right:-54px;min-width:calc(100% + 54px);width:max-content;max-width:480px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--text-muted,#8a9a9a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            R + ' .dz-qty-hint:empty{display:none}',
+
+            // Rows 2-5: one 4-column grid.
+            R + '>.dz{grid-column:1/-1;display:grid !important;flex-direction:initial;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;padding-top:14px;border-top:1px dashed var(--border,#dce6e6)}',
+            '.dz .dz-f{display:flex;flex-direction:column;gap:6px;min-width:0}',
+            '.dz .dz-f>label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.dz .dz-f>label small{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted,#8a9a9a)}',
             '.dz .dz-wide{grid-column:span 2}.dz .dz-full{grid-column:1/-1}',
+            '.dz select,.dz input[type=number],.dz input[type=text]{width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;border:1px solid var(--border,#dce6e6);border-radius:8px;font:inherit;font-size:14px;background:#fff;color:var(--text-primary,#1f2d2d)}',
+            '.dz select:disabled,.dz input:disabled{background:#f1f4f4;color:#9aa8a8;cursor:not-allowed}',
+            '.dz .dz-dose{display:flex;gap:8px;align-items:center}.dz .dz-dose input{max-width:90px}',
+            '.dz .dz-unit{font-size:14px;color:var(--text-secondary,#55666b);white-space:nowrap}',
+            // One grey line under the dose; may run under the next columns
+            // (empty there), cut with "..." at the row's width.
+            '.dz .dz-peds{width:max-content;max-width:calc(400% + 42px);font-size:12px;line-height:16px;color:var(--text-muted,#8a9a9a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.dz .dz-peds[hidden]{display:none}',
+
+            // When chips (keep the dimmed look for hourly frequencies).
             '.dz .dz-chips{display:flex;flex-wrap:wrap;gap:6px}',
-            '.dz .dz-chips label{display:inline-flex;align-items:center;gap:5px;margin:0;padding:6px 10px;border:1px solid var(--border,#dce6e6);border-radius:999px;font-size:12.5px;font-weight:600;cursor:pointer;background:#fff;color:var(--text-primary,#1f2d2d)}',
-            '.dz .dz-chips input{margin:0;accent-color:var(--teal,#14b8a6)}',
+            '.dz .dz-chips label{display:inline-flex;align-items:center;gap:6px;height:40px;margin:0;padding:0 12px;border:1px solid var(--border,#dce6e6);border-radius:999px;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;line-height:1;cursor:pointer;background:#fff;color:var(--text-primary,#1f2d2d)}',
+            '.dz .dz-chips input{margin:0;padding:0;width:auto;height:auto;accent-color:var(--teal,#14b8a6)}',
             '.dz .dz-chips label:has(input:checked){background:#E8F6F3;border-color:var(--teal,#14b8a6)}',
             '.dz .dz-chips.is-off{opacity:.45;pointer-events:none}',
             '.dz .dz-days{display:flex;gap:6px}',
-            '.dz .dz-days select:last-child{max-width:110px}',
-            '.dz-preview{min-height:36px;padding:8px 10px;border:1px solid var(--border,#dce6e6);border-radius:8px;background:#F6FBFA;font-size:13px;line-height:1.35;color:var(--text-primary,#1f2d2d)}',
-            '.dz-preview.is-empty{color:var(--text-muted,#8a9a9a);font-style:italic}',
-            '.dz-qty-hint{display:block;font-size:11px;color:var(--text-muted,#8a9a9a);margin-top:3px}',
-            '.dz-rec{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 12px;padding:9px 12px;border-radius:8px;background:#EEF7FB;border:1px solid #CFE5EE;font-size:12.5px;line-height:1.45;color:#174a5c}',
-            '.dz-rec[hidden]{display:none}',
-            '.dz-rec .dz-rec-text{flex:1 1 320px}',
-            '.dz-rec button{flex:none;height:30px;padding:0 12px;border-radius:8px;border:1px solid #0B8FAC;background:#fff;color:#097a93;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}',
-            '.dz-warn{grid-column:1/-1;padding:8px 12px;border-radius:8px;background:#FFF8E6;border:1px solid #F5DFA0;color:#7a5600;font-size:12.5px;font-weight:600}',
+            '.dz .dz-days select.dz-week{max-width:150px}',
+
+            // Instructions (Sig) preview + what goes under it.
+            '.dz .dz-sig>label .dz-sub{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text-muted,#8a9a9a)}',
+            '.dz-preview{min-height:40px;box-sizing:border-box;padding:10px 12px;border:1px solid #cfe9e4;border-radius:8px;background:#F0FAF8;font-size:14px;line-height:1.4;color:var(--text-primary,#1f2d2d)}',
+            '.dz-preview.is-empty{color:var(--text-muted,#8a9a9a);font-style:italic;background:#f7f9f9;border-color:var(--border,#dce6e6)}',
+            '.dz .dz-rec-link{align-self:flex-start;padding:0;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:#0f8577;text-decoration:underline;text-underline-offset:2px;cursor:pointer}',
+            '.dz .dz-rec-link:hover{color:#0b6b60}',
+            '.dz .dz-rec-link[hidden]{display:none}',
+            '.dz-warn{padding:8px 12px;border-radius:8px;background:#FFF8E6;border:1px solid #F5DFA0;color:#7a5600;font-size:13px;font-weight:600}',
             '.dz-warn[hidden]{display:none}',
-            '@media (max-width:760px){.medicine-row>.dz{grid-template-columns:1fr 1fr}.dz .dz-wide{grid-column:1/-1}}'
+
+            '@media (max-width:860px){' + R + '>.dz{grid-template-columns:repeat(2,minmax(0,1fr))}.dz .dz-wide{grid-column:1/-1}.dz .dz-peds{max-width:calc(200% + 14px)}}',
+            '@media (max-width:480px){' +
+                R + '{grid-template-columns:minmax(0,1fr) 40px;padding:14px}' +
+                R + '>.dz-med{grid-column:1;grid-row:1}' +
+                R + '>.medicine-remove-btn{grid-column:2;grid-row:1;width:40px}' +
+                R + '>.dz-qty{grid-column:1/-1;grid-row:2}' +
+                R + ' .dz-qty-hint{align-self:stretch;margin-right:0;min-width:0;width:auto;max-width:100%}' +
+                R + '>.dz{grid-template-columns:minmax(0,1fr)}' +
+                '.dz .dz-peds{width:auto;max-width:100%;white-space:normal}' +
+                '.dz .dz-f>label{white-space:normal}' +
+            '}'
         ].join('');
         const style = document.createElement('style');
         style.id = 'dosage-builder-styles';
@@ -139,12 +185,36 @@
         row.dataset.dosage = '1';
         injectStyles();
 
+        const id = 'dz' + Math.random().toString(36).slice(2, 8);
+        const medCell = select.parentElement;
+        const qtyCell = qty.parentElement;
+        const instrCell = instr.parentElement;
+        const removeBtn = row.querySelector('.medicine-remove-btn');
+        medCell.classList.add('dz-med');
+        qtyCell.classList.add('dz-qty');
+        // Row 1 is Medicine | Quantity | x: the old Instructions cell moves
+        // down under the choices (it is built from them).
+        if (removeBtn) qtyCell.insertAdjacentElement('afterend', removeBtn);
+        select.id = id + 'm0';
+        qty.id = id + 'q';
+        const medLabel = medCell.querySelector('label');
+        if (medLabel) medLabel.htmlFor = select.id;
+        const qtyLabel = qtyCell.querySelector('label');
+        if (qtyLabel) qtyLabel.htmlFor = qty.id;
+
         // The typed instructions box becomes a hidden field + live preview.
         instr.type = 'hidden';
-        const preview = el('<div class="dz-preview is-empty" aria-live="polite">Choose the dose and how often below.</div>');
+        const preview = el('<div class="dz-preview is-empty" id="' + id + 'p" aria-live="polite"></div>');
+        preview.textContent = EMPTY_NO_MED;
         instr.insertAdjacentElement('afterend', preview);
-        const instrLabel = instr.parentElement.querySelector('label');
-        if (instrLabel) instrLabel.textContent = 'Instructions (sig)';
+        const instrLabel = instrCell.querySelector('label');
+        if (instrLabel) {
+            instrLabel.innerHTML = 'Instructions (Sig) <span class="dz-sub">· generated from the choices above</span>';
+            instrLabel.id = id + 'pl';
+            preview.setAttribute('aria-labelledby', instrLabel.id);
+        }
+        instrCell.className = 'dz-f dz-full dz-sig';
+
         qty.inputMode = 'numeric';
         qty.placeholder = 'auto';
         // Whole pieces / bottles only, up to 9999 (2026-10-17) - the server
@@ -152,33 +222,45 @@
         qty.maxLength = 4;
         qty.setAttribute('pattern', '[0-9]{1,4}');
         qty.title = 'Whole number from 1 to 9999';
-        const qtyHint = el('<span class="dz-qty-hint"></span>');
+        const qtyHint = el('<span class="dz-qty-hint" id="' + id + 'qh"></span>');
         qty.insertAdjacentElement('afterend', qtyHint);
+        qty.setAttribute('aria-describedby', qtyHint.id);
 
-        const id = 'dz' + Math.random().toString(36).slice(2, 8);
         const box = el(
             '<div class="dz">' +
-            '<div><label for="' + id + 'd">Dose</label><div class="dz-dose"><input type="number" id="' + id + 'd" class="dz-dose-n" min="0.25" max="1000" step="0.25" value="1" required aria-label="Dose"><span class="dz-unit">tablet</span></div></div>' +
-            '<div><label for="' + id + 'f">How often</label><select id="' + id + 'f" class="dz-freq" required>' +
-            '<option value="">Choose...</option>' + FREQ.map(function (f) { return '<option value="' + f.key + '">' + f.label + '</option>'; }).join('') +
-            '</select></div>' +
-            '<div><label for="' + id + 'm">With food</label><select id="' + id + 'm" class="dz-food">' +
-            FOOD.map(function (f) { return '<option value="' + f[0] + '">' + f[1] + '</option>'; }).join('') + '</select></div>' +
-            '<div><label for="' + id + 'n">For how many days</label><input type="number" id="' + id + 'n" class="dz-dur" min="1" max="365" step="1" placeholder="e.g. 7"></div>' +
-            '<div class="dz-wide"><label>When (day and night use)</label><div class="dz-chips">' +
-            WHEN.map(function (w) { return '<label><input type="checkbox" value="' + w[0] + '">' + w[1] + '</label>'; }).join('') + '</div></div>' +
-            '<div class="dz-wide"><label for="' + id + 's">Which days</label><div class="dz-days"><select id="' + id + 's" class="dz-sched">' +
-            '<option value="daily">Daily</option><option value="eod">Every other day</option><option value="q3d">Every 3 days</option><option value="week">Some days a week</option></select>' +
-            '<select class="dz-week" hidden aria-label="Days a week">' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '">' + n + ' day' + (n > 1 ? 's' : '') + ' a week</option>'; }).join('') + '</select></div></div>' +
-            '<div class="dz-full"><label for="' + id + 'x">Notes <span style="font-weight:400">(optional)</span></label><input type="text" id="' + id + 'x" class="dz-notes" maxlength="100" placeholder="e.g. Shake well. Finish the whole course."></div>' +
-            '<div class="dz-warn" role="alert" hidden></div>' +
-            '<div class="dz-rec" hidden><div class="dz-rec-text"></div><button type="button" class="dz-rec-use" hidden>Use recommended dose</button></div>' +
+            // Row 2
+            '<div class="dz-f"><label for="' + id + 'd" class="dz-dose-lbl">Dose for intake</label>' +
+                '<div class="dz-dose"><input type="number" id="' + id + 'd" class="dz-dose-n" min="0.25" max="1000" step="0.25" value="1" required><span class="dz-unit">unit</span></div>' +
+                '<span class="dz-peds" hidden></span></div>' +
+            '<div class="dz-f"><label for="' + id + 'f">How often</label><select id="' + id + 'f" class="dz-freq" required>' +
+                '<option value="">Choose...</option>' + FREQ.map(function (f) { return '<option value="' + f.key + '">' + f.label + '</option>'; }).join('') +
+                '</select></div>' +
+            '<div class="dz-f"><label for="' + id + 'w">With food</label><select id="' + id + 'w" class="dz-food">' +
+                FOOD.map(function (f) { return '<option value="' + f[0] + '">' + f[1] + '</option>'; }).join('') + '</select></div>' +
+            '<div class="dz-f"><label for="' + id + 'n">For how many days</label><input type="number" id="' + id + 'n" class="dz-dur" min="1" max="365" step="1" placeholder="e.g. 7"></div>' +
+            // Row 3
+            '<div class="dz-f dz-wide"><label id="' + id + 'cl">When <small>(day and night use)</small></label>' +
+                '<div class="dz-chips" role="group" aria-labelledby="' + id + 'cl">' +
+                WHEN.map(function (w) { return '<label><input type="checkbox" value="' + w[0] + '">' + w[1] + '</label>'; }).join('') + '</div></div>' +
+            '<div class="dz-f dz-wide"><label for="' + id + 's">Which days</label><div class="dz-days"><select id="' + id + 's" class="dz-sched">' +
+                '<option value="daily">Daily</option><option value="eod">Every other day</option><option value="q3d">Every 3 days</option><option value="week">Some days a week</option></select>' +
+                '<select class="dz-week" hidden aria-label="Days a week">' + [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '">' + n + ' day' + (n > 1 ? 's' : '') + ' a week</option>'; }).join('') + '</select></div></div>' +
+            // Row 4
+            '<div class="dz-f dz-full"><label for="' + id + 'x">Notes <small>(optional)</small></label><input type="text" id="' + id + 'x" class="dz-notes" maxlength="100" placeholder="e.g. Shake well. Finish the whole course."></div>' +
             '</div>'
         );
         row.appendChild(box);
+        // Row 5: Instructions (Sig), then the usual-dose link and the warning.
+        box.appendChild(instrCell);
+        const recLink = el('<button type="button" class="dz-rec-link" hidden></button>');
+        const warn = el('<div class="dz-warn" role="alert" hidden></div>');
+        instrCell.appendChild(recLink);
+        instrCell.appendChild(warn);
 
         const dose = box.querySelector('.dz-dose-n');
+        const doseLabel = box.querySelector('.dz-dose-lbl');
         const unitEl = box.querySelector('.dz-unit');
+        const pedsLine = box.querySelector('.dz-peds');
         const freq = box.querySelector('.dz-freq');
         const food = box.querySelector('.dz-food');
         const dur = box.querySelector('.dz-dur');
@@ -187,10 +269,6 @@
         const sched = box.querySelector('.dz-sched');
         const week = box.querySelector('.dz-week');
         const notes = box.querySelector('.dz-notes');
-        const recBox = box.querySelector('.dz-rec');
-        const recText = box.querySelector('.dz-rec-text');
-        const recUse = box.querySelector('.dz-rec-use');
-        const warn = box.querySelector('.dz-warn');
         let chipsTouched = false;
         let qtyTyped = false;
         // Has the doctor adjusted the dose fields themselves since the last
@@ -201,6 +279,12 @@
             x.addEventListener('input', function (e) { if (e.isTrusted) doseEdited = true; });
         });
         chips.forEach(function (c) { c.addEventListener('change', function (e) { if (e.isTrusted) doseEdited = true; }); });
+
+        /** Disabled until a medicine is picked (disabled fields have no
+            name, so nothing submitted changes). */
+        function setDoseFieldsEnabled(on) {
+            [dose, freq, food, dur, sched, week, notes].concat(chips).forEach(function (x) { x.disabled = !on; });
+        }
 
         function applyRecommendation(rec) {
             if (!rec || rec.dose === null || !rec.freq) return false;
@@ -216,7 +300,7 @@
             doseEdited = false;
             return true;
         }
-        recUse.addEventListener('click', function () {
+        recLink.addEventListener('click', function () {
             const med = medicineFor(select.value);
             if (med && applyRecommendation(med.dosing)) update();
         });
@@ -242,7 +326,7 @@
                 if (!applyRecommendation(med.dosing) && med.dosing.peds) {
                     // Children's medicine: the dose depends on weight / age,
                     // so start EMPTY (not the generic "1") - the doctor works
-                    // it out from the hint shown under the row.
+                    // it out from the hint shown under the dose.
                     dose.value = '';
                 }
             }
@@ -251,57 +335,51 @@
 
         function update() {
             const med = medicineFor(select.value);
+            const picked = !!med;
             const k = kindOf(med);
             const f = FREQ.find(function (x) { return x.key === freq.value; });
             const d = parseFloat(dose.value);
             const days = parseInt(dur.value, 10);
+            setDoseFieldsEnabled(picked);
 
             // Dose wording for this kind of medicine.
-            const doseBox = dose.closest('div');
             if (k.kind === 'topical') {
-                doseBox.parentElement.querySelector('label').textContent = 'Dose';
+                doseLabel.textContent = 'Dose';
                 dose.hidden = true;
                 dose.required = false;
                 unitEl.textContent = 'Apply to the affected area';
             } else {
+                doseLabel.textContent = 'Dose for intake';
                 dose.hidden = false;
                 dose.required = true;
-                unitEl.textContent = k.kind === 'liquid' ? 'mL' : ((d === 1 ? k.one : k.many) || 'units');
+                unitEl.textContent = !picked ? 'unit' : k.kind === 'liquid' ? 'mL' : ((d === 1 ? k.one : k.many) || 'units');
             }
 
             // Chips only mean something for "x times a day".
-            const hourly = !f || f.hourly || f.fixed;
-            chipsWrap.classList.toggle('is-off', !!(f && (f.hourly)));
+            chipsWrap.classList.toggle('is-off', !picked || !!(f && f.hourly));
             if (f && f.fixed && !chipsTouched) chips.forEach(function (c) { c.checked = f.when.indexOf(c.value) !== -1; });
             const whenList = f && !f.hourly ? chips.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }) : [];
 
             // Recommendation + daily maximum (048_medicine_dosing.sql).
             const rec = med && med.dosing ? med.dosing : null;
-            if (rec && (rec.note || rec.peds)) {
-                recText.innerHTML = '';
-                if (rec.note) { const b = document.createElement('div'); b.innerHTML = '<strong>Recommended:</strong> '; b.appendChild(document.createTextNode(rec.note)); recText.appendChild(b); }
-                if (rec.peds) {
-                    // The hint usually starts with who it's for ("Children: ...", "Infants: ...").
-                    const c = document.createElement('div');
-                    const m = /^([A-Z][^:]{2,30}):\s*(.*)$/.exec(rec.peds);
-                    const strong = document.createElement('strong');
-                    strong.textContent = (m ? m[1] : 'Children') + ': ';
-                    c.appendChild(strong);
-                    c.appendChild(document.createTextNode(m ? m[2] : rec.peds));
-                    recText.appendChild(c);
-                }
-                recBox.hidden = false;
-                const atRec = rec.dose !== null && parseFloat(dose.value) === rec.dose && freq.value === rec.freq && (food.value || '') === (rec.food || '');
-                recUse.hidden = rec.dose === null || !rec.freq || atRec;
+            pedsLine.textContent = rec && rec.peds ? rec.peds : '';
+            pedsLine.title = pedsLine.textContent;
+            pedsLine.hidden = !(rec && rec.peds);
+            if (rec && rec.dose !== null && rec.freq) {
+                const atRec = parseFloat(dose.value) === rec.dose && freq.value === rec.freq && (food.value || '') === (rec.food || '');
+                const usual = k.kind === 'topical' ? 'apply to the affected area' :
+                    fmt(rec.dose) + ' ' + (k.kind === 'liquid' ? 'mL' : (rec.dose === 1 ? k.one : k.many));
+                recLink.textContent = 'Use usual dose (' + usual + ')';
+                recLink.hidden = atRec;
             } else {
-                recBox.hidden = true;
+                recLink.hidden = true;
             }
             let overMax = '';
             if (rec && rec.max && f && f.perDay > 0 && d > 0 && k.kind !== 'topical') {
                 const perDay = f.single ? d : d * f.perDay;
                 if (perDay > rec.max + 1e-9) {
                     const u = k.kind === 'liquid' ? 'mL' : (rec.max === 1 ? k.one : k.many);
-                    overMax = '\u26A0 ' + fmt(perDay) + ' ' + (k.kind === 'liquid' ? 'mL' : (perDay === 1 ? k.one : k.many)) +
+                    overMax = '⚠ ' + fmt(perDay) + ' ' + (k.kind === 'liquid' ? 'mL' : (perDay === 1 ? k.one : k.many)) +
                         ' a day is above the usual maximum of ' + fmt(rec.max) + ' ' + u + ' a day for this medicine. Please double-check.';
                 }
             }
@@ -310,7 +388,7 @@
 
             // The instruction line.
             let sig = '';
-            if (f) {
+            if (picked && f) {
                 const part = [];
                 if (k.kind === 'topical') part.push('Apply to the affected area ' + f.text);
                 else if (d > 0) part.push(fmt(d) + ' ' + (k.kind === 'liquid' ? 'mL' : (d === 1 ? k.one : k.many)) + ' ' + f.text);
@@ -331,13 +409,15 @@
             const extra = notes.value.trim();
             if (sig && extra) sig += ' ' + extra.replace(/\.?$/, '.');
             instr.value = sig.slice(0, 255);
-            preview.textContent = sig || 'Choose the dose and how often below.';
+            preview.textContent = sig || (picked ? EMPTY_NO_DOSE : EMPTY_NO_MED);
             preview.classList.toggle('is-empty', !sig);
 
             // Suggested quantity (until the doctor types their own).
             let suggest = null, hint = '';
-            if (f && k.kind === 'topical') {
-                suggest = 1; hint = 'tube / pack';
+            if (!picked) {
+                // nothing to suggest yet
+            } else if (f && k.kind === 'topical') {
+                suggest = 1; hint = '1 tube / pack';
             } else if (f && d > 0 && f.single) {
                 suggest = k.kind === 'liquid' ? null : Math.ceil(d);
             } else if (f && d > 0 && f.perDay > 0 && days > 0) {
@@ -345,16 +425,21 @@
                     sched.value === 'q3d' ? Math.ceil(days / 3) : Math.ceil(days * parseInt(week.value, 10) / 7);
                 const total = d * f.perDay * doseDays;
                 if (k.kind === 'liquid') {
+                    const takes = f.perDay * doseDays;
                     const size = bottleMl(med);
-                    if (size) { suggest = Math.ceil(total / size); hint = fmt(total) + ' mL total \u2248 ' + suggest + ' bottle' + (suggest === 1 ? '' : 's') + ' of ' + size + ' mL'; }
-                    else hint = fmt(total) + ' mL total';
+                    hint = takes + ' × ' + fmt(d) + ' mL = ' + fmt(total) + ' mL';
+                    if (size) {
+                        suggest = Math.ceil(total / size);
+                        hint += ' → ' + suggest + ' bottle' + (suggest === 1 ? '' : 's');
+                    }
                 } else {
                     suggest = Math.ceil(total);
-                    hint = fmt(d) + ' \u00d7 ' + f.perDay + '/day \u00d7 ' + doseDays + ' day' + (doseDays === 1 ? '' : 's');
+                    hint = (d !== 1 ? fmt(d) + ' × ' : '') + f.perDay + ' a day × ' + doseDays + ' day' + (doseDays === 1 ? '' : 's');
                 }
             }
             if (!qtyTyped && document.activeElement !== qty) qty.value = suggest !== null ? String(suggest) : '';
-            qtyHint.textContent = qtyTyped ? 'entered by you' : (hint ? 'suggested: ' + hint : '');
+            qtyHint.textContent = qtyTyped ? 'Entered by you' : (hint ? 'Suggested: ' + hint : '');
+            qtyHint.title = qtyHint.textContent;
         }
         update();
     }
