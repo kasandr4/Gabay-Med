@@ -172,7 +172,7 @@ $current_page = 'inspect-deliveries';
                                     <tr>
                                         <th>Medicine</th>
                                         <th class="insp-cmp first">Requested</th>
-                                        <th class="insp-cmp">Received</th>
+                                        <th class="insp-cmp">Quantity received <span class="req">*</span></th>
                                         <th class="insp-cmp last">Variance</th>
                                         <th>Lot no. <small class="th-sub">(manufacturer)</small></th>
                                         <th>Expiry <span class="req">*</span></th>
@@ -199,8 +199,8 @@ $current_page = 'inspect-deliveries';
                                             <td class="insp-cmp first"><strong class="insp-req"><?php echo number_format($it['outstanding']); ?> <?php echo htmlspecialchars(pack_unit_word($it['outstanding'], $pk['unit'])); ?></strong>
                                                 <?php if ($pk['box']): ?><small><?php echo htmlspecialchars(pack_breakdown($it['outstanding'], $pk)); ?></small><?php endif; ?>
                                                 <?php if ((int) $it['already_accepted'] > 0): ?><small><?php echo number_format((int) $it['qty_ordered']); ?> requested, <?php echo number_format((int) $it['already_accepted']); ?> already received</small><?php endif; ?></td>
-                                            <td class="insp-cmp ii-received-cell"><input type="number" class="ii-received" min="0" step="1" placeholder="count" value="<?php echo (int) $receivedStart; ?>" aria-label="Received">
-                                                <div class="ii-pack"></div>
+                                            <td class="insp-cmp ii-received-cell"><div class="ii-qty"><input type="number" class="ii-received" min="0" step="1" inputmode="numeric" placeholder="Qty" value="<?php echo (int) $receivedStart; ?>" aria-label="Quantity received (<?php echo htmlspecialchars(pack_unit_word(2, $pk['unit'])); ?>)">
+                                                    <span class="ii-unit"><?php echo htmlspecialchars(pack_unit_word((int) $receivedStart, $pk['unit'])); ?></span></div>
                                             </td>
                                             <td class="insp-cmp last"><span class="insp-var none">—</span></td>
                                             <td class="ii-lot-cell"></td>
@@ -308,7 +308,6 @@ $current_page = 'inspect-deliveries';
     </div>
 
     <?php if ($form && $form['items']): ?>
-        <script src="../assets/js/pack-qty.js"></script>
         <script src="../assets/js/html5-qrcode.min.js"></script>
         <script src="../assets/js/expiry-scan.js?v=<?= @filemtime(__DIR__ . '/../assets/js/expiry-scan.js') ?>"></script>
         <script>
@@ -323,29 +322,28 @@ $current_page = 'inspect-deliveries';
                     return Math.max(0, parseInt(v, 10) || 0);
                 };
                 const ES = window.ExpiryScan;
+                // Same as pack_unit_word(): "pcs" for PCS, otherwise plural unless 1.
+                const unitWord = function(k, unit) {
+                    unit = String(unit || '').trim();
+                    const label = /^(pcs|piece)$/i.test(unit) ? 'pcs' : unit;
+                    return (/^pcs$/i.test(unit) || k === 1) ? label : unit + 's';
+                };
 
                 const ADDS = <?php echo json_encode(array_keys(array_filter(INSPECTION_CONDITIONS, fn($c) => $c[1]))); ?>;
                 let ready = false;
 
                 rows.forEach(function(tr) {
-                    // Received in boxes + loose pieces = total, all on one
-                    // line inside the Received cell (2026-10-10). The pieces field is
-                    // still what gets saved; it is filled from the boxes and hidden.
-                    const pack = window.GabayPack ? window.GabayPack.fromData(tr) : {
-                        box: 0
-                    };
-                    const holder = tr.querySelector('.ii-pack');
+                    // Quantity received: one plain count with its unit (2026-12-08;
+                    // was boxes + loose pieces = total). Whole numbers only; saved as before.
                     const received = tr.querySelector('.ii-received');
-                    if (pack.box && window.GabayPack) {
-                        window.GabayPack.breakdown(holder, received, pack, {
-                            into: holder,
-                            totalOnly: true
-                        });
-                        received.classList.add('pq-hidden-pieces');
-                        tr.querySelector('.ii-received-cell').classList.add('has-pack');
-                    } else {
-                        holder.remove();
-                    }
+                    const unitEl = tr.querySelector('.ii-unit');
+                    received.addEventListener('keydown', function(e) {
+                        if (['.', ',', 'e', 'E', '-', '+'].indexOf(e.key) !== -1) e.preventDefault();
+                    });
+                    received.addEventListener('input', function() {
+                        if (received.value !== '' && !/^\d+$/.test(received.value)) received.value = String(n(received.value));
+                        unitEl.textContent = unitWord(n(received.value), tr.dataset.unit);
+                    });
                     // Lot no. / Expiry / Source (2026-10-14): scanned or picked, never typed.
                     // A new expiry picks the condition: past -> Expired / Near expiry,
                     // under 12 months -> Short expiry, back to Good otherwise.

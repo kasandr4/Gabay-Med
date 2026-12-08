@@ -78,20 +78,12 @@
 .insp-legend[hidden] { display: none; } /* Receive Donations: only once there are rows */
 .insp-legend span { display: inline-flex; align-items: center; gap: 6px; }
 
-/* Received: boxes + loose pieces = total on one line (2026-10-10) */
-.insp-items td.ii-received-cell.has-pack { white-space: nowrap; }
-.insp-items .ii-pack .pq.pq-line { gap: 6px; }
-.insp-items .ii-pack .pq input { width: 50px; height: 34px; padding: 0 2px; text-align: center; font-weight: 700; }
-.insp-items .ii-pack .pq span { font-size: 12px; }
+/* Quantity received: one plain count + its unit (2026-12-08; was boxes + loose = total) */
 .insp-items td:first-child { min-width: 150px; }
 .insp-items .insp-req { white-space: nowrap; }
-.insp-items .ii-pack .pq-total { margin-left: 4px; }
-/* Narrower screens: the "= total" drops under the boxes so nothing scrolls sideways. */
-@media (max-width: 1500px) {
-    .insp-items td.ii-received-cell.has-pack { min-width: 262px; }
-    .insp-items .ii-pack .pq.pq-line { flex-wrap: wrap; row-gap: 4px; }
-    .insp-items .ii-pack .pq.pq-line .pq-total { flex-basis: 100%; margin-left: 0; }
-}
+.insp-items .ii-qty { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.insp-items .ii-qty .ii-received { width: 84px; }
+.insp-items .ii-unit { font-size: 12.5px; color: var(--text-muted); }
 
 /* Receive Donations - bulk, like the old Manual Stock (2026-10-10) */
 .don-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -115,7 +107,6 @@
 .don-empty { border: 1px dashed #cfd6dc; border-radius: 10px; padding: 28px; text-align: center; color: var(--text-muted); font-size: 13px; }
 .don-items td.don-med-cell { min-width: 150px; }
 .don-items td.don-med-cell small { display: block; }
-.don-items .don-unit { font-size: 12px; color: var(--text-muted); margin-left: 6px; }
 .don-items .ii-received-cell { white-space: nowrap; }
 .don-items .ii-expiry { width: 128px; }
 .don-items .ii-condition { width: 176px; }
@@ -195,10 +186,7 @@
 .don-items td.ii-exp-cell { min-width: 138px; }
 .don-items .ii-condition { width: 130px; }
 .don-items .exp-flag { max-width: 160px; }
-.don-items .ii-received-cell .pq input { width: 44px; }
-.don-items td.ii-received-cell, .don-items td.ii-received-cell.has-pack { white-space: normal; min-width: 0; width: 190px; }
-.don-items .ii-pack .pq.pq-line { flex-wrap: wrap; row-gap: 4px; }
-.don-items .ii-pack .pq.pq-line .pq-total { flex-basis: 100%; margin-left: 0; }
+.don-items td.ii-received-cell { min-width: 0; width: 150px; }
 /* Inspect Deliveries list on phones, tablets and small laptops (2026-10-18):
    each purchase request becomes a card - PR number on top, the details as
    label / value lines, and the Inspect button full width at the bottom - so
@@ -245,14 +233,21 @@
 .nm-results li.nm-none { cursor: default; color: var(--text-muted, #64748b); }
 .nm-foot { margin-top: 8px; font-size: 12px; }
 .nm-foot a, .nm-none a, .nm-err a { color: #0f766e; font-weight: 600; }
-.nm-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 10px; max-width: 760px; }
-.nm-form .nm-wide { grid-column: span 2; }
+/* New medicine: title line (+ Read label at its right end), the five fields on ONE row (2026-12-08) */
+.nm-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 14px; }
+.nm-title > span { flex: 1 1 auto; }
+.nm-title .btn { flex: none; white-space: nowrap; }
+.nm-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 120px; align-items: start; gap: 10px; margin-top: 10px; }
 .nm-form label { display: flex; flex-direction: column; font-size: 12px; font-weight: 600; color: #41545a; min-width: 0; }
+.nm-form label > span { line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nm-form label > span small { font-size: 12px; font-weight: 500; color: var(--text-muted, #64748b); }
+.nm-acts .btn { flex: 0 0 auto; width: auto; }
 .nm-form input, .nm-form select { margin-top: 4px; height: 36px; border: 1px solid var(--border, #dfe5ea); border-radius: 8px; padding: 0 9px; font: inherit; font-size: 13px; background: #fff; min-width: 0; }
-.nm-from { margin-top: 8px; font-size: 12px; color: #7c2d12; }
+.nm-from { margin-top: 10px; font-size: 12px; color: #7c2d12; }
 .nm-err { margin: 8px 0 0; font-size: 12.5px; color: #991b1b; font-weight: 600; }
 .nm-acts { display: flex; gap: 8px; margin-top: 10px; }
-@media (max-width: 480px) { .nm-form { grid-template-columns: 1fr 1fr; } .nm-form .nm-wide { grid-column: 1 / -1; } }
+@media (max-width: 1100px) { .nm-form { grid-template-columns: repeat(3, minmax(0, 1fr)); } .nm-form .nm-wide { grid-column: 1 / -1; } }
+@media (max-width: 480px) { .nm-title { flex-direction: column; } .nm-form { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- Incoming Stock: new medicines to add or match (2026-12-07) ---- */
 .rc-new [hidden] { display: none !important; }
@@ -280,3 +275,32 @@
 .insp-decide .btn[disabled] { opacity: .55; cursor: not-allowed; }
 @media (max-width: 900px) { .rc-new-form { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 480px) { .rc-new-form { grid-template-columns: 1fr; } }
+
+/* ---- Receive Donations: unlinked code choices + read label (2026-12-08) ---- */
+.nm-choice { margin-top: 10px; padding: 10px 12px; border: 1px solid #FED7AA; border-radius: 10px; background: #fff; }
+.nm-choice-h { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.nm-choice .nm-foot { margin-top: 6px; }
+.nm-choice-new { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.nm-choice-new .nm-choice-h { margin: 0; }
+.nm-choice-new small { font-size: 12px; color: #7c2d12; }
+.nm-ocr-out { margin-top: 8px; max-width: 760px; }
+.nm-ocr-msg { margin: 0; font-size: 13px; font-weight: 600; }
+.nm-ocr-msg.ok { color: #14532d; }
+.nm-ocr-msg.bad { color: #991b1b; }
+.nm-raw { margin-top: 6px; font-size: 12px; }
+.nm-raw summary { cursor: pointer; color: #0f766e; font-weight: 600; }
+.nm-raw pre { margin: 6px 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: #fff; border: 1px solid var(--border, #dfe5ea); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text-primary, #0f172a); }
+.nm-form .is-ocr { border-color: #F59E0B; background: #FFFBEB; }
+.nm-ocr-tag { font-style: normal; font-size: 11px; font-weight: 600; color: #92400E; margin-top: 3px; }
+.nm-match { margin-top: 8px; max-width: 760px; padding: 8px 12px; border-radius: 9px; background: #E6FBF8; border: 1px solid #99E6DA; color: #134e4a; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.nm-match[hidden] { display: none; }
+.nm-locked { display: inline-block; padding: 6px 10px; border-radius: 8px; background: #F8FAFC; border: 1px dashed #CBD5E1; color: #334155; }
+.ocr-view { position: relative; }
+.ocr-view canvas { width: 100%; display: block; }
+.ocr-busy { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 14px; color: #e6f2f5; }
+.ocr-busy[hidden] { display: none; }
+.ocr-busy progress { flex: 1; height: 10px; accent-color: #14b8a6; }
+.ocr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ocr-up { cursor: pointer; }
+.ocr-up.is-off { opacity: .5; pointer-events: none; }
+.ocr-cam [hidden] { display: none !important; }
