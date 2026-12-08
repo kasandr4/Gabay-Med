@@ -18,6 +18,10 @@
 //   The lunch break (no consultations) is 12:00 PM - 1:00 PM since
 //   2026-12-07 - set ONCE as LUNCH_START / LUNCH_END in includes/slot_grid.php.
 //
+//   2026-12-08: lab_name / lab_address / lab_email / pathologist_name /
+//   pathologist_license for the printed lab results
+//   (includes/lab_result_print.php).
+//
 //   2026-12-06: the Privacy Notice's own facts array (LEGAL_FACTS in
 //   includes/legal_info.php) was merged in here, so there is one copy.
 //   Anything the hospital has not confirmed yet is HOSPITAL_TBC - pages show
@@ -45,6 +49,16 @@ if (!function_exists('hospital_info')) {
             // Leave '' to print a blank line for a handwritten name and signature.
             'chief_name'      => 'DANTE A. NUESTRO, MD, MHA',
             'chief_title'     => 'Chief of Hospital',
+            // Clinical Laboratory - header and pathologist line of the printed
+            // results, from OMCDH's own result sheets (docs/omcdh-lab-forms,
+            // Dec 2026). The medical technologist's name and license number
+            // come from the user who entered the result (Admin > User
+            // Management > PRC license).
+            'lab_name'            => 'Clinical Laboratory Department',
+            'lab_address'         => 'Strong Republic Nautical Highway, Papandayan, Pinamalayan, Oriental Mindoro',
+            'lab_email'           => 'omcdh.laboratory@gmail.com',
+            'pathologist_name'    => 'JONATHAN Q. LEVISTE, MD, MHA, FPSP',
+            'pathologist_license' => '0079063',
             // Clinic / office hours (from the booking system's own slots).
             'hours'           => 'Monday to Friday, 8:00 AM – 5:00 PM',
             'hours_short'     => '8 AM – 5 PM',

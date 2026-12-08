@@ -240,7 +240,7 @@ $current_page = 'follow-up';
                 <section class="fu-flash <?= $flash['type'] === 'error' ? 'is-error' : '' ?>">
                     <p><?= $h($flash['message']) ?></p>
                     <?php if (!empty($flash['has_lab_order']) && !empty($flash['consultation_id'])): ?>
-                        <a href="print-lab-order.php?consultation_id=<?= (int) $flash['consultation_id'] ?>" target="_blank" class="btn btn-secondary">Print Lab Order</a>
+                        <a href="print-lab-order.php?consultation_id=<?= (int) $flash['consultation_id'] ?>" target="_blank" class="btn btn-secondary">Print request slip</a>
                     <?php endif; ?>
                 </section>
             <?php endif; ?>

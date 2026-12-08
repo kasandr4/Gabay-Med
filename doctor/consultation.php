@@ -8,6 +8,7 @@ require_once '../includes/surgery.php';
 redirect_surgeon_to_surgery_schedule($conn); // surgeons: Surgery Schedule instead (2026-10-16)
 require_once '../includes/csrf.php';
 require_once '../includes/lab_requests.php';
+require_once '../includes/lab_catalog.php';
 require_once '../includes/vital_ranges.php';
 
 $doctorFirstName = $_SESSION['first_name'];
@@ -185,13 +186,12 @@ if ($medResult) {
 // Ordering a lab test is optional and independent of whichever outcome the
 // doctor picks below, since a doctor may want labs run regardless of
 // whether the visit ends in a prescription, follow-up, admission, etc.
-$labTestOptions = [];
-$labTestResult = $conn->query("SELECT test_name FROM lab_tests WHERE is_active = 1 ORDER BY category ASC, test_name ASC");
-if ($labTestResult) {
-    while ($labTestRow = $labTestResult->fetch_assoc()) {
-        $labTestOptions[] = $labTestRow['test_name'];
-    }
-}
+// OMCDH LF-001 (2026-12-08): in the lab's own order (section, then the
+// request form's order), with each test's price, test days and fasting
+// flag for the dropdown labels, the Fasting / Non-fasting choice and the
+// information-only total (includes/lab_catalog.php, assets/js/lab-picker.js).
+$labPicker = lab_picker_catalog($conn);
+$labTestOptions = $labPicker['names'];
 
 // Per-test Section dropdown (lab rework Phase 4): the active sections,
 // and the section the keyword map suggests for each catalog test - used
@@ -675,6 +675,8 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
                     <div id="labTestsList" class="medicines-list">
                         <!-- Lab test rows will be added here -->
                     </div>
+                    <?php // LF-001 request fields; the diagnosis box follows the Diagnosis / Chief Complaint (lab-picker.js). ?>
+                    <?php echo lab_picker_extras_html('', true); ?>
 
                     <div class="add-medicine-btn-wrapper">
                         <button type="button" id="addLabTestBtn" class="btn btn-secondary">
@@ -779,6 +781,8 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
         window.gabayPatientAge = <?php echo json_encode($patientAgeYears); ?>;
         // Active lab_tests catalog names (see $labTestOptions above).
         var labTestOptions = <?php echo json_encode($labTestOptions); ?>;
+        // Price / test days / fasting per test name (OMCDH LF-001).
+        window.labTestInfo = <?php echo json_encode($labPicker['info'], JSON_FORCE_OBJECT); ?>;
         // Section dropdown data - see $labSectionData above.
         var labSections = <?php echo json_encode($labSectionData['sections']); ?>;
         var labTestSuggestedSection = <?php echo json_encode($labSectionData['suggested'], JSON_FORCE_OBJECT); ?>;
@@ -793,7 +797,8 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
 
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script src="../assets/js/dosage-builder.js"></script>
-    <script src="../assets/js/consultation.js"></script>
+    <script src="../assets/js/lab-picker.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/lab-picker.js'); ?>"></script>
+    <script src="../assets/js/consultation.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/consultation.js'); ?>"></script>
     <script src="../assets/js/consultation-vitals.js"></script>
     <script src="../assets/js/diagnosis-suggest.js"></script>
 </body>

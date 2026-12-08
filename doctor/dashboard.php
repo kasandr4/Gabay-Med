@@ -549,7 +549,7 @@ unset($_SESSION['consultation_flash']);
                         <?php if (!empty($flash['has_lab_order']) && !empty($flash['consultation_id'])): ?>
                             <a href="print-lab-order.php?consultation_id=<?php echo (int) $flash['consultation_id']; ?>"
                                 target="_blank" class="btn btn-secondary" style="white-space: nowrap;">
-                                Print Lab Order
+                                Print request slip
                             </a>
                         <?php endif; ?>
                     </div>

@@ -211,7 +211,10 @@ function initLabTests() {
 
         var optionsHtml = '<option value="">Select test</option>';
         (window.labTestOptions || []).forEach(function (name) {
-            optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
+            // Label: name · price · test days · fasting (assets/js/lab-picker.js);
+            // the value stays the plain test name.
+            var optionLabel = window.GabayLabPicker ? window.GabayLabPicker.label(name) : name;
+            optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(optionLabel) + "</option>";
         });
 
         // Section (lab rework Phase 4): "Auto" (value "") lets the server
@@ -235,7 +238,7 @@ function initLabTests() {
             '</div>' +
             '<div>' +
             '<label>Notes</label>' +
-            '<input aria-label="Notes" type="text" name="labTestNotes[]" placeholder="e.g. Fasting required">' +
+            '<input aria-label="Notes" type="text" name="labTestNotes[]" placeholder="e.g. Repeat after 6 hours">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove lab test">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -259,4 +262,7 @@ function initLabTests() {
     }
 
     addLabTestBtn.addEventListener("click", addLabTestRow);
+
+    // Fasting / Non-fasting and the information-only total (OMCDH LF-001).
+    if (window.GabayLabPicker) window.GabayLabPicker.bind(labTestsList);
 }

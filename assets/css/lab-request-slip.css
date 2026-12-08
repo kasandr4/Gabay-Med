@@ -1,0 +1,84 @@
+/* assets/css/lab-request-slip.css
+   The printed lab request, laid out like OMCDH's paper form LF-001
+   (includes/lab_request_slip.php; docs/omcdh-lab-forms/request-form.jpg).
+   One A4 page per lab request. */
+
+@page { size: A4 portrait; margin: 10mm 12mm; }
+
+* { box-sizing: border-box; }
+
+.lf-body { margin: 0; background: #e9ecef; color: #111; font-family: Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 12.5px; line-height: 1.35; }
+
+.lf { width: 186mm; min-height: 270mm; margin: 16px auto; padding: 8mm 9mm 6mm; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); display: flex; flex-direction: column; break-after: page; page-break-after: always; }
+.lf:last-child { break-after: auto; page-break-after: auto; }
+
+/* header */
+.lf-head { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.lf-logos { display: flex; gap: 6px; }
+.lf-logo { width: 64px; height: 64px; object-fit: contain; }
+.lf-title { text-align: center; }
+.lf-hosp { font-size: 15.5px; font-weight: 700; letter-spacing: .01em; }
+.lf-addr { font-size: 10.5px; }
+.lf-dept { font-size: 13px; font-weight: 700; margin-top: 3px; }
+.lf-form { font-size: 14.5px; font-weight: 700; letter-spacing: .02em; }
+.lf-side { display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: 44mm; }
+.lf-receipt { border: 1.5px solid #111; padding: 4px 6px; font-size: 10.5px; font-weight: 700; text-align: center; min-height: 15mm; display: flex; flex-direction: column; justify-content: space-between; }
+.lf-receipt b { font-weight: 400; border-top: 1px solid #111; padding-top: 2px; font-size: 11px; }
+.lf-station { border: 2px solid #111; background: #ffe600; font-weight: 800; font-size: 15px; text-align: center; padding: 4px 6px; letter-spacing: .03em; }
+
+/* lines with a label and a filled-in value */
+.lf-row { display: flex; align-items: baseline; gap: 6px; margin-top: 5px; }
+.lf-row > span { font-weight: 700; white-space: nowrap; font-size: 11.5px; }
+.lf-row > b { flex: 1; font-weight: 400; border-bottom: 1px solid #111; min-height: 16px; padding: 0 3px; overflow-wrap: anywhere; }
+.lf-caption { display: flex; justify-content: space-around; font-size: 9px; font-weight: 700; padding-left: 110px; margin-top: 1px; }
+
+/* patient + tracking */
+.lf-top { display: grid; grid-template-columns: 1fr 64mm; gap: 10px; margin-top: 10px; }
+.lf-labno > b:first-of-type { font-weight: 700; font-size: 13.5px; }
+.lf-labno .lf-sid { margin-left: 8px; }
+.lf-labno > b:last-of-type { font-weight: 700; font-family: "Courier New", monospace; font-size: 13.5px; flex: 0 1 30mm; }
+.lf-track { border: 1.5px solid #111; padding: 5px 7px 7px; align-self: start; }
+.lf-track-h { font-weight: 700; font-size: 11.5px; }
+.lf-track .lf-row > span { font-weight: 400; font-size: 10.5px; }
+.lf-track .lf-row > b { font-size: 11px; }
+
+/* tests requested */
+.lf-tests { margin-top: 12px; }
+.lf-tests-h { font-weight: 700; font-size: 12.5px; border-bottom: 2px solid #111; padding-bottom: 2px; display: flex; align-items: baseline; gap: 8px; }
+.lf-stat { border: 1.5px solid #b91c1c; color: #b91c1c; padding: 0 5px; font-size: 11px; }
+.lf-date { margin-left: auto; font-weight: 400; font-size: 11px; }
+.lf-tests table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+.lf-tests th { text-align: left; font-size: 10.5px; text-transform: uppercase; padding: 3px 4px; border-bottom: 1px solid #111; }
+.lf-tests td { padding: 3px 4px; border-bottom: 1px solid #d3d6da; vertical-align: top; }
+.lf-tests .lf-sec td { font-weight: 700; font-size: 11.5px; padding-top: 7px; border-bottom: 1px solid #111; text-decoration: none; }
+.lf-tests tfoot td { font-weight: 700; border-top: 2px solid #111; border-bottom: 0; padding-top: 5px; }
+.lf-tests tfoot small { font-weight: 400; }
+.lf-num { text-align: right; white-space: nowrap; width: 26mm; }
+.lf-box { display: inline-block; width: 13px; height: 13px; border: 1.3px solid #111; text-align: center; line-height: 11px; font-size: 11px; font-weight: 700; vertical-align: -1px; }
+
+/* fasting, remarks, contact */
+.lf-bottom { display: grid; grid-template-columns: 1fr 70mm; gap: 12px; margin-top: auto; padding-top: 12px; }
+.lf-fast { display: flex; flex-direction: column; gap: 5px; font-weight: 700; font-size: 12px; justify-content: flex-end; }
+.lf-fast .lf-box { width: 15px; height: 15px; line-height: 13px; margin-right: 4px; }
+.lf-fast-y { background: #fff59d; padding: 1px 3px; }
+.lf-fast small { font-size: 10.5px; }
+.lf-remarks-h { font-weight: 700; font-size: 11.5px; text-align: center; }
+.lf-remarks-v { border-bottom: 1px solid #111; min-height: 30px; padding: 2px 3px; overflow-wrap: anywhere; }
+
+/* conforme */
+.lf-conforme { margin-top: 10px; font-size: 11.5px; }
+.lf-conforme p { margin: 2px 0 0; }
+.lf-fil { text-indent: 4em; }
+.lf-en { font-style: italic; font-size: 10.5px; }
+.lf-sign { margin: 14px 0 0 auto; width: 72mm; text-align: center; font-weight: 700; font-size: 11.5px; }
+.lf-sign-line { border-bottom: 1px solid #111; height: 22px; }
+.lf-sign small { font-weight: 400; font-style: italic; font-size: 10px; }
+
+.lf-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 9.5px; color: #555; }
+.lf-code { border: 1.5px solid #111; color: #111; font-weight: 700; font-size: 11.5px; padding: 4px 12px; }
+
+@media print {
+  .lf-body { background: #fff; }
+  .lf { margin: 0; box-shadow: none; width: auto; min-height: 274mm; padding: 0; }
+  .lf-station, .lf-fast-y { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

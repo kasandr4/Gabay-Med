@@ -216,7 +216,8 @@ $labCollected = collect_lab_order_rows(
     $conn,
     (array) ($_POST['labTestName'] ?? []),
     (array) ($_POST['labTestNotes'] ?? []),
-    (array) ($_POST['labTestSection'] ?? [])
+    (array) ($_POST['labTestSection'] ?? []),
+    (string) ($_POST['labFasting'] ?? '') // Fasting / Non-fasting (OMCDH LF-001)
 );
 if ($labCollected['error'] !== null) {
     backToConsultation($appointmentId, "error", $labCollected['error']);
@@ -334,7 +335,12 @@ try {
     // One lab request (LR-####) for every test ordered in this visit,
     // inside the same transaction as the consultation itself.
     if (!empty($labOrderRows)) {
-        $labRequest = create_lab_request($conn, $patientId, $doctorId, $consultationId, null, $labOrderRows);
+        // LF-001: Admitting diagnosis / complaints - as typed, else the
+        // diagnoses, else the chief complaint; Other tests / remarks.
+        $labClinicalInfo = lab_request_text((string) ($_POST['labClinicalInfo'] ?? ''))
+            ?? lab_clinical_info_from((array) ($_POST['diagnosis_names'] ?? []), $vitalValues['chief_complaint'] ?? '');
+        $labRequest = create_lab_request($conn, $patientId, $doctorId, $consultationId, null, $labOrderRows, $labCollected['fasting'],
+            $labClinicalInfo, (string) ($_POST['labRemarks'] ?? ''));
         // Admission labs go to the Laboratory as Urgent (2026-10-05,
         // 050_lab_with_every_outcome.sql) - shown and sorted first there.
         if ($outcome === 'admitted') {

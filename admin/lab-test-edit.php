@@ -8,6 +8,12 @@
 //     input type. Parameters are switched off rather than deleted, because
 //     saved results point at them. New row at the bottom adds one.
 //   - each numeric parameter's normal ranges: lab-test-ranges.php
+//   - OMCDH LF-001 (2026-12-08, includes/lab_catalog.php): price (pesos,
+//     information only), test days (e.g. Tue & Fri), requires fasting, and
+//     "made of other tests" - a panel such as Chem 5 whose result form is
+//     its component tests' fields. A panel shows a Components card instead
+//     of its own form fields; while it has none, "Contents to be confirmed
+//     by OMCDH lab".
 // Saved by lab-tests-actions.php.
 
 require_once '../includes/auth_guard.php';
@@ -15,10 +21,11 @@ require_role('admin');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_catalog.php';
 
 $current_page = 'lab-tests';
 $testId = (int) ($_GET['id'] ?? 0);
-$test = $testId ? lab_test_definition($conn, $testId) : null;
+$test = $testId ? lab_test_definition($conn, $testId, true) : null;
 if ($testId && !$test) {
     $_SESSION['lab_admin_flash'] = ['type' => 'error', 'message' => 'That lab test was not found.'];
     header('Location: lab-tests.php');
@@ -50,8 +57,48 @@ $t = $test ?: [
     'needs_verification' => 1,
     'requires_attachment' => 0,
     'is_active' => 1,
-    'sort_order' => 0
+    'sort_order' => 0,
+    'price' => null,
+    'run_days' => null,
+    'requires_fasting' => 0,
+    'is_composite' => 0,
+    'print_layout' => 'standard',
+    'result_title' => '',
+    'method' => '',
+    'print_code' => ''
 ];
+$isComposite = (int) ($t['is_composite'] ?? 0) === 1;
+$runDays = lab_run_days_list($t['run_days'] ?? null);
+
+// A panel's components, and the tests that can be added: active, not a
+// panel themselves, not this test, not already in it.
+$components = [];
+$addable = [];
+if ($test && $isComposite) {
+    $stmt = $conn->prepare(
+        "SELECT c.component_test_id, c.sort_order, t.test_name, t.is_active,
+                (SELECT COUNT(*) FROM lab_test_parameters p WHERE p.lab_test_id = t.lab_test_id AND p.is_active = 1) AS field_count
+         FROM lab_test_components c JOIN lab_tests t ON t.lab_test_id = c.component_test_id
+         WHERE c.panel_test_id = ?
+         ORDER BY c.sort_order, t.test_name"
+    );
+    $stmt->bind_param('i', $testId);
+    $stmt->execute();
+    $components = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $inPanel = array_map(fn($c) => (int) $c['component_test_id'], $components);
+    $res = $conn->query(
+        "SELECT t.lab_test_id, t.test_name, s.name AS section_name
+         FROM lab_tests t LEFT JOIN lab_sections s ON s.section_id = t.section_id
+         WHERE t.is_active = 1 AND t.is_composite = 0
+         ORDER BY s.sort_order IS NULL, s.sort_order, t.sort_order, t.test_name"
+    );
+    while ($r = $res->fetch_assoc()) {
+        if ((int) $r['lab_test_id'] !== $testId && !in_array((int) $r['lab_test_id'], $inPanel, true)) {
+            $addable[$r['section_name'] ?? 'No section'][] = $r;
+        }
+    }
+}
 
 $flash = $_SESSION['lab_admin_flash'] ?? null;
 unset($_SESSION['lab_admin_flash']);
@@ -143,8 +190,51 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                             <td><input aria-label="Specimen" type="text" name="specimen" maxlength="60" value="<?php echo htmlspecialchars((string) $t['specimen']); ?>" style="width:100%" placeholder="e.g. Whole blood (EDTA)"></td>
                         </tr>
                         <tr>
+                            <td>Printed result</td>
+                            <td><select aria-label="Printed result layout" name="print_layout"><?php foreach (LAB_PRINT_LAYOUTS as $k => $label): ?><option value="<?php echo $k; ?>" <?php echo ($t['print_layout'] ?? 'standard') === $k ? 'selected' : ''; ?>><?php echo htmlspecialchars($label); ?></option><?php endforeach; ?></select></td>
+                        </tr>
+                        <tr>
+                            <td>Result title</td>
+                            <td><input aria-label="Result title" type="text" name="result_title" maxlength="120" value="<?php echo htmlspecialchars((string) ($t['result_title'] ?? '')); ?>" style="width:100%" placeholder="e.g. URINALYSIS RESULT">
+                                <span class="lab-muted" style="font-size:12px;">The grey bar on the printed result. Blank = “<?php echo htmlspecialchars(mb_strtoupper($t['test_name'] ?: 'Test name')); ?> RESULT”</span></td>
+                        </tr>
+                        <tr>
+                            <td>Method</td>
+                            <td><input aria-label="Method" type="text" name="method" maxlength="80" value="<?php echo htmlspecialchars((string) ($t['method'] ?? '')); ?>" style="width:100%" placeholder="e.g. HPLC, ECLIA, Qualitative Immunochromatography">
+                                <span class="lab-muted" style="font-size:12px;">Filled in on the result form; the medical technologist can change it for a sample</span></td>
+                        </tr>
+                        <tr>
+                            <td>Print code</td>
+                            <td><input aria-label="Print code" type="text" name="print_code" maxlength="40" value="<?php echo htmlspecialchars((string) ($t['print_code'] ?? '')); ?>" style="width:220px" placeholder="e.g. HBA1C (HPLC)">
+                                <span class="lab-muted" style="font-size:12px;">TEST column of a chemistry result. Blank = the test code</span></td>
+                        </tr>
+                        <tr>
                             <td>Display order</td>
                             <td><input aria-label="Display order" type="number" min="0" max="9999" step="1" name="sort_order" value="<?php echo (int) $t['sort_order']; ?>" style="width:100px"></td>
+                        </tr>
+                        <tr>
+                            <td>Price (₱)</td>
+                            <td><input aria-label="Price in pesos" type="number" min="0" max="999999" step="0.01" name="price" value="<?php echo $t['price'] !== null ? htmlspecialchars(rtrim(rtrim((string) $t['price'], '0'), '.')) : ''; ?>" style="width:120px" placeholder="e.g. 350">
+                                <span class="lab-muted" style="font-size:12px;">From the request form · information only, not a bill</span></td>
+                        </tr>
+                        <tr>
+                            <td>Test days</td>
+                            <td>
+                                <fieldset class="lab-days" aria-label="Test days">
+                                    <?php foreach (LAB_RUN_DAYS as $code => $label): ?>
+                                        <label><input type="checkbox" name="run_days[]" value="<?php echo $code; ?>" <?php echo in_array($code, $runDays, true) ? 'checked' : ''; ?>> <?php echo $label; ?></label>
+                                    <?php endforeach; ?>
+                                </fieldset>
+                                <span class="lab-muted" style="font-size:12px;">None ticked = every day. Doctors see “Every Tue &amp; Fri”; the lab queue shows the next run date.</span>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Requires fasting</td>
+                            <td><label class="lab-toggle"><input type="checkbox" name="requires_fasting" value="1" <?php echo (int) $t['requires_fasting'] ? 'checked' : ''; ?>> The request must say Fasting or Non-fasting</label></td>
+                        </tr>
+                        <tr>
+                            <td>Made of other tests</td>
+                            <td><label class="lab-toggle"><input type="checkbox" name="is_composite" value="1" <?php echo $isComposite ? 'checked' : ''; ?>> A panel (e.g. Chem 5): its result form is its component tests' fields</label></td>
                         </tr>
                     </table>
                     <table>
@@ -180,7 +270,51 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                 <div class="lab-row end" style="margin-top:12px;"><button type="submit" class="lab-btn primary"><?php echo $test ? 'Save settings' : 'Create test'; ?></button></div>
             </form>
 
-            <?php if ($test): ?>
+            <?php if ($test && $isComposite): ?>
+                <form method="POST" action="lab-tests-actions.php" class="lab-card">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="save_components">
+                    <input type="hidden" name="lab_test_id" value="<?php echo $testId; ?>">
+                    <h2>Components</h2>
+                    <?php if (!$components): ?>
+                        <p class="lab-note-tbc">Contents to be confirmed by OMCDH lab. Until components are added, the lab attaches the result file for this test.</p>
+                    <?php else: ?>
+                        <p class="lab-hint">The tests this panel is made of, in order. The result form shows each one's fields under its name; their normal ranges are set on each test.</p>
+                        <table class="lab-compact">
+                            <thead>
+                                <tr>
+                                    <th>Order</th>
+                                    <th>Test</th>
+                                    <th>Fields</th>
+                                    <th>Remove</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($components as $i => $c): ?>
+                                    <tr<?php echo (int) $c['is_active'] ? '' : ' style="opacity:.55"'; ?>>
+                                        <td><input type="hidden" name="components[<?php echo $i; ?>][id]" value="<?php echo (int) $c['component_test_id']; ?>"><input aria-label="Order of <?php echo htmlspecialchars($c['test_name']); ?>" type="number" min="0" max="9999" step="1" name="components[<?php echo $i; ?>][sort]" value="<?php echo (int) $c['sort_order']; ?>" style="width:64px"></td>
+                                        <td><a href="lab-test-edit.php?id=<?php echo (int) $c['component_test_id']; ?>"><?php echo htmlspecialchars($c['test_name']); ?></a><?php echo (int) $c['is_active'] ? '' : ' <span class="lab-st lab-st-off">Inactive</span>'; ?></td>
+                                        <td><?php echo (int) $c['field_count']; ?></td>
+                                        <td style="text-align:center"><input aria-label="Remove <?php echo htmlspecialchars($c['test_name']); ?>" type="checkbox" name="components[<?php echo $i; ?>][remove]" value="1"></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endif; ?>
+                    <div class="lab-row" style="margin-top:12px;gap:8px;align-items:center;">
+                        <label for="addComponent">Add a test</label>
+                        <select id="addComponent" name="add_component">
+                            <option value="">— choose —</option>
+                            <?php foreach ($addable as $secName => $list): ?>
+                                <optgroup label="<?php echo htmlspecialchars($secName); ?>">
+                                    <?php foreach ($list as $a): ?><option value="<?php echo (int) $a['lab_test_id']; ?>"><?php echo htmlspecialchars($a['test_name']); ?></option><?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="submit" class="lab-btn primary" style="margin-left:auto;">Save components</button>
+                    </div>
+                </form>
+            <?php elseif ($test): ?>
                 <form method="POST" action="lab-tests-actions.php" class="lab-card">
                     <?php echo csrf_field(); ?>
                     <input type="hidden" name="action" value="save_parameters">

@@ -14,6 +14,7 @@ require_once '../includes/auth_guard.php';
 require_role('admin');
 require_once '../config/db.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_catalog.php';
 
 $current_page = 'lab-tests';
 $today = date('F j, Y');
@@ -21,7 +22,8 @@ $today = date('F j, Y');
 $tests = $conn->query(
     "SELECT t.*, ls.name AS section_name, ls.sort_order AS section_sort,
             (SELECT COUNT(*) FROM lab_test_parameters p WHERE p.lab_test_id = t.lab_test_id AND p.is_active = 1) AS param_count,
-            (SELECT COUNT(*) FROM lab_orders o WHERE o.lab_test_id = t.lab_test_id) AS order_count
+            (SELECT COUNT(*) FROM lab_orders o WHERE o.lab_test_id = t.lab_test_id) AS order_count,
+            (SELECT COUNT(*) FROM lab_test_components c WHERE c.panel_test_id = t.lab_test_id) AS component_count
      FROM lab_tests t
      LEFT JOIN lab_sections ls ON ls.section_id = t.section_id
      ORDER BY ls.sort_order IS NULL, ls.sort_order, t.sort_order, t.test_name"
@@ -97,7 +99,8 @@ unset($_SESSION['lab_admin_flash']);
                                 <tr>
                                     <td>
                                         <a href="lab-test-edit.php?id=<?php echo (int) $t['lab_test_id']; ?>" style="color:inherit;text-decoration:none;font-weight:600;"><?php echo htmlspecialchars($t['test_name']); ?></a>
-                                        <span class="lab-test-sub"><?php echo (int) $t['param_count']; ?> field<?php echo (int) $t['param_count'] === 1 ? '' : 's'; ?><?php echo (int) $t['is_confidential'] ? ' · 🔒 confidential' : ''; ?><?php echo (int) $t['order_count'] ? ' · ordered ' . (int) $t['order_count'] . '×' : ''; ?></span>
+                                        <span class="lab-test-sub"><?php if ((int) $t['is_composite']): ?><?php echo (int) $t['component_count']; ?> test<?php echo (int) $t['component_count'] === 1 ? '' : 's'; ?> in this panel<?php else: ?><?php echo (int) $t['param_count']; ?> field<?php echo (int) $t['param_count'] === 1 ? '' : 's'; ?><?php endif; ?><?php echo $t['price'] !== null ? ' · ' . lab_peso($t['price']) : ''; ?><?php echo $t['run_days'] ? ' · ' . htmlspecialchars(lab_run_days_label($t['run_days'])) : ''; ?><?php echo (int) $t['requires_fasting'] ? ' · fasting' : ''; ?><?php echo (int) $t['is_confidential'] ? ' · 🔒 confidential' : ''; ?><?php echo (int) $t['order_count'] ? ' · ordered ' . (int) $t['order_count'] . '×' : ''; ?></span>
+                                        <?php if ((int) $t['is_composite'] && !(int) $t['component_count']): ?><span class="lab-note-tbc">Contents to be confirmed by OMCDH lab</span><?php endif; ?>
                                     </td>
                                     <td style="width:34px;"><?php if ($tpl): ?><span class="lab-tpl" title="<?php echo htmlspecialchars($tpl[1]); ?>"><?php echo $tpl[0]; ?></span><?php endif; ?></td>
                                     <td style="width:110px;text-align:right;">

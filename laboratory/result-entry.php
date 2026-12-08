@@ -14,6 +14,12 @@
 // Submit sends it to the pathologist (or, for Imaging & ECG, releases it
 // with the attached signed reading). A critical value alerts the ordering
 // doctor straight away on submit, before verification.
+//
+// 2026-12-08 (OMCDH result sheets): fields come in the printout's groups and
+// order (lab_test_parameters), each unit beside its box; Sample ID shown;
+// "Time analyzed" for the CBC; "Method" for chemistry / screening tests
+// (filled from Admin > Lab Tests, can be changed for this sample); the CBC
+// remark starts as "Please correlate clinically."
 
 require_once '../includes/auth_guard.php';
 require_role('laboratory');
@@ -80,6 +86,15 @@ unset($_SESSION['lab_flash']);
 $specimen = $old['specimen'] ?? ($order['specimen'] ?? $order['default_specimen'] ?? '');
 $collectedAt = $old['collected_at'] ?? ($order['collected_at'] ? date('Y-m-d\TH:i', strtotime($order['collected_at'])) : date('Y-m-d\TH:i'));
 $remarks = $old['remarks'] ?? ($order['result_remarks'] ?? '');
+// 2026-12-08 OMCDH sheets: the CBC's default remark, the method line
+// (chemistry / screening) and the CBC's "Time analyzed".
+$layout = (string) ($order['print_layout'] ?? 'standard');
+if ($remarks === '' && $layout === 'cbc' && !$order['has_results']) {
+    $remarks = 'Please correlate clinically.';
+}
+$method = $old['result_method'] ?? ($order['result_method'] ?? $order['default_method'] ?? '');
+$showMethod = trim((string) $method) !== '' || in_array($layout, ['chemistry', 'screening'], true);
+$analyzedAt = $old['analyzed_at'] ?? ($order['analyzed_at'] ? date('Y-m-d\TH:i', strtotime($order['analyzed_at'])) : date('Y-m-d\TH:i'));
 
 /** Input for one parameter row. */
 function lab_input_html(array $p, string $value, string $templateKey, string $flag): string
@@ -170,6 +185,13 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                         <div><span>Ordered by</span><?php echo htmlspecialchars($order['doctor_name']); ?><?php echo $order['doctor_department'] ? ' · ' . htmlspecialchars($order['doctor_department']) : ''; ?></div>
                         <div><span>Specimen</span><input aria-label="Specimen" type="text" name="specimen" value="<?php echo htmlspecialchars((string) $specimen); ?>" maxlength="60" style="width:100%;"></div>
                         <div><span>Collected</span><input aria-label="Collected" type="datetime-local" name="collected_at" value="<?php echo htmlspecialchars($collectedAt); ?>" max="<?php echo date('Y-m-d\TH:i'); ?>" style="width:100%;"></div>
+                        <div><span>Sample ID</span><?php echo htmlspecialchars((string) ($order['sample_id'] ?? '')) ?: '<span class="lab-muted">—</span>'; ?></div>
+                        <?php if ($layout === 'cbc'): ?>
+                            <div><span>Time analyzed</span><input aria-label="Time analyzed" type="datetime-local" name="analyzed_at" value="<?php echo htmlspecialchars($analyzedAt); ?>" max="<?php echo date('Y-m-d\TH:i'); ?>" style="width:100%;"></div>
+                        <?php endif; ?>
+                        <?php if ($showMethod): ?>
+                            <div><span>Method</span><input aria-label="Method" type="text" name="result_method" value="<?php echo htmlspecialchars((string) $method); ?>" maxlength="80" placeholder="e.g. HPLC" style="width:100%;"></div>
+                        <?php endif; ?>
                         <div style="grid-column: span 2;"><span>Doctor's note</span><?php echo $order['notes'] ? '<i>' . htmlspecialchars($order['notes']) . '</i>' : '<span class="lab-muted">—</span>'; ?></div>
                     </div>
                 </div>
@@ -187,14 +209,13 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                                     <tr>
                                         <th>Test</th>
                                         <th>Result</th>
-                                        <th>Unit</th>
                                         <?php if ($anyRanges): ?><th>Normal range</th>
                                             <th>Flag</th><?php endif; ?>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php $group = null;
-                                    $cols = $anyRanges ? 5 : 3;
+                                    $cols = $anyRanges ? 4 : 2;
                                     foreach ($params as $p):
                                         $pid = (int) $p['parameter_id'];
                                         $row = $flagByParam[$pid] ?? ['value' => '', 'flag' => '', 'ref_text' => ''];
@@ -214,8 +235,7 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                                         <?php else: ?>
                                             <tr data-row-pid="<?php echo $pid; ?>">
                                                 <td><?php echo htmlspecialchars($p['name']); ?><?php echo (int) $p['is_required'] && $p['input_type'] !== 'computed' ? ' *' : ''; ?><?php echo $p['input_type'] === 'computed' ? ' <small class="lab-muted">(computed)</small>' : ''; ?></td>
-                                                <td><?php echo lab_input_html($p, (string) $row['value'], $templateKey, (string) $row['flag']); ?></td>
-                                                <td><?php echo htmlspecialchars((string) $p['unit']); ?></td>
+                                                <td><span class="lab-inline-cell"><?php echo lab_input_html($p, (string) $row['value'], $templateKey, (string) $row['flag']); ?><?php if (!empty($p['unit'])): ?><span class="lab-unit-inline"><?php echo lab_unit_html($p['unit']); ?></span><?php endif; ?></span></td>
                                                 <?php if ($anyRanges): ?>
                                                     <td class="lab-ref"><?php echo htmlspecialchars((string) $row['ref_text']); ?></td>
                                                     <td class="lab-flag-cell"><?php echo lab_flag_badge((string) $row['flag']); ?></td>

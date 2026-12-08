@@ -14,6 +14,7 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/audit_log.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_catalog.php';
 
 $adminId = (int) $_SESSION['user_id'];
 $action = $_POST['action'] ?? '';
@@ -33,6 +34,15 @@ function num_or_null($v)
         return null;
     }
     return lab_is_number($v) ? (float) $v : false;
+}
+
+/** A test's printed result sheet: layout, title bar, method, print code (2026-12-08). */
+function save_print_fields(mysqli $conn, int $id, string $layout, ?string $title, ?string $method, ?string $printCode): void
+{
+    $stmt = $conn->prepare("UPDATE lab_tests SET print_layout = ?, result_title = ?, method = ?, print_code = ? WHERE lab_test_id = ?");
+    $stmt->bind_param('ssssi', $layout, $title, $method, $printCode, $id);
+    $stmt->execute();
+    $stmt->close();
 }
 
 require_csrf('lab-tests.php', 'lab_admin_flash');
@@ -55,10 +65,27 @@ switch ($action) {
             $attach = isset($_POST['requires_attachment']) ? 1 : 0;
             $active = isset($_POST['is_active']) ? 1 : 0;
             $sort = max(0, min(9999, (int) ($_POST['sort_order'] ?? 0))); // 0 - 9999 (2026-10-17)
+            // OMCDH LF-001 (2026-12-08, includes/lab_catalog.php).
+            $priceRaw = trim((string) ($_POST['price'] ?? ''));
+            $price = $priceRaw === '' ? null : $priceRaw;
+            $runDays = lab_run_days_normalize((array) ($_POST['run_days'] ?? []));
+            $fasting = isset($_POST['requires_fasting']) ? 1 : 0;
+            $composite = isset($_POST['is_composite']) ? 1 : 0;
+            // Printed result sheet (2026-12-08, OMCDH result sheets).
+            $printLayout = (string) ($_POST['print_layout'] ?? 'standard');
+            $resultTitle = mb_substr(trim((string) ($_POST['result_title'] ?? '')), 0, 120) ?: null;
+            $method = mb_substr(trim((string) ($_POST['method'] ?? '')), 0, 80) ?: null;
+            $printCode = mb_substr(trim((string) ($_POST['print_code'] ?? '')), 0, 40) ?: null;
 
             $errors = [];
+            if (!isset(LAB_PRINT_LAYOUTS[$printLayout])) {
+                $errors[] = 'Please choose a printed result layout.';
+            }
             if ($name === '') {
                 $errors[] = 'Please give the test a name.';
+            }
+            if ($price !== null && (!preg_match('/^\d{1,6}(\.\d{1,2})?$/', $price))) {
+                $errors[] = 'The price must be an amount in pesos, e.g. 350 or 1250.50.';
             }
             if (!isset(LAB_TEMPLATES[$template])) {
                 $errors[] = 'Please choose a form template.';
@@ -81,22 +108,116 @@ switch ($action) {
             $category = $sectionId !== null ? $sections[$sectionId]['name'] : 'General';
 
             if ($id) {
+                $old = $conn->query("SELECT price, run_days, requires_fasting, is_composite, print_layout, result_title, method, print_code FROM lab_tests WHERE lab_test_id = " . $id)->fetch_assoc();
                 $stmt = $conn->prepare("UPDATE lab_tests SET test_name = ?, code = ?, category = ?, section_id = ?, result_template = ?, specimen = ?, performed_where = ?, referred_to = ?,
-                                            is_confidential = ?, needs_verification = ?, requires_attachment = ?, is_active = ?, sort_order = ? WHERE lab_test_id = ?");
-                $stmt->bind_param('sssissssiiiiii', $name, $code, $category, $sectionId, $template, $specimen, $where, $referredTo, $conf, $verify, $attach, $active, $sort, $id);
+                                            is_confidential = ?, needs_verification = ?, requires_attachment = ?, is_active = ?, sort_order = ?,
+                                            price = ?, run_days = ?, requires_fasting = ?, is_composite = ? WHERE lab_test_id = ?");
+                $stmt->bind_param('sssissssiiiiissiii', $name, $code, $category, $sectionId, $template, $specimen, $where, $referredTo, $conf, $verify, $attach, $active, $sort, $price, $runDays, $fasting, $composite, $id);
                 $stmt->execute();
                 $stmt->close();
-                write_audit_log($conn, $adminId, 'admin', 'lab_test_updated', 'laboratory', "Updated lab test {$name}.");
+                save_print_fields($conn, $id, $printLayout, $resultTitle, $method, $printCode);
+                // Price / days / fasting changes are spelled out in the audit log.
+                $changes = [];
+                foreach (['print_layout' => ['printed layout', $printLayout], 'result_title' => ['result title', $resultTitle], 'method' => ['method', $method], 'print_code' => ['print code', $printCode]] as $col => [$label, $new]) {
+                    if ($old && (string) $old[$col] !== (string) $new) {
+                        $changes[] = $label . ' ' . ((string) $old[$col] !== '' ? $old[$col] : 'none') . ' → ' . ((string) $new !== '' ? $new : 'none');
+                    }
+                }
+                if ($old && (string) $old['price'] !== (string) ($price === null ? '' : number_format((float) $price, 2, '.', ''))) {
+                    $changes[] = 'price ' . (lab_peso($old['price']) ?: 'none') . ' → ' . (lab_peso($price) ?: 'none');
+                }
+                if ($old && (string) $old['run_days'] !== (string) $runDays) {
+                    $changes[] = 'test days ' . (lab_run_days_label($old['run_days']) ?: 'every day') . ' → ' . (lab_run_days_label($runDays) ?: 'every day');
+                }
+                if ($old && (int) $old['requires_fasting'] !== $fasting) {
+                    $changes[] = $fasting ? 'now requires fasting' : 'no longer requires fasting';
+                }
+                if ($old && (int) $old['is_composite'] !== $composite) {
+                    $changes[] = $composite ? 'now made of other tests' : 'no longer made of other tests';
+                }
+                write_audit_log($conn, $adminId, 'admin', 'lab_test_updated', 'laboratory', "Updated lab test {$name}." . ($changes ? ' ' . ucfirst(implode('; ', $changes)) . '.' : ''));
                 done('success', "{$name} saved.", $back);
             }
-            $stmt = $conn->prepare("INSERT INTO lab_tests (test_name, code, category, section_id, result_template, specimen, performed_where, referred_to, is_confidential, needs_verification, requires_attachment, is_active, sort_order)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param('sssissssiiiii', $name, $code, $category, $sectionId, $template, $specimen, $where, $referredTo, $conf, $verify, $attach, $active, $sort);
+            $stmt = $conn->prepare("INSERT INTO lab_tests (test_name, code, category, section_id, result_template, specimen, performed_where, referred_to, is_confidential, needs_verification, requires_attachment, is_active, sort_order, price, run_days, requires_fasting, is_composite)
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param('sssissssiiiiissii', $name, $code, $category, $sectionId, $template, $specimen, $where, $referredTo, $conf, $verify, $attach, $active, $sort, $price, $runDays, $fasting, $composite);
             $stmt->execute();
             $newId = (int) $conn->insert_id;
             $stmt->close();
+            save_print_fields($conn, $newId, $printLayout, $resultTitle, $method, $printCode);
             write_audit_log($conn, $adminId, 'admin', 'lab_test_created', 'laboratory', "Added lab test {$name}.");
-            done('success', "{$name} added. Now add its form fields below.", 'lab-test-edit.php?id=' . $newId);
+            done('success', $composite ? "{$name} added. Now add its component tests below." : "{$name} added. Now add its form fields below.", 'lab-test-edit.php?id=' . $newId);
+        }
+
+    case 'save_components': {
+            // A panel's component tests (2026-12-08): reorder, remove, add one.
+            // Only active, non-panel tests; never the panel itself.
+            $testId = (int) ($_POST['lab_test_id'] ?? 0);
+            $back = 'lab-test-edit.php?id=' . $testId;
+            $panel = $conn->query("SELECT test_name, is_composite FROM lab_tests WHERE lab_test_id = " . $testId)->fetch_assoc();
+            if (!$panel) {
+                done('error', 'That lab test was not found.', 'lab-tests.php');
+            }
+            if ((int) $panel['is_composite'] !== 1) {
+                done('error', 'Tick "Made of other tests" and save the settings first.', $back);
+            }
+            $current = [];
+            $res = $conn->query("SELECT component_test_id FROM lab_test_components WHERE panel_test_id = " . $testId);
+            while ($r = $res->fetch_assoc()) {
+                $current[(int) $r['component_test_id']] = true;
+            }
+            $addId = (int) ($_POST['add_component'] ?? 0);
+            if ($addId) {
+                $stmt = $conn->prepare("SELECT test_name FROM lab_tests WHERE lab_test_id = ? AND is_active = 1 AND is_composite = 0");
+                $stmt->bind_param('i', $addId);
+                $stmt->execute();
+                $addRow = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$addRow || $addId === $testId) {
+                    done('error', 'Please choose an active test that is not a panel itself.', $back);
+                }
+            }
+
+            $conn->begin_transaction();
+            $removed = [];
+            $maxSort = 0;
+            $upd = $conn->prepare("UPDATE lab_test_components SET sort_order = ? WHERE panel_test_id = ? AND component_test_id = ?");
+            $del = $conn->prepare("DELETE FROM lab_test_components WHERE panel_test_id = ? AND component_test_id = ?");
+            foreach ((array) ($_POST['components'] ?? []) as $c) {
+                $cid = (int) ($c['id'] ?? 0);
+                if (!isset($current[$cid])) {
+                    continue;
+                }
+                if (!empty($c['remove'])) {
+                    $del->bind_param('ii', $testId, $cid);
+                    $del->execute();
+                    $removed[] = $cid;
+                    continue;
+                }
+                $s = max(0, min(9999, (int) ($c['sort'] ?? 0)));
+                $maxSort = max($maxSort, $s);
+                $upd->bind_param('iii', $s, $testId, $cid);
+                $upd->execute();
+            }
+            $upd->close();
+            $del->close();
+            if ($addId && !isset($current[$addId])) {
+                $s = $maxSort + 10;
+                $ins = $conn->prepare("INSERT INTO lab_test_components (panel_test_id, component_test_id, sort_order) VALUES (?, ?, ?)");
+                $ins->bind_param('iii', $testId, $addId, $s);
+                $ins->execute();
+                $ins->close();
+            }
+            $conn->commit();
+            $parts = [];
+            if ($addId && !isset($current[$addId])) {
+                $parts[] = 'added ' . $addRow['test_name'];
+            }
+            if ($removed) {
+                $parts[] = 'removed ' . count($removed);
+            }
+            write_audit_log($conn, $adminId, 'admin', 'lab_test_components_updated', 'laboratory', "Updated the components of {$panel['test_name']}" . ($parts ? ': ' . implode(', ', $parts) : '') . '.');
+            done('success', "Components of {$panel['test_name']} saved.", $back);
         }
 
     case 'save_parameters': {

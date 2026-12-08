@@ -2752,3 +2752,74 @@ button.status-chip {
 .prc-missing-notice svg {
     flex-shrink: 0;
 }
+
+/* Lab order forms - Fasting / Non-fasting and the information-only total
+   (OMCDH LF-001, 2026-12-08; includes/lab_catalog.php lab_picker_extras_html(),
+   assets/js/lab-picker.js). */
+.lab-fasting {
+    border: 1px solid #f3d9a4;
+    background: #fffaf0;
+    border-radius: 12px;
+    padding: 10px 14px 12px;
+    margin: 12px 0 0;
+}
+.lab-fasting legend {
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0 4px;
+}
+.lab-fasting .lab-req {
+    color: #b91c1c;
+}
+.lab-fast-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    font-size: 14px;
+}
+.lab-fast-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+.lab-fast-note {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: #8a5a00;
+}
+.lab-total {
+    margin: 10px 0 0;
+    font-size: 14px;
+    color: var(--text-muted, #626d7a);
+}
+
+/* Lab order forms - LF-001 request fields (2026-12-08). */
+.lab-req-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+    margin: 12px 0 0;
+}
+.lab-req-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted, #4b5563);
+}
+.lab-req-field input {
+    font: inherit;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--text-dark, #1c2733);
+    border: 1px solid #cfd6dc;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+@media (max-width: 720px) {
+    .lab-req-fields {
+        grid-template-columns: 1fr;
+    }
+}

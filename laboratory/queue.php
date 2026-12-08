@@ -29,6 +29,8 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/lab_sections.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_catalog.php';
+require_once '../includes/lab_request_slip.php';
 
 $current_page = 'queue';
 $staff_id = (int) $_SESSION['user_id'];
@@ -49,10 +51,10 @@ if ($filterSection && !isset($sections[$filterSection])) {
 $sql =
     "SELECT lo.lab_order_id, lo.lab_request_id, lo.consultation_id, lo.confinement_id,
             lo.test_name, lo.notes, lo.status, lo.created_at, lo.accepted_at, lo.return_reason,
-            lo.referred_to, lo.section_id, ls.name AS section_name,
-            t.result_template, t.performed_where, t.is_confidential,
+            lo.referred_to, lo.section_id, ls.name AS section_name, lo.collected_at,
+            t.result_template, t.performed_where, t.is_confidential, t.run_days, t.requires_fasting,
             EXISTS(SELECT 1 FROM lab_results r WHERE r.lab_order_id = lo.lab_order_id) AS has_results,
-            lr.request_no, lr.created_at AS request_created_at, lr.priority,
+            lr.request_no, lr.created_at AS request_created_at, lr.priority, lr.fasting, lr.sample_id,
             c.created_at AS consultation_date,
             acc.first_name AS accepted_by_first, acc.last_name AS accepted_by_last,
             en.first_name AS entered_first, en.last_name AS entered_last,
@@ -107,6 +109,8 @@ foreach ($rows as $row) {
             'lab_request_id' => $row['lab_request_id'] !== null ? (int) $row['lab_request_id'] : null,
             'request_no' => $row['request_no'],
             'urgent' => ($row['priority'] ?? 'routine') === 'urgent',
+            'fasting' => $row['fasting'] ?? null, // OMCDH LF-001
+            'sample_id' => $row['sample_id'] ?? null,
             'sort_at' => $groupDate,
             'type' => $row['confinement_id'] !== null ? 'Inpatient stay' : 'Outpatient visit',
             'patient_name' => trim($row['patient_first'] . ' ' . $row['patient_last']),
@@ -125,6 +129,8 @@ foreach ($rows as $row) {
         'template_letter' => LAB_TEMPLATES[$row['result_template'] ?? '']['0'] ?? null,
         'accepted_by_name' => $row['accepted_by_first'] ? trim($row['accepted_by_first'] . ' ' . $row['accepted_by_last']) : null,
         'entered_name' => $row['entered_first'] ? trim($row['entered_first'] . ' ' . $row['entered_last']) : null,
+        'schedule' => lab_queue_schedule($row['run_days'] ?? null),
+        'fasting_warning' => lab_queue_fasting_warning($row),
     ];
 }
 
@@ -153,6 +159,9 @@ if ($techSectionId !== null && !empty($requestIds)) {
 }
 
 // STAT (urgent) requests first; otherwise first come, first served.
+// LF-001 request tracking (received / collected / encoded) per request.
+$queueTracking = lab_request_tracking($conn, array_column($labOrderGroups, 'lab_request_id'));
+
 usort($labOrderGroups, fn($a, $b) => [empty($a['urgent']), strtotime($a['sort_at'])] <=> [empty($b['urgent']), strtotime($b['sort_at'])]);
 $labOrderGroups = array_values($labOrderGroups);
 
@@ -222,12 +231,26 @@ unset($_SESSION['lab_flash']);
                                 <?php if (!empty($group['urgent'])): ?>
                                     <span class="lab-pill lab-pill-stat" title="Urgent - do these first">STAT</span>
                                 <?php endif; ?>
+                                <?php if (lab_fasting_label($group['fasting'])): ?>
+                                    <span class="lab-pill" title="<?php echo htmlspecialchars(LAB_FASTING_NOTE); ?>"><?php echo lab_fasting_label($group['fasting']); ?></span>
+                                <?php endif; ?>
                                 <strong><?php echo htmlspecialchars($group['patient_name']); ?></strong>
                                 <span class="lab-muted" style="font-size:13px;"> &middot; <?php echo htmlspecialchars($group['patient_meta']); ?><?php if ($group['minor']): ?> <span class="lab-pill lab-pill-minor">Minor</span><?php endif; ?>
                                 &middot; <?php echo htmlspecialchars($group['doctor_name']); ?> &middot; <?php echo htmlspecialchars($group['type']); ?></span>
                             </div>
-                            <span class="lab-muted" style="font-size:12.5px;"><?php echo date('M j, Y g:i A', strtotime($group['date'])); ?></span>
+                            <span class="lab-muted" style="font-size:12.5px;"><?php echo date('M j, Y g:i A', strtotime($group['date'])); ?>
+                                <?php if ($group['lab_request_id'] !== null): ?> &middot; <a href="print-lab-request.php?lab_request_id=<?php echo (int) $group['lab_request_id']; ?>" target="_blank" rel="noopener">Print request slip</a><?php endif; ?></span>
                         </div>
+                        <?php // LF-001: Sample ID + request tracking (includes/lab_request_slip.php).
+                        $trk = $group['lab_request_id'] !== null ? ($queueTracking[$group['lab_request_id']] ?? null) : null;
+                        if ($trk && ($group['sample_id'] || $trk['received_at'])): ?>
+                            <p class="lab-tracking">
+                                <?php if ($group['sample_id']): ?><span>Sample ID <b><?php echo htmlspecialchars($group['sample_id']); ?></b></span><?php endif; ?>
+                                <?php if ($trk['received_at']): ?><span>Received <?php echo htmlspecialchars(lab_slip_datetime($trk['received_at'])); ?><?php echo $trk['received_by'] ? ' by ' . htmlspecialchars($trk['received_by']) : ''; ?></span><?php endif; ?>
+                                <?php if ($trk['collected_at']): ?><span>Collected <?php echo htmlspecialchars(lab_slip_datetime($trk['collected_at'])); ?><?php echo $trk['collected_by'] ? ' by ' . htmlspecialchars($trk['collected_by']) : ''; ?></span><?php endif; ?>
+                                <?php if ($trk['encoded_at']): ?><span>Encoded <?php echo htmlspecialchars(lab_slip_datetime($trk['encoded_at'])); ?><?php echo $trk['encoded_by'] ? ' by ' . htmlspecialchars($trk['encoded_by']) : ''; ?></span><?php endif; ?>
+                            </p>
+                        <?php endif; ?>
                         <div class="lab-table-scroll">
                             <table>
                                 <thead>
@@ -245,6 +268,8 @@ unset($_SESSION['lab_flash']);
                                             <td>
                                                 <?php echo htmlspecialchars($line['test_name']); ?>
                                                 <?php if ($line['template_letter']): ?><span class="lab-tpl" style="width:18px;height:18px;font-size:10.5px;margin-left:4px;" title="Form template"><?php echo $line['template_letter']; ?></span><?php endif; ?>
+                                                <?php if ($line['schedule']): ?><span class="lab-sched"><?php echo htmlspecialchars($line['schedule']); ?></span><?php endif; ?>
+                                                <?php if ($line['fasting_warning']): ?><span class="lab-fast-warn" role="note">⚠ <?php echo htmlspecialchars($line['fasting_warning']); ?></span><?php endif; ?>
                                                 <?php if ((int) $line['is_confidential'] === 1): ?><span class="lab-test-sub">🔒 Confidential</span><?php endif; ?>
                                                 <?php if (($line['performed_where'] ?? '') === 'referred' && $line['status'] === 'pending'): ?><span class="lab-test-sub">Usually referred out</span><?php endif; ?>
                                             </td>

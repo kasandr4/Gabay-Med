@@ -134,6 +134,14 @@
 .lab-tplkey b { display: block; font-size: 13px; }
 @media (max-width: 900px) { .lab-tplkey { grid-template-columns: 1fr 1fr; } }
 .lab-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+/* OMCDH LF-001 (2026-12-08): test days, panel "to be confirmed" note, queue schedule / fasting notes */
+.lab-days { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.lab-days label { display: inline-flex; align-items: center; gap: 5px; }
+.lab-note-tbc { display: inline-block; margin: 4px 0 0; padding: 4px 10px; border-radius: 8px; background: #fff7e6; border: 1px solid #f3d9a4; color: #8a5a00; font-size: 12.5px; }
+.lab-sched { display: block; font-size: 12px; color: var(--lab-muted, #626d7a); margin-top: 2px; }
+.lab-tracking { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; font-size: 12.5px; color: var(--lab-muted, #626d7a); }
+.lab-tracking b { color: var(--lab-text, #1c2733); font-family: "Courier New", monospace; font-size: 13px; }
+.lab-fast-warn { display: block; font-size: 12.5px; color: #9a3412; font-weight: 600; margin-top: 3px; }
 
 /* printed result - same letterhead as the admin reports (admin/report-print.php,
    "seal-colour band"): seal, Republic / Province line, hospital name in seal
@@ -219,3 +227,85 @@
   .lab-wrap .lab-res-table td { padding: 8px 4px; }
   .lab-wrap .lab-res-table td.lab-grp { font-size: 11px; }
 }
+
+/* OMCDH result sheet (2026-12-08, includes/lab_result_print.php): the
+   hospital's own layout - logo + laboratory header, patient block with the
+   Sample ID at the right, grey title bar, body by test (CBC two columns,
+   urinalysis three blocks, fecalysis with findings, chemistry table,
+   screening Result / Method), Time / Date / Remarks and the two
+   signatures. Black on white so it photocopies cleanly. */
+.lo-sheet { padding: 26px 34px 0; color: #111; font-family: Arial, "Segoe UI", sans-serif; }
+.lo-sheet small { display: block; font-size: 10px; color: #333; font-weight: 600; }
+.lo-head { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; border-bottom: 1px solid #555; }
+.lo-logo { width: 62px; height: 62px; object-fit: contain; border-radius: 50%; flex: none; }
+.lo-head div { display: flex; flex-direction: column; font-size: 11.5px; line-height: 1.3; }
+.lo-hosp { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 15.5px; font-weight: 700; letter-spacing: .02em; }
+.lo-patient { display: grid; grid-template-columns: 1.5fr 1fr .8fr 1fr 1.6fr; gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid #555; font-size: 12px; }
+.lo-pname { grid-column: 1 / 5; }
+.lo-pname b { font-size: 14px; }
+.lo-sid, .lo-doc { text-align: right; }
+.lo-sid b { font-size: 14px; }
+.lo-sid { grid-column: 5; }
+.lo-guardian { margin: 4px 0 0; font-size: 11px; }
+.lo-title { margin: 8px 0 10px; padding: 5px 10px; background: #d9d9d9; border-top: 1px solid #888; border-bottom: 1px solid #888; text-align: center; font-weight: 700; font-size: 13px; letter-spacing: .03em; }
+.lo-body { min-height: 260px; font-size: 12.5px; }
+.lo-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-items: start; }
+.lo-cols.tight { gap: 0 10px; }
+.lo-grp { margin: 6px 0 2px; font-weight: 700; font-size: 11.5px; border-bottom: 1px solid #999; }
+.lo-grp.plain { border: 0; font-weight: 600; margin-top: 12px; }
+.lab-print .lo-pairs { width: auto; border-collapse: collapse; }
+.lab-print .lo-pairs th { text-align: right; font-weight: 400; padding: 2px 6px 2px 0; white-space: nowrap; }
+.lab-print .lo-pairs td { padding: 2px 6px; }
+.lab-print .lo-pairs td.v { font-weight: 700; text-transform: uppercase; min-width: 80px; }
+.lab-print .lo-pairs td.u { font-weight: 700; padding-left: 18px; }
+.lo-findings { margin: 4px 0 0 12px; font-weight: 700; line-height: 1.6; }
+.lab-print .lo-cbc th { text-align: left; font-size: 11px; text-transform: uppercase; border-top: 1.5px solid #111; border-bottom: 1.5px solid #111; padding: 4px 6px; }
+.lab-print .lo-cbc td { padding: 3px 6px; font-size: 12px; }
+.lab-print .lo-cbc td.n { font-weight: 700; }
+.lab-print .lo-cbc td.r { white-space: nowrap; }
+.lab-print .lo-cbc td.rr { white-space: nowrap; }
+.lo-cbc-cols > div + div { border-left: 1px solid #111; padding-left: 10px; }
+.lo-cbc-cols { gap: 0 10px; border-bottom: 1.5px solid #111; padding-bottom: 6px; }
+.lo-hl { color: #c00; font-weight: 700; margin-left: 3px; }
+.lo-unit { color: #444; font-size: 11px; }
+.lab-print .lo-chem th { text-align: left; font-size: 11.5px; text-transform: uppercase; padding: 4px 6px; border-bottom: 1px solid #999; }
+.lab-print .lo-chem td { padding: 4px 6px; }
+.lab-print .lo-chem td.c { font-weight: 700; white-space: nowrap; }
+.lab-print .lo-chem td.rem { font-weight: 700; }
+.lab-print .lo-screen { width: auto; margin: 14px 0 0 40px; }
+.lab-print .lo-screen th { text-align: right; font-weight: 600; padding: 4px 12px 4px 0; }
+.lab-print .lo-screen td { padding: 4px 0; }
+.lab-print .lo-screen td.big { font-weight: 700; font-size: 15px; }
+.lo-method { font-size: 12px; margin: 8px 0 0; }
+.lo-foot { display: grid; grid-template-columns: 1fr 1.6fr; gap: 6px 20px; margin-top: 14px; padding-top: 8px; border-top: 1px solid #555; font-size: 12px; }
+.lo-foot small { display: inline-block; min-width: 46px; margin-right: 6px; font-size: 11px; }
+.lo-when div { margin-bottom: 3px; }
+.lo-cbc-times { grid-column: 1 / -1; display: flex; gap: 30px; }
+.lo-cbc-times small { min-width: 0; }
+.lo-sig { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 46px; font-size: 12px; }
+.lo-sig div { display: flex; flex-direction: column; }
+.lo-sig div + div { text-align: right; }
+.lo-sig b { border-bottom: 1px solid #111; padding-bottom: 2px; margin-bottom: 2px; min-height: 18px; }
+.lo-note { font-size: 9.5px; color: #555; text-align: center; margin: 18px 0 0; }
+.lo-sheet .lp-foot { margin: 14px 0 0; }
+@media print {
+  .lo-sheet { padding: 0; }
+  .lo-title, .lo-hl { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media screen and (max-width: 700px) {
+  .lo-sheet { padding: 16px 14px 0; }
+  .lo-patient { grid-template-columns: 1fr 1fr; }
+  .lo-pname { grid-column: 1 / -1; }
+  .lo-sid { grid-column: auto; text-align: left; }
+  .lo-doc { grid-column: 1 / -1; text-align: left; }
+  .lo-cols { grid-template-columns: 1fr; }
+  .lo-cbc-cols > div + div { border-left: 0; padding-left: 0; margin-top: 8px; }
+  .lab-print .lo-chem th, .lab-print .lo-chem td { padding: 4px 3px; font-size: 11px; }
+  .lo-foot { grid-template-columns: 1fr; }
+  .lo-sig { grid-template-columns: 1fr; gap: 26px; }
+  .lo-sig div + div { text-align: left; }
+}
+
+/* Result entry (2026-12-08): unit beside each box, method / time analyzed row. */
+.lab-wrap .lab-unit-inline { margin-left: 6px; color: #3d4650; font-size: 12.5px; white-space: nowrap; }
+.lab-wrap .lab-inline-cell { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }

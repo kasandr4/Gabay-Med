@@ -21,6 +21,7 @@ require_once '../includes/not_found.php'; // friendly not-found page (2026-10-16
 require_once '../includes/csrf.php';
 require_once '../includes/family.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_request_slip.php';
 
 $active_page = 'dashboard';
 $current_page = 'dashboard';
@@ -97,6 +98,17 @@ $decisionLabels = ['agree' => 'Agree', 'changes' => 'Agree, with changes', 'na' 
                     <h1>Lab results — <?php echo htmlspecialchars($req['request_no'] ?? 'Request'); ?></h1>
                     <p class="lab-sub"><?php echo htmlspecialchars(trim($req['first_name'] . ' ' . $req['last_name'])); ?> (<?php echo htmlspecialchars(lab_age_sex_label($req['birthdate'], $req['sex'])); ?>)<?php echo $guardian ? ' · Parent / guardian: ' . htmlspecialchars($guardian) : ''; ?>
                         · Ordered <?php echo date('M j, Y g:i A', strtotime($req['created_at'])); ?> by Dr. <?php echo htmlspecialchars(trim($req['d_first'] . ' ' . $req['d_last'])); ?></p>
+                    <?php // LF-001 (2026-12-08): station, diagnosis, Sample ID and request tracking.
+                    $trk = lab_request_tracking($conn, [$requestId])[$requestId] ?? null; ?>
+                    <p class="lab-tracking">
+                        <span><?php echo lab_request_station($req); ?></span>
+                        <?php if (!empty($req['clinical_info'])): ?><span>Diagnosis / complaints: <?php echo htmlspecialchars($req['clinical_info']); ?></span><?php endif; ?>
+                        <?php if (!empty($req['sample_id'])): ?><span>Sample ID <b><?php echo htmlspecialchars($req['sample_id']); ?></b></span><?php endif; ?>
+                        <?php if ($trk && $trk['received_at']): ?><span>Received <?php echo htmlspecialchars(lab_slip_datetime($trk['received_at'])); ?></span><?php endif; ?>
+                        <?php if ($trk && $trk['collected_at']): ?><span>Collected <?php echo htmlspecialchars(lab_slip_datetime($trk['collected_at'])); ?><?php echo $trk['collected_by'] ? ' by ' . htmlspecialchars($trk['collected_by']) : ''; ?></span><?php endif; ?>
+                        <?php if ($trk && $trk['encoded_at']): ?><span>Encoded <?php echo htmlspecialchars(lab_slip_datetime($trk['encoded_at'])); ?><?php echo $trk['encoded_by'] ? ' by ' . htmlspecialchars($trk['encoded_by']) : ''; ?></span><?php endif; ?>
+                        <span><a href="print-lab-order.php?lab_request_id=<?php echo $requestId; ?>" target="_blank" rel="noopener">Print request slip</a></span>
+                    </p>
                 </div>
             </div>
 

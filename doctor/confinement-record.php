@@ -10,6 +10,8 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/status_labels.php';
 require_once '../includes/lab_requests.php';
+require_once '../includes/lab_catalog.php';
+require_once '../includes/lab_request_slip.php';
 require_once '../includes/surgery.php';
 require_once '../includes/surgery_tracker.php';
 
@@ -77,13 +79,12 @@ $orderTypeLabels = ["diet" => "Diet", "activity" => "Activity Level", "iv_fluids
 
 // Lab test names from the lab_tests catalog - same source and shape as
 // consultation.php's $labTestOptions (see 028_lab_test_catalog.sql).
-$labTestOptions = [];
-$labTestResult = $conn->query("SELECT test_name FROM lab_tests WHERE is_active = 1 ORDER BY category ASC, test_name ASC");
-if ($labTestResult) {
-    while ($labTestRow = $labTestResult->fetch_assoc()) {
-        $labTestOptions[] = $labTestRow['test_name'];
-    }
-}
+// OMCDH LF-001 (2026-12-08): in the lab's own order (section, then the
+// request form's order), with each test's price, test days and fasting
+// flag for the dropdown labels, the Fasting / Non-fasting choice and the
+// information-only total (includes/lab_catalog.php, assets/js/lab-picker.js).
+$labPicker = lab_picker_catalog($conn);
+$labTestOptions = $labPicker['names'];
 
 // Per-test Section dropdown on the Order Lab Test form (lab rework
 // Phase 4) - same data as consultation.php's $labSectionData.
@@ -319,7 +320,7 @@ $surgeonCount = count(get_surgeons($conn));
                     <?php if (!empty($flash['has_lab_order']) && !empty($flash['confinement_id'])): ?>
                         <a href="print-lab-order.php?confinement_id=<?php echo (int) $flash['confinement_id']; ?>&ids=<?php echo urlencode($flash['lab_order_ids'] ?? ''); ?>"
                             target="_blank" class="btn btn-secondary" style="white-space: nowrap;">
-                            Print Lab Order
+                            Print request slip
                         </a>
                     <?php endif; ?>
                 </section>
@@ -487,6 +488,8 @@ $surgeonCount = count(get_surgeons($conn));
                         <div id="labTestsList" class="medicines-list">
                             <!-- Lab test rows added here by JS -->
                         </div>
+                        <?php // LF-001 request fields; Admitting diagnosis from the consultation that admitted the patient. ?>
+                        <?php echo lab_picker_extras_html(lab_confinement_clinical_info($conn, (int) $confinementId)); ?>
                         <div class="add-medicine-btn-wrapper">
                             <button type="button" id="addLabTestBtn" class="btn btn-secondary">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -886,6 +889,8 @@ $surgeonCount = count(get_surgeons($conn));
         // Static reference list (see $labTestOptions in confinement-record.php) -
         // same pattern as consultation.php.
         var labTestOptions = <?php echo json_encode($labTestOptions); ?>;
+        // Price / test days / fasting per test name (OMCDH LF-001).
+        window.labTestInfo = <?php echo json_encode($labPicker['info'], JSON_FORCE_OBJECT); ?>;
         // Section dropdown data - see $labSectionData above.
         var labSections = <?php echo json_encode($labSectionData['sections']); ?>;
         var labTestSuggestedSection = <?php echo json_encode($labSectionData['suggested'], JSON_FORCE_OBJECT); ?>;
@@ -896,7 +901,8 @@ $surgeonCount = count(get_surgeons($conn));
     </script>
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script src="../assets/js/dosage-builder.js"></script>
-    <script src="../assets/js/confinement-record.js"></script>
+    <script src="../assets/js/lab-picker.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/lab-picker.js'); ?>"></script>
+    <script src="../assets/js/confinement-record.js?v=<?php echo @filemtime(__DIR__ . '/../assets/js/confinement-record.js'); ?>"></script>
     <?php include 'includes/surgery-cancel-modal.php'; ?>
     <script>
         var surgeryCsrfToken = <?php echo json_encode(csrf_token()); ?>;

@@ -47,6 +47,16 @@ const LAB_INPUT_TYPES = [
     'computed' => 'Computed',
 ];
 
+/** Printed result sheets (lab_tests.print_layout, 2026-12-08 OMCDH result sheets). */
+const LAB_PRINT_LAYOUTS = [
+    'standard'   => 'Standard results table',
+    'cbc'        => 'CBC — two columns (main values | Others)',
+    'urinalysis' => 'Urinalysis — Macroscopic, Chemical | Microscopic',
+    'fecalysis'  => 'Fecalysis — with the Result (findings) text',
+    'chemistry'  => 'Chemistry — Test · Full name · Result · Unit · Remarks · Ref. range',
+    'screening'  => 'Screening — Result and Method',
+];
+
 const LAB_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
 const LAB_ATTACHMENT_TYPES = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
 
@@ -88,8 +98,18 @@ function lab_user_can_handle(mysqli $conn, int $userId, ?int $sectionId): bool
 // Test definitions and normal ranges
 // ---------------------------------------------------------------------------
 
-/** One catalog test with its active parameters (ordered). */
-function lab_test_definition(mysqli $conn, int $labTestId): ?array
+/**
+ * One catalog test with its active parameters (ordered).
+ *
+ * A composite panel (Chem 5 / 8 / 10, lab_tests.is_composite, 2026-12-08)
+ * has no fields of its own: its form is its component tests' fields, in
+ * the admin's component order, each group headed by the component's name.
+ * The saved rows keep each field's own parameter_id, so ranges and flags
+ * work as for the single tests. No components yet = no fields, and the
+ * lab attaches the result file (result-entry.php). $ownOnly = true gives
+ * the test's own fields (Admin > Lab Tests edits those).
+ */
+function lab_test_definition(mysqli $conn, int $labTestId, bool $ownOnly = false): ?array
 {
     $stmt = $conn->prepare("SELECT * FROM lab_tests WHERE lab_test_id = ?");
     $stmt->bind_param('i', $labTestId);
@@ -98,6 +118,27 @@ function lab_test_definition(mysqli $conn, int $labTestId): ?array
     $stmt->close();
     if (!$test) {
         return null;
+    }
+    if (!$ownOnly && (int) ($test['is_composite'] ?? 0) === 1) {
+        $stmt = $conn->prepare(
+            "SELECT p.*, ct.test_name AS component_name, c.sort_order AS component_sort
+             FROM lab_test_components c
+             JOIN lab_tests ct ON ct.lab_test_id = c.component_test_id
+             JOIN lab_test_parameters p ON p.lab_test_id = ct.lab_test_id AND p.is_active = 1
+             WHERE c.panel_test_id = ?
+             ORDER BY c.sort_order, ct.test_name, p.sort_order, p.parameter_id"
+        );
+        $stmt->bind_param('i', $labTestId);
+        $stmt->execute();
+        $params = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        foreach ($params as $i => $p) {
+            $p['group_label'] = $p['component_name'];
+            $p['sort_order'] = $i + 1;
+            $params[$i] = $p;
+        }
+        $test['parameters'] = $params;
+        return $test;
     }
     $stmt = $conn->prepare("SELECT * FROM lab_test_parameters WHERE lab_test_id = ? AND is_active = 1 ORDER BY sort_order, parameter_id");
     $stmt->bind_param('i', $labTestId);
@@ -428,8 +469,10 @@ function lab_load_order(mysqli $conn, int $labOrderId): ?array
 {
     $stmt = $conn->prepare(
         "SELECT lo.*, lr.request_no, lr.priority, lr.created_at AS request_created_at,
-                lr.results_reviewed_at, lr.interpretation,
+                lr.results_reviewed_at, lr.interpretation, lr.sample_id,
+                cf.room_location AS confinement_room,
                 t.code AS test_code, t.result_template, t.specimen AS default_specimen, t.performed_where,
+                t.print_layout, t.result_title, t.method AS default_method, t.print_code,
                 t.referred_to AS default_referred_to, t.is_confidential, t.needs_verification, t.requires_attachment,
                 ls.name AS section_name, ls.code AS section_code,
                 p.first_name AS patient_first, p.middle_name AS patient_middle, p.last_name AS patient_last,
@@ -443,6 +486,7 @@ function lab_load_order(mysqli $conn, int $labOrderId): ?array
          LEFT JOIN lab_requests lr ON lr.lab_request_id = lo.lab_request_id
          LEFT JOIN lab_tests t ON t.lab_test_id = lo.lab_test_id
          LEFT JOIN lab_sections ls ON ls.section_id = lo.section_id
+         LEFT JOIN confinements cf ON cf.confinement_id = COALESCE(lo.confinement_id, lr.confinement_id)
          JOIN users p ON p.user_id = lo.patient_id
          JOIN users d ON d.user_id = lo.doctor_id
          LEFT JOIN departments dep ON dep.department_id = d.department_id
@@ -463,7 +507,46 @@ function lab_load_order(mysqli $conn, int $labOrderId): ?array
     $o['entered_name'] = $o['entered_first'] ? trim($o['entered_first'] . ' ' . $o['entered_last']) : null;
     $o['released_name'] = $o['released_first'] ? trim($o['released_first'] . ' ' . $o['released_last']) : null;
     $o['has_results'] = (bool) $conn->query("SELECT 1 FROM lab_results WHERE lab_order_id = " . (int) $labOrderId . " LIMIT 1")->fetch_row();
+    $o['is_inpatient'] = !empty($o['confinement_id']) || !empty($o['confinement_room']);
     return $o;
+}
+
+/**
+ * Age on a given day as on OMCDH's result sheets: "24Y 8M 2D". '' without
+ * a birthdate.
+ */
+function lab_age_ymd(?string $birthdate, ?string $at = null): string
+{
+    if (!$birthdate || !strtotime($birthdate)) {
+        return '';
+    }
+    $d = (new DateTime($birthdate))->diff(new DateTime($at ? date('Y-m-d', strtotime($at)) : 'today'));
+    return $d->y . 'Y ' . $d->m . 'M ' . $d->d . 'D';
+}
+
+/**
+ * A unit as HTML: "x10^9/L" -> x10<sup>9</sup>/L. Units are stored in plain
+ * ASCII so no font can turn them into boxes (2026-12-08).
+ */
+function lab_unit_html(?string $unit): string
+{
+    $h = htmlspecialchars((string) $unit);
+    return preg_replace('/\^(-?\d+)/', '<sup>$1</sup>', $h);
+}
+
+/** Remarks column of a chemistry sheet: HIGH / LOW / NORMAL ('' when there is no value or range). */
+function lab_chem_remark(array $r): string
+{
+    if (in_array($r['flag'] ?? '', ['H', 'HH'], true)) {
+        return 'HIGH';
+    }
+    if (in_array($r['flag'] ?? '', ['L', 'LL'], true)) {
+        return 'LOW';
+    }
+    if (trim((string) ($r['value'] ?? '')) !== '' && trim((string) ($r['ref_text'] ?? '')) !== '' && in_array($r['input_type'], ['number', 'count', 'computed'], true)) {
+        return 'NORMAL';
+    }
+    return '';
 }
 
 /** "6 years · Male", "8 months · Female". */
@@ -560,6 +643,18 @@ function lab_findings(?string $testCode, array $rows, string $testName = ''): ar
     };
     $crit = fn($k) => in_array($flag($k), ['HH', 'LL'], true);
     $code = strtoupper((string) $testCode);
+    // 2026-12-08 OMCDH result sheets renamed some fields; results saved
+    // before keep the old names, so the rules accept both.
+    $pick = function (string ...$keys) use ($by): string {
+        foreach ($keys as $k) {
+            if (isset($by[$k])) {
+                return $k;
+            }
+        }
+        return $keys[0];
+    };
+    $is = fn($k, array $choices) => in_array(mb_strtoupper(trim($val($k))), $choices, true);
+    $wbc = $pick('white cell count', 'wbc count');
 
     if (in_array($code, ['CBC', 'HH', 'PLT'], true)) {
         if (in_array($flag('platelet count'), ['L', 'LL'], true)) {
@@ -574,16 +669,16 @@ function lab_findings(?string $testCode, array $rows, string $testName = ''): ar
         if (in_array($flag('hemoglobin'), ['H', 'HH'], true)) {
             $add('High hemoglobin — possible dehydration or polycythemia', ['hemoglobin', 'hematocrit'], $crit('hemoglobin'));
         }
-        if (in_array($flag('wbc count'), ['L', 'LL'], true)) {
-            $add('Low white blood cells (leukopenia)', ['wbc count'], $crit('wbc count'));
+        if (in_array($flag($wbc), ['L', 'LL'], true)) {
+            $add('Low white blood cells (leukopenia)', [$wbc], $crit($wbc));
             if (in_array($flag('lymphocytes'), ['H'], true)) {
-                $add('Leukopenia with relative lymphocytosis — pattern seen in viral infection (e.g. dengue)', ['wbc count', 'lymphocytes']);
+                $add('Leukopenia with relative lymphocytosis — pattern seen in viral infection (e.g. dengue)', [$wbc, 'lymphocytes']);
             }
         }
-        if (in_array($flag('wbc count'), ['H', 'HH'], true)) {
-            $add('High white blood cells (leukocytosis) — possible infection', ['wbc count'], $crit('wbc count'));
+        if (in_array($flag($wbc), ['H', 'HH'], true)) {
+            $add('High white blood cells (leukocytosis) — possible infection', [$wbc], $crit($wbc));
             if ($flag('neutrophils') === 'H') {
-                $add('Leukocytosis with neutrophilia — pattern seen in bacterial infection', ['wbc count', 'neutrophils']);
+                $add('Leukocytosis with neutrophilia — pattern seen in bacterial infection', [$wbc, 'neutrophils']);
             }
         }
         if ($flag('eosinophils') === 'H') {
@@ -613,11 +708,12 @@ function lab_findings(?string $testCode, array $rows, string $testName = ''): ar
             $add('2-hour glucose 7.8 – 11.0 mmol/L — impaired glucose tolerance', ['2 hours']);
         }
     }
-    if ($code === 'A1C' && ($g = $num('hba1c')) !== null) {
+    $a1c = $pick('glycosylated hemoglobin', 'hba1c');
+    if ($code === 'A1C' && ($g = $num($a1c)) !== null) {
         if ($g >= 6.5) {
-            $add('HbA1c ≥ 6.5% — meets the diabetes threshold', ['hba1c']);
+            $add('HbA1c ≥ 6.5% — meets the diabetes threshold', [$a1c]);
         } elseif ($g >= 5.7) {
-            $add('HbA1c 5.7 – 6.4% — prediabetes range', ['hba1c']);
+            $add('HbA1c 5.7 – 6.4% — prediabetes range', [$a1c]);
         }
     }
     if (in_array($code, ['LIPID', 'BCP'], true)) {
@@ -651,11 +747,13 @@ function lab_findings(?string $testCode, array $rows, string $testName = ''): ar
         }
     }
     if ($code === 'UA') {
-        $bact = in_array($val('bacteria'), ['Moderate', 'Many'], true);
-        if ($flag('pus cells (wbc)') === 'H' && ($bact || $val('nitrite') === 'Positive')) {
-            $add('Pus cells and bacteria above normal — consistent with urinary tract infection', ['pus cells (wbc)', 'bacteria', 'nitrite']);
-        } elseif ($flag('pus cells (wbc)') === 'H') {
-            $add('Pus cells above normal — possible urinary tract inflammation or infection', ['pus cells (wbc)']);
+        $pus = $pick('pus cells', 'pus cells (wbc)');
+        $urbc = $pick('red cells', 'rbc');
+        $bact = $is('bacteria', ['MODERATE', 'MANY']);
+        if ($flag($pus) === 'H' && ($bact || $is('nitrite', ['POSITIVE']))) {
+            $add('Pus cells and bacteria above normal — consistent with urinary tract infection', [$pus, 'bacteria', 'nitrite']);
+        } elseif ($flag($pus) === 'H') {
+            $add('Pus cells above normal — possible urinary tract inflammation or infection', [$pus]);
         }
         if ($flag('protein') === 'A') {
             $add('Protein in the urine (proteinuria)', ['protein']);
@@ -663,8 +761,8 @@ function lab_findings(?string $testCode, array $rows, string $testName = ''): ar
         if ($flag('glucose') === 'A') {
             $add('Sugar in the urine (glycosuria) — check blood sugar', ['glucose']);
         }
-        if ($flag('rbc') === 'H' || $flag('blood') === 'A') {
-            $add('Blood in the urine (hematuria)', ['rbc', 'blood']);
+        if ($flag($urbc) === 'H' || $flag('blood') === 'A') {
+            $add('Blood in the urine (hematuria)', [$urbc, 'blood']);
         }
     }
     if ($code === 'FA') {
@@ -672,8 +770,14 @@ function lab_findings(?string $testCode, array $rows, string $testName = ''): ar
             $p = trim($val('parasite seen'));
             $add('Intestinal parasite seen' . ($p !== '' ? ' — ' . $p : ''), ['parasites / ova', 'parasite seen']);
         }
-        if ($flag('pus cells (wbc)') === 'H') {
-            $add('Pus cells in the stool — possible bacterial diarrhea', ['pus cells (wbc)']);
+        // OMCDH sheet: findings are written in "Result", e.g. "POSITIVE for Ascaris lumbricoides ova".
+        $res = trim($val('result'));
+        if ($res !== '' && preg_match('/\b(positive|ova|cyst|trophozoite|larva)/i', $res) && !preg_match('/\bno\s+(ova|parasite)/i', $res)) {
+            $add('Stool finding — ' . preg_replace('/\s*\R\s*/u', '; ', $res), ['result']);
+        }
+        $fwbc = $pick('wbc', 'pus cells (wbc)');
+        if ($flag($fwbc) === 'H') {
+            $add('Pus cells in the stool — possible bacterial diarrhea', [$fwbc]);
         }
     }
     if ($code === 'DENGUE') {
@@ -765,7 +869,7 @@ function lab_value_html(array $r, bool $withUnit = false): string
     if ($r['input_type'] === 'longtext') {
         return '<div class="lab-longtext">' . $html . '</div>';
     }
-    return '<b' . $cls . '>' . $html . '</b>' . ($withUnit && $r['unit'] ? ' ' . htmlspecialchars($r['unit']) : '');
+    return '<b' . $cls . '>' . $html . '</b>' . ($withUnit && $r['unit'] ? ' ' . lab_unit_html($r['unit']) : '');
 }
 
 /**
@@ -803,7 +907,7 @@ function lab_results_table_html(array $rows, string $audience = 'staff'): string
             continue; // optional text left blank (kit lot no., casts) - nothing to show
         }
         $h .= '<tr><td>' . htmlspecialchars($r['name']) . '</td><td>' . lab_value_html($r) . '</td>'
-            . ($hasUnits ? '<td>' . htmlspecialchars((string) $r['unit']) . '</td>' : '')
+            . ($hasUnits ? '<td>' . lab_unit_html($r['unit']) . '</td>' : '')
             . ($numeric ? '<td class="lab-ref">' . htmlspecialchars((string) $r['ref_text']) . '</td><td>' . lab_flag_badge($r['flag']) . '</td>' : '')
             . '</tr>';
     }
