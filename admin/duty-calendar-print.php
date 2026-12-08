@@ -3,8 +3,9 @@
 // Print of the month's duty calendar, like the hospital's printed sheet
 // (2026-12-08): the report letterhead (includes/report_sheet.php),
 // "DOCTORS SCHEDULE OF DUTIES – MEDICAL SPECIALIST", the month, the
-// calendar with every doctor's "DR. <SURNAME>-<DEPT>", the doctor list with
-// full names and departments, and "Approved by: ____ Chief of Hospital".
+// calendar with every doctor's "<CODE>-<DEPT>" (e.g. JB-IM), the doctor list
+// with full names grouped by department, and "Approved by: ____ Chief of
+// Hospital".
 // A4 landscape. Opened from the Monthly Calendar tab's Print button
 // (admin/doctor-schedule.php). GET month=YYYY-MM. Admin only.
 // Same data as the screen: dc_month_payload(), includes/duty_calendar.php.
@@ -42,7 +43,15 @@ foreach ($d['doctors'] as $doc) {
         }
     }
 }
-$listed = array_values(array_filter($d['doctors'], fn($doc) => $dutyCount[$doc['id']] > 0));
+// Doctor list grouped by department, like the hospital sheet (2026-12-08):
+// every active doctor, code + full name + duty days this month.
+$groups = [];
+foreach ($d['departments'] as $dp) {
+    $docs = array_values(array_filter($d['doctors'], fn($doc) => $doc['dept_id'] === $dp['id']));
+    if ($docs) {
+        $groups[] = ['dept' => $dp, 'doctors' => $docs];
+    }
+}
 
 rs_open($title, '', '<strong style="font-size:16px;color:#c2255c">' . $h($monthCaps) . '</strong>', $me !== '' ? $me . ', Administrator' : 'Administrator');
 ?>
@@ -52,27 +61,41 @@ rs_open($title, '', '<strong style="font-size:16px;color:#c2255c">' . $h($monthC
     table.dcp-cal td { height: 78px; padding: 4px 6px; background: #fff !important; }
     table.dcp-cal td.out { background: #f6f8f5 !important; }
     .dcp-n { display: block; font-weight: 800; color: #c2255c; font-size: 12px; margin-bottom: 2px; }
-    .dcp-dr { display: block; font-weight: 800; font-size: 10px; line-height: 1.3; letter-spacing: .01em; word-break: break-word; }
+    /* "<CODE>-<DEPT>" on one line, like the screen (2026-12-08). */
+    .dcp-dr { display: block; font-weight: 800; font-size: 10px; line-height: 1.3; letter-spacing: .01em; white-space: nowrap; overflow: hidden; }
     .dcp-dr.lv { text-decoration: line-through; opacity: .6; }
-    .dcp-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; margin-top: 16px; align-items: start; }
-    table.dcp-list td, table.dcp-list th { padding: 5px 8px; }
-    .dcp-sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
-    .dcp-sign { padding-top: 26px; font-size: 12.5px; }
+    .dcp-legend { margin: 6px 0 0; font-size: 11px; color: #5b6470; }
+    /* Doctor list grouped by department, like the hospital sheet. */
+    h2.dcp-h { margin: 16px 0 6px; }
+    .dcp-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 28px; align-items: start; }
+    .dcp-group { break-inside: avoid; }
+    .dcp-gh { font-size: 11px; font-weight: 800; letter-spacing: .05em; margin: 4px 0 3px; }
+    .dcp-doc { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 2px 0; }
+    .dcp-code { flex: none; color: #fff; font-size: 10px; font-weight: 800; border-radius: 4px; padding: 1px 5px; min-width: 26px; text-align: center; }
+    .dcp-nm { flex: 1; min-width: 0; }
+    .dcp-days { color: #5b6470; font-size: 11px; white-space: nowrap; }
+    .dcp-sign { margin-left: auto; width: 260px; padding-top: 22px; font-size: 12.5px; }
     .dcp-sign .line { display: block; border-bottom: 1px solid #1a1f24; height: 34px; margin: 0 0 4px; }
     .dcp-sign b { display: block; }
-    .dcp-legend { margin: 6px 0 0; font-size: 11px; color: #5b6470; }
     @media print {
-        .dcp-cols { grid-template-columns: minmax(0, 1fr) 240px; }
         table.dcp-cal { page-break-inside: avoid; break-inside: avoid; }
-        table.dcp-cal td { height: 50px; padding: 3px 5px; }
+        table.dcp-cal td { height: 40px; padding: 1px 4px; }
         table.dcp-cal th { padding: 4px; }
-        .dcp-n { font-size: 11px; margin-bottom: 1px; }
-        .dcp-dr { font-size: 9px; line-height: 1.25; }
-        .dcp-cols { margin-top: 8px; gap: 20px; }
-        table.dcp-list td, table.dcp-list th { padding: 2px 8px; font-size: 10px; }
-        .dcp-sign { padding-top: 14px; }
+        .dcp-n { font-size: 10px; margin-bottom: 0; }
+        .dcp-dr { font-size: 8.5px; line-height: 1.1; }
         .dcp-legend { margin-top: 3px; font-size: 9.5px; }
-        .dcp-n, .dcp-dr, table.dcp-cal th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        h2.dcp-h { margin: 6px 0 2px; }
+        .dcp-groups { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px 14px; }
+        .dcp-doc { align-items: flex-start; }
+        .dcp-doc .dcp-nm { line-height: 1.2; }
+        .dcp-gh { font-size: 9px; margin: 1px 0 1px; }
+        .dcp-doc { font-size: 9.5px; padding: 0; gap: 5px; }
+        .dcp-code { font-size: 9px; padding: 0 4px; }
+        .dcp-sign { flex: 0 0 150px; padding-top: 0; font-size: 11px; }
+        .dcp-bottom { display: flex; align-items: flex-end; gap: 18px; }
+        .dcp-bottom .dcp-groups { flex: 1 1 auto; min-width: 0; }
+        .dcp-sign .line { height: 20px; }
+        .dcp-n, .dcp-dr, .dcp-gh, .dcp-code, table.dcp-cal th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
 </style>
 
@@ -108,34 +131,31 @@ rs_open($title, '', '<strong style="font-size:16px;color:#c2255c">' . $h($monthC
 </table>
 <p class="dcp-legend">Every duty day is 8:00 AM – 5:00 PM unless the doctor set otherwise. A name struck through is on leave that day.</p>
 
-<div class="dcp-cols">
-    <div>
-        <h2>Doctors</h2>
-        <?php if (!$listed): ?>
-            <div class="empty">No doctor is on duty in <?php echo $h($d['label']); ?>.</div>
-        <?php else: ?>
-            <table class="dcp-list">
-                <thead>
-                    <tr><th>On the calendar</th><th>Name</th><th>Department</th><th class="num">Duty days</th></tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($listed as $doc): ?>
-                        <tr>
-                            <td><span class="dcp-sw" style="background:<?php echo $h($doc['color']); ?>"></span><b style="color:<?php echo $h($doc['color']); ?>"><?php echo $h($doc['tag']); ?></b></td>
-                            <td><?php echo $h($doc['name']); ?></td>
-                            <td><?php echo $h($doc['dept']); ?></td>
-                            <td class="num"><?php echo (int) $dutyCount[$doc['id']]; ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        <?php endif; ?>
+<h2 class="dcp-h">Doctors</h2>
+<div class="dcp-bottom">
+<?php if (!$groups): ?>
+    <div class="empty">No doctors to list.</div>
+<?php else: ?>
+    <div class="dcp-groups">
+        <?php foreach ($groups as $g): ?>
+            <div class="dcp-group">
+                <div class="dcp-gh" style="color:<?php echo $h($g['dept']['color']); ?>"><?php echo $h(strtoupper($g['dept']['name'])); ?></div>
+                <?php foreach ($g['doctors'] as $doc): ?>
+                    <div class="dcp-doc">
+                        <span class="dcp-code" style="background:<?php echo $h($doc['color']); ?>"><?php echo $h($doc['code']); ?></span>
+                        <span class="dcp-nm"><?php echo $h($doc['full']); ?></span>
+                        <span class="dcp-days"><?php echo (int) $dutyCount[$doc['id']]; ?>d</span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endforeach; ?>
     </div>
-    <div class="dcp-sign">
-        Approved by:
-        <span class="line"></span>
-        <b>Chief of Hospital</b>
-    </div>
+<?php endif; ?>
+<div class="dcp-sign">
+    Approved by:
+    <span class="line"></span>
+    <b>Chief of Hospital</b>
+</div>
 </div>
 <?php
 rs_close($title, '', ($_GET['autoprint'] ?? '') === '1');

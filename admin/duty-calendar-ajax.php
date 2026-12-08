@@ -6,7 +6,7 @@
 //
 //   GET  ?month=YYYY-MM
 //        Everything both tabs need for that month, one request: doctors
-//        (OPD departments + Surgery), each one's on-duty dates as booking
+//        (OPD departments, Surgery and Anesthesiology), each one's on-duty dates as booking
 //        sees them (includes/schedule_resolver.php: duty dates, the doctor's
 //        own leave / hours win), leave days, booked counts and limits, and
 //        whether an admin has published the month.

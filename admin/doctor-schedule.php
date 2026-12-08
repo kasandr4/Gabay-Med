@@ -291,10 +291,10 @@ $current_page = 'doctor-schedule';
                             <div>
                                 <div class="dc-cal" id="dcAllCal"></div>
                                 <div class="dc-legend">
-                                    <span class="k"><span class="dc-dr" style="color:#2a54b5;pointer-events:none"><span class="dot"></span>DR. NAME-DEPT</span> on duty 8 AM–5 PM</span>
-                                    <span class="k"><span class="dc-dr full" style="color:#2a54b5;pointer-events:none"><span class="dot"></span>DR. NAME</span> fully booked</span>
-                                    <span class="k"><span class="dc-dr leave" style="color:#2a54b5;pointer-events:none">DR. NAME</span> on leave</span>
-                                    <span class="k"><span style="display:inline-block;width:22px;height:3px;background:#f2a33a"></span> an OPD department has no doctor that day</span>
+                                    <span class="k"><span class="dc-dr" style="color:#2a54b5;pointer-events:none"><span class="dot"></span>JB-IM</span> code-department, 8 AM–5 PM (names in the list)</span>
+                                    <span class="k"><span class="dc-dr full" style="color:#2a54b5;pointer-events:none"><span class="dot"></span>JB</span> fully booked</span>
+                                    <span class="k"><span class="dc-dr leave" style="color:#2a54b5;pointer-events:none">JB</span> on leave</span>
+                                    <span class="k"><span style="display:inline-block;width:22px;height:3px;background:#f2a33a"></span> an OPD department (IM, OB, PEDIA, PULMO) has no doctor that day</span>
                                 </div>
                             </div>
                             <aside class="dc-side">

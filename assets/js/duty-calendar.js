@@ -2,7 +2,9 @@
 // Admin > Doctor Schedules: the duty calendar (2026-12-08).
 //
 //   * "Monthly Calendar" tab (#dcAll): every doctor in one calendar, like the
-//     hospital's printed duty sheet. Department chips filter, the doctor list
+//     hospital's printed duty sheet. Each doctor shows as "<CODE>-<DEPT>" (JB-IM,
+//     LA-ANES) on one line. Department chips filter, the doctor list (the
+//     legend, grouped by department)
 //     highlights one doctor, a doctor's name opens a small pop-up (View day /
 //     All <name> days / Edit month), a date number opens that day's summary.
 //   * "Set up by doctor" tab (#dcSetup): one doctor's month. Click a day to
@@ -211,14 +213,23 @@
 
         var shown = d.doctors.filter(function (x) { return state.dept === 'ALL' || x.dept_id === state.dept; });
 
-        // side doctor list
+        // Side list = the legend (2026-12-08): doctors grouped by department
+        // (heading in the department colour); each row is the code badge, the
+        // full name without "Dr." and the month's duty days ("9d"). Click =
+        // highlight that doctor's days; click again = clear.
         var dl = $('dcDocList');
         dl.textContent = '';
-        shown.forEach(function (doc) {
-            var n = 0;
-            Object.keys(doc.days).forEach(function (k) { if (isOn(doc.days[k])) n++; });
-            dl.appendChild(el('button', { type: 'button', class: state.hl === doc.id ? 'on' : '', style: 'color:' + doc.color, 'aria-pressed': state.hl === doc.id ? 'true' : 'false', title: doc.name + ' · ' + doc.dept, onclick: function () { setHl(doc.id); } },
-                [el('span', { text: doc.tag }), el('em', { text: n + (n === 1 ? ' day' : ' days') })]));
+        d.departments.forEach(function (dp) {
+            if (state.dept !== 'ALL' && dp.id !== state.dept) return;
+            var docs = shown.filter(function (x) { return x.dept_id === dp.id; });
+            if (!docs.length) return;
+            dl.appendChild(el('div', { class: 'dc-grp', style: 'color:' + dp.color, text: dp.name }));
+            docs.forEach(function (doc) {
+                var n = 0;
+                Object.keys(doc.days).forEach(function (k) { if (isOn(doc.days[k])) n++; });
+                dl.appendChild(el('button', { type: 'button', class: state.hl === doc.id ? 'on' : '', 'aria-pressed': state.hl === doc.id ? 'true' : 'false', title: doc.full + ' · ' + doc.dept + ' · ' + n + (n === 1 ? ' duty day' : ' duty days'), onclick: function () { setHl(doc.id); } },
+                    [el('span', { class: 'dc-code', style: 'background:' + doc.color, text: doc.code }), el('span', { class: 'dc-nm', text: doc.full.replace(/^Dr\.\s*/, '') }), el('em', { text: n + 'd' })]));
+            });
         });
         if (!shown.length) dl.appendChild(el('p', { class: 'dc-small', text: 'No doctors in this department.' }));
 
@@ -240,9 +251,10 @@
                 var cls = 'dc-dr' + (leave ? ' leave' : '') + (full ? ' full' : '') + (state.hl && state.hl !== doc.id ? ' dim' : '') + (state.hl === doc.id ? ' hl' : '');
                 cell.appendChild(el('button', {
                     type: 'button', class: cls, style: 'color:' + doc.color,
-                    'aria-label': doc.name + ', ' + longDate(day) + (leave ? ', on leave' : full ? ', fully booked' : ''),
+                    title: doc.full + ' · ' + doc.dept,
+                    'aria-label': doc.full + ', ' + doc.dept + ', ' + longDate(day) + (leave ? ', on leave' : full ? ', fully booked' : ''),
                     onclick: (function (dc, dd) { return function (e) { openPop(e, dc, dd); }; })(doc, day)
-                }, [leave ? null : el('span', { class: 'dot', 'aria-hidden': 'true' })].concat(tagParts(doc))));
+                }, [leave ? null : el('span', { class: 'dot', 'aria-hidden': 'true' }), el('span', { class: 'dc-dr-name', text: doc.tag })]));
             });
             cal.appendChild(cell);
         }
@@ -250,11 +262,10 @@
         for (var j = 0; j < rest; j++) cal.appendChild(el('div', { class: 'dc-day out' }));
     }
 
-    // "DR. " + SURNAME + "-DEPT": on a phone only the surname shows (CSS).
-    function tagParts(doc) {
-        var sur = doc.tag.slice(4, doc.tag.length - doc.abbr.length - 1);
-        return [el('span', { class: 'pre', text: 'DR. ' }), el('span', { text: sur }), el('span', { class: 'suf', text: '-' + doc.abbr })];
-    }
+    // Surgery / Anesthesiology aren't booked through the OPD: what their
+    // pop-up and day-summary row say instead of a booked count.
+    function dutyKind(doc) { return doc.abbr === 'ANES' ? 'Anesthesia / OR duty' : 'Surgery duty'; }
+    var NOT_BOOKABLE = 'Not bookable (not OPD)';
 
     function setDept(id) { state.dept = id; state.hl = 0; closePop(); renderAll(); }
     function setHl(id) { state.hl = state.hl === id ? 0 : id; closePop(); renderAll(); }
@@ -282,15 +293,21 @@
         var limit = info.m || doc.limit;
         var pct = limit ? Math.min(100, Math.round(info.b / limit * 100)) : 0;
 
+        if (!doc.opd && !leave) pill = ['On duty', 'p-ok'];
+
         pop.textContent = '';
-        pop.setAttribute('aria-label', doc.name);
+        pop.setAttribute('aria-label', doc.full);
         pop.appendChild(el('button', { type: 'button', class: 'dc-pop-x', 'aria-label': 'Close', onclick: closePop }, ['✕']));
-        pop.appendChild(el('h4', { style: 'color:' + doc.color, text: doc.name }));
+        pop.appendChild(el('h4', { style: 'color:' + doc.color, text: doc.full }));
         pop.appendChild(el('div', { class: 's', text: doc.dept + ' · ' + longDate(day) }));
         pop.appendChild(el('div', { style: 'margin-top:10px' }, [el('span', { class: 'dc-pill ' + pill[1], text: pill[0] })]));
         if (leave) {
             pop.appendChild(el('div', { class: 'dc-kv', style: 'margin-top:8px' }, [el('span', { text: 'Leave' }), el('b', { text: info.r || 'On leave' })]));
             if (info.b) pop.appendChild(el('div', { class: 'dc-kv' }, [el('span', { text: 'Still booked' }), el('b', { text: String(info.b) })]));
+        } else if (!doc.opd) {
+            // Surgery / Anesthesiology: no OPD booking, so no booked count.
+            pop.appendChild(el('div', { class: 'dc-kv', style: 'margin-top:8px' }, [el('span', { text: 'Duty' }), el('b', { text: dutyKind(doc) })]));
+            pop.appendChild(el('div', { class: 'dc-kv' }, [el('span', { text: 'Patient booking' }), el('b', { text: NOT_BOOKABLE })]));
         } else {
             pop.appendChild(el('div', { class: 'dc-kv', style: 'margin-top:8px' }, [el('span', { text: 'Hours' }), el('b', { text: info.h || WHOLE_DAY })]));
             pop.appendChild(el('div', { class: 'dc-kv', style: 'display:block' }, [
@@ -372,8 +389,9 @@
                         var leave = info.k === 'leave';
                         var full = !leave && info.m > 0 && info.b >= info.m;
                         sec.appendChild(el('div', { class: 'dc-row' + (leave ? ' leave' : '') }, [
-                            el('b', { style: 'color:' + doc.color, text: doc.name }),
+                            el('b', { style: 'color:' + doc.color, text: doc.full }),
                             leave ? el('span', null, [el('span', { class: 'dc-pill p-lv', text: 'On leave' }), info.r ? ' ' + info.r : ''])
+                                : !doc.opd ? el('span', null, [dutyKind(doc) + ' · Patient booking: ' + NOT_BOOKABLE])
                                 : el('span', null, [(info.h || WHOLE_DAY) + ' · ' + info.b + ' / ' + (info.m || doc.limit) + ' booked ', full ? el('span', { class: 'dc-pill p-full', text: 'Full' }) : null]),
                             el('button', { type: 'button', class: 'dc-btn dc-btn-sm', 'data-dv-open': String(doc.id), 'data-dv-date': date, 'aria-haspopup': 'dialog', onclick: function () { closeOv(); } }, ['View day'])
                         ]));
@@ -421,7 +439,7 @@
                 groups[x.dept] = el('optgroup', { label: x.dept });
                 ds.appendChild(groups[x.dept]);
             }
-            groups[x.dept].appendChild(el('option', { value: String(x.id), selected: x.id === state.doctor, text: x.name + ' · ' + x.abbr }));
+            groups[x.dept].appendChild(el('option', { value: String(x.id), selected: x.id === state.doctor, text: x.code + ' · ' + x.full }));
         });
     }
 

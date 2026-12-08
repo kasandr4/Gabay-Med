@@ -16,24 +16,28 @@
 require_once __DIR__ . '/schedule_resolver.php';
 require_once __DIR__ . '/slot_grid.php'; // bookable_department_ids()
 
-// Department short names and colours of the hospital's printed sheet.
-const DC_DEPT_STYLE = [
-    'internal medicine' => ['IM', '#2a54b5'],
-    'ob-gyn'            => ['OB', '#c2255c'],
-    'pediatrics'        => ['PEDIA', '#7b3fc4'],
-    'pulmonology'       => ['PULMO', '#d4880f'],
-    'surgery'           => ['SURGEON', '#1f2933'],
+// Department colours of the hospital's printed sheet, by the department's
+// short code (departments.short_code, 2026-12-08 - the label shown on the
+// calendar: IM, OB, PEDIA, PULMO, SURG, ANES). Also the order departments
+// are listed in.
+const DC_DEPT_COLORS = [
+    'IM'    => '#2a54b5',
+    'OB'    => '#c2255c',
+    'PEDIA' => '#7b3fc4',
+    'PULMO' => '#d4880f',
+    'SURG'  => '#1f2933',
+    'ANES'  => '#0e7490',
 ];
 const DC_LEAVE_LABELS = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
 
-function dc_dept_style(string $name): array
+/** [label, colour] for a department: its short code, else the first word of its name. */
+function dc_dept_style(string $name, ?string $shortCode = null): array
 {
-    $key = strtolower(trim($name));
-    if (isset(DC_DEPT_STYLE[$key])) {
-        return DC_DEPT_STYLE[$key];
+    $abbr = strtoupper(trim((string) $shortCode));
+    if ($abbr === '') {
+        $abbr = strtoupper(preg_replace('/[^A-Za-z].*$/', '', $name) ?: 'DR');
     }
-    $first = strtoupper(preg_replace('/[^A-Za-z].*$/', '', $name) ?: 'DR');
-    return [$first, '#475569'];
+    return [$abbr, DC_DEPT_COLORS[$abbr] ?? '#475569'];
 }
 
 /** 'YYYY-MM' -> first day 'YYYY-MM-01', or null when invalid / out of range. */
@@ -50,13 +54,21 @@ function dc_month_start(string $month): ?string
     return sprintf('%04d-%02d-01', $y, $mo);
 }
 
-/** Active doctors in an OPD (bookable) department or Surgery, by department then surname. */
+/**
+ * Active doctors with a department, by department then surname. OPD
+ * (bookable) departments and the non-bookable ones that still have duty
+ * days - Surgery and Anesthesiology (2026-12-08) - are all on the sheet;
+ * 'opd' tells them apart.
+ * 'code' = the doctor's code (users.short_code, e.g. JB; initials of first
+ * name + surname when not set yet), shown on the calendar as JB-IM.
+ */
 function dc_doctors(mysqli $conn): array
 {
     $bookable = bookable_department_ids($conn);
     $rows = $conn->query(
-        "SELECT u.user_id, u.first_name, u.last_name, u.department_id, COALESCE(d.department_name, '') AS department_name
-         FROM users u LEFT JOIN departments d ON d.department_id = u.department_id
+        "SELECT u.user_id, u.first_name, u.middle_name, u.last_name, u.short_code AS doctor_code,
+                u.department_id, d.department_name, d.short_code
+         FROM users u JOIN departments d ON d.department_id = u.department_id
          WHERE u.role = 'doctor' AND u.is_active = 1 AND u.archived_at IS NULL
          ORDER BY d.department_name, u.last_name, u.first_name"
     )->fetch_all(MYSQLI_ASSOC);
@@ -64,15 +76,17 @@ function dc_doctors(mysqli $conn): array
     foreach ($rows as $r) {
         $deptId = (int) $r['department_id'];
         $isOpd = in_array($deptId, $bookable, true);
-        $isSurgery = strtolower(trim($r['department_name'])) === 'surgery';
-        if (!$isOpd && !$isSurgery) {
-            continue;
+        [$abbr, $color] = dc_dept_style($r['department_name'], $r['short_code']);
+        $code = strtoupper(trim((string) $r['doctor_code']));
+        if ($code === '') {
+            $code = strtoupper(mb_substr(trim($r['first_name']), 0, 1) . mb_substr(trim($r['last_name']), 0, 1));
         }
-        [$abbr, $color] = dc_dept_style($r['department_name']);
         $out[(int) $r['user_id']] = [
             'id' => (int) $r['user_id'],
             'first' => $r['first_name'],
             'last' => $r['last_name'],
+            'code' => $code,
+            'full' => 'Dr. ' . implode(' ', array_filter([trim($r['first_name']), trim((string) $r['middle_name']), trim($r['last_name'])])),
             'dept_id' => $deptId,
             'dept' => $r['department_name'],
             'abbr' => $abbr,
@@ -276,7 +290,8 @@ function dc_month_payload(mysqli $conn, string $monthStart): array
         ksort($prevWeekdays);
         $outDoctors[] = $doc + [
             'name' => 'Dr. ' . trim($doc['first'] . ' ' . $doc['last']),
-            'tag' => 'DR. ' . strtoupper($doc['last']) . '-' . $doc['abbr'],
+            // On the calendar and the print: "<CODE>-<DEPT>", e.g. JB-IM, LA-ANES.
+            'tag' => $doc['code'] . '-' . $doc['abbr'],
             'limit' => get_doctor_current_limit($conn, $id),
             'published' => isset($pubInfo[$id]),
             'converted' => array_key_exists($id, $pubInfo) && $pubInfo[$id] === null,
@@ -292,7 +307,7 @@ function dc_month_payload(mysqli $conn, string $monthStart): array
     foreach ($doctors as $doc) {
         $depts[$doc['dept_id']] ??= ['id' => $doc['dept_id'], 'name' => $doc['dept'], 'abbr' => $doc['abbr'], 'color' => $doc['color'], 'opd' => $doc['opd']];
     }
-    $order = ['IM' => 1, 'OB' => 2, 'PEDIA' => 3, 'PULMO' => 4, 'SURGEON' => 9];
+    $order = ['IM' => 1, 'OB' => 2, 'PEDIA' => 3, 'PULMO' => 4, 'SURG' => 9, 'ANES' => 10]; // any other department: 5
     usort($depts, fn($a, $b) => ($order[$a['abbr']] ?? 5) <=> ($order[$b['abbr']] ?? 5) ?: strcmp($a['name'], $b['name']));
     $depts = array_values($depts);
     usort($outDoctors, fn($a, $b) => ($order[$a['abbr']] ?? 5) <=> ($order[$b['abbr']] ?? 5) ?: strcmp($a['dept'], $b['dept']) ?: strcmp($a['last'], $b['last']));
