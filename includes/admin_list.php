@@ -403,6 +403,17 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
                 $params[] = '%' . al_like_escape($phoneAlt) . '%';
             }
         }
+        // Digits-only columns (2026-12-08, e.g. PhilHealth numbers saved as 12
+        // digits): "12-3456 789" is also searched as "123456789", against the
+        // column with any old dashes / spaces removed.
+        $qDigits = preg_replace('/[\s-]/', '', $state['q']);
+        if (!empty($module['search']['digits_cols']) && $qDigits !== $state['q'] && ctype_digit($qDigits) && strlen($qDigits) >= 4) {
+            foreach ($module['search']['digits_cols'] as $col) {
+                $or[] = "REPLACE(REPLACE($col, '-', ''), ' ', '') LIKE ?";
+                $types .= 's';
+                $params[] = '%' . $qDigits . '%';
+            }
+        }
         // Raw conditions (2026-12-07): each '?' gets the same LIKE pattern.
         foreach (($module['search']['raw'] ?? []) as $rawSql) {
             $or[] = "($rawSql)";

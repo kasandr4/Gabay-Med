@@ -1,0 +1,8 @@
+/* assets/css/philhealth.css
+   PhilHealth number badges (2026-12-08, includes/philhealth.php ph_badge()):
+   shown next to the PIN on the patient profile, check-in and the front desk's
+   ID Verification. "Not verified" has no badge. */
+.ph-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1.6; white-space: nowrap; vertical-align: middle; }
+.ph-badge-ok { background: #e7f7f0; color: #1a7d53; }
+.ph-badge-wait { background: #fef3e0; color: #9b6207; }
+.ph-pin { font-variant-numeric: tabular-nums; letter-spacing: .02em; }

@@ -53,6 +53,9 @@ return [
             // A child is found by the parent's number too (2026-10-12).
             '(SELECT g.phone_number FROM users g WHERE g.user_id = u.guardian_id)',
         ],
+        // PhilHealth numbers are saved as 12 digits (2026-12-08): a search
+        // typed with dashes (12-3456...) is also tried without them.
+        'digits_cols' => ['u.philhealth_id'],
         'id_column'   => 'u.user_id',
         'placeholder' => 'Search name, phone, email, PhilHealth or patient ID...',
     ],
@@ -291,7 +294,7 @@ return [
 
         $stmt = $conn->prepare(
             "SELECT u.user_id, u.first_name, u.middle_name, u.last_name, u.sex, u.birthdate, u.phone_number,
-                    u.email, u.address, u.philhealth_id, u.status, u.account_status, u.is_active, u.archived_at,
+                    u.email, u.address, u.philhealth_id, u.philhealth_status, u.status, u.account_status, u.is_active, u.archived_at,
                     u.priority_type, u.priority_status, u.no_show_count, u.created_at,
                     u.guardian_id, u.guardian_relationship, u.password IS NULL AS no_login,
                     pp.blood_type, pp.civil_status, pp.emergency_contact_name,
@@ -308,6 +311,11 @@ return [
         if (!$p) return null;
 
         $fmtDate = fn($d) => $d ? date('M j, Y', strtotime($d)) : null;
+        // PhilHealth (2026-12-08, includes/philhealth.php): 12-345678901-2 with
+        // its status; a "PhilHealth verified" pill in the header once checked.
+        require_once __DIR__ . '/../../../includes/philhealth.php';
+        $phShown = trim((string) $p['philhealth_id']) === '' ? null
+            : ph_format($p['philhealth_id']) . ' · ' . PH_STATUS_LABELS[$p['philhealth_status'] ?? 'not_verified'];
         require_once __DIR__ . '/../../../includes/family.php';
         $age = $p['birthdate'] ? family_age_label($p['birthdate']) : null;
         $isChild = !empty($p['guardian_id']) && (int) $p['no_login'] === 1;
@@ -642,12 +650,16 @@ return [
             'title'    => trim(preg_replace('/\s+/', ' ', $p['first_name'] . ' ' . ($p['middle_name'] ?? '') . ' ' . $p['last_name'])),
             'subtitle' => 'Patient #' . $p['user_id'],
             'badge'    => ['label' => $status[0], 'tone' => $status[1]],
+            // "PhilHealth verified" next to the status (2026-12-08; admin-list.js d.badges).
+            'badges'   => ($p['philhealth_status'] ?? '') === 'verified'
+                ? [['label' => '✓ PhilHealth verified', 'tone' => 'green', 'title' => 'PhilHealth number checked against the card or MDR']]
+                : [],
             // Key facts shown as chips under the title (floating panel, 2026-12-05).
             'facts'    => [
                 ['Age', $age],
                 ['Sex', $p['sex'] ? ucfirst($p['sex']) : null],
                 ['Classification', $priority],
-                ['PhilHealth', $p['philhealth_id']],
+                ['PhilHealth', $phShown],
                 ['Phone', $p['phone_number']],
             ],
             // Profile photo in the header + the "Patient photo & ID" pop-up (2026-12-05).
@@ -663,7 +675,7 @@ return [
                     ['Civil Status', $p['civil_status']],
                     ['Blood Type', $p['blood_type']],
                     ['Classification', $priority],
-                    ['PhilHealth ID', $p['philhealth_id']],
+                    ['PhilHealth ID', $phShown],
                 ]],
                 $guardianSection,
                 ['title' => 'Contact', 'rows' => [

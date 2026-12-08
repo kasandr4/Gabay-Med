@@ -39,6 +39,7 @@ require_once '../includes/reference_number.php';
 require_once '../includes/no_show_policy.php';
 require_once '../includes/csrf.php';
 require_once '../includes/front_desk.php';
+require_once '../includes/philhealth.php'; // PhilHealth number + badge (2026-12-08)
 
 // Auto-enforce the no-show policy on every load of this page. Front desk
 // staff have this screen open continuously throughout clinic hours, which
@@ -85,6 +86,7 @@ if ($searchedRef !== '') {
         $stmt = $conn->prepare(
             "SELECT a.appointment_id, a.created_at, a.slot_start, a.status, a.checked_in_at, a.booking_source,
                     u.first_name, u.last_name, u.priority_type, u.priority_status, u.phone_number, u.birthdate, u.guardian_id,
+                    u.user_id AS patient_id, u.philhealth_id, u.philhealth_status,
                     d.department_name,
                     doc.first_name AS doctor_first_name, doc.last_name AS doctor_last_name
              FROM appointments a
@@ -169,6 +171,7 @@ $fd_today = date('Y-m-d');
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/front-desk.css">
     <link rel="stylesheet" href="../assets/css/admission.css?v=<?= @filemtime(__DIR__ . '/../assets/css/admission.css') ?>">
+    <link rel="stylesheet" href="../assets/css/philhealth.css?v=<?= @filemtime(__DIR__ . '/../assets/css/philhealth.css') ?>">
 </head>
 
 <body>
@@ -259,6 +262,35 @@ $fd_today = date('Y-m-d');
                                 <div><span>Time</span><b><?php echo htmlspecialchars(date('g:i A', strtotime($match['slot_start']))); ?></b></div>
                                 <div><span>Department</span><b><?php echo htmlspecialchars($match['department_name']); ?></b></div>
                                 <div><span>Doctor</span><b>Dr. <?php echo htmlspecialchars(trim($match['doctor_first_name'] . ' ' . $match['doctor_last_name'])); ?></b></div>
+                            </div>
+
+                            <?php // PhilHealth (2026-12-08, includes/philhealth.php): the number + its badge, so the
+                            // front desk can glance at the card or MDR. Not verified yet -> "Mark PhilHealth verified"
+                            // (with "Correct number"), saved by staff/philhealth-actions.php.
+                            $phOnFile = trim((string) $match['philhealth_id']) !== ''; ?>
+                            <div class="adm-ph<?php echo $match['philhealth_status'] === 'verified' ? ' is-ok' : ''; ?>">
+                                <div class="adm-ph-num">
+                                    <span>PhilHealth number</span>
+                                    <b class="ph-pin"><?php echo $phOnFile ? htmlspecialchars(ph_format($match['philhealth_id'])) : 'None on file'; ?></b>
+                                    <?php echo ph_badge($match['philhealth_status']); ?>
+                                </div>
+                                <?php if ($match['philhealth_status'] !== 'verified'): ?>
+                                    <form method="POST" action="philhealth-actions.php" class="adm-ph-form">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="mark_verified">
+                                        <input type="hidden" name="patient_id" value="<?php echo (int) $match['patient_id']; ?>">
+                                        <input type="hidden" name="back" value="<?php echo htmlspecialchars($mRef); ?>">
+                                        <?php if ($phOnFile): ?>
+                                            <label class="adm-check"><input type="checkbox" name="chk_ph" value="1" class="adm-ph-match"> <span>I checked the PhilHealth card or MDR and the number matches.</span></label>
+                                        <?php endif; ?>
+                                        <details class="adm-ph-fix" <?php echo $phOnFile ? '' : 'open'; ?>>
+                                            <summary><?php echo $phOnFile ? 'Correct number' : 'Type the number from the card or MDR'; ?></summary>
+                                            <input type="text" name="philhealth_id" class="form-input adm-ph-fixnum" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" aria-label="PhilHealth number from the card or MDR">
+                                            <small>Saved and logged (old and new last 4 digits).</small>
+                                        </details>
+                                        <button type="submit" class="btn btn-secondary btn-sm adm-ph-btn" disabled>Mark PhilHealth verified</button>
+                                    </form>
+                                <?php endif; ?>
                             </div>
 
                             <?php if ($match['checked_in_at']): ?>
@@ -462,6 +494,23 @@ $fd_today = date('Y-m-d');
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script src="../assets/js/html5-qrcode.min.js"></script>
     <script src="../assets/js/admission.js?v=<?= @filemtime(__DIR__ . '/../assets/js/admission.js') ?>"></script>
+    <!-- PhilHealth (2026-12-08): 12-345678901-2 mask, and "Mark PhilHealth
+         verified" only once the match box is ticked or a 12-digit number from
+         the card / MDR is typed. -->
+    <script src="../assets/js/input-guard.js"></script>
+    <script>
+        document.querySelectorAll('.adm-ph-form').forEach(function(f) {
+            const box = f.querySelector('.adm-ph-match');
+            const num = f.querySelector('.adm-ph-fixnum');
+            const btn = f.querySelector('.adm-ph-btn');
+            const sync = function() {
+                btn.disabled = !((box && box.checked) || /^\d{12}$/.test(num.value.replace(/[\s-]/g, '')));
+            };
+            if (box) box.addEventListener('change', sync);
+            num.addEventListener('input', sync);
+            sync();
+        });
+    </script>
 </body>
 
 </html>

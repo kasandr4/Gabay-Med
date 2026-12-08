@@ -74,3 +74,30 @@
 .idv-pc-reject select { flex: 1 1 200px; }
 .idv-pc-reject input { flex: 2 1 200px; }
 @media (max-width: 600px) { .idv-selfie { flex-direction: column; align-items: flex-start; } .idv-face { width: 130px; } }
+/* Two-part review (2026-12-08): Identity + PhilHealth cards stacked on the
+   left, each with the typed number shown large above its document. */
+.idv-docs { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.idv-docs > .card { margin: 0; }
+.idv-part { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #0e7490; background: #e0f2f6; border-radius: 6px; padding: 2px 7px; margin-right: 6px; vertical-align: middle; }
+.idv-num { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; margin: 0 0 12px; border: 1px solid #d7e6ea; border-radius: 12px; background: #f7fbfc; }
+.idv-num > span:first-child { flex-basis: 100%; font-size: 12px; font-weight: 600; color: #66737f; }
+.idv-num strong { font-size: 24px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; word-break: break-all; }
+.idv-num .idv-fix-btn { margin-left: auto; }
+.idv-fixed { flex-basis: 100%; font-size: 12px; color: #1a7d53; font-weight: 600; }
+.idv-fix { margin: -4px 0 12px; padding: 10px 14px; border: 1px dashed #c7d7dc; border-radius: 12px; }
+.idv-fix[hidden] { display: none; }
+.idv-fix label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.idv-fix-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.idv-fix-row input { flex: 1 1 180px; min-width: 0; font-size: 16px; padding: 8px 10px; border: 1px solid #c7d7dc; border-radius: 9px; letter-spacing: .04em; }
+.idv-fix small, .idv-fix-inline small { display: block; margin-top: 6px; font-size: 12px; color: #66737f; }
+.idv-chk-part { margin: 12px 0 2px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #66737f; }
+.idv-chk-part:first-of-type { margin-top: 0; }
+.idv-viewer img { cursor: zoom-in; }
+.idv-viewer.zoomed img { cursor: zoom-out; }
+.idv-pc .idv-sides { display: inline-flex; margin-bottom: 8px; }
+.idv-pc .idv-viewer { height: 320px; margin-bottom: 8px; }
+.idv-ph-verify { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.idv-fix-inline summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #0e7490; }
+.idv-fix-inline label { display: block; font-size: 12.5px; margin: 6px 0 4px; }
+.idv-fix-inline input { font-size: 15px; padding: 7px 9px; border: 1px solid #c7d7dc; border-radius: 8px; letter-spacing: .04em; }
+@media (max-width: 640px) { .idv-num strong { font-size: 20px; } .idv-num .idv-fix-btn { margin-left: 0; } }

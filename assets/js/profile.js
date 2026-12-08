@@ -29,7 +29,6 @@
         document.getElementById('backup_email'),
         document.getElementById('phone_number'),
         document.getElementById('sex'),
-        document.getElementById('philhealth_id'),
         document.getElementById('address'),
         document.getElementById('blood_type'),
         document.getElementById('civil_status'),

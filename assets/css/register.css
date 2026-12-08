@@ -405,3 +405,18 @@
 .reg-terms-error[hidden] { display: none; }
 .reg-myemail { font-size: 13px; color: var(--text-muted); margin: -4px 0 12px; }
 .reg-myemail a { color: var(--primary-text, #09758D); font-weight: 600; }
+
+/* Upload gates + PhilHealth document choice (2026-12-08, register.php):
+   a fieldset[data-gate] is disabled until its field (PhilHealth PIN / ID
+   number) is valid - shown greyed with a one-line hint. */
+.reg-gated { border: 0; padding: 0; margin: 0; min-width: 0; }
+.reg-gated-legend { font-size: 14px; font-weight: 600; color: var(--text-primary, #1f2d2d); padding: 0; margin: 4px 0 8px; }
+.reg-gated.is-locked .reg-drop, .reg-gated.is-locked .reg-choice { opacity: .5; cursor: not-allowed; }
+.reg-gated.is-locked .reg-drop:hover { background: #f5fbfd; border-color: #a9d7e2; }
+.reg-gate-hint { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--amber-text, #9b6207); }
+.reg-gate-hint[hidden] { display: none; }
+.reg-choice { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 12px; }
+.reg-choice-opt { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-color); border-radius: 10px; padding: 9px 12px; font-size: 14px; cursor: pointer; background: #fff; }
+.reg-choice-opt:has(input:checked) { border-color: var(--primary); background: #eaf6fa; }
+.reg-choice-opt input { margin: 0; }
+[data-ph-for][hidden] { display: none; }

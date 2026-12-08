@@ -68,6 +68,15 @@
 // stays if both password boxes are left blank. Saving updates the same
 // request (no new one). A new code is sent only when the place the last one
 // went to changed (the number for SMS, the email for email).
+//
+// PHILHEALTH (2026-12-08, sql/philhealth_verification_2026-12-08.sql,
+// includes/philhealth.php): its own required item in section 3 Health, not
+// a Valid ID type. The PIN first (mask 12-345678901-2, saved as 12 digits,
+// refused if another record or sign-up has it - without saying whose), then
+// the PhilHealth ID card (front + back) or the MDR (one page); those uploads
+// stay off until the PIN has 12 digits. The Valid ID uploads likewise wait
+// for the ID number (4-30 letters, digits, dashes). The front desk checks
+// both on staff/id-verification.php.
 
 // Needed for CSRF (added 2026-08-08, see below) - this page never called
 // it before since it's otherwise a no-login page with nothing else to
@@ -109,7 +118,8 @@ if ($editReq && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     $_POST = [
         'first_name' => $editReq['first_name'], 'middle_name' => (string) $editReq['middle_name'], 'last_name' => $editReq['last_name'],
         'birthdate' => $editReq['birthdate'], 'sex' => $editReq['sex'], 'phone_number' => $editReq['phone_number'],
-        'email' => $editReq['email'], 'philhealth_id' => (string) $editReq['philhealth_id'], 'username' => $editReq['username'],
+        'email' => $editReq['email'], 'philhealth_id' => ph_format($editReq['philhealth_id']), 'username' => $editReq['username'],
+        'ph_doc_type' => (string) $editReq['philhealth_doc_type'],
         'address_region' => (string) $editReq['address_region'], 'address_province' => (string) $editReq['address_province'],
         'address_city' => (string) $editReq['address_city'], 'address_barangay' => (string) $editReq['address_barangay'],
         'address_street' => (string) $editReq['address_street'], 'address_postal_code' => (string) $editReq['address_postal_code'],
@@ -164,6 +174,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email        = trim($_POST['email'] ?? '');
     $birthdate    = trim($_POST['birthdate'] ?? '');
     $philhealth_id = trim($_POST['philhealth_id'] ?? '');
+    // PhilHealth document (2026-12-08): card (front + back) or MDR (one page).
+    $ph_doc_type  = trim($_POST['ph_doc_type'] ?? '');
     $sex          = trim($_POST['sex'] ?? '');
     // Address parts (see header note): read, checked and composed by the
     // shared rules in includes/address.php (also used by My Profile and the
@@ -254,15 +266,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // PhilHealth ID (PIN): required, 12 digits. Typed with or without
-    // dashes/spaces; saved in the printed form 12-345678901-2.
-    $philhealth_digits = preg_replace('/[\s-]/', '', $philhealth_id);
-    if ($philhealth_id === '') {
-        reg_error('philhealth_id', "PhilHealth ID is required.");
-    } elseif (!preg_match('/^\d{12}$/', $philhealth_digits)) {
-        reg_error('philhealth_id', "PhilHealth ID must be 12 digits (e.g. 12-345678901-2).");
+    // PhilHealth (2026-12-08, includes/philhealth.php): required, its own
+    // item (not a Valid ID type). The PIN typed with or without dashes,
+    // SAVED AS 12 DIGITS; then the card (front + back) or the MDR (one
+    // page). In edit mode the saved document stays unless new files are
+    // chosen (a different document type needs its files).
+    $philhealthOk = ph_valid($philhealth_id) && preg_match('/^[\d\s-]+$/', $philhealth_id);
+    if (!$philhealthOk) {
+        reg_error('philhealth_id', PH_FORMAT_ERROR);
     } else {
-        $philhealth_id = substr($philhealth_digits, 0, 2) . '-' . substr($philhealth_digits, 2, 9) . '-' . substr($philhealth_digits, 11, 1);
+        $philhealth_id = ph_digits($philhealth_id);
+    }
+    $phHas = fn(string $k): bool => ($_FILES[$k]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    $phNewFiles = $ph_doc_type === 'mdr' ? $phHas('ph_mdr') : ($phHas('ph_front') || $phHas('ph_back'));
+    $phKeepSaved = $editReq && $ph_doc_type === (string) $editReq['philhealth_doc_type'] && !$phNewFiles;
+    if (!isset(PH_DOC_TYPES[$ph_doc_type])) {
+        reg_error('ph_doc_type', 'Choose what you are uploading: your PhilHealth ID card or your MDR.');
+    } elseif ($philhealthOk && !$phKeepSaved) {
+        if ($ph_doc_type === 'card') {
+            if (!$phHas('ph_front')) {
+                reg_error('ph_front', 'Upload a photo or scan of the front of your PhilHealth ID card.');
+            }
+            if (!$phHas('ph_back')) {
+                reg_error('ph_back', 'Upload a photo or scan of the back of your PhilHealth ID card.');
+            }
+        } elseif (!$phHas('ph_mdr')) {
+            reg_error('ph_mdr', 'Upload a photo or scan of your MDR (Member Data Record).');
+        }
     }
 
     // Edit mode: both boxes blank = keep the password from the first try.
@@ -309,8 +339,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($id_number === '') {
         reg_error('id_number', "Enter the ID number printed on your ID.");
-    } elseif (mb_strlen($id_number) > 50 || !preg_match('/^[A-Za-z0-9 \-\/.]{4,50}$/', $id_number)) {
-        reg_error('id_number', "The ID number can only have letters, numbers, spaces and dashes.");
+    } elseif (!preg_match(REG_ID_NUMBER_PATTERN, $id_number)) {
+        reg_error('id_number', "The ID number must be 4 to 30 letters, numbers or dashes, as printed on your ID.");
     }
     if (!$editReq && ($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         reg_error('id_front', "Upload a photo or scan of the front of your ID.");
@@ -371,6 +401,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (reg_pending_holds($conn, 'email', $email, $editId)) {
             reg_error('email', "A sign-up with this email is already waiting to be verified. Enter the code we sent you.");
         }
+        // PhilHealth number on another record or sign-up (2026-12-08) -
+        // the walk-in record being linked is the same person, so not it.
+        // Never says whose.
+        if (ph_taken($conn, $philhealth_id, $existing_guest_id ?? 0, $editId)) {
+            reg_error('philhealth_id', PH_TAKEN_ERROR);
+        }
     }
 
     // Also check email for duplicates, but only if one was provided, and
@@ -412,6 +448,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             reg_delete_files(['id_front_path' => $front[0] ?? null]);
         }
     }
+    // PhilHealth card (front + back) or MDR (one page), same checks and
+    // folder as the ID (2026-12-08). Kept as they are in edit mode when no
+    // new files were chosen.
+    $phFront = null;
+    $phBack = null;
+    if (empty($errors) && !$phKeepSaved) {
+        if ($ph_doc_type === 'card') {
+            $phFront = reg_store_id_file($_FILES['ph_front'] ?? null, true, 'front', 'your PhilHealth ID card');
+            $phBack = is_string($phFront) ? null : reg_store_id_file($_FILES['ph_back'] ?? null, true, 'back', 'your PhilHealth ID card');
+        } else {
+            $phFront = reg_store_id_file($_FILES['ph_mdr'] ?? null, true, 'page', 'your MDR');
+        }
+        if (is_string($phFront)) {
+            reg_error($ph_doc_type === 'card' ? 'ph_front' : 'ph_mdr', $phFront);
+        } elseif (is_string($phBack)) {
+            reg_error('ph_back', $phBack);
+        }
+    }
+    if (!empty($errors)) {
+        // Nothing is kept from a form that failed.
+        foreach (['id_front_path' => $front, 'id_back_path' => $back, 'philhealth_front_path' => $phFront, 'philhealth_back_path' => $phBack] as $k => $stored) {
+            if (is_array($stored)) {
+                reg_delete_files([$k => $stored[0]]);
+            }
+        }
+        $front = $back = $phFront = $phBack = null;
+    }
     if (!empty($errors) && $selfieName !== null) {
         pp_delete_file($selfieName);
         $selfieName = null;
@@ -452,6 +515,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cols['selfie_path'] = $selfieName;
             $types .= 's';
         }
+        if (is_array($phFront)) {
+            // New PhilHealth document: replaces the saved one completely.
+            $cols += [
+                'philhealth_doc_type' => $ph_doc_type,
+                'philhealth_front_path' => $phFront[0], 'philhealth_front_mime' => $phFront[1],
+                'philhealth_back_path' => $phBack[0] ?? null, 'philhealth_back_mime' => $phBack[1] ?? null,
+            ];
+            $types .= 'sssss';
+            $oldFiles += ['philhealth_front_path' => $before['philhealth_front_path'], 'philhealth_back_path' => $before['philhealth_back_path']];
+        }
         $set = implode(', ', array_map(fn($c) => "{$c} = ?", array_keys($cols)));
         $vals = array_values($cols);
         $vals[] = $editId;
@@ -483,7 +556,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: register-verify.php');
             exit;
         } catch (mysqli_sql_exception $e) {
-            reg_delete_files(['id_front_path' => $front[0] ?? null, 'id_back_path' => $back[0] ?? null]);
+            reg_delete_files(['id_front_path' => $front[0] ?? null, 'id_back_path' => $back[0] ?? null, 'philhealth_front_path' => $phFront[0] ?? null, 'philhealth_back_path' => $phBack[0] ?? null]);
             pp_delete_file($selfieName);
             $errors[] = $e->getCode() === 1062
                 ? 'That username, email or mobile number was just taken. Please choose another.'
@@ -501,11 +574,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "INSERT INTO registration_requests
                 (first_name, middle_name, last_name, birthdate, sex, phone_number, email, philhealth_id, address,
                  address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code,
-                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, terms_accepted_at, guest_user_id, requested_ip)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), NOW(), ?, ?)"
+                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, terms_accepted_at, guest_user_id, requested_ip,
+                 philhealth_status, philhealth_doc_type, philhealth_front_path, philhealth_front_mime, philhealth_back_path, philhealth_back_mime)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), NOW(), ?, ?,
+                     'pending', ?, ?, ?, ?, ?)"
         );
+        $phBackName = $phBack[0] ?? null;
+        $phBackMime = $phBack[1] ?? null;
         $stmt->bind_param(
-            'sssssssssssssssssssssssssis',
+            str_repeat('s', 25) . 'i' . str_repeat('s', 6),
             $first_name,
             $middle_value,
             $last_name,
@@ -532,7 +609,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $backMime,
             $selfieName,
             $existing_guest_id,
-            $ip
+            $ip,
+            $ph_doc_type,
+            $phFront[0],
+            $phFront[1],
+            $phBackName,
+            $phBackMime
         );
         try {
             $stmt->execute();
@@ -546,7 +628,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: register-verify.php');
             exit;
         } catch (mysqli_sql_exception $e) {
-            reg_delete_files(['id_front_path' => $front[0], 'id_back_path' => $backName]);
+            reg_delete_files(['id_front_path' => $front[0], 'id_back_path' => $backName, 'philhealth_front_path' => $phFront[0], 'philhealth_back_path' => $phBackName]);
             pp_delete_file($selfieName);
             $errors[] = "Something went wrong while saving your sign-up. Please try again.";
         }
@@ -554,6 +636,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // A failed form can't keep the chosen files - ask for them again.
     if (!empty($errors) && (($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) && !isset($field_errors['id_front'])) {
         $field_errors['id_front'] = 'Please choose your ID file again (files can\'t be kept after an error).';
+    }
+    foreach (['ph_front' => 'PhilHealth card front', 'ph_back' => 'PhilHealth card back', 'ph_mdr' => 'MDR'] as $phKey => $phWhat) {
+        if (!empty($errors) && $phHas($phKey) && !isset($field_errors[$phKey])) {
+            $field_errors[$phKey] = "Please choose your {$phWhat} file again (files can't be kept after an error).";
+        }
     }
     if (!empty($errors) && $hasSelfie && !isset($field_errors['selfie'])) {
         $field_errors['selfie'] = 'Please take or choose your photo again (files can\'t be kept after an error).';
@@ -716,13 +803,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- 3. Health -->
         <section class="reg-section">
             <h2 class="reg-section-title"><span class="reg-step">3</span> Health</h2>
+            <!-- PhilHealth (2026-12-08, includes/philhealth.php): required at
+                 OMCDH. The number (PIN) FIRST; the uploads stay off until it
+                 has 12 digits. Card = front + back, MDR = one page. The front
+                 desk checks the number against the document. -->
+            <p class="reg-hint reg-id-intro">PhilHealth is required at OMCDH. Type your PhilHealth number, then upload your PhilHealth ID card or your MDR so the front desk can check the number.</p>
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
-                    <label for="philhealth_id">PhilHealth ID<span class="reg-req">*</span></label>
-                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="20" inputmode="numeric" value="<?= $old('philhealth_id') ?>" required>
-                    <div class="reg-hint">The 12-digit number on your PhilHealth ID or MDR.</div>
+                    <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req">*</span></label>
+                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off">
+                    <div class="reg-hint">12 digits, exactly as printed on your card or MDR. The dashes are added for you.</div>
                 </div>
             </div>
+            <?php $phSaved = $editReq && !empty($editReq['philhealth_doc_type']) ? (string) $editReq['philhealth_doc_type'] : ''; ?>
+            <fieldset class="reg-gated" id="phDocs" data-gate="philhealth_id" data-saved="<?= htmlspecialchars($phSaved) ?>">
+                <legend class="reg-gated-legend">Upload your PhilHealth ID card (front and back) <b>or</b> your MDR (Member Data Record)<span class="reg-req">*</span></legend>
+                <p class="reg-gate-hint" data-gate-hint>Enter your 12-digit PhilHealth number first.</p>
+                <div class="reg-choice" role="radiogroup" aria-label="PhilHealth document">
+                    <?php foreach (PH_DOC_TYPES as $phKey => $phLabel): ?>
+                        <label class="reg-choice-opt">
+                            <input type="radio" name="ph_doc_type" value="<?= $phKey ?>" <?= ($_POST['ph_doc_type'] ?? '') === $phKey ? 'checked' : '' ?> required>
+                            <span><?= htmlspecialchars($phLabel) ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+                <?php if ($phSaved): ?><div class="reg-hint">Your <?= $phSaved === 'mdr' ? 'MDR' : 'PhilHealth card' ?> from before is kept. Choose files only to replace it.</div><?php endif; ?>
+                <?php
+                // One upload box (same look and checks as the Valid ID's).
+                $phDrop = function (string $id, string $label, string $small): void { ?>
+                    <div class="reg-field">
+                        <label for="<?= $id ?>"><?= $label ?><span class="reg-req">*</span></label>
+                        <label class="reg-drop" for="<?= $id ?>">
+                            <span class="reg-drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 16V4M7 9l5-5 5 5" />
+                                    <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                                </svg></span>
+                            <span class="reg-drop-text"><b>Choose a file or drag it here</b><small><?= $small ?></small></span>
+                            <span class="reg-drop-btn">Browse&hellip;</span>
+                        </label>
+                        <input type="file" id="<?= $id ?>" name="<?= $id ?>" class="reg-file" accept="image/jpeg,image/png,application/pdf">
+                        <div class="reg-file-chosen" data-for="<?= $id ?>" hidden></div>
+                    </div>
+                <?php }; ?>
+                <div class="reg-row reg-cols-2" data-ph-for="card">
+                    <?php $phDrop('ph_front', 'PhilHealth ID card &mdash; front', 'JPG, PNG or PDF &middot; up to 5 MB &middot; the whole card, number readable'); ?>
+                    <?php $phDrop('ph_back', 'PhilHealth ID card &mdash; back', 'JPG, PNG or PDF &middot; up to 5 MB'); ?>
+                </div>
+                <div data-ph-for="mdr">
+                    <?php $phDrop('ph_mdr', 'MDR &mdash; the page with your PhilHealth number', 'JPG, PNG or PDF &middot; up to 5 MB &middot; the whole page, readable'); ?>
+                </div>
+            </fieldset>
         </section>
 
         <!-- 4. Sign-in Details -->
@@ -837,9 +967,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
                 <div class="reg-field">
                     <label for="id_number">ID number<span class="reg-req">*</span></label>
-                    <input type="text" id="id_number" name="id_number" maxlength="50" placeholder="As printed on the ID" value="<?= $old('id_number') ?>" required autocomplete="off">
+                    <input type="text" id="id_number" name="id_number" minlength="4" maxlength="30" pattern="[A-Za-z0-9\-]{4,30}" placeholder="As printed on the ID" value="<?= $old('id_number') ?>" required autocomplete="off" data-guard="off" title="4 to 30 letters, numbers or dashes">
+                    <div class="reg-hint">4&ndash;30 letters, numbers or dashes, as printed on the ID.</div>
                 </div>
             </div>
+            <!-- The uploads stay off until the ID number is filled (2026-12-08). -->
+            <fieldset class="reg-gated" id="idDocs" data-gate="id_number">
+            <p class="reg-gate-hint" data-gate-hint>Enter the ID number first.</p>
             <div class="reg-field">
                 <label for="id_front">Photo or scan of the ID &mdash; front<span class="reg-req">*</span></label>
                 <label class="reg-drop" for="id_front">
@@ -867,6 +1001,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <input type="file" id="id_back" name="id_back" class="reg-file" accept="image/jpeg,image/png,application/pdf">
                 <div class="reg-file-chosen" data-for="id_back" hidden></div>
             </div>
+            </fieldset>
             <label class="reg-consent" for="id_consent">
                 <input type="checkbox" id="id_consent" name="id_consent" value="1" <?= !empty($_POST['id_consent']) ? 'checked' : '' ?> required>
                 <span>I agree that OMCDH may check this ID to confirm my identity. It is used only for that and kept only as long as the Data Privacy Act allows.</span>
@@ -973,12 +1108,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             drop.addEventListener('drop', function(e) {
                 e.preventDefault();
+                if (input.disabled) return; // still locked (2026-12-08 gates below)
                 if (e.dataTransfer.files.length) {
                     input.files = e.dataTransfer.files;
                     show();
                 }
             });
         });
+
+        // Upload gates (2026-12-08): a fieldset[data-gate] stays disabled
+        // until its field is valid - the PhilHealth uploads need the 12-digit
+        // PIN, the Valid ID uploads need the ID number (4-30 letters, digits,
+        // dashes). PhilHealth: "card" shows front + back (both required),
+        // "MDR" one page; the other boxes are disabled so they aren't sent.
+        // Edit mode: a saved document of the same type needs no new files.
+        (function() {
+            const GATES = {
+                philhealth_id: function(v) { return /^\d{12}$/.test(v.replace(/[\s-]/g, '')) && /^[\d\s-]+$/.test(v); },
+                id_number: function(v) { return /^[A-Za-z0-9-]{4,30}$/.test(v.trim()); }
+            };
+            document.querySelectorAll('fieldset[data-gate]').forEach(function(fs) {
+                const field = document.getElementById(fs.dataset.gate);
+                const hint = fs.querySelector('[data-gate-hint]');
+                const isPh = fs.id === 'phDocs';
+                function sync() {
+                    const open = GATES[fs.dataset.gate](field.value);
+                    fs.disabled = !open;
+                    fs.classList.toggle('is-locked', !open);
+                    if (hint) hint.hidden = open;
+                    if (!isPh) return;
+                    const picked = fs.querySelector('input[name="ph_doc_type"]:checked');
+                    const type = picked ? picked.value : '';
+                    const keep = fs.dataset.saved !== '' && fs.dataset.saved === type;
+                    fs.querySelectorAll('[data-ph-for]').forEach(function(group) {
+                        const on = group.dataset.phFor === type;
+                        group.hidden = !on;
+                        group.querySelectorAll('input[type=file]').forEach(function(inp) {
+                            inp.disabled = !on || !open;
+                            inp.required = on && open && !keep;
+                        });
+                    });
+                }
+                field.addEventListener('input', sync);
+                fs.addEventListener('change', sync);
+                sync();
+            });
+        })();
 
         // Your photo (2026-12-05).
         //  - "I agree" first: Take photo / Upload a file stay off until it is

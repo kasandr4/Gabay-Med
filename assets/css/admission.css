@@ -66,3 +66,14 @@
   .adm-cam-view { width: 100%; }
   .adm-list-search { width: 100%; }
 }
+/* PhilHealth on the patient card (2026-12-08, includes/philhealth.php): the
+   number + badge; "Mark PhilHealth verified" while it isn't. */
+.adm-ph { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; justify-content: space-between; background: #f7fafb; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; }
+.adm-ph.is-ok { background: #f2fbf7; border-color: #cdebdc; }
+.adm-ph-num > span:first-child { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); font-weight: 700; }
+.adm-ph-num b { font-size: 18px; margin-right: 8px; }
+.adm-ph-form { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: 360px; }
+.adm-ph-form .adm-check { font-size: 13px; }
+.adm-ph-fix summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--teal-dark, #0f766e); }
+.adm-ph-fix .form-input { width: 100%; margin-top: 6px; letter-spacing: .04em; }
+.adm-ph-fix small { display: block; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }

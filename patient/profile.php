@@ -23,6 +23,15 @@ $active_page = 'profile';
 // with its own flash, like Change Password below.
 require_once '../includes/account_closure.php';
 require_once '../includes/audit_log.php';
+// PhilHealth (2026-12-08, includes/philhealth.php): the number is NOT part of
+// the profile form any more. It is shown with its status (Verified / Pending
+// verification) and changed in its own "PhilHealth" card: new number + a new
+// card or MDR, sent to patient/philhealth-actions.php -> "pending
+// verification" until the front desk checks it (ID Verification >
+// PhilHealth changes).
+require_once '../includes/philhealth.php';
+$phFlash = $_SESSION['ph_flash'] ?? null;
+unset($_SESSION['ph_flash']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['closure_action'])) {
     require_csrf('profile.php#close-account', 'ac_flash');
     $acUid = (int) $_SESSION['user_id'];
@@ -121,7 +130,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $emStmt->close();
     $birthdate     = trim($_POST['birthdate'] ?? '');
     $sex           = trim($_POST['sex'] ?? '');
-    $philhealth_id = trim($_POST['philhealth_id'] ?? '');
+    // PhilHealth is changed in its own card now (2026-12-08); anything
+    // posted here is ignored.
     // Address (2026-09-30): picked from the PSGC lists like Create Account,
     // checked by the shared rules in includes/address.php. The page only
     // sends it when the patient changed something in the address editor -
@@ -150,14 +160,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
     if ($emergency_contact_name !== '' && ($np = name_error($emergency_contact_name, 'Emergency contact name', false, 100))) {
         $errors[] = $np;
-    }
-    if ($philhealth_id !== '') {
-        $phDigits = preg_replace('/\D/', '', $philhealth_id);
-        if (!digits_are_valid($phDigits, 12, 12)) {
-            $errors[] = 'PhilHealth ID must be 12 digits (e.g. 12-345678901-2).';
-        } else {
-            $philhealth_id = substr($phDigits, 0, 2) . '-' . substr($phDigits, 2, 9) . '-' . substr($phDigits, 11, 1);
-        }
     }
     // (Email is no longer checked here - it isn't edited on this page.)
     $backup_email = mb_substr(trim((string) ($_POST['backup_email'] ?? '')), 0, 150);
@@ -252,12 +254,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 email = ?,
                 backup_email = ?,
                 birthdate = ?,
-                sex = ?,
-                philhealth_id = ?
+                sex = ?
             WHERE user_id = ?
         ");
         $stmt->bind_param(
-            "sssssssssi",
+            "ssssssssi",
             $first_name,
             $middle_value,
             $last_name,
@@ -266,7 +267,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $backup_value,
             $birthdate,
             $sex,
-            $philhealth_id,
             $user_id
         );
         $usersOk = $stmt->execute();
@@ -338,7 +338,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'backup_email'  => htmlspecialchars($backup_email),
                 'birthdate'     => htmlspecialchars($birthdate),
                 'sex'           => htmlspecialchars($sex),
-                'philhealth_id' => htmlspecialchars($philhealth_id),
                 'address'       => htmlspecialchars($address),
                 'blood_type'               => htmlspecialchars($blood_type),
                 'civil_status'             => htmlspecialchars($civil_status),
@@ -359,6 +358,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // ─── Normal page load: pull patient's current info ─────────────────────────
 $stmt = $conn->prepare("
     SELECT u.first_name, u.middle_name, u.last_name, u.username, u.phone_number, u.email, u.backup_email, u.birthdate, u.sex, u.address, u.philhealth_id,
+           u.philhealth_status, u.philhealth_doc_type, u.philhealth_submitted_at, u.philhealth_reject_reason,
            u.address_street, u.address_barangay, u.address_city, u.address_province, u.address_region, u.address_postal_code, u.address_psgc_code,
            pp.blood_type, pp.civil_status, pp.emergency_contact_name, pp.emergency_contact_number
     FROM users u
@@ -390,11 +390,9 @@ $metaStmt->execute();
 $accountMeta = $metaStmt->get_result()->fetch_assoc() ?: [];
 $metaStmt->close();
 
-// PhilHealth ID shown as 12-345678901-2 when it's the usual 12 digits.
-$philhealthShown = preg_replace('/\D/', '', (string) ($patient['philhealth_id'] ?? ''));
-$philhealthShown = strlen($philhealthShown) === 12
-    ? substr($philhealthShown, 0, 2) . '-' . substr($philhealthShown, 2, 9) . '-' . substr($philhealthShown, 11)
-    : trim((string) ($patient['philhealth_id'] ?? ''));
+// PhilHealth number shown as 12-345678901-2 (saved as 12 digits, 2026-12-08).
+$philhealthShown = ph_format($patient['philhealth_id'] ?? '');
+$phStatus = (string) ($patient['philhealth_status'] ?? 'not_verified');
 
 // Generate initials for avatar (up to 2 characters)
 $initials = strtoupper(
@@ -431,7 +429,8 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Profile - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/dashboard.css">
-    <link rel="stylesheet" href="../assets/css/profile.css">
+    <link rel="stylesheet" href="../assets/css/profile.css?v=<?= @filemtime(__DIR__ . '/../assets/css/profile.css') ?>">
+    <link rel="stylesheet" href="../assets/css/philhealth.css?v=<?= @filemtime(__DIR__ . '/../assets/css/philhealth.css') ?>">
     <link rel="stylesheet" href="../assets/css/photo-capture.css?v=<?= @filemtime(__DIR__ . '/../assets/css/photo-capture.css') ?>">
     <link rel="stylesheet" href="../assets/css/address-picker.css">
     <link rel="stylesheet" href="../assets/css/my-account.css?v=<?= @filemtime(__DIR__ . '/../assets/css/my-account.css') ?>">
@@ -877,19 +876,75 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             </select>
                         </div>
 
+                        <!-- PhilHealth (2026-12-08): shown here, changed in its own card below. -->
                         <div class="profile-info-item">
-                            <label class="profile-info-label" for="philhealth_id">PhilHealth ID</label>
-                            <input
-                                type="text"
-                                id="philhealth_id"
-                                name="philhealth_id"
-                                class="profile-input"
-                                value="<?= htmlspecialchars($philhealthShown) ?>"
-                                disabled>
+                            <span class="profile-info-label">PhilHealth number</span>
+                            <div class="profile-ph-value">
+                                <span class="ph-pin"><?= $philhealthShown !== '' ? htmlspecialchars($philhealthShown) : '<span class="empty">Not provided</span>' ?></span>
+                                <?= ph_badge($phStatus) ?>
+                                <a href="#philhealth" class="profile-ph-link">Change</a>
+                            </div>
                         </div>
 
                     </div>
                 </form>
+
+                <!-- ── PhilHealth (2026-12-08, includes/philhealth.php) ─────
+                     A new number needs a new PhilHealth ID card (front + back)
+                     or MDR (one page); it is "pending verification" until the
+                     front desk checks it (ID Verification > PhilHealth changes).
+                     The uploads stay off until the number has 12 digits. -->
+                <div class="profile-card profile-section-card" id="philhealth">
+                    <div class="profile-section-header">
+                        <h2 class="profile-section-title">PhilHealth</h2>
+                    </div>
+                    <?php if ($phFlash): ?>
+                        <div class="ma-flash <?= $phFlash['type'] === 'error' ? 'is-error' : '' ?>" role="status"><?= htmlspecialchars($phFlash['message']) ?></div>
+                    <?php endif; ?>
+                    <div class="profile-ph-current">
+                        <span class="ph-pin profile-ph-big"><?= $philhealthShown !== '' ? htmlspecialchars($philhealthShown) : 'No number on file' ?></span>
+                        <?= ph_badge($phStatus) ?>
+                    </div>
+                    <?php if ($phStatus === 'pending' && $patient['philhealth_submitted_at']): ?>
+                        <p class="profile-ph-note">Sent <?= htmlspecialchars(date('M j, Y g:i A', strtotime($patient['philhealth_submitted_at']))) ?> with your <?= $patient['philhealth_doc_type'] === 'mdr' ? 'MDR' : 'PhilHealth ID card' ?>. The front desk will check it, usually at your next visit.</p>
+                    <?php elseif ($phStatus === 'verified'): ?>
+                        <p class="profile-ph-note">Checked by the front desk against your PhilHealth card or MDR.</p>
+                    <?php elseif ($patient['philhealth_reject_reason']): ?>
+                        <div class="pp-rejected" role="status">The front desk couldn&rsquo;t verify your PhilHealth number: &ldquo;<?= htmlspecialchars($patient['philhealth_reject_reason']) ?>&rdquo;. Please send it again with a clear card or MDR.</div>
+                    <?php elseif ($philhealthShown !== ''): ?>
+                        <p class="profile-ph-note">Not verified yet. Bring your PhilHealth card or MDR on your next visit, or send it below.</p>
+                    <?php endif; ?>
+                    <details class="profile-ph-change" <?= $phFlash && $phFlash['type'] === 'error' ? 'open' : '' ?>>
+                        <summary class="btn-secondary pp-btn"><?= $philhealthShown !== '' ? 'Change PhilHealth number' : 'Add your PhilHealth number' ?></summary>
+                        <form method="POST" action="philhealth-actions.php" enctype="multipart/form-data" class="profile-ph-form" id="phForm">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="change">
+                            <label class="profile-info-label" for="ph_new">PhilHealth number (PIN) <span class="req">*</span></label>
+                            <input type="text" id="ph_new" name="philhealth_id" class="profile-input" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" required>
+                            <small class="profile-ph-hint">12 digits, exactly as printed on your card or MDR.</small>
+                            <fieldset class="profile-ph-docs" id="phDocs">
+                                <legend class="profile-info-label">Upload your PhilHealth ID card (front and back) <b>or</b> your MDR (Member Data Record) <span class="req">*</span></legend>
+                                <p class="profile-ph-gate" id="phGate">Enter your 12-digit PhilHealth number first.</p>
+                                <?php foreach (PH_DOC_TYPES as $phKey => $phLabel): ?>
+                                    <label class="profile-ph-opt"><input type="radio" name="ph_doc_type" value="<?= $phKey ?>" required> <?= htmlspecialchars($phLabel) ?></label>
+                                <?php endforeach; ?>
+                                <div data-ph-for="card" hidden>
+                                    <label class="profile-info-label" for="ph_front">Card &mdash; front <span class="req">*</span></label>
+                                    <input type="file" id="ph_front" name="ph_front" accept="image/jpeg,image/png,application/pdf">
+                                    <label class="profile-info-label" for="ph_back">Card &mdash; back <span class="req">*</span></label>
+                                    <input type="file" id="ph_back" name="ph_back" accept="image/jpeg,image/png,application/pdf">
+                                </div>
+                                <div data-ph-for="mdr" hidden>
+                                    <label class="profile-info-label" for="ph_mdr">MDR &mdash; the page with your number <span class="req">*</span></label>
+                                    <input type="file" id="ph_mdr" name="ph_mdr" accept="image/jpeg,image/png,application/pdf">
+                                </div>
+                                <small class="profile-ph-hint">JPG, PNG or PDF, up to 5 MB, the whole document readable.</small>
+                            </fieldset>
+                            <p class="profile-ph-hint">Your number shows as &ldquo;Pending verification&rdquo; until the front desk checks it.</p>
+                            <button type="submit" class="btn-primary pp-btn">Send for verification</button>
+                        </form>
+                    </details>
+                </div>
 
                 <!-- ── Address Card (editable, tied to same form via JS) ──── -->
                 <!-- Address (2026-09-30): the full address while viewing; the
@@ -1081,6 +1136,35 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
     <script src="../assets/js/location-finder.js"></script>
     <script src="../assets/js/input-guard.js"></script>
     <script src="../assets/js/profile.js"></script>
+    <script>
+        // PhilHealth card (2026-12-08): the uploads stay off until the number
+        // has 12 digits; "card" needs front + back, "MDR" one page.
+        (function() {
+            const num = document.getElementById('ph_new');
+            const docs = document.getElementById('phDocs');
+            if (!num || !docs) return;
+            const gate = document.getElementById('phGate');
+
+            function sync() {
+                const open = /^\d{12}$/.test(num.value.replace(/[\s-]/g, '')) && /^[\d\s-]+$/.test(num.value);
+                docs.disabled = !open;
+                docs.classList.toggle('is-locked', !open);
+                gate.hidden = open;
+                const picked = docs.querySelector('input[name="ph_doc_type"]:checked');
+                docs.querySelectorAll('[data-ph-for]').forEach(function(g) {
+                    const on = !!picked && g.dataset.phFor === picked.value;
+                    g.hidden = !on;
+                    g.querySelectorAll('input[type=file]').forEach(function(f) {
+                        f.disabled = !on || !open;
+                        f.required = on && open;
+                    });
+                });
+            }
+            num.addEventListener('input', sync);
+            docs.addEventListener('change', sync);
+            sync();
+        })();
+    </script>
     <script src="../assets/js/my-account.js"></script>
     <script src="../assets/js/photo-capture.js?v=<?= @filemtime(__DIR__ . '/../assets/js/photo-capture.js') ?>"></script>
     <script src="../assets/js/password-eye.js?v=<?= @filemtime(__DIR__ . '/../assets/js/password-eye.js') ?>"></script>

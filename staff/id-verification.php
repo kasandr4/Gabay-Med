@@ -31,6 +31,22 @@
 //   * second tab "Photo changes" (?tab=photos): patients' requests for a new
 //     photo (patient/profile.php), current vs new, Approve / Reject with a
 //     reason. Photos come from staff/patient-photo.php.
+//
+// PHILHEALTH (2026-12-08, sql/philhealth_verification_2026-12-08.sql,
+// includes/philhealth.php): the review has two parts -
+//   * Identity: the Valid ID (front / back) with the ID NUMBER the person
+//     typed shown large above it, the selfie, the typed details.
+//   * PhilHealth: the PIN they typed (12-345678901-2, large) above the
+//     PhilHealth card (front / back) or MDR page. "Correct number" saves the
+//     number from the document (logged with old / new last 4 digits) and
+//     ticks that check.
+//   Approve needs every check: real ID, selfie (when there is one), name and
+//   birthdate, ID number, PhilHealth number (when a document was uploaded) -
+//   in the browser AND in id-verification-actions.php. Clicking a picture
+//   zooms it; Zoom / Rotate buttons as before, per document.
+//   Third tab "PhilHealth changes" (?tab=philhealth): patients who changed
+//   their number on My Profile with a new card / MDR - Verify (optionally
+//   with "Correct number") or Not verified with a reason they see.
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
@@ -136,6 +152,10 @@ if (isset($_GET['id'])) {
         $rv = $conn->query("SELECT first_name, last_name FROM users WHERE user_id = " . (int) $detail['reviewed_by'])->fetch_assoc();
         $detail['reviewer'] = $rv ? trim($rv['first_name'] . ' ' . $rv['last_name']) : '';
     }
+    if ($detail && $detail['philhealth_corrected_by']) {
+        $rv = $conn->query("SELECT first_name, last_name FROM users WHERE user_id = " . (int) $detail['philhealth_corrected_by'])->fetch_assoc();
+        $detail['ph_corrector'] = $rv ? trim($rv['first_name'] . ' ' . $rv['last_name']) : '';
+    }
     if ($detail && $detail['status'] === 'id_pending') {
         // The walk-in record this sign-up will link to (same mobile number).
         $stmt = $conn->prepare("SELECT user_id, first_name, middle_name, last_name, birthdate, account_status FROM users WHERE phone_number = ? LIMIT 1");
@@ -167,8 +187,29 @@ $waitedFor = function (?string $since): string {
 $href = fn(array $extra = []): string => 'id-verification.php?' . http_build_query(array_filter(array_merge(['show' => $show, 'q' => $q], $f, $extra), fn($v) => $v !== '' && $v !== null));
 $panelHref = fn(string $s): string => $href(['show' => $show === $s ? 'all' : $s, 'id' => null]);
 
-// Photo changes tab (2026-12-05).
-$tab = (!$detail && $g('tab') === 'photos') ? 'photos' : 'signups';
+// Photo changes tab (2026-12-05); PhilHealth changes tab (2026-12-08).
+$tab = !$detail && in_array($g('tab'), ['photos', 'philhealth'], true) ? $g('tab') : 'signups';
+$phPendingCount = (int) $conn->query("SELECT COUNT(*) FROM users WHERE philhealth_status = 'pending' AND philhealth_submitted_at IS NOT NULL AND archived_at IS NULL")->fetch_row()[0];
+$phPending = [];
+$phRecent = [];
+if ($tab === 'philhealth') {
+    $phPending = $conn->query(
+        "SELECT user_id, first_name, middle_name, last_name, birthdate, sex, phone_number, philhealth_id, philhealth_doc_type,
+                philhealth_front_path, philhealth_front_mime, philhealth_back_path, philhealth_back_mime, philhealth_submitted_at
+         FROM users
+         WHERE philhealth_status = 'pending' AND philhealth_submitted_at IS NOT NULL AND archived_at IS NULL
+         ORDER BY philhealth_submitted_at ASC
+         LIMIT 100"
+    )->fetch_all(MYSQLI_ASSOC);
+    $phRecent = $conn->query(
+        "SELECT u.user_id, u.first_name, u.middle_name, u.last_name, u.philhealth_id, u.philhealth_status, u.philhealth_reviewed_at, u.philhealth_reject_reason,
+                s.first_name AS rv_first, s.last_name AS rv_last
+         FROM users u LEFT JOIN users s ON s.user_id = u.philhealth_verified_by
+         WHERE u.philhealth_submitted_at IS NOT NULL AND u.philhealth_status <> 'pending' AND u.philhealth_reviewed_at >= NOW() - INTERVAL 30 DAY
+         ORDER BY u.philhealth_reviewed_at DESC
+         LIMIT 20"
+    )->fetch_all(MYSQLI_ASSOC);
+}
 $photoPendingCount = (int) $conn->query("SELECT COUNT(*) FROM profile_photo_requests WHERE status = 'pending'")->fetch_row()[0];
 $photoPending = [];
 $photoRecent = [];
@@ -205,7 +246,8 @@ $current_page = 'id-verification';
     <title>ID Verification - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/inspector.css">
-    <link rel="stylesheet" href="../assets/css/id-verification.css">
+    <link rel="stylesheet" href="../assets/css/id-verification.css?v=<?php echo @filemtime(__DIR__ . "/../assets/css/id-verification.css"); ?>">
+    <link rel="stylesheet" href="../assets/css/philhealth.css?v=<?php echo @filemtime(__DIR__ . "/../assets/css/philhealth.css"); ?>">
 </head>
 
 <body>
@@ -236,36 +278,88 @@ $current_page = 'id-verification';
                         </div>
                         <a class="btn btn-secondary btn-sm" href="<?php echo htmlspecialchars($href(['id' => null])); ?>">Back to list</a>
                     </div>
-                    <div class="idv-review">
-                        <div class="card idv-id-card">
-                            <div class="idv-id-top">
-                                <h3><?php echo htmlspecialchars(reg_id_label($d['id_type'])); ?></h3>
-                                <?php if (!$d['id_files_deleted_at']): ?>
-                                    <span class="idv-sides" role="group" aria-label="Side">
-                                        <button type="button" class="on" data-side="front">Front</button>
-                                        <button type="button" data-side="back" <?php echo $d['id_back_path'] ? '' : 'disabled'; ?>><?php echo $d['id_back_path'] ? 'Back' : 'Back (none)'; ?></button>
-                                    </span>
+                    <?php
+                    // One document viewer (front / back or one page): side
+                    // buttons, click-to-zoom picture, Zoom / Rotate / Open
+                    // full size - each card works on its own (2026-12-08).
+                    $docViewer = function (int $rid, array $sides, string $what) {
+                        $first = array_key_first($sides);
+                        if (count($sides) > 1): ?>
+                            <span class="idv-sides" role="group" aria-label="<?php echo htmlspecialchars($what); ?> side">
+                                <?php foreach ($sides as $side => [$label, $mime]): ?>
+                                    <button type="button" class="<?php echo $side === $first ? 'on' : ''; ?>" data-side="<?php echo $side; ?>" <?php echo $mime ? '' : 'disabled'; ?>><?php echo $mime ? $label : $label . ' (none)'; ?></button>
+                                <?php endforeach; ?>
+                            </span>
+                        <?php endif;
+                        foreach ($sides as $side => [$label, $mime]): if (!$mime) continue;
+                            $src = 'id-file.php?id=' . $rid . '&side=' . $side; ?>
+                            <div class="idv-viewer" data-viewer="<?php echo $side; ?>" <?php echo $side === $first ? '' : 'hidden'; ?>>
+                                <?php if ($mime === 'application/pdf'): ?>
+                                    <iframe src="<?php echo htmlspecialchars($src); ?>" title="<?php echo htmlspecialchars($what . ' ' . $label); ?>"></iframe>
+                                <?php else: ?>
+                                    <img src="<?php echo htmlspecialchars($src); ?>" alt="<?php echo htmlspecialchars($what . ' ' . $label); ?>" title="Click to zoom" draggable="false">
                                 <?php endif; ?>
                             </div>
-                            <?php if ($d['id_files_deleted_at']): ?>
-                                <div class="idv-gone">The ID files were deleted on <?php echo date('M j, Y', strtotime($d['id_files_deleted_at'])); ?> (kept <?php echo REG_KEEP_ID_DAYS; ?> days after the decision, Data Privacy Act).</div>
-                            <?php else: ?>
-                                <?php foreach (['front' => $d['id_front_mime'], 'back' => $d['id_back_mime']] as $side => $mime): if (!$mime) continue;
-                                    $src = 'id-file.php?id=' . (int) $d['request_id'] . '&side=' . $side; ?>
-                                    <div class="idv-viewer" data-viewer="<?php echo $side; ?>" <?php echo $side === 'back' ? 'hidden' : ''; ?>>
-                                        <?php if ($mime === 'application/pdf'): ?>
-                                            <iframe src="<?php echo htmlspecialchars($src); ?>" title="ID <?php echo $side; ?>"></iframe>
-                                        <?php else: ?>
-                                            <img src="<?php echo htmlspecialchars($src); ?>" alt="ID <?php echo $side; ?>" draggable="false">
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endforeach; ?>
-                                <div class="idv-tools">
-                                    <button type="button" class="btn btn-secondary btn-sm" data-tool="zoom">Zoom</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" data-tool="rotate">Rotate</button>
-                                    <a class="btn btn-secondary btn-sm" id="idvOpen" target="_blank" rel="noopener" href="id-file.php?id=<?php echo (int) $d['request_id']; ?>&amp;side=front">Open full size</a>
+                        <?php endforeach; ?>
+                        <div class="idv-tools">
+                            <button type="button" class="btn btn-secondary btn-sm" data-tool="zoom">Zoom</button>
+                            <button type="button" class="btn btn-secondary btn-sm" data-tool="rotate">Rotate</button>
+                            <a class="btn btn-secondary btn-sm" data-open target="_blank" rel="noopener" href="id-file.php?id=<?php echo $rid; ?>&amp;side=<?php echo $first; ?>">Open full size</a>
+                        </div>
+                    <?php };
+                    $hasPhDoc = !empty($d['philhealth_doc_type']);
+                    $phCorrected = !empty($d['philhealth_corrected_at']); ?>
+                    <div class="idv-review">
+                        <div class="idv-docs">
+                            <!-- a. Identity -->
+                            <div class="card idv-id-card idv-doc">
+                                <div class="idv-id-top">
+                                    <h3><span class="idv-part">Identity</span> <?php echo htmlspecialchars(reg_id_label($d['id_type'])); ?></h3>
                                 </div>
-                            <?php endif; ?>
+                                <div class="idv-num">
+                                    <span>ID number they typed</span>
+                                    <strong><?php echo htmlspecialchars($d['id_number']); ?></strong>
+                                </div>
+                                <?php if ($d['id_files_deleted_at']): ?>
+                                    <div class="idv-gone">The ID files were deleted on <?php echo date('M j, Y', strtotime($d['id_files_deleted_at'])); ?> (kept <?php echo REG_KEEP_ID_DAYS; ?> days after the decision, Data Privacy Act).</div>
+                                <?php else: $docViewer((int) $d['request_id'], ['front' => ['Front', $d['id_front_mime']], 'back' => ['Back', $d['id_back_mime']]], 'ID');
+                                endif; ?>
+                            </div>
+                            <!-- b. PhilHealth (2026-12-08) -->
+                            <div class="card idv-id-card idv-doc idv-ph">
+                                <div class="idv-id-top">
+                                    <h3><span class="idv-part">PhilHealth</span> <?php echo $hasPhDoc ? htmlspecialchars($d['philhealth_doc_type'] === 'mdr' ? 'MDR (Member Data Record)' : 'PhilHealth ID card') : 'No document'; ?></h3>
+                                </div>
+                                <div class="idv-num">
+                                    <span>PhilHealth number they typed</span>
+                                    <strong class="idv-pin"><?php echo htmlspecialchars(ph_format($d['philhealth_id']) ?: '—'); ?></strong>
+                                    <?php echo ph_badge($d['philhealth_status'] === 'verified' ? 'verified' : null); ?>
+                                    <?php if ($phCorrected): ?><small class="idv-fixed">Corrected from the document by <?php echo htmlspecialchars($d['ph_corrector'] ?? 'staff'); ?> on <?php echo date('M j, g:i A', strtotime($d['philhealth_corrected_at'])); ?></small><?php endif; ?>
+                                    <?php if ($isWaiting && $hasPhDoc && !$d['id_files_deleted_at']): ?>
+                                        <button type="button" class="btn btn-secondary btn-sm idv-fix-btn" data-ph-fix aria-expanded="false" aria-controls="phFixForm">Correct number</button>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if ($isWaiting && $hasPhDoc && !$d['id_files_deleted_at']): ?>
+                                    <form method="POST" action="id-verification-actions.php" class="idv-fix" id="phFixForm" hidden>
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="ph_correct">
+                                        <input type="hidden" name="request_id" value="<?php echo (int) $d['request_id']; ?>">
+                                        <label for="phFix">The number printed on the <?php echo $d['philhealth_doc_type'] === 'mdr' ? 'MDR' : 'card'; ?></label>
+                                        <div class="idv-fix-row">
+                                            <input type="text" id="phFix" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" required pattern="\d{2}-?\d{9}-?\d" title="12 digits, e.g. 12-345678901-2">
+                                            <button type="submit" class="btn btn-primary btn-sm">Save number</button>
+                                        </div>
+                                        <small>Saved straight away and logged (old and new last 4 digits). The check below then counts as ticked.</small>
+                                    </form>
+                                <?php endif; ?>
+                                <?php if (!$hasPhDoc): ?>
+                                    <div class="idv-gone">No PhilHealth document: this person signed up before PhilHealth uploads were added. Check their card or MDR at check-in (&ldquo;Mark PhilHealth verified&rdquo;).</div>
+                                <?php elseif ($d['id_files_deleted_at']): ?>
+                                    <div class="idv-gone">The PhilHealth document was deleted with the ID files.</div>
+                                <?php elseif ($d['philhealth_doc_type'] === 'mdr'): $docViewer((int) $d['request_id'], ['ph_front' => ['Page', $d['philhealth_front_mime']]], 'MDR');
+                                else: $docViewer((int) $d['request_id'], ['ph_front' => ['Front', $d['philhealth_front_mime']], 'ph_back' => ['Back', $d['philhealth_back_mime']]], 'PhilHealth card');
+                                endif; ?>
+                            </div>
                         </div>
                         <div>
                             <?php $hasSelfie = !empty($d['selfie_path']); ?>
@@ -301,20 +395,12 @@ $current_page = 'id-verification';
                                         <td><strong><?php echo ucfirst($d['sex']); ?></strong></td>
                                     </tr>
                                     <tr>
-                                        <td>ID number</td>
-                                        <td><strong><?php echo htmlspecialchars($d['id_number']); ?></strong></td>
-                                    </tr>
-                                    <tr>
                                         <td>Address</td>
                                         <td><?php echo htmlspecialchars((string) $d['address']); ?></td>
                                     </tr>
                                     <tr>
                                         <td>Mobile / email</td>
                                         <td><?php echo htmlspecialchars($d['phone_number']); ?> &middot; <?php echo htmlspecialchars($d['email']); ?> <span class="idv-ok">&#10003; email verified</span></td>
-                                    </tr>
-                                    <tr>
-                                        <td>PhilHealth ID</td>
-                                        <td><?php echo htmlspecialchars((string) $d['philhealth_id']); ?></td>
                                     </tr>
                                     <tr>
                                         <td>Username</td>
@@ -352,11 +438,18 @@ $current_page = 'id-verification';
                                         <?php echo csrf_field(); ?>
                                         <input type="hidden" name="action" value="approve">
                                         <input type="hidden" name="request_id" value="<?php echo (int) $d['request_id']; ?>">
-                                        <label class="idv-chk"><input type="checkbox" class="idv-must" required> The ID is a real, valid government ID (not expired, not edited)</label>
+                                        <!-- Every box must be ticked; checked again by id-verification-actions.php (2026-12-08). -->
+                                        <p class="idv-chk-part">Identity</p>
+                                        <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_valid" value="1" required> The ID is a real, valid government ID (not expired, not edited)</label>
                                         <?php if ($hasSelfie): ?>
-                                            <label class="idv-chk"><input type="checkbox" class="idv-must" required> The selfie shows the same person as the ID photo</label>
+                                            <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_selfie" value="1" required> The selfie shows the same person as the ID photo</label>
                                         <?php endif; ?>
-                                        <label class="idv-chk"><input type="checkbox" class="idv-must" required> Name and birthdate match the form (and the sex on the ID)</label>
+                                        <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_name" value="1" required> Name and birthdate match the form (and the sex on the ID)</label>
+                                        <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_idnum" value="1" required> The ID number matches the card (<?php echo htmlspecialchars($d['id_number']); ?>)</label>
+                                        <?php if ($hasPhDoc): ?>
+                                            <p class="idv-chk-part">PhilHealth</p>
+                                            <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_ph" value="1" required <?php echo $phCorrected ? 'checked' : ''; ?>> The PhilHealth number matches the <?php echo $d['philhealth_doc_type'] === 'mdr' ? 'MDR' : 'card'; ?> (<?php echo htmlspecialchars(ph_format($d['philhealth_id'])); ?>)<?php if ($phCorrected): ?> <small>&mdash; corrected from the document</small><?php endif; ?></label>
+                                        <?php endif; ?>
                                         <?php if ($lane !== null): ?>
                                             <label class="idv-chk"><input type="checkbox" name="verify_priority" value="1"> Also verify the <?php echo $lane === 'senior' ? 'Senior Citizen' : 'PWD'; ?> classification from this ID</label>
                                         <?php endif; ?>
@@ -385,7 +478,125 @@ $current_page = 'id-verification';
                 <nav class="idv-tabs" aria-label="ID Verification">
                     <a href="id-verification.php" class="<?php echo $tab === 'signups' ? 'on' : ''; ?>" <?php echo $tab === 'signups' ? 'aria-current="page"' : ''; ?>>New sign-ups<?php if ($panel['waiting']): ?> <em><?php echo $panel['waiting']; ?></em><?php endif; ?></a>
                     <a href="id-verification.php?tab=photos" class="<?php echo $tab === 'photos' ? 'on' : ''; ?>" <?php echo $tab === 'photos' ? 'aria-current="page"' : ''; ?>>Photo changes<?php if ($photoPendingCount): ?> <em><?php echo $photoPendingCount; ?></em><?php endif; ?></a>
+                    <a href="id-verification.php?tab=philhealth" class="<?php echo $tab === 'philhealth' ? 'on' : ''; ?>" <?php echo $tab === 'philhealth' ? 'aria-current="page"' : ''; ?>>PhilHealth changes<?php if ($phPendingCount): ?> <em><?php echo $phPendingCount; ?></em><?php endif; ?></a>
                 </nav>
+            <?php endif; ?>
+
+            <?php if (!$detail && $tab === 'philhealth'): // PhilHealth changes (2026-12-08) ?>
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>PhilHealth changes waiting</h2>
+                            <span class="card-subtitle">Patients who changed their PhilHealth number on My Profile and uploaded a new card or MDR, oldest first. Compare the number with the document.</span>
+                        </div>
+                    </div>
+                    <?php if (!$phPending): ?>
+                        <p class="insp-empty">No PhilHealth changes are waiting.</p>
+                    <?php else: ?>
+                        <div class="idv-pc-list">
+                            <?php foreach ($phPending as $p):
+                                $pName = trim($p['first_name'] . ' ' . ($p['middle_name'] ? $p['middle_name'] . ' ' : '') . $p['last_name']);
+                                $pid = (int) $p['user_id'];
+                                $isMdr = $p['philhealth_doc_type'] === 'mdr';
+                                $sides = $isMdr ? ['ph_front' => ['Page', $p['philhealth_front_mime']]] : ['ph_front' => ['Front', $p['philhealth_front_mime']], 'ph_back' => ['Back', $p['philhealth_back_mime']]]; ?>
+                                <article class="idv-pc idv-doc">
+                                    <header>
+                                        <h3><?php echo htmlspecialchars($pName); ?> <small>Patient #<?php echo $pid; ?></small></h3>
+                                        <span class="card-subtitle"><?php echo $p['birthdate'] ? date('M j, Y', strtotime($p['birthdate'])) . ' (' . $age($p['birthdate']) . ')' : ''; ?><?php echo $p['sex'] ? ' &middot; ' . ucfirst($p['sex']) : ''; ?> &middot; sent <?php echo date('M j, Y g:i A', strtotime($p['philhealth_submitted_at'])); ?></span>
+                                    </header>
+                                    <div class="idv-num">
+                                        <span>PhilHealth number they typed</span>
+                                        <strong class="idv-pin"><?php echo htmlspecialchars(ph_format($p['philhealth_id'])); ?></strong>
+                                        <span class="idv-part"><?php echo $isMdr ? 'MDR' : 'PhilHealth ID card'; ?></span>
+                                    </div>
+                                    <?php
+                                    // Same viewer as the sign-up review; files come from id-file.php?user_id=.
+                                    $first = array_key_first($sides);
+                                    if (count($sides) > 1): ?>
+                                        <span class="idv-sides" role="group" aria-label="Side">
+                                            <?php foreach ($sides as $side => [$label, $mime]): ?><button type="button" class="<?php echo $side === $first ? 'on' : ''; ?>" data-side="<?php echo $side; ?>" <?php echo $mime ? '' : 'disabled'; ?>><?php echo $label; ?></button><?php endforeach; ?>
+                                        </span>
+                                    <?php endif;
+                                    foreach ($sides as $side => [$label, $mime]): if (!$mime) continue;
+                                        $src = 'id-file.php?user_id=' . $pid . '&side=' . $side; ?>
+                                        <div class="idv-viewer" data-viewer="<?php echo $side; ?>" <?php echo $side === $first ? '' : 'hidden'; ?>>
+                                            <?php if ($mime === 'application/pdf'): ?><iframe src="<?php echo htmlspecialchars($src); ?>" title="PhilHealth <?php echo $label; ?>"></iframe>
+                                            <?php else: ?><img src="<?php echo htmlspecialchars($src); ?>" alt="PhilHealth <?php echo $label; ?> of <?php echo htmlspecialchars($pName); ?>" title="Click to zoom" draggable="false"><?php endif; ?>
+                                        </div>
+                                    <?php endforeach; ?>
+                                    <div class="idv-tools">
+                                        <button type="button" class="btn btn-secondary btn-sm" data-tool="zoom">Zoom</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" data-tool="rotate">Rotate</button>
+                                        <a class="btn btn-secondary btn-sm" data-open target="_blank" rel="noopener" href="id-file.php?user_id=<?php echo $pid; ?>&amp;side=<?php echo $first; ?>">Open full size</a>
+                                    </div>
+                                    <div class="idv-pc-actions">
+                                        <form method="POST" action="id-verification-actions.php" class="idv-ph-verify">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="action" value="ph_change_verify">
+                                            <input type="hidden" name="patient_id" value="<?php echo $pid; ?>">
+                                            <label class="idv-chk"><input type="checkbox" class="idv-ph-match" name="chk_ph" value="1"> The PhilHealth number matches the <?php echo $isMdr ? 'MDR' : 'card'; ?></label>
+                                            <details class="idv-fix-inline">
+                                                <summary>Correct number</summary>
+                                                <label for="phc<?php echo $pid; ?>">The number printed on the document</label>
+                                                <input type="text" id="phc<?php echo $pid; ?>" name="philhealth_id" class="idv-ph-fixnum" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" pattern="\d{2}-?\d{9}-?\d" title="12 digits, e.g. 12-345678901-2">
+                                                <small>Saved with the verification and logged (old and new last 4 digits); counts as the check.</small>
+                                            </details>
+                                            <button type="submit" class="btn btn-primary" disabled>Mark verified</button>
+                                        </form>
+                                        <form method="POST" action="id-verification-actions.php" class="idv-pc-reject">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="action" value="ph_change_reject">
+                                            <input type="hidden" name="patient_id" value="<?php echo $pid; ?>">
+                                            <label for="phr<?php echo $pid; ?>">Or not verified &mdash; reason (shown to the patient)</label>
+                                            <div class="idv-pc-reject-row">
+                                                <select id="phr<?php echo $pid; ?>" name="reason" required>
+                                                    <option value="">Choose a reason</option>
+                                                    <?php foreach (PH_CHANGE_REJECT_REASONS as $k => $l): ?><option value="<?php echo $k; ?>"><?php echo htmlspecialchars($l); ?></option><?php endforeach; ?>
+                                                </select>
+                                                <input type="text" name="note" maxlength="180" placeholder="Anything to add (needed for &quot;Other reason&quot;)" aria-label="Note">
+                                                <button type="submit" class="btn btn-secondary idv-reject-btn" onclick="return confirm('Mark this PhilHealth number as not verified? The patient sees the reason and can upload again.');">Not verified</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </article>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </section>
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Decided in the last 30 days</h2>
+                        </div>
+                    </div>
+                    <?php if (!$phRecent): ?>
+                        <p class="insp-empty">No PhilHealth changes decided in the last 30 days.</p>
+                    <?php else: ?>
+                        <table class="insp-table">
+                            <thead>
+                                <tr>
+                                    <th>Patient</th>
+                                    <th>PhilHealth</th>
+                                    <th>Decision</th>
+                                    <th>When</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($phRecent as $p): ?>
+                                    <tr>
+                                        <td><?php echo htmlspecialchars(trim($p['first_name'] . ' ' . ($p['middle_name'] ? $p['middle_name'] . ' ' : '') . $p['last_name'])); ?><small>Patient #<?php echo (int) $p['user_id']; ?></small></td>
+                                        <td><?php echo htmlspecialchars(ph_mask($p['philhealth_id'])); ?></td>
+                                        <td><span class="insp-pill <?php echo $p['philhealth_status'] === 'verified' ? 'ok' : 'bad'; ?>"><?php echo $p['philhealth_status'] === 'verified' ? 'Verified' : 'Not verified'; ?></span>
+                                            <?php if ($p['philhealth_status'] === 'verified' && $p['rv_first']): ?><small>by <?php echo htmlspecialchars(trim($p['rv_first'] . ' ' . $p['rv_last'])); ?></small><?php endif; ?>
+                                            <?php if ($p['philhealth_reject_reason'] && $p['philhealth_status'] !== 'verified'): ?><small>"<?php echo htmlspecialchars(mb_strimwidth($p['philhealth_reject_reason'], 0, 60, '…')); ?>"</small><?php endif; ?></td>
+                                        <td><?php echo date('M j, Y g:i A', strtotime($p['philhealth_reviewed_at'])); ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php endif; ?>
+                    <p class="insp-note">The documents are deleted <?php echo REG_KEEP_ID_DAYS; ?> days after the decision. Lists show the number masked; the full number is on the patient&rsquo;s record.</p>
+                </section>
             <?php endif; ?>
 
             <?php if (!$detail && $tab === 'photos'): // Photo changes (2026-12-05) ?>
@@ -574,6 +785,8 @@ $current_page = 'id-verification';
             </footer>
         </main>
     </div>
+    <!-- 12-345678901-2 mask for "Correct number" (2026-12-08). -->
+    <script src="../assets/js/input-guard.js"></script>
     <script>
         // Filters apply as you type / pick (GET), like Incoming Stock (2026-10-15).
         (function() {
@@ -611,7 +824,7 @@ $current_page = 'id-verification';
         })();
         (function() {
             'use strict';
-            // Approve only once both checks are ticked.
+            // Approve only once every check is ticked.
             const must = document.querySelectorAll('.idv-must');
             const approve = document.getElementById('approveBtn');
             if (approve) {
@@ -625,39 +838,76 @@ $current_page = 'id-verification';
                 });
                 sync();
             }
-            // Front / back, zoom, rotate.
-            const viewers = document.querySelectorAll('[data-viewer]');
-            if (!viewers.length) return;
-            let side = 'front',
-                zoom = 1,
-                turn = 0;
-            const open = document.getElementById('idvOpen');
-
-            function apply() {
-                viewers.forEach(function(v) {
-                    v.hidden = v.dataset.viewer !== side;
-                    const media = v.querySelector('img');
-                    if (media) media.style.transform = 'rotate(' + turn + 'deg) scale(' + zoom + ')';
-                    v.classList.toggle('zoomed', zoom > 1);
+            // "Correct number" (2026-12-08): shows the small form under the PIN.
+            const fixBtn = document.querySelector('[data-ph-fix]');
+            const fixForm = document.getElementById('phFixForm');
+            if (fixBtn && fixForm) {
+                fixBtn.addEventListener('click', function() {
+                    fixForm.hidden = !fixForm.hidden;
+                    fixBtn.setAttribute('aria-expanded', String(!fixForm.hidden));
+                    if (!fixForm.hidden) fixForm.querySelector('input[name=philhealth_id]').focus();
                 });
-                if (open) open.href = open.href.replace(/side=\w+/, 'side=' + side);
             }
-            document.querySelectorAll('.idv-sides button').forEach(function(b) {
-                b.addEventListener('click', function() {
-                    side = b.dataset.side;
-                    zoom = 1;
-                    turn = 0;
-                    document.querySelectorAll('.idv-sides button').forEach(function(x) {
-                        x.classList.toggle('on', x === b);
-                    });
-                    apply();
-                });
+            // PhilHealth changes tab: "Mark verified" needs the match box OR a
+            // corrected 12-digit number.
+            document.querySelectorAll('.idv-ph-verify').forEach(function(f) {
+                const box = f.querySelector('.idv-ph-match');
+                const num = f.querySelector('.idv-ph-fixnum');
+                const btn = f.querySelector('button[type=submit]');
+                const sync = function() {
+                    const fixed = /^\d{12}$/.test(num.value.replace(/[\s-]/g, ''));
+                    btn.disabled = !(box.checked || fixed);
+                };
+                box.addEventListener('change', sync);
+                num.addEventListener('input', sync);
+                sync();
             });
-            document.querySelectorAll('[data-tool]').forEach(function(b) {
-                b.addEventListener('click', function() {
-                    if (b.dataset.tool === 'zoom') zoom = zoom >= 2.5 ? 1 : zoom + 0.75;
-                    else turn = (turn + 90) % 360;
+            // Document viewers (2026-12-08: one per card - Identity, PhilHealth,
+            // each PhilHealth change): sides, click the picture or Zoom to
+            // zoom, Rotate, "Open full size" follows the side shown.
+            document.querySelectorAll('.idv-doc').forEach(function(doc) {
+                const viewers = doc.querySelectorAll('[data-viewer]');
+                if (!viewers.length) return;
+                let side = viewers[0].dataset.viewer,
+                    zoom = 1,
+                    turn = 0;
+                const open = doc.querySelector('[data-open]');
+
+                function apply() {
+                    viewers.forEach(function(v) {
+                        v.hidden = v.dataset.viewer !== side;
+                        const media = v.querySelector('img');
+                        if (media) media.style.transform = 'rotate(' + turn + 'deg) scale(' + zoom + ')';
+                        v.classList.toggle('zoomed', zoom > 1);
+                    });
+                    if (open) open.href = open.href.replace(/side=\w+/, 'side=' + side);
+                }
+                const zoomStep = function() {
+                    zoom = zoom >= 2.5 ? 1 : zoom + 0.75;
                     apply();
+                };
+                doc.querySelectorAll('.idv-sides button').forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        side = b.dataset.side;
+                        zoom = 1;
+                        turn = 0;
+                        doc.querySelectorAll('.idv-sides button').forEach(function(x) {
+                            x.classList.toggle('on', x === b);
+                        });
+                        apply();
+                    });
+                });
+                doc.querySelectorAll('[data-viewer] img').forEach(function(img) {
+                    img.addEventListener('click', zoomStep);
+                });
+                doc.querySelectorAll('[data-tool]').forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        if (b.dataset.tool === 'zoom') zoomStep();
+                        else {
+                            turn = (turn + 90) % 360;
+                            apply();
+                        }
+                    });
                 });
             });
         })();

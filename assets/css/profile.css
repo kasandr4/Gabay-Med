@@ -373,3 +373,22 @@ select.profile-input:disabled {
         flex: 1;
     }
 }
+/* PhilHealth (2026-12-08, patient/profile.php #philhealth): the number with
+   its badge, and the change form (number first; uploads off until it has
+   12 digits). */
+.profile-ph-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; }
+.profile-ph-link { font-size: 13px; font-weight: 600; color: var(--primary-text, #09758D); }
+.profile-ph-current { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.profile-ph-big { font-size: 22px; font-weight: 800; }
+.profile-ph-note { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary, #5b6b6b); }
+.profile-ph-change > summary { display: inline-flex; list-style: none; cursor: pointer; }
+.profile-ph-change > summary::-webkit-details-marker { display: none; }
+.profile-ph-form { display: flex; flex-direction: column; gap: 6px; max-width: 520px; margin-top: 14px; }
+.profile-ph-form .profile-input { max-width: 260px; letter-spacing: .04em; }
+.profile-ph-docs { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.profile-ph-docs.is-locked { opacity: .55; }
+.profile-ph-docs [hidden] { display: none; }
+.profile-ph-opt { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.profile-ph-gate { margin: 0; font-size: 13px; font-weight: 600; color: #9b6207; }
+.profile-ph-hint { font-size: 12.5px; color: var(--text-secondary, #5b6b6b); }
+.profile-ph-form button[type=submit] { align-self: flex-start; margin-top: 6px; }
