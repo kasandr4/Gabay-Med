@@ -235,8 +235,21 @@ switch ($action) {
             // - "least busy" alone isn't enough, since the least-busy
             // doctor could still be fully booked out if they work fewer
             // days than everyone else.
+            // Also note whether ANY doctor has even one duty date in the
+            // window (2026-12-08): with the duty calendar as the only
+            // schedule, "no dates at all" means next month's calendar isn't
+            // set yet - not that everyone is fully booked.
+            $anyDutyDate = false;
             foreach ($doctors as $doc) {
                 $grid = build_doctor_slot_grid($conn, (int) $doc['user_id'], $numDays, $startDate);
+                if ($grid && !$anyDutyDate) {
+                    foreach ($grid['days'] as $gd) {
+                        if (!empty($gd['on_duty'])) {
+                            $anyDutyDate = true;
+                            break;
+                        }
+                    }
+                }
                 if ($grid && grid_has_open_slot($grid)) {
                     respond([
                         'success' => true,
@@ -262,6 +275,16 @@ switch ($action) {
             // normal rolling window. Now reflects whichever was actually
             // searched.
             $windowLabel = 'over the next ' . (int) round(BOOKING_CALENDAR_DAYS / 30) . ' months';
+            if (!$anyDutyDate) {
+                respond([
+                    'success' => true,
+                    'department' => $departmentName,
+                    'matched_labels' => $match['matched_labels'],
+                    'no_doctors' => true,
+                    'no_dates_yet' => true,
+                    'message' => 'No available dates yet. The doctors\' duty schedule for the coming dates hasn\'t been posted - please check again later, or contact the front desk at ' . hospital_info()['phone'] . '.',
+                ]);
+            }
             respond([
                 'success' => true,
                 'department' => $departmentName,

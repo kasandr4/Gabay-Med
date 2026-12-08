@@ -5,11 +5,10 @@
 // doctor_schedule_overrides row for a specific date (e.g. an emergency
 // that takes them off duty), without needing an admin to do it for them.
 //
-// This intentionally does NOT touch doctor_weekly_schedules (the
-// recurring base pattern) - that stays admin-only, since it defines the
-// doctor's standing assignment. This endpoint only ever writes a
-// same-table row as admin/doctor-schedule-actions.php's save_override /
-// delete_override, so the moment a doctor saves an override here, the
+// This intentionally does NOT touch doctor_duty_days (the duty calendar)
+// - that stays admin-only (Admin > Doctor Schedules), since it defines the
+// doctor's assignment. This endpoint only ever writes an override row,
+// so the moment a doctor saves an override here, the
 // exact same schedule_resolver.php that patient/book-appointment.php and
 // staff/walk-in.php use to build the bookable slot grid picks it up -
 // meaning an emergency_leave override created from this page immediately

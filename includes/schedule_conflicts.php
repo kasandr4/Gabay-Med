@@ -5,12 +5,13 @@
 // (pending/confirmed) appointment at a date/time the doctor is no longer
 // actually available for, because an override was set AFTER they booked.
 //
-// Also covers the same problem caused by a change to a doctor's WEEKLY
-// RECURRING schedule (doctor_weekly_schedules) instead of a one-off daily
-// override - see find_conflicting_appointments_for_weekly_change() below.
+// Also covers the same problem caused by the admin removing a date from a
+// doctor's duty calendar (doctor_duty_days) after patients booked it - see
+// calendar_orphan_sql() below. (The weekly-schedule checks were removed
+// 2026-12-08 with the weekly roster itself.)
 //
 // This never touches the appointment itself - neither overrides nor
-// weekly-schedule edits ever cancel/move a booking themselves (see
+// duty-calendar edits ever cancel/move a booking themselves (see
 // includes/schedule_resolver.php). Surfacing these here is what lets a
 // human (front-desk staff, or the doctor) do the part software shouldn't
 // do silently: decide whether to call the patient, reschedule them, or
@@ -19,12 +20,9 @@
 // Used by:
 //   - doctor/my-schedule-actions.php     (to notify staff the moment a
 //     doctor's override creates conflicts)
-//   - admin/doctor-schedule-actions.php  (same, for a weekly-schedule edit -
-//     FIXED 2026-09-14: this admin endpoint used to check schedule-vs-
-//     schedule overlaps only, never schedule-vs-appointments, so narrowing
-//     or removing a doctor's recurring hours silently orphaned any
-//     appointments already booked outside the new hours)
 //   - staff/schedule-conflicts.php       (the review/action queue itself)
+//   - admin/duty-calendar-ajax.php       (2026-12-08: dates removed from a
+//     doctor's duty calendar - see calendar_orphan_sql())
 
 require_once __DIR__ . '/schedule_resolver.php'; // OVERRIDE_STATUSES_ON_DUTY, resolve_effective_schedule() — not every caller of this file guarantees that require happens first on its own
 
@@ -90,6 +88,32 @@ function find_conflicting_appointments_for_override(mysqli $conn, int $doctorId,
 }
 
 /**
+ * SQL fragment (2026-12-08): active appointments, today onward, on a date
+ * that isn't one of the doctor's duty dates (doctor_duty_days) and has no
+ * override of its own - i.e. an admin removed that date from the duty
+ * calendar after the patient booked (booking itself only allows duty dates). Reported with override_status 'unavailable' and reason
+ * 'Removed from duty calendar' so every page that already labels these
+ * rows keeps working. Dates with an override are left to the override
+ * queries below (the override wins for that date, see schedule_resolver).
+ * $extraWhere / $select are trusted literals from this file only.
+ */
+function calendar_orphan_sql(string $select, string $extraWhere = ''): string
+{
+    return "SELECT $select
+         FROM appointments a
+         LEFT JOIN doctor_duty_days dd
+            ON dd.doctor_id = a.doctor_id AND dd.duty_date = DATE(a.slot_start)
+         LEFT JOIN doctor_schedule_overrides o
+            ON o.doctor_id = a.doctor_id AND o.override_date = DATE(a.slot_start) AND o.status <> 'no_change'
+         JOIN users doc ON doc.user_id = a.doctor_id
+         JOIN users p ON p.user_id = a.patient_id
+         WHERE a.status IN ('pending', 'confirmed')
+           AND DATE(a.slot_start) >= CURDATE()
+           AND dd.duty_day_id IS NULL
+           AND o.override_id IS NULL $extraWhere";
+}
+
+/**
  * Scans every active (today onward), non-'no_change', non-'available'
  * override on file and returns one row per orphaned appointment across
  * ALL doctors, joined with doctor + patient details - this is what
@@ -118,7 +142,14 @@ function find_all_schedule_conflicts(mysqli $conn): array
                 o.status IN ('emergency_leave', 'training', 'meeting', 'unavailable')
                 OR (o.status = 'half_day' AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
            )
-         ORDER BY a.slot_start ASC"
+         UNION ALL "
+        . calendar_orphan_sql(
+            "a.appointment_id, a.slot_start, a.slot_end, a.status AS appointment_status,
+            p.user_id AS patient_id, p.first_name AS patient_first, p.last_name AS patient_last, p.phone_number,
+            doc.user_id AS doctor_id, doc.first_name AS doctor_first, doc.last_name AS doctor_last,
+            'unavailable' AS override_status, 'Removed from duty calendar' AS override_reason, NULL AS override_start, NULL AS override_end"
+        ) . "
+         ORDER BY slot_start ASC"
     );
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -150,7 +181,11 @@ function count_schedule_conflicts(mysqli $conn): int
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    return (int) ($row['c'] ?? 0);
+    $stmt = $conn->prepare(calendar_orphan_sql('COUNT(*) AS c'));
+    $stmt->execute();
+    $cal = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return (int) ($row['c'] ?? 0) + (int) ($cal['c'] ?? 0);
 }
 
 /**
@@ -183,9 +218,16 @@ function find_schedule_conflicts_for_doctor(mysqli $conn, int $doctorId): array
                 OR (o.status = 'available' AND o.start_time IS NOT NULL AND o.end_time IS NOT NULL
                     AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
            )
-         ORDER BY a.slot_start ASC"
+         UNION ALL "
+        . calendar_orphan_sql(
+            "a.appointment_id, a.slot_start, a.slot_end, a.status AS appointment_status,
+            p.user_id AS patient_id, p.first_name AS patient_first, p.last_name AS patient_last, p.phone_number,
+            'unavailable' AS override_status, 'Removed from duty calendar' AS override_reason, NULL AS override_start, NULL AS override_end",
+            'AND a.doctor_id = ?'
+        ) . "
+         ORDER BY slot_start ASC"
     );
-    $stmt->bind_param("i", $doctorId);
+    $stmt->bind_param("ii", $doctorId, $doctorId);
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
@@ -257,111 +299,23 @@ function notify_staff_of_schedule_conflict(mysqli $conn, string $doctorName, str
 }
 
 /**
- * Same purpose as find_conflicting_appointments_for_override() above, but
- * for a change to a doctor's WEEKLY RECURRING schedule
- * (doctor_weekly_schedules - create_schedule/update_schedule/
- * archive_schedule/toggle_status/publish_opd_schedule in
- * admin/doctor-schedule-actions.php) rather than a one-off daily override.
- * Narrowing, shifting, or removing a doctor's recurring hours can orphan
- * already-booked active appointments exactly the same way an override
- * can - this just never got checked for (FIXED 2026-09-14).
- *
- * Call this AFTER the schedule write has already been committed -
- * re-resolves each candidate appointment's date via
- * resolve_effective_schedule() (the same function every booking path
- * already trusts) rather than reasoning about the weekly-schedule row
- * directly, so this naturally accounts for whatever the doctor's
- * schedule now actually is post-write, override included.
- *
- * Bounded to booking_window_days (includes/system_settings.php) - the
- * same horizon every booking path is already bounded to - since no
- * appointment can exist further out than that regardless of what
- * effective_from/effective_to range was passed in.
- *
- * @param string|null $rangeFrom  'Y-m-d'; defaults to today if omitted or in the past.
- * @param string|null $rangeTo    'Y-m-d'; defaults to (today + booking_window_days) if omitted or beyond it.
- * @return array  Appointment rows (with patient contact info attached), one per orphaned appointment found.
+ * Front-desk heads-up when an admin publishes a duty-calendar month
+ * (admin/duty-calendar-ajax.php) that leaves booked patients on a day the
+ * doctor is no longer on duty (2026-12-08). One summary per publish; patients get
+ * notify_patients_of_schedule_conflict() as usual.
  */
-function find_conflicting_appointments_for_weekly_change(mysqli $conn, int $doctorId, ?string $rangeFrom = null, ?string $rangeTo = null): array
-{
-    require_once __DIR__ . '/system_settings.php';
-
-    $today = date('Y-m-d');
-    $horizonEnd = date('Y-m-d', strtotime('+' . get_setting_int($conn, 'booking_window_days', 15) . ' days'));
-
-    $scanFrom = ($rangeFrom !== null && $rangeFrom > $today) ? $rangeFrom : $today;
-    $scanTo = ($rangeTo !== null && $rangeTo < $horizonEnd) ? $rangeTo : $horizonEnd;
-    if ($scanFrom > $scanTo) {
-        return [];
-    }
-
-    $stmt = $conn->prepare(
-        "SELECT a.appointment_id, a.slot_start, a.slot_end, a.status,
-                p.user_id AS patient_id, p.first_name, p.last_name, p.phone_number
-         FROM appointments a
-         JOIN users p ON p.user_id = a.patient_id
-         WHERE a.doctor_id = ? AND a.status IN ('pending', 'confirmed')
-           AND DATE(a.slot_start) BETWEEN ? AND ?
-         ORDER BY a.slot_start ASC"
-    );
-    $stmt->bind_param("iss", $doctorId, $scanFrom, $scanTo);
-    $stmt->execute();
-    $candidates = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmt->close();
-
-    if (empty($candidates)) {
-        return [];
-    }
-
-    // Cached per date - a doctor's day easily has several appointments,
-    // and resolve_effective_schedule() is a query itself, so this avoids
-    // re-resolving the same date once per appointment on it.
-    $schedCache = [];
-    $orphaned = [];
-    foreach ($candidates as $appt) {
-        $date = date('Y-m-d', strtotime($appt['slot_start']));
-        $time = date('H:i:s', strtotime($appt['slot_start']));
-
-        if (!isset($schedCache[$date])) {
-            $schedCache[$date] = resolve_effective_schedule($conn, $doctorId, $date);
-        }
-        $sched = $schedCache[$date];
-
-        $stillCovered = $sched['on_duty'] && $time >= $sched['start'] && $time < $sched['end'];
-        if (!$stillCovered) {
-            $orphaned[] = $appt;
-        }
-    }
-
-    return $orphaned;
-}
-
-/**
- * Staff-notification counterpart to notify_staff_of_schedule_conflict(),
- * for a weekly-schedule change instead of a daily override. A weekly
- * change can orphan appointments spread across several different future
- * dates in one edit (unlike an override, which only ever affects one
- * date), so this reports a single summary notification rather than one
- * per date. Patients themselves still get the existing
- * notify_patients_of_schedule_conflict() per-appointment message - that
- * function is already generic enough to reuse as-is here.
- */
-function notify_staff_of_weekly_schedule_conflict(mysqli $conn, string $doctorName, int $conflictCount): void
+function notify_staff_of_calendar_conflict(mysqli $conn, string $doctorName, string $monthLabel, int $conflictCount): void
 {
     $stmt = $conn->prepare("SELECT user_id FROM users WHERE role = 'staff' AND staff_type = 'front_desk' AND is_active = 1 AND archived_at IS NULL");
     $stmt->execute();
     $staffIds = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'user_id');
     $stmt->close();
 
-    if (empty($staffIds)) {
-        return;
-    }
-
-    $message = "Dr. {$doctorName}'s recurring schedule was just updated — "
-        . $conflictCount . ($conflictCount === 1 ? " patient's appointment no longer falls" : " patients' appointments no longer fall")
-        . " within the new hours. The doctor is handling rescheduling; you may get walk-ins or calls asking about it.";
+    $message = "Dr. {$doctorName}'s {$monthLabel} duty calendar was just updated — "
+        . $conflictCount . ($conflictCount === 1 ? " patient's appointment is" : " patients' appointments are")
+        . " now on a day the doctor is not on duty. The doctor is handling rescheduling; you may get walk-ins or calls asking about it.";
 
     foreach ($staffIds as $staffId) {
-        create_notification($conn, (int) $staffId, $message, 'doctor-schedule.php');
+        create_notification($conn, (int) $staffId, $message, 'schedule-conflicts.php');
     }
 }

@@ -147,80 +147,13 @@ foreach ($cards as $card) {
     ];
 }
 
-// ===================== SCHEDULE COVERAGE GAPS =====================
-// Option 1 from the advance-booking discussion (2026-09-20): rather than
-// let a patient reserve a date with no real doctor/slot behind it (a
-// bigger feature, deliberately not built - see that conversation), just
-// surface it here BEFORE a patient ever hits "no doctors available" for
-// a month nobody's published a schedule for yet. Real gap this actually
-// catches: doctor_weekly_schedules rows are republished periodically
-// with an end date (effective_to) rather than left open-ended, so a
-// doctor whose latest batch just hasn't been renewed yet silently goes
-// fully off-duty the day after it lapses.
-//
-// Deliberately coarse, not per-weekday: a doctor with even ONE
-// open-ended (effective_to IS NULL) active row is treated as fully
-// covered and never flagged, even if their OTHER weekdays do have an
-// end date. Precise per-weekday gap tracking would catch more, but this
-// is meant to be a simple, skimmable nudge, not a full audit - and a
-// doctor who's already covered indefinitely on at least one day is a
-// much lower priority to chase than one covered on NO days past a
-// specific date.
-$scheduleGapLookaheadDays = 30;
-$scheduleGaps = [];
-$gapResult = $conn->query(
-    "SELECT u.user_id, u.first_name, u.last_name, d.department_name,
-            COUNT(dws.schedule_id) AS row_count,
-            SUM(CASE WHEN dws.schedule_id IS NOT NULL AND dws.effective_to IS NULL THEN 1 ELSE 0 END) AS open_ended_count,
-            MAX(dws.effective_to) AS latest_covered_date
-     FROM users u
-     JOIN departments d ON d.department_id = u.department_id
-     LEFT JOIN doctor_weekly_schedules dws ON dws.doctor_id = u.user_id AND dws.status = 'active'
-     WHERE u.role = 'doctor' AND u.is_active = 1
-     GROUP BY u.user_id"
-);
-if ($gapResult) {
-    while ($row = $gapResult->fetch_assoc()) {
-        if ((int) $row['open_ended_count'] > 0) {
-            continue; // covered indefinitely on at least one day - not flagged
-        }
-
-        $doctorName = 'Dr. ' . $row['first_name'] . ' ' . $row['last_name'];
-
-        if ((int) $row['row_count'] === 0) {
-            // No schedule at all is always the most urgent case - sorts
-            // first regardless of what else is flagged.
-            $scheduleGaps[] = [
-                'sort_key' => -99999,
-                'doctor' => $doctorName,
-                'department' => $row['department_name'],
-                'message' => 'No schedule published at all',
-            ];
-            continue;
-        }
-
-        $daysUntilLapse = (int) round((strtotime($row['latest_covered_date']) - strtotime(date('Y-m-d'))) / 86400);
-        if ($daysUntilLapse < 0) {
-            $scheduleGaps[] = [
-                'sort_key' => $daysUntilLapse,
-                'doctor' => $doctorName,
-                'department' => $row['department_name'],
-                'message' => 'Schedule ended ' . date('M j, Y', strtotime($row['latest_covered_date'])),
-            ];
-        } elseif ($daysUntilLapse <= $scheduleGapLookaheadDays) {
-            $scheduleGaps[] = [
-                'sort_key' => $daysUntilLapse,
-                'doctor' => $doctorName,
-                'department' => $row['department_name'],
-                'message' => 'Schedule ends ' . date('M j, Y', strtotime($row['latest_covered_date']))
-                    . ' (' . $daysUntilLapse . ' day' . ($daysUntilLapse === 1 ? '' : 's') . ')',
-            ];
-        }
-    }
-}
-// Soonest-lapsing (or already-lapsed, or no schedule at all) first, so
-// the most urgent gap is what admin sees first.
-usort($scheduleGaps, fn($a, $b) => $a['sort_key'] <=> $b['sort_key']);
+// ===================== NEXT MONTH'S SCHEDULE REMINDER =====================
+// 2026-12-08: the schedule is date-based (doctor_duty_days). From the 20th of
+// the month, list active OPD doctors who have no duty dates next month - see
+// dc_next_month_missing() in includes/duty_calendar.php (same reminder as on
+// Doctor Schedules). Replaces the old weekly-schedule "coverage gaps" check.
+require_once '../includes/duty_calendar.php';
+$nextMonthMissing = dc_next_month_missing($conn);
 
 
 // ===================== RECENT ACTIVITIES =====================
@@ -369,28 +302,21 @@ $current_page = 'dashboard';
                 </div>
             </header>
 
-            <!-- Schedule Coverage Gaps warning (2026-09-20, Option 1 from
-                 the advance-booking discussion) - only rendered when
-                 there's actually something to flag, same "don't show an
-                 empty state for a good thing" pattern as the patient
-                 portal's no-show warning banner. -->
-            <?php if (!empty($scheduleGaps)): ?>
+            <!-- Next month's schedule reminder (2026-12-08): from the 20th,
+                 active OPD doctors with no duty dates next month
+                 (dc_next_month_missing(), includes/duty_calendar.php). Only
+                 rendered when there's something to flag. -->
+            <?php if ($nextMonthMissing): ?>
                 <div class="schedule-gap-banner">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
                         <line x1="12" y1="9" x2="12" y2="13"></line>
                         <line x1="12" y1="17" x2="12.01" y2="17"></line>
                     </svg>
                     <div class="schedule-gap-body">
-                        <strong>Schedule coverage gaps</strong>
-                        <p>These doctors have no published schedule covering the next <?php echo $scheduleGapLookaheadDays; ?> days — patients booking ahead may see "no doctors available" for their department until this is renewed.</p>
-                        <ul>
-                            <?php foreach ($scheduleGaps as $gap): ?>
-                                <li><?php echo htmlspecialchars($gap['doctor']); ?> (<?php echo htmlspecialchars($gap['department']); ?>) — <?php echo htmlspecialchars($gap['message']); ?></li>
-                            <?php endforeach; ?>
-                        </ul>
-                        <a href="doctors.php?schedule=none" class="schedule-gap-link">See doctors with no published schedule &rarr;</a>
-                        <a href="doctor-schedule.php" class="schedule-gap-link">Go to Weekly Recurring Schedule &rarr;</a>
+                        <strong>Next month's schedule isn't set for: <?php echo htmlspecialchars(implode(', ', $nextMonthMissing['doctors'])); ?></strong>
+                        <p>They have no duty dates in <?php echo htmlspecialchars($nextMonthMissing['label']); ?>, so patients see "No available dates yet" for them.</p>
+                        <a href="doctor-schedule.php?tab=setup&amp;month=<?php echo htmlspecialchars($nextMonthMissing['month']); ?>" class="schedule-gap-link">Set up <?php echo htmlspecialchars($nextMonthMissing['label']); ?> in Doctor Schedules &rarr;</a>
                     </div>
                 </div>
             <?php endif; ?>

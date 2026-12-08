@@ -9,7 +9,7 @@
 // reportable doctor roster that links out to both.
 //
 // SCHEDULE LOGIC IS NOT REIMPLEMENTED HERE. Whether a doctor is on duty on
-// a given date is a combination of doctor_weekly_schedules and
+// a given date is a combination of the duty calendar (doctor_duty_days) and
 // doctor_schedule_overrides with a specific precedence, and
 // includes/schedule_resolver.php is the single place that owns it -
 // patient booking, the doctor's own week view and the admin monthly
@@ -20,11 +20,9 @@
 //
 // Two schedule conditions ARE pure SQL, because they're about the
 // existence of rows rather than the precedence between them:
-//   no schedule published = no active weekly rows at all
-//   schedule lapsed       = has active weekly rows, but every one of them
-//                           ended before today (effective_to < CURDATE())
-// That "lapsed" definition is the same gap admin/dashboard.php's Schedule
-// Coverage Gaps panel already flags.
+// (2026-12-08: the duty calendar is the only schedule)
+//   no schedule published = no duty dates at all
+//   schedule lapsed       = has duty dates, but none from today on
 
 require_once __DIR__ . '/../../../includes/schedule_resolver.php';
 
@@ -169,14 +167,11 @@ return [
                             doctors_by_schedule_status($conn, ['available', 'half_day', 'leave'])
                         );
                     case 'none':
-                        return ["NOT EXISTS (SELECT 1 FROM doctor_weekly_schedules w
-                                              WHERE w.doctor_id = u.user_id AND w.status = 'active')", '', []];
+                        return ["NOT EXISTS (SELECT 1 FROM doctor_duty_days dd WHERE dd.doctor_id = u.user_id)", '', []];
                     default:          // lapsed
-                        return ["EXISTS (SELECT 1 FROM doctor_weekly_schedules w
-                                          WHERE w.doctor_id = u.user_id AND w.status = 'active')
-                                 AND NOT EXISTS (SELECT 1 FROM doctor_weekly_schedules w2
-                                          WHERE w2.doctor_id = u.user_id AND w2.status = 'active'
-                                            AND (w2.effective_to IS NULL OR w2.effective_to >= CURDATE()))", '', []];
+                        return ["EXISTS (SELECT 1 FROM doctor_duty_days dd WHERE dd.doctor_id = u.user_id)
+                                 AND NOT EXISTS (SELECT 1 FROM doctor_duty_days dd2
+                                          WHERE dd2.doctor_id = u.user_id AND dd2.duty_date >= CURDATE())", '', []];
                 }
             },
         ],
@@ -262,25 +257,27 @@ return [
             $todayLine .= ' (' . $eff['reason'] . ')';
         }
 
-        // Published weekly pattern (active rows only).
-        $days = [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'];
-        $weekly = [];
+        // Duty calendar (2026-12-08, the only schedule): dates per month,
+        // this month onward, and who published the month.
+        $dutyMonths = [];
         $stmt = $conn->prepare(
-            "SELECT day_of_week, start_time, end_time, max_patients, effective_from, effective_to
-             FROM doctor_weekly_schedules
-             WHERE doctor_id = ? AND status = 'active'
-             ORDER BY day_of_week ASC, effective_from ASC"
+            "SELECT DATE_FORMAT(dd.duty_date, '%Y-%m-01') AS month_start, COUNT(*) AS n,
+                    MAX(m.published_at) AS published_at, MAX(m.published_by) AS published_by
+             FROM doctor_duty_days dd
+             LEFT JOIN doctor_duty_months m
+                ON m.doctor_id = dd.doctor_id AND m.month_start = DATE_FORMAT(dd.duty_date, '%Y-%m-01')
+             WHERE dd.doctor_id = ? AND dd.duty_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+             GROUP BY month_start ORDER BY month_start ASC LIMIT 6"
         );
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $res = $stmt->get_result();
         while ($r = $res->fetch_assoc()) {
-            $weekly[] = [
-                $days[(int) $r['day_of_week']] ?? (string) $r['day_of_week'],
-                $fmtTime($r['start_time']) . ' – ' . $fmtTime($r['end_time']),
-                (string) (int) $r['max_patients'],
-                date('M j, Y', strtotime($r['effective_from']))
-                    . ' – ' . ($r['effective_to'] ? date('M j, Y', strtotime($r['effective_to'])) : 'open-ended'),
+            $dutyMonths[] = [
+                date('F Y', strtotime($r['month_start'])),
+                (string) (int) $r['n'],
+                $r['published_by'] !== null ? date('M j, Y', strtotime($r['published_at']))
+                    : ($r['published_at'] !== null ? 'Converted from weekly schedule' : '—'),
             ];
         }
         $stmt->close();
@@ -371,7 +368,7 @@ return [
                 ['title' => 'Today', 'rows' => [
                     [date('M j, Y', strtotime($today)), $todayLine],
                     ['Appointments today', (string) (int) $stats['today_count']],
-                    ['Source', ucfirst($eff['source'])],
+                    ['Source', ['override' => "Doctor's own leave / hours", 'calendar' => 'Duty calendar', 'none' => 'No schedule'][$eff['source']] ?? ucfirst($eff['source'])],
                 ]],
                 ['title' => 'Contact', 'rows' => [
                     ['Email', $doc['email']],
@@ -389,8 +386,8 @@ return [
                 ]],
                 ['title' => "Today's Queue", 'empty' => 'No appointments today.',
                     'table' => ['headers' => ['Time', 'Patient', 'Status'], 'rows' => $queue]],
-                ['title' => 'Published Weekly Schedule', 'empty' => 'No active weekly schedule published.',
-                    'table' => ['headers' => ['Day', 'Hours', 'Max', 'Effective'], 'rows' => $weekly]],
+                ['title' => 'Duty Calendar', 'empty' => 'No duty dates from this month on — patients see "No available dates yet".',
+                    'table' => ['headers' => ['Month', 'Duty days', 'Published'], 'rows' => $dutyMonths]],
                 ['title' => 'Upcoming Schedule Exceptions', 'empty' => 'No upcoming overrides.',
                     'table' => ['headers' => ['Date', 'Type', 'Hours', 'Reason'], 'rows' => $overrides]],
                 ['title' => 'Currently Confined Patients', 'empty' => 'No confined patients under this doctor.',

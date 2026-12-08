@@ -270,7 +270,8 @@ function doctor_day_payload(mysqli $conn, array $doc, string $date): array
             $span = $lf === $lt ? date('M j', strtotime($lf)) : date('M j', strtotime($lf)) . ' – ' . date('M j', strtotime($lt));
             $reason = (DA_LEAVE[$s['override_status'] ?? ''] ?? 'On leave') . ($s['reason'] ? ' — ' . $s['reason'] : '') . ' · ' . $span;
         } else {
-            $reason = 'No schedule on this day of the week';
+            // 2026-12-08: a published duty-calendar month says why differently.
+            $reason = $s['source'] === 'calendar' ? 'Not on the duty calendar this day' : 'No schedule on this day of the week';
         }
     }
 
