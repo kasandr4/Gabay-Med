@@ -373,7 +373,9 @@ return [
         $stmt = $conn->prepare(
             "SELECT a.slot_start, a.status, dep.department_name,
                     CONCAT('Dr. ', d.first_name, ' ', d.last_name) AS doctor,
-                    c.consultation_id, c.findings
+                    c.consultation_id, c.findings,
+                    c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
+                    c.weight_kg, c.height_cm, c.o2_sat, c.vitals_not_taken, c.vitals_recorded_at
              FROM appointments a
              JOIN departments dep ON dep.department_id = a.department_id
              JOIN users d ON d.user_id = a.doctor_id
@@ -422,6 +424,9 @@ return [
             $stmt->close();
         }
 
+        // Chief complaint + compact vital signs per visit (2026-12-07), flagged
+        // readings amber / red - graded for the patient's age on that date.
+        require_once __DIR__ . '/../../../includes/vital_ranges.php';
         $appts = [];
         foreach ($apptRows as $r) {
             $cid = $r['consultation_id'] !== null ? (int) $r['consultation_id'] : 0;
@@ -430,6 +435,7 @@ return [
                 $r['department_name'],
                 $r['doctor'],
                 $r['status'] === 'no_show' ? 'Missed (No Show)' : ucwords(str_replace('_', ' ', $r['status'])),
+                $cid ? vital_drawer_value($r, vital_age_on($p['birthdate'], $r['slot_start'])) : null,
                 $r['findings'],
                 isset($rxByConsult[$cid]) ? implode("\n", $rxByConsult[$cid]) : null,
                 isset($lrByConsult[$cid]) ? implode(', ', $lrByConsult[$cid]) : null,
@@ -687,7 +693,7 @@ return [
                     'count' => count($appts),
                     'sections' => [[
                         'empty' => $forDoctor > 0 ? 'No appointments with you on record.' : 'No appointments on record.',
-                        'table' => ['headers' => ['Date', 'Department', 'Doctor', 'Status', 'Findings', 'Prescription', 'Lab Request'], 'rows' => $appts]
+                        'table' => ['headers' => ['Date', 'Department', 'Doctor', 'Status', 'Complaint & Vitals', 'Findings', 'Prescription', 'Lab Request'], 'rows' => $appts]
                     ]],
                 ],
                 [

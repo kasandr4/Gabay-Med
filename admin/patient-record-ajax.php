@@ -12,6 +12,7 @@ require_once '../includes/auth_guard.php';
 require_role('admin');
 require_once '../config/db.php';
 require_once '../includes/patient_classification.php';
+require_once '../includes/vital_ranges.php';
 
 header('Content-Type: application/json');
 
@@ -56,7 +57,9 @@ $appointments = [];
 $stmt = $conn->prepare(
     "SELECT a.slot_start, a.status, a.booking_source, d.department_name,
             u.first_name AS doctor_first, u.last_name AS doctor_last,
-            c.findings AS diagnosis
+            c.findings AS diagnosis, c.consultation_id,
+            c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
+            c.weight_kg, c.height_cm, c.o2_sat, c.vitals_not_taken, c.vitals_recorded_at
      FROM appointments a
      JOIN departments d ON d.department_id = a.department_id
      JOIN users u ON u.user_id = a.doctor_id
@@ -79,6 +82,14 @@ while ($row = $result->fetch_assoc()) {
         "doctor" => "Dr. " . trim($row['doctor_first'] . ' ' . $row['doctor_last']),
         "status" => ucfirst($row['status']),
         "diagnosis" => $row['diagnosis'], // null if no consultation yet
+        // Chief complaint + vital signs (2026-12-07): null = no consultation;
+        // recorded false = an older consultation ("Not recorded"). parts carry
+        // tone 'warn' / 'bad' for flagged readings (age on the visit date).
+        "complaint_vitals" => $row['consultation_id'] === null ? null : [
+            "recorded" => vital_has_record($row),
+            "cc" => $row['chief_complaint'],
+            "parts" => vital_has_record($row) ? vital_compact_parts($row, vital_age_on($patient['birthdate'], $row['slot_start'])) : [],
+        ],
         "is_walk_in" => $row['booking_source'] === 'walk_in',
     ];
 }

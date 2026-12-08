@@ -8,6 +8,7 @@ require_once '../includes/surgery.php';
 redirect_surgeon_to_surgery_schedule($conn); // surgeons: Surgery Schedule instead (2026-10-16)
 require_once '../includes/csrf.php';
 require_once '../includes/lab_requests.php';
+require_once '../includes/vital_ranges.php';
 
 $doctorFirstName = $_SESSION['first_name'];
 $doctorLastName = $_SESSION['last_name'];
@@ -20,6 +21,10 @@ $today = date("F j, Y");
 // Flash message set by consultation-process.php after a save attempt.
 $flash = $_SESSION['consultation_flash'] ?? null;
 unset($_SESSION['consultation_flash']);
+// What the doctor had typed when a save was refused (chief complaint,
+// vitals, findings, notes) + the per-field vital-sign errors (2026-12-07).
+$consultOld = $_SESSION['consultation_old'] ?? null;
+unset($_SESSION['consultation_old']);
 
 // This page must be opened for a specific appointment (e.g. from
 // Today's Queue via "View Consultation"). Without one there is nothing
@@ -115,9 +120,10 @@ $patient = [
     "department" => $appointment['department_name'],
     "appointmentDate" => date("Y-m-d", strtotime($appointment['slot_start'])),
     "appointmentTime" => date("g:i A", strtotime($appointment['slot_start'])),
-    "reasonForVisit" => $appointment['symptom_description'],
     // 2026-10-12: the patient's own words for "Other" / "I'm not sure",
-    // and the optional "Anything else the doctor should know?".
+    // and the optional "Anything else the doctor should know?". Shown under
+    // the Chief Complaint (2026-12-07); the booked symptoms themselves are
+    // in the Chief Complaint hint.
     "ownWords" => $appointment['symptom_details'] ?? '',
     "patientNotes" => $appointment['patient_notes'] ?? '',
 ];
@@ -239,6 +245,65 @@ $patientAgeYears = null;
 if (!empty($appointment['birthdate'])) {
     $patientAgeYears = (new DateTime($appointment['birthdate']))->diff(new DateTime('today'))->y;
 }
+
+// ---- Chief Complaint & Vital Signs (2026-12-07, includes/vital_ranges.php) ----
+// Ranges use the patient's age on the appointment date.
+$vAge = vital_age_on($appointment['birthdate'] ?? null, $appointment['slot_start']);
+$vCfg = vital_config();
+$vBpRequired = vital_bp_required($vAge);
+$ccBooked = vital_cc_from_booking($appointment['symptom_description'], $appointment['symptom_details'] ?? '');
+$vOldPost = ($consultOld && (int) ($consultOld['appointment_id'] ?? 0) === (int) $appointment['appointment_id']) ? (array) $consultOld['post'] : null;
+$vErrors = $vOldPost !== null ? (array) ($consultOld['errors'] ?? []) : [];
+$vOld = function (string $name, $default = '') use ($vOldPost) {
+    return $vOldPost !== null ? (string) ($vOldPost[$name] ?? '') : $default;
+};
+$vOldNt = function (string $key, string $part) use ($vOldPost) {
+    $arr = $vOldPost[$part] ?? [];
+    return is_array($arr) ? (string) ($arr[$key] ?? '') : '';
+};
+$vLast = vital_last_recorded($conn, (int) $appointment['patient_id']);
+$vLastLine = $vLast ? vital_plain_line($vLast) : '';
+
+// One vital box. $notTakenOption: show the "Not taken" checkbox + reason.
+$vBox = function (string $key, bool $required, bool $notTakenOption) use ($vCfg, $vAge, $vOld, $vOldNt, $vErrors) {
+    $f = $vCfg['fields'][$key];
+    $normal = vital_normal_text($key, $vAge);
+    $ph = ['temp_c' => '36.5', 'pulse_rate' => '80', 'resp_rate' => '16', 'weight_kg' => vital_age_band($vAge) === 'adult' ? '55' : '20',
+        'height_cm' => vital_age_band($vAge) === 'adult' ? '160' : '115', 'o2_sat' => '98'][$key] ?? '';
+    $err = $vErrors[$key] ?? '';
+    $h = fn($s) => htmlspecialchars((string) $s);
+    ob_start(); ?>
+    <div class="vbox<?= $err !== '' ? ' has-error' : '' ?>" data-vbox="<?= $h($key) ?>">
+        <div class="vbox-head">
+            <label for="v_<?= $h($key) ?>"><?= $h($f['label']) ?><?php if ($required): ?> <span class="required" aria-hidden="true">*</span><?php endif; ?></label>
+            <abbr title="<?= $h($f['label']) ?>"><?= $h($f['abbr']) ?></abbr>
+        </div>
+        <div class="vrow">
+            <input class="vin" data-fv-own id="v_<?= $h($key) ?>" name="<?= $h($key) ?>" type="number" inputmode="<?= $f['int'] ? 'numeric' : 'decimal' ?>" step="<?= $f['int'] ? '1' : '0.1' ?>" placeholder="<?= $h($ph) ?>" value="<?= $h($vOld($key)) ?>" autocomplete="off" aria-describedby="vf_<?= $h($key) ?> ve_<?= $h($key) ?><?= $normal ? ' vr_' . $h($key) : '' ?>"<?= $required ? ' aria-required="true"' : '' ?>>
+            <span class="vunit"><?= $h($f['unit']) ?></span>
+        </div>
+        <span class="vflag" id="vf_<?= $h($key) ?>" aria-live="polite"></span>
+        <?php if ($normal): ?><span class="vrange" id="vr_<?= $h($key) ?>">Normal: <?= $h($normal) ?></span><?php endif; ?>
+        <?php if ($notTakenOption): ?>
+            <label class="vnt"><input type="checkbox" name="nt[<?= $h($key) ?>]" value="1" data-fv-own data-nt="<?= $h($key) ?>"<?= $vOldNt($key, 'nt') !== '' ? ' checked' : '' ?>> Not taken</label>
+            <?= vital_reason_fields($key, $f['noun'], $vOldNt($key, 'nt_reason'), $vOldNt($key, 'nt_other')) ?>
+        <?php endif; ?>
+        <span class="verr" id="ve_<?= $h($key) ?>" role="alert"><?= $h($err) ?></span>
+    </div>
+    <?php return ob_get_clean();
+};
+function vital_reason_fields(string $key, string $noun, string $reason, string $other): string
+{
+    $h = fn($s) => htmlspecialchars((string) $s);
+    $opts = '<option value="">Why not taken?</option>';
+    foreach (vital_config()['reasons'] as $val => $label) {
+        $opts .= '<option value="' . $h($val) . '"' . ($reason === $val ? ' selected' : '') . '>' . $h($label) . '</option>';
+    }
+    return '<div class="vnt-why" data-nt-why="' . $h($key) . '" hidden>'
+        . '<select data-fv-own name="nt_reason[' . $h($key) . ']" aria-label="Why the ' . $h($noun) . ' was not taken">' . $opts . '</select>'
+        . '<input type="text" data-fv-own name="nt_other[' . $h($key) . ']" maxlength="100" value="' . $h($other) . '" placeholder="Type the reason" aria-label="Other reason the ' . $h($noun) . ' was not taken" hidden>'
+        . '</div>';
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -248,29 +313,8 @@ if (!empty($appointment['birthdate'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Consultation - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
-    <style>
-        /* Patient's own words / "Anything else" under Reason for Visit (2026-10-12) */
-        .reason-own-words {
-            margin-top: 10px;
-            background: #f4f8f9;
-            border-left: 3px solid #14b8a6;
-            border-radius: 6px;
-            padding: 8px 11px;
-            font-size: 13.5px;
-            color: var(--text-primary);
-            line-height: 1.5;
-        }
+    <link rel="stylesheet" href="../assets/css/consultation-vitals.css">
 
-        .reason-own-words span {
-            display: block;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: .04em;
-            text-transform: uppercase;
-            color: #0f766e;
-            margin-bottom: 2px;
-        }
-    </style>
     <!-- Lab test rows have four cells now (Test / Section / Notes / remove,
          lab rework Phase 4). Kept here rather than in doctor-dashboard.css
          so the shared stylesheet isn't touched for two pages; the mobile
@@ -388,24 +432,6 @@ if (!empty($appointment['birthdate'])) {
                         </div>
                     <?php endif; ?>
                 </div>
-                <div class="patient-reason">
-                    <span class="info-label">Reason for Visit</span>
-                    <p style="margin: 8px 0 0; color: var(--text-primary); font-size: 14px;">
-                        <?php echo htmlspecialchars($patient['reasonForVisit']); ?>
-                    </p>
-                    <?php if ($patient['ownWords'] !== ''): ?>
-                        <div class="reason-own-words">
-                            <span>Patient's own words</span>
-                            <?php echo nl2br(htmlspecialchars($patient['ownWords'])); ?>
-                        </div>
-                    <?php endif; ?>
-                    <?php if ($patient['patientNotes'] !== ''): ?>
-                        <div class="reason-own-words">
-                            <span>Anything else the doctor should know</span>
-                            <?php echo nl2br(htmlspecialchars($patient['patientNotes'])); ?>
-                        </div>
-                    <?php endif; ?>
-                </div>
             </section>
 
             <form id="consultationForm" class="consultation-form" method="POST" action="consultation-process.php">
@@ -413,6 +439,91 @@ if (!empty($appointment['birthdate'])) {
                 <input type="hidden" name="appointment_id" value="<?php echo (int) $appointment['appointment_id']; ?>">
                 <input type="hidden" name="patient_id" value="<?php echo (int) $appointment['patient_id']; ?>">
                 <input type="hidden" name="outcome" id="outcomeField" value="">
+
+                <!-- Chief Complaint & Vital Signs (2026-12-07). Ranges and flags:
+                     includes/vital_ranges.php + assets/js/consultation-vitals.js.
+                     Checked again in consultation-process.php. data-fv-own: the
+                     card shows its own messages, so form-validate.js skips them. -->
+                <section class="card vitals-card" id="vitalsCard" aria-labelledby="vitalsTitle">
+                    <div class="card-header">
+                        <h2 id="vitalsTitle">Chief Complaint &amp; Vital Signs</h2>
+                        <p class="vitals-sub">Taken before the doctor's assessment. The normal ranges adjust to the patient's age<?= $vAge !== null ? ' (' . (int) $vAge . ' on the visit date)' : '' ?>.</p>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="chief_complaint" class="form-label">
+                            Chief Complaint (CC) <span class="required">*</span>
+                            <small>· the main reason for the visit, in the patient's words</small>
+                        </label>
+                        <textarea id="chief_complaint" name="chief_complaint" data-fv-own class="form-textarea" rows="2" maxlength="500"
+                            placeholder="e.g. Lagnat at ubo ng 3 araw" aria-required="true" aria-describedby="ccFrom ve_chief_complaint"><?php echo htmlspecialchars($vOld('chief_complaint', $ccBooked)); ?></textarea>
+                        <span class="cc-from" id="ccFrom">Filled in from the symptoms the patient picked when booking<?php if ($ccBooked !== ''): ?>: <b><?php echo htmlspecialchars($ccBooked); ?></b><?php endif; ?>. Edit it to match what the patient says.<?php if ($ccBooked !== ''): ?> <button type="button" class="cc-reset" id="ccReset">Reset</button><?php endif; ?></span>
+                        <span class="verr" id="ve_chief_complaint" role="alert"><?php echo htmlspecialchars($vErrors['chief_complaint'] ?? ''); ?></span>
+                        <?php if ($patient['ownWords'] !== ''): ?>
+                            <div class="reason-own-words">
+                                <span>Patient's own words</span>
+                                <?php echo nl2br(htmlspecialchars($patient['ownWords'])); ?>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($patient['patientNotes'] !== ''): ?>
+                            <div class="reason-own-words">
+                                <span>Anything else the doctor should know</span>
+                                <?php echo nl2br(htmlspecialchars($patient['patientNotes'])); ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <span class="form-label vitals-label">Vital Signs <small>· <span class="required">*</span> required: temperature, weight<?= $vBpRequired ? ', blood pressure' : '' ?>. Tick "Not taken" if one could not be measured.</small></span>
+                    <div class="vgrid">
+                        <?php echo $vBox('temp_c', true, true); ?>
+                        <?php echo $vBox('pulse_rate', false, false); ?>
+                        <?php echo $vBox('resp_rate', false, false); ?>
+
+                        <?php $bpErr = $vErrors['bp'] ?? ''; ?>
+                        <div class="vbox<?= $bpErr !== '' ? ' has-error' : '' ?>" data-vbox="bp" role="group" aria-labelledby="vbp_name">
+                            <div class="vbox-head">
+                                <span class="vbox-name" id="vbp_name">Blood Pressure<?php if ($vBpRequired): ?> <span class="required" aria-hidden="true">*</span><?php endif; ?></span>
+                                <abbr title="Blood Pressure">BP</abbr>
+                            </div>
+                            <div class="vrow">
+                                <input class="vin" data-fv-own id="v_bp_systolic" name="bp_systolic" type="number" inputmode="numeric" step="1" placeholder="120" value="<?php echo htmlspecialchars($vOld('bp_systolic')); ?>" autocomplete="off" aria-label="Systolic (upper number)" aria-describedby="vf_bp ve_bp vr_bp">
+                                <span class="vslash" aria-hidden="true">/</span>
+                                <input class="vin" data-fv-own id="v_bp_diastolic" name="bp_diastolic" type="number" inputmode="numeric" step="1" placeholder="80" value="<?php echo htmlspecialchars($vOld('bp_diastolic')); ?>" autocomplete="off" aria-label="Diastolic (lower number)" aria-describedby="vf_bp ve_bp vr_bp">
+                                <span class="vunit">mmHg</span>
+                            </div>
+                            <span class="vflag" id="vf_bp" aria-live="polite"></span>
+                            <span class="vrange" id="vr_bp">Normal: <?php echo htmlspecialchars(vital_normal_text('bp', $vAge)); ?></span>
+                            <?php if ($vBpRequired): ?>
+                                <label class="vnt"><input type="checkbox" name="nt[bp]" value="1" data-fv-own data-nt="bp"<?= $vOldNt('bp', 'nt') !== '' ? ' checked' : '' ?>> Not taken</label>
+                                <?php echo vital_reason_fields('bp', 'blood pressure', $vOldNt('bp', 'nt_reason'), $vOldNt('bp', 'nt_other')); ?>
+                            <?php endif; ?>
+                            <span class="verr" id="ve_bp" role="alert"><?php echo htmlspecialchars($bpErr); ?></span>
+                        </div>
+
+                        <?php echo $vBox('weight_kg', true, true); ?>
+                        <?php echo $vBox('height_cm', false, false); ?>
+                        <?php echo $vBox('o2_sat', false, false); ?>
+
+                        <div class="vbox vbmi" data-vbox="bmi">
+                            <div class="vbox-head">
+                                <span class="vbox-name">Body Mass Index</span>
+                                <abbr title="Body Mass Index, worked out from weight and height">BMI · auto</abbr>
+                            </div>
+                            <div class="vbmi-value" id="vbmi_value" aria-live="polite">—</div>
+                            <span class="vflag none" id="vf_bmi">From weight and height</span>
+                            <?php if ($bmiNormal = vital_normal_text('bmi', $vAge)): ?><span class="vrange">Normal: <?php echo htmlspecialchars($bmiNormal); ?></span><?php endif; ?>
+                        </div>
+                    </div>
+
+                    <div class="vitals-alert" id="vitalsAlert" role="status" hidden></div>
+                    <p class="vitals-prev">
+                        <?php if ($vLast && $vLastLine !== ''): ?>
+                            Last recorded <b><?php echo htmlspecialchars(date('M j, Y', strtotime($vLast['vitals_recorded_at']))); ?></b>: <?php echo htmlspecialchars($vLastLine); ?>
+                        <?php else: ?>
+                            No earlier vital signs for this patient.
+                        <?php endif; ?>
+                    </p>
+                </section>
 
                 <!-- Consultation Form -->
                 <section class="card consultation-form-card">
@@ -444,8 +555,8 @@ if (!empty($appointment['birthdate'])) {
                             class="form-textarea"
                             placeholder="Enter clinical findings and observations..."
                             rows="6"
-                            required></textarea>
-                        <span class="form-hint">Describe patient condition, vital signs, symptoms, and physical examination results.</span>
+                            required><?php echo htmlspecialchars($vOld('findings')); ?></textarea>
+                        <span class="form-hint">Describe the patient's condition and physical examination. Vital signs are recorded above.</span>
                     </div>
 
                     <!-- Clinical Notes -->
@@ -456,7 +567,7 @@ if (!empty($appointment['birthdate'])) {
                             name="clinicalNotes"
                             class="form-textarea"
                             placeholder="Add any additional clinical observations..."
-                            rows="4"></textarea>
+                            rows="4"><?php echo htmlspecialchars($vOld('clinicalNotes')); ?></textarea>
                         <span class="form-hint">Optional: Add differential diagnosis, patient education, or follow-up recommendations.</span>
                     </div>
                 </section>
@@ -671,11 +782,19 @@ if (!empty($appointment['birthdate'])) {
         // Section dropdown data - see $labSectionData above.
         var labSections = <?php echo json_encode($labSectionData['sections']); ?>;
         var labTestSuggestedSection = <?php echo json_encode($labSectionData['suggested'], JSON_FORCE_OBJECT); ?>;
+        // Vital-sign ranges from includes/vital_ranges.php (same numbers PHP uses).
+        window.GM_VITALS = <?php echo json_encode([
+            'config' => $vCfg,
+            'age' => $vAge,
+            'bpRequired' => $vBpRequired,
+            'booked' => $ccBooked,
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE); ?>;
     </script>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script src="../assets/js/dosage-builder.js"></script>
     <script src="../assets/js/consultation.js"></script>
+    <script src="../assets/js/consultation-vitals.js"></script>
     <script src="../assets/js/diagnosis-suggest.js"></script>
 </body>
 

@@ -13,6 +13,7 @@ require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/reference_number.php';
+require_once '../includes/vital_ranges.php';
 
 $doctorId = (int) $_SESSION['user_id'];
 $consultationId = isset($_GET['consultation_id']) ? (int) $_GET['consultation_id'] : 0;
@@ -32,6 +33,8 @@ if ($consultationId <= 0) {
 // ever violated - missing fields just render as "Not on file" instead.
 $stmt = $conn->prepare(
     "SELECT c.consultation_id, c.findings, c.clinical_notes, c.outcome, c.created_at AS consultation_created_at,
+            c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
+            c.weight_kg, c.height_cm, c.o2_sat, c.vitals_not_taken, c.vitals_recorded_at,
             a.appointment_id, a.created_at AS appointment_created_at, a.slot_start,
             pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
             pat.phone_number AS patient_phone,
@@ -76,6 +79,11 @@ $patientName = trim(($record['patient_first'] ?? '') . ' ' . ($record['patient_l
 if ($patientName === '') {
     $patientName = 'Patient record unavailable';
 }
+
+// Chief Complaint & Vital Signs (2026-12-07): plain values like the paper
+// form, "Not taken (reason)" where ticked; older consultations "Not recorded".
+$hasVitals = vital_has_record($record);
+$vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birthdate'] ?? null, $record['slot_start']), false) : [];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -144,6 +152,35 @@ if ($patientName === '') {
             border-bottom: 1px solid #ccc;
             padding-bottom: 4px;
             margin-bottom: 10px;
+        }
+
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 32px;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+
+        .vitals-grid div {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px dotted #bbb;
+            padding: 4px 0;
+        }
+
+        .vitals-grid .label {
+            color: #555;
+        }
+
+        .vitals-grid .value {
+            text-align: right;
+            font-weight: bold;
+        }
+
+        .muted {
+            color: #767676;
         }
 
         .rx-table {
@@ -229,6 +266,23 @@ if ($patientName === '') {
             </div>
         <?php endif; ?>
     </div>
+
+    <section>
+        <h2>Chief Complaint &amp; Vital Signs</h2>
+        <?php if (!$hasVitals): ?>
+            <p class="muted">Not recorded</p>
+        <?php else: ?>
+            <p style="margin: 0;"><strong>Chief Complaint (CC):</strong> <?php echo htmlspecialchars($record['chief_complaint'] ?? ''); ?></p>
+            <div class="vitals-grid">
+                <?php foreach ($vitalRows as $vr): ?>
+                    <div>
+                        <span class="label"><?php echo htmlspecialchars($vr['label'] . ' (' . $vr['abbr'] . ')'); ?></span>
+                        <span class="value"><?php echo $vr['text'] !== '' ? htmlspecialchars($vr['text']) : '<span class="muted">—</span>'; ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
 
     <section>
         <h2>Findings</h2>

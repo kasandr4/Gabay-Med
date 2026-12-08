@@ -46,6 +46,7 @@ require_once '../config/db.php';
 require_active_patient($conn);
 require_once '../includes/reference_number.php';
 require_once '../includes/status_labels.php';
+require_once '../includes/vital_ranges.php';
 
 $active_page = 'appointment-history';
 $patient_id = $_SESSION['user_id'];
@@ -78,7 +79,9 @@ $show_patient_col = count($family) > 1 && $person === 0;
 $stmt = $conn->prepare("
     SELECT a.appointment_id, a.patient_id, a.slot_start, a.status, a.created_at, d.department_name,
            doc.first_name AS doctor_first, doc.last_name AS doctor_last,
-           c.consultation_id, c.findings, c.clinical_notes, c.outcome
+           c.consultation_id, c.findings, c.clinical_notes, c.outcome,
+           c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
+           c.weight_kg, c.height_cm, c.o2_sat, c.vitals_not_taken, c.vitals_recorded_at
     FROM appointments a
     JOIN departments d ON a.department_id = d.department_id
     JOIN users doc ON a.doctor_id = doc.user_id
@@ -212,6 +215,16 @@ foreach ($history as $row) {
         'notes'      => $row['clinical_notes'],
         'prescriptions' => $prescriptions,
         'lab_orders' => $labOrders,
+        // Chief complaint + vital signs (2026-12-07): read-only plain values,
+        // no flag colours. Blank vitals are left out.
+        'vitals' => $consultationId === null ? null : [
+            'recorded' => vital_has_record($row),
+            'cc' => $row['chief_complaint'] ?? null,
+            'rows' => array_values(array_map(
+                fn($v) => ['label' => $v['label'], 'text' => $v['text']],
+                array_filter(vital_display_rows($row, null, false), fn($v) => $v['text'] !== '')
+            )),
+        ],
     ];
 }
 
@@ -362,6 +375,12 @@ $show_titles = ['' => 'All past visits', 'completed' => 'Completed visits', 'no_
             </div>
 
             <div id="modal-consultation-sections" hidden>
+                <div class="apd-card" id="modal-vitals-box">
+                    <span class="apd-lbl">Chief Complaint &amp; Vital Signs</span>
+                    <p id="modal-cc"></p>
+                    <dl class="apd-vitals" id="modal-vitals-list"></dl>
+                </div>
+
                 <div class="apd-card">
                     <span class="apd-lbl">Diagnosis</span>
                     <p id="modal-diagnosis"></p>
@@ -441,6 +460,28 @@ $show_titles = ['' => 'All past visits', 'completed' => 'Completed visits', 'no_
             document.getElementById('modal-consultation-sections').hidden = !data.has_consultation;
 
             if (data.has_consultation) {
+                // Chief complaint + vital signs (plain values, 2026-12-07).
+                const vList = document.getElementById('modal-vitals-list');
+                vList.innerHTML = '';
+                const v = data.vitals;
+                if (!v || !v.recorded) {
+                    set('modal-cc', 'Not recorded');
+                    vList.hidden = true;
+                } else {
+                    set('modal-cc', v.cc ? 'Chief complaint: ' + v.cc : '');
+                    vList.hidden = v.rows.length === 0;
+                    v.rows.forEach(r => {
+                        const wrap = document.createElement('div');
+                        const dt = document.createElement('dt');
+                        const dd = document.createElement('dd');
+                        dt.textContent = r.label;
+                        dd.textContent = r.text;
+                        wrap.appendChild(dt);
+                        wrap.appendChild(dd);
+                        vList.appendChild(wrap);
+                    });
+                }
+
                 set('modal-diagnosis', data.diagnosis || '—');
 
                 const notesBox = document.getElementById('modal-notes-box');

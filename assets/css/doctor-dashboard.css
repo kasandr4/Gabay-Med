@@ -1824,10 +1824,6 @@ button {
     color: var(--text-primary);
 }
 
-.patient-reason {
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-}
 
 /* Consultation form */
 

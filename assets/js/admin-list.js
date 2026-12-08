@@ -99,6 +99,30 @@
         function blank(v) { return v === null || v === undefined || v === ''; }
         function show(v) { return blank(v) ? '—' : v; }
 
+        // A value is plain text, or (2026-12-07, vital signs) a rich value
+        // { lines: [[{ t, tone, title }, ...], ...] }: each line's parts are
+        // joined with " · "; tone 'warn' / 'bad' colours a flagged reading
+        // amber / red, 'muted' greys it; title is the flag (e.g. "Fever").
+        function isRich(v) { return v !== null && typeof v === 'object' && Array.isArray(v.lines); }
+        function valueNode(tag, cls, v) {
+            if (!isRich(v)) return el(tag, cls, show(v));
+            var n = el(tag, cls + ' al-rich');
+            v.lines.forEach(function (line) {
+                var ln = el('span', 'al-rich-line');
+                (line || []).forEach(function (p, i) {
+                    if (i > 0) ln.appendChild(el('span', 'al-rich-sep', ' · '));
+                    var s = el('span', p.tone ? 'al-tone-' + p.tone : '', p.t);
+                    if (p.title) {
+                        s.title = p.title;
+                        if (p.tone === 'warn' || p.tone === 'bad') s.appendChild(el('span', 'al-rich-flag', ' (' + p.title + ')'));
+                    }
+                    ln.appendChild(s);
+                });
+                n.appendChild(ln);
+            });
+            return n;
+        }
+
         function openPanel() {
             if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
             if (backdrop.hidden) lastFocus = document.activeElement;
@@ -128,7 +152,7 @@
             rows.forEach(function (r) {
                 var row = el('div', 'al-info-row');
                 row.appendChild(el('span', 'al-info-key', r[0]));
-                row.appendChild(el('span', 'al-info-value', show(r[1])));
+                row.appendChild(valueNode('span', 'al-info-value', r[1]));
                 wrap.appendChild(row);
             });
             return wrap;
@@ -144,7 +168,7 @@
             var tb = el('tbody');
             rows.forEach(function (r) {
                 var tr = el('tr');
-                r.forEach(function (c) { tr.appendChild(el('td', 'al-cell', show(c))); });
+                r.forEach(function (c) { tr.appendChild(valueNode('td', 'al-cell', c)); });
                 tb.appendChild(tr);
             });
             t.appendChild(tb); wrap.appendChild(t);

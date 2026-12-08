@@ -11,10 +11,34 @@ require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
 require_once '../includes/lab_requests.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/vital_ranges.php';
 
-function backToConsultation($appointmentId, $type, $message)
+// $fieldErrors: per-field vital-sign messages shown under each box.
+// Whenever the doctor is sent back to the same consultation, what they
+// typed in the Chief Complaint & Vital Signs card, Findings and Clinical
+// Notes is kept (consultation.php puts it back) - 2026-12-07.
+function backToConsultation($appointmentId, $type, $message, array $fieldErrors = [])
 {
     $_SESSION['consultation_flash'] = ["type" => $type, "message" => $message];
+    if ($appointmentId > 0 && $type === 'error') {
+        $keep = [];
+        foreach (['chief_complaint', 'temp_c', 'pulse_rate', 'resp_rate', 'bp_systolic', 'bp_diastolic', 'weight_kg', 'height_cm', 'o2_sat', 'findings', 'clinicalNotes'] as $k) {
+            $keep[$k] = mb_substr((string) (is_scalar($_POST[$k] ?? null) ? $_POST[$k] : ''), 0, 5000);
+        }
+        foreach (['nt', 'nt_reason', 'nt_other'] as $k) {
+            $keep[$k] = [];
+            foreach ((array) ($_POST[$k] ?? []) as $field => $v) {
+                if (in_array($field, ['temp_c', 'weight_kg', 'bp'], true) && is_scalar($v)) {
+                    $keep[$k][$field] = mb_substr((string) $v, 0, 100);
+                }
+            }
+        }
+        $_SESSION['consultation_old'] = [
+            "appointment_id" => (int) $appointmentId,
+            "post" => $keep,
+            "errors" => $fieldErrors,
+        ];
+    }
     $target = $appointmentId > 0
         ? "consultation.php?appointment_id=" . (int) $appointmentId
         : "todays-queue.php";
@@ -62,7 +86,9 @@ if (!in_array($outcome, $validOutcomes, true)) {
 
 // Re-check the appointment belongs to this doctor and is still open.
 $stmt = $conn->prepare(
-    "SELECT appointment_id, status, slot_start, checked_in_at FROM appointments WHERE appointment_id = ? AND doctor_id = ? AND patient_id = ? LIMIT 1"
+    "SELECT a.appointment_id, a.status, a.slot_start, a.checked_in_at, u.birthdate
+     FROM appointments a JOIN users u ON u.user_id = a.patient_id
+     WHERE a.appointment_id = ? AND a.doctor_id = ? AND a.patient_id = ? LIMIT 1"
 );
 $stmt->bind_param("iii", $appointmentId, $doctorId, $patientId);
 $stmt->execute();
@@ -84,6 +110,24 @@ if (in_array($appointment['status'], ['completed', 'cancelled'], true)) {
 if ($appointment['checked_in_at'] === null) {
     backToConsultation(0, "error", "The patient has not been admitted yet. Consultation cannot begin until the front desk admits them.");
 }
+
+// Chief Complaint & Vital Signs (2026-12-07). Same rules and limits as the
+// page (includes/vital_ranges.php): chief complaint, temperature, weight
+// and - from 18 years old on the appointment date - blood pressure are
+// required (a value, or "Not taken" + a reason); every value must be
+// plausible. Red-flag values are only a warning on the page, never refused.
+$vitalAge = vital_age_on($appointment['birthdate'] ?? null, $appointment['slot_start']);
+$vitals = vital_validate($_POST, $vitalAge);
+if ($vitals['errors']) {
+    backToConsultation(
+        $appointmentId,
+        "error",
+        "Please check the Chief Complaint & Vital Signs below. Nothing was saved.",
+        $vitals['errors']
+    );
+}
+$vitalValues = $vitals['values'];
+$vitalsNotTakenJson = $vitals['not_taken'] ? json_encode($vitals['not_taken'], JSON_UNESCAPED_UNICODE) : null;
 
 // Collect prescription rows (only relevant when a prescription is issued).
 // NOTE: this still only ever writes to `prescriptions` — it does not touch
@@ -207,10 +251,18 @@ try {
     }
 
     $stmt = $conn->prepare(
-        "INSERT INTO consultations (appointment_id, patient_id, doctor_id, findings, clinical_notes, outcome)
-         VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO consultations (appointment_id, patient_id, doctor_id, findings, clinical_notes, outcome,
+                                    chief_complaint, temp_c, pulse_rate, resp_rate, bp_systolic, bp_diastolic,
+                                    weight_kg, height_cm, o2_sat, vitals_not_taken, vitals_recorded_by, vitals_recorded_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())"
     );
-    $stmt->bind_param("iiisss", $appointmentId, $patientId, $doctorId, $findings, $clinicalNotesValue, $dbOutcome);
+    $stmt->bind_param(
+        "iiisssssiiiissisi",
+        $appointmentId, $patientId, $doctorId, $findings, $clinicalNotesValue, $dbOutcome,
+        $vitalValues['chief_complaint'], $vitalValues['temp_c'], $vitalValues['pulse_rate'], $vitalValues['resp_rate'],
+        $vitalValues['bp_systolic'], $vitalValues['bp_diastolic'], $vitalValues['weight_kg'], $vitalValues['height_cm'],
+        $vitalValues['o2_sat'], $vitalsNotTakenJson, $doctorId
+    );
     $stmt->execute();
     $consultationId = $stmt->insert_id;
     $stmt->close();

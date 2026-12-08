@@ -365,6 +365,44 @@ body.modal-open {
   margin-bottom: 12px;
 }
 
+/* Chief complaint & vital signs in the visit details (2026-12-07). */
+.apd-vitals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  margin: 10px 0 0;
+}
+
+.apd-vitals[hidden] {
+  display: none;
+}
+
+.apd-vitals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 14px;
+}
+
+.apd-vitals dt {
+  color: var(--text-muted);
+}
+
+.apd-vitals dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-dark);
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .apd-vitals {
+    grid-template-columns: 1fr;
+  }
+}
+
 .apd-two {
   display: grid;
   grid-template-columns: 1fr 1fr;

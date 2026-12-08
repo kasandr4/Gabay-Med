@@ -772,6 +772,43 @@ body.al-panel-open {
     overflow-wrap: break-word;
 }
 
+/* Rich values (2026-12-07): chief complaint + vital signs, flagged readings
+   in amber / red. Built by valueNode() in assets/js/admin-list.js. */
+.al-rich {
+    white-space: normal;
+}
+
+.al-rich-line {
+    display: block;
+}
+
+.al-rich-line + .al-rich-line {
+    margin-top: 3px;
+}
+
+.al-rich-sep {
+    color: var(--text-muted);
+}
+
+.al-tone-warn {
+    color: var(--amber-text, #9b6207);
+    font-weight: 600;
+}
+
+.al-tone-bad {
+    color: var(--red-text, #c62828);
+    font-weight: 600;
+}
+
+.al-tone-muted {
+    color: var(--text-muted);
+}
+
+.al-rich-flag {
+    font-weight: 500;
+    font-size: 0.92em;
+}
+
 .al-panel-text {
     margin: 0;
     padding: 12px 0;

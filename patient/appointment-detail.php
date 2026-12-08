@@ -13,6 +13,7 @@ require_once '../includes/notifications.php';
 require_once '../includes/reference_number.php';
 require_once '../includes/cancellation_policy.php';
 require_once '../includes/csrf.php';
+require_once '../includes/vital_ranges.php';
 
 $account_id = (int) $_SESSION['user_id'];
 $errors = [];
@@ -72,6 +73,22 @@ $stmt->bind_param("ii", $appointment_id, $patient_id);
 $stmt->execute();
 $appointment = $stmt->get_result()->fetch_assoc();
 $stmt->close();
+
+// Chief complaint + vital signs from the consultation of a completed visit
+// (2026-12-07): read-only, plain values, no flag colours.
+$visitVitals = null;
+if ($appointment && $appointment['status'] === 'completed') {
+    $stmt = $conn->prepare(
+        "SELECT chief_complaint, temp_c, pulse_rate, resp_rate, bp_systolic, bp_diastolic,
+                weight_kg, height_cm, o2_sat, vitals_not_taken, vitals_recorded_at
+         FROM consultations WHERE appointment_id = ? AND patient_id = ?
+         ORDER BY created_at DESC, consultation_id DESC LIMIT 1"
+    );
+    $stmt->bind_param("ii", $appointment_id, $patient_id);
+    $stmt->execute();
+    $visitVitals = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -156,6 +173,30 @@ $stmt->close();
                             </div>
                         <?php endif; ?>
                     </div>
+
+                    <?php if ($visitVitals): ?>
+                        <h2 class="card-title" style="margin-top:24px;">Chief Complaint &amp; Vital Signs</h2>
+                        <div class="confirmation-summary">
+                            <?php if (!vital_has_record($visitVitals)): ?>
+                                <div class="confirmation-row">
+                                    <span class="confirmation-key">Vital signs</span>
+                                    <span class="confirmation-value">Not recorded</span>
+                                </div>
+                            <?php else: ?>
+                                <div class="confirmation-row">
+                                    <span class="confirmation-key">Chief complaint</span>
+                                    <span class="confirmation-value"><?= htmlspecialchars($visitVitals['chief_complaint'] ?? '') ?></span>
+                                </div>
+                                <?php foreach (vital_display_rows($visitVitals, null, false) as $vr): ?>
+                                    <?php if ($vr['text'] === '') continue; ?>
+                                    <div class="confirmation-row">
+                                        <span class="confirmation-key"><?= htmlspecialchars($vr['label']) ?></span>
+                                        <span class="confirmation-value"><?= htmlspecialchars($vr['text']) ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <?php if (in_array($appointment['status'], ['pending', 'confirmed'])): ?>
                         <?php $would_be_late = is_late_cancellation($conn, $appointment['slot_start']); ?>
