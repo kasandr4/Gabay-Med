@@ -481,7 +481,7 @@ $current_page = 'doctor-schedule';
 
     <script src="../assets/js/list-search.js"></script>
     <script src="../assets/js/doctor-day-panel.js"></script>
-    <script src="../assets/js/duty-calendar.js"></script>
+    <script src="../assets/js/duty-calendar.js?v=20261208b"></script>
 </body>
 
 </html>

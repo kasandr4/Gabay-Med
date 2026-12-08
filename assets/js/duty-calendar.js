@@ -145,8 +145,16 @@
             if (state.doctor) t.searchParams.set('doctor_id', String(state.doctor));
             a.href = t.toString();
         });
+        updatePrintLink();
+    }
+
+    // Print button: the month, and the department chip when one is selected
+    // (admin/duty-calendar-print.php then prints only that department).
+    function updatePrintLink() {
         var pr = $('dcPrint');
-        if (pr) pr.href = printUrl + '?month=' + encodeURIComponent(state.month);
+        if (!pr) return;
+        pr.href = printUrl + '?month=' + encodeURIComponent(state.month)
+            + (state.dept !== 'ALL' ? '&dept=' + encodeURIComponent(String(state.dept)) : '');
     }
 
     function render() {
@@ -267,7 +275,7 @@
     function dutyKind(doc) { return doc.abbr === 'ANES' ? 'Anesthesia / OR duty' : 'Surgery duty'; }
     var NOT_BOOKABLE = 'Not bookable (not OPD)';
 
-    function setDept(id) { state.dept = id; state.hl = 0; closePop(); renderAll(); }
+    function setDept(id) { state.dept = id; state.hl = 0; closePop(); updatePrintLink(); renderAll(); }
     function setHl(id) { state.hl = state.hl === id ? 0 : id; closePop(); renderAll(); }
 
     // ---- doctor pop-up ----------------------------------------------------------------

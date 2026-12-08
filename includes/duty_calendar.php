@@ -325,7 +325,7 @@ function dc_month_payload(mysqli $conn, string $monthStart): array
         ksort($prevWeekdays);
         $outDoctors[] = $doc + [
             'name' => 'Dr. ' . trim($doc['first'] . ' ' . $doc['last']),
-            // On the calendar and the print: "<CODE>-<DEPT>", e.g. JB-IM, LA-ANES.
+            // On the on-screen calendar: "<CODE>-<DEPT>", e.g. JB-IM, LA-ANES (the print uses surnames).
             'tag' => $doc['code'] . '-' . $doc['abbr'],
             'limit' => get_doctor_current_limit($conn, $id),
             'published' => isset($pubInfo[$id]),
