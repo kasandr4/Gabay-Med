@@ -1,0 +1,134 @@
+/* assets/css/surgery-workflow.css
+   Surgery referral + anesthesia clearance (2026-12-08): the status tracker
+   (includes/surgery_tracker.php), the request / accept / evaluation forms
+   and the dialogs. Used by doctor/confinement-record.php,
+   doctor/surgery-schedule.php, doctor/my-surgeries.php and
+   doctor/anesthesia-evaluation.php. Anesthesia teal = #0e7490 (ANES on the
+   duty calendar). */
+
+:root {
+    --sx-teal: #14a08f;
+    --sx-teal-d: #0f8577;
+    --sx-teal-l: #e6f6f3;
+    --sx-anes: #0e7490;
+    --sx-anes-l: #e0f2f7;
+    --sx-red: #b42318;
+    --sx-red-l: #fdecec;
+    --sx-amb: #8a5c12;
+    --sx-amb-l: #fff4df;
+    --sx-grn: #1f7a55;
+    --sx-grn-l: #e6f6ee;
+    --sx-blue: #2b5fa8;
+    --sx-blue-l: #e8f0fb;
+    --sx-line: #e3e9ec;
+    --sx-mut: #64748b;
+}
+
+/* ---- tracker ---- */
+.sx-track { list-style: none; display: flex; margin: 14px 0 4px; padding: 0; }
+.sx-tk { flex: 1; text-align: center; position: relative; font-size: 12.5px; color: var(--sx-mut); min-width: 0; padding: 0 4px; }
+.sx-tk::before { content: ""; position: absolute; top: 13px; left: -50%; right: 50%; height: 3px; background: var(--sx-line); z-index: 0; }
+.sx-tk:first-child::before { display: none; }
+.sx-c { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 3px solid var(--sx-line); margin: 0 auto 6px; position: relative; z-index: 1; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+.sx-tk-t b { display: block; color: inherit; font-weight: 700; }
+.sx-tk-t small { display: block; font-size: 11.5px; color: var(--sx-mut); margin-top: 2px; overflow-wrap: anywhere; }
+.sx-tk-t em { display: block; font-style: normal; font-size: 11.5px; color: var(--sx-red); margin-top: 2px; overflow-wrap: anywhere; }
+.sx-tk.is-done { color: #1f2933; }
+.sx-tk.is-done .sx-c { background: var(--sx-teal); border-color: var(--sx-teal); color: #fff; }
+.sx-tk.is-done::before, .sx-tk.is-now::before, .sx-tk.is-bad::before { background: var(--sx-teal); }
+.sx-tk.is-now { color: #1f2933; }
+.sx-tk.is-now .sx-c { border-color: #d4880f; color: #a2600e; }
+.sx-tk.is-bad { color: var(--sx-red); }
+.sx-tk.is-bad .sx-c { background: var(--sx-red); border-color: var(--sx-red); color: #fff; }
+.sx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 760px) {
+    .sx-track { flex-direction: column; gap: 10px; }
+    .sx-tk { text-align: left; display: flex; gap: 10px; align-items: flex-start; padding: 0; }
+    .sx-tk::before { display: none; }
+    .sx-c { margin: 0; flex-shrink: 0; }
+}
+
+/* ---- pills ---- */
+.sx-pill { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.sx-pill.is-gray { background: #f1f3f5; color: #4b5563; }
+.sx-pill.is-blue { background: var(--sx-blue-l); color: var(--sx-blue); }
+.sx-pill.is-green { background: var(--sx-grn-l); color: var(--sx-grn); }
+.sx-pill.is-red { background: var(--sx-red-l); color: var(--sx-red); }
+.sx-pill.is-amber { background: var(--sx-amb-l); color: var(--sx-amb); }
+.sx-pill.is-teal { background: var(--sx-anes-l); color: var(--sx-anes); }
+
+/* ---- notes ---- */
+.sx-note { border-radius: 10px; padding: 10px 12px; font-size: 13px; margin-top: 10px; line-height: 1.45; }
+.sx-note.is-info { background: #f0f9fb; color: #0b5566; border: 1px solid #bfe3ec; }
+.sx-note.is-warn { background: #fff8e6; color: #7a5600; border: 1px solid #f5dfa0; }
+.sx-note.is-ok { background: var(--sx-grn-l); color: var(--sx-grn); border: 1px solid #bfe6d2; }
+.sx-note.is-bad { background: var(--sx-red-l); color: var(--sx-red); border: 1px solid #f5c2c0; }
+.sx-note b { font-weight: 700; }
+
+/* ---- form bits ---- */
+.sx-grid { display: grid; gap: 14px; }
+.sx-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sx-g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .sx-g2, .sx-g4 { grid-template-columns: 1fr; } }
+.sx-hint { font-size: 12px; color: var(--sx-mut); margin-top: 5px; }
+.sx-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.sx-seg label { border: 1px solid var(--sx-line); border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; background: #fff; }
+.sx-seg label:has(input:checked) { background: var(--sx-teal-l); border-color: var(--sx-teal); color: var(--sx-teal-d); }
+.sx-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sx-seg label:focus-within { outline: 2px solid var(--sx-teal); outline-offset: 2px; }
+.sx-opt { display: flex; flex-direction: column; gap: 6px; }
+.sx-opt label { display: flex; gap: 10px; align-items: center; border: 1px solid var(--sx-line); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 13.5px; background: #fff; }
+.sx-opt label:has(input:checked) { border-color: var(--sx-teal); background: var(--sx-teal-l); }
+.sx-opt.is-anes label:has(input:checked) { border-color: var(--sx-anes); background: #f0f9fb; }
+.sx-opt input { accent-color: var(--sx-teal); }
+.sx-opt.is-anes input { accent-color: var(--sx-anes); }
+.sx-opt small { color: var(--sx-mut); }
+.sx-check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; margin-top: 10px; }
+.sx-acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.btn.sx-btn-anes { background: var(--sx-anes); border-color: var(--sx-anes); color: #fff; }
+.btn.sx-btn-anes:hover { filter: brightness(.95); }
+.btn.sx-btn-danger { color: var(--sx-red); }
+
+/* ---- cards / rows ---- */
+.sx-item { border: 1px solid var(--sx-line); border-radius: 14px; padding: 14px 16px; margin-top: 12px; background: #fff; }
+.sx-item-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.sx-item-h h3 { margin: 0; font-size: 15px; }
+.sx-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--sx-mut); margin-top: 4px; }
+.sx-meta b { color: #1f2933; font-weight: 600; }
+.sx-box { border: 1px solid var(--sx-line); border-radius: 12px; padding: 14px; background: #fafcfc; }
+.sx-kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--sx-line); font-size: 13.5px; }
+.sx-kv:last-child { border-bottom: 0; }
+.sx-kv > span { color: var(--sx-mut); flex-shrink: 0; }
+.sx-kv > b { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.sx-flag { color: var(--sx-red); font-weight: 700; }
+
+/* ---- table (My Surgeries / Requests) ---- */
+.sx-table { width: 100%; border-collapse: collapse; }
+.sx-table th { text-align: left; color: var(--sx-mut); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--sx-line); }
+.sx-table td { padding: 12px; border-bottom: 1px solid var(--sx-line); vertical-align: top; font-size: 13.5px; }
+.sx-table td small { display: block; color: var(--sx-mut); font-size: 12.5px; }
+.sx-table td.sx-act { white-space: nowrap; text-align: right; }
+.sx-table tr.sx-detail td { background: #fafcfc; padding-top: 0; }
+@media (max-width: 800px) {
+    .sx-table thead { display: none; }
+    .sx-table, .sx-table tbody, .sx-table tr, .sx-table td { display: block; width: 100%; }
+    .sx-table tr { border-bottom: 1px solid var(--sx-line); padding: 8px 0; }
+    .sx-table td { border: 0; padding: 4px 4px; }
+    .sx-table td.sx-act { text-align: left; white-space: normal; }
+}
+
+/* ---- tabs ---- */
+.sx-tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+.sx-tabs a { padding: 9px 16px; border-radius: 999px; border: 1px solid var(--sx-line); background: #fff; font-weight: 600; font-size: 13.5px; color: #1f2933; text-decoration: none; }
+.sx-tabs a.is-on { background: var(--sx-teal); border-color: var(--sx-teal); color: #fff; }
+.sx-tabs a span { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: rgba(0, 0, 0, .08); font-size: 12px; text-align: center; }
+.sx-tabs a.is-on span { background: rgba(255, 255, 255, .25); }
+
+/* ---- dialog ---- */
+.sx-dialog { border: 0; border-radius: 16px; padding: 22px 24px; width: min(560px, calc(100vw - 32px)); box-shadow: 0 20px 50px rgba(16, 24, 40, .25); }
+.sx-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+.sx-dialog h3 { margin: 0 0 4px; font-size: 17px; }
+.sx-dialog p.sx-sub { margin: 0 0 12px; color: var(--sx-mut); font-size: 13px; }
+.sx-dialog .form-group { margin-bottom: 12px; }
+.sx-err { color: var(--sx-red); font-size: 13px; margin: 8px 0 0; }

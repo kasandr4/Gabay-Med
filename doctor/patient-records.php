@@ -24,14 +24,36 @@ require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/admin_list_ui.php';
+require_once '../includes/doctor_portal.php';
 
-$module = al_load_module('patients', 'doctor');
-if (!$module) {
+// Anesthesiologists (2026-12-08, includes/doctor_portal.php) see only the
+// patients of surgeries assigned to them (surgery_schedules.anesthesiologist_id,
+// includes/surgery.php) - a plain list linking to each surgery's evaluation
+// page - instead of the hospital-wide records (the drawer endpoint
+// doctor/records-actions.php isn't open to them either).
+$isAnes = is_anesthesiologist($conn, (int) $_SESSION['user_id']);
+$anesPatients = [];
+if ($isAnes) {
+    require_once '../includes/surgery.php';
+    require_once '../includes/surgery_tracker.php';
+    $stmt = $conn->prepare("SELECT surgery_id FROM surgery_schedules WHERE anesthesiologist_id = ? ORDER BY scheduled_start DESC");
+    $anesId = (int) $_SESSION['user_id'];
+    $stmt->bind_param('i', $anesId);
+    $stmt->execute();
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        $s = get_surgery($conn, (int) $r['surgery_id']);
+        $anesPatients[(int) $s['patient_id']][] = $s;
+    }
+    $stmt->close();
+}
+
+$module = $isAnes ? null : al_load_module('patients', 'doctor');
+if (!$isAnes && !$module) {
     http_response_code(500);
     exit('Patient records module is not installed.');
 }
 
-$state = al_state($conn, $module, $_GET);
+$state = $isAnes ? [] : al_state($conn, $module, $_GET);
 $today = date('F j, Y');
 $current_page = 'patient-records';
 ?>
@@ -45,6 +67,8 @@ $current_page = 'patient-records';
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-list.css">
     <link rel="stylesheet" href="../assets/css/doctor-records.css">
+    <link rel="stylesheet" href="../assets/css/anes-portal.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/anes-portal.css'); ?>">
+    <?php if ($isAnes): ?><link rel="stylesheet" href="../assets/css/surgery-workflow.css?v=<?php echo @filemtime(__DIR__ . '/../assets/css/surgery-workflow.css'); ?>"><?php endif; ?>
 </head>
 
 <body>
@@ -58,14 +82,53 @@ $current_page = 'patient-records';
             <header class="page-header">
                 <div>
                     <h1>Patient Records</h1>
-                    <p class="page-subtitle">Search, filter and report on every patient in the hospital.</p>
+                    <p class="page-subtitle"><?php echo $isAnes ? 'Patients of the surgeries assigned to you.' : 'Search, filter and report on every patient in the hospital.'; ?></p>
                 </div>
                 <div class="header-actions">
                     <span class="header-date"><?php echo htmlspecialchars($today); ?></span>
                 </div>
             </header>
 
-            <?php echo al_render_module($conn, $module, $state); ?>
+            <?php if ($isAnes): ?>
+                <?php if (!$anesPatients): ?>
+                    <section class="card anes-empty">
+                        <h2>No patients yet</h2>
+                        <p>Patients of the surgeries assigned to you will show here.</p>
+                    </section>
+                <?php else: ?>
+                    <section class="card">
+                        <table class="sx-table">
+                            <thead>
+                                <tr><th>Patient</th><th>Surgeries assigned to you</th></tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($anesPatients as $pSurgeries): $p = $pSurgeries[0]; ?>
+                                    <tr>
+                                        <td><b><?php echo htmlspecialchars($p['patient_name']); ?></b>
+                                            <small><?php echo htmlspecialchars(implode(' · ', array_filter([
+                                                        !empty($p['patient_dob']) ? (new DateTime($p['patient_dob']))->diff(new DateTime())->y . ' yrs' : null,
+                                                        !empty($p['patient_sex']) ? ucfirst($p['patient_sex']) : null,
+                                                        $p['discharge_date'] === null ? 'Confined' . ($p['room_location'] ? ' · ' . $p['room_location'] : '') : 'Discharged',
+                                                    ]))); ?></small></td>
+                                        <td>
+                                            <?php foreach ($pSurgeries as $s): ?>
+                                                <div style="margin-bottom:6px;">
+                                                    <a href="anesthesia-evaluation.php?surgery_id=<?php echo (int) $s['surgery_id']; ?>"><?php echo htmlspecialchars($s['procedure_name']); ?></a>
+                                                    · <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($s['scheduled_start']))); ?>
+                                                    · <?php echo htmlspecialchars($s['surgeon_name']); ?>
+                                                    <?php echo surgery_status_pill($s['status']); ?>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </section>
+                <?php endif; ?>
+            <?php else: ?>
+                <?php echo al_render_module($conn, $module, $state); ?>
+            <?php endif; ?>
 
             <footer class="page-footer">
                 <p>&copy; <?php echo date('Y'); ?> GabayMed Hospital Management System</p>

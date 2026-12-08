@@ -119,6 +119,13 @@ function require_role($allowed_role)
     }
 
     require_password_changed();
+
+    // Anesthesiologists only use some doctor pages (2026-12-08,
+    // includes/doctor_portal.php).
+    if ($_SESSION['role'] === 'doctor') {
+        require_once __DIR__ . '/doctor_portal.php';
+        doctor_portal_guard();
+    }
 }
 
 /**

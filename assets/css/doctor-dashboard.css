@@ -2731,3 +2731,24 @@ button.status-chip {
 .unit-lc {
     text-transform: none;
 }
+
+/* PRC reminder on a doctor's Home (2026-12-08, includes/doctor_portal.php
+   doctor_prc_missing_notice()): shown while the license number is missing. */
+.prc-missing-notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: 1px solid #f3d29c;
+    border-left: 4px solid var(--amber, #f5a524);
+    background: var(--amber-light, #fef3e0);
+    color: var(--amber-text, #9b6207);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.prc-missing-notice svg {
+    flex-shrink: 0;
+}

@@ -526,6 +526,10 @@ unset($_SESSION['consultation_flash']);
                 </div>
             </header>
 
+            <?php // PRC reminder (2026-12-08): printed on prescriptions; printouts show a blank line until it's on file.
+            require_once '../includes/doctor_portal.php';
+            echo doctor_prc_missing_notice($conn, (int) $doctorId); ?>
+
             <?php if ($flash): ?>
                 <section class="card" style="border-left: 4px solid <?php echo $flash['type'] === 'error' ? 'var(--red)' : 'var(--teal)'; ?>; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
                     <p style="margin: 0; font-size: 14px;"><?php echo htmlspecialchars($flash['message']); ?></p>

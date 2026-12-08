@@ -125,6 +125,28 @@ if ($currently_confined) {
     }
 }
 
+// Surgeries of the current stay (2026-12-08 workflow, includes/surgery.php):
+// only the procedure, the date and the status in plain words
+// (SURGERY_PATIENT_STATUS_LABELS) - never the anesthesia evaluation, the
+// reasons or the doctors' notes. A request the surgeon hasn't accepted yet
+// shows as "Surgery requested" with no date.
+$stay_surgeries = [];
+if ($currently_confined && $confinement) {
+    require_once '../includes/surgery.php';
+    $stmt = $conn->prepare(
+        "SELECT s.procedure_name, s.scheduled_start, s.status,
+                CONCAT('Dr. ', sg.first_name, ' ', sg.last_name) AS surgeon_name
+         FROM surgery_schedules s JOIN users sg ON sg.user_id = s.surgeon_id
+         WHERE s.confinement_id = ?
+         ORDER BY s.created_at DESC, s.surgery_id DESC"
+    );
+    $stmt->bind_param("i", $confinement['confinement_id']);
+    $stmt->execute();
+    $stay_surgeries = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+}
+$surgery_pill = ['requested' => 'is-amber', 'scheduled' => 'is-blue', 'cleared' => 'is-green', 'on_hold' => 'is-red', 'declined' => 'is-red', 'completed' => 'is-green', 'cancelled' => ''];
+
 // Per spec: maps a discharge_status to patient-facing text.
 // "Deceased" is NEVER rendered to the patient's own session — this function
 // simply won't be called with that value in a live patient session, since
@@ -320,6 +342,23 @@ foreach ($past_confinements as $pc) {
                         </div>
                     <?php endif; ?>
                 </section>
+
+                <?php if ($stay_surgeries): ?>
+                    <section class="pp-card">
+                        <div class="pp-card-h">
+                            <h2>Surgery</h2>
+                        </div>
+                        <?php foreach ($stay_surgeries as $sg): ?>
+                            <div class="pp-line is-surgery"><span class="pp-line-ic"><?= pp_icon('calendar', 15) ?></span>
+                                <div class="pp-line-main">
+                                    <b><?= htmlspecialchars($sg['procedure_name'] ?: 'Surgery requested') ?></b>
+                                    <small><?= htmlspecialchars($sg['scheduled_start'] ? date('l, F j, Y · g:i A', strtotime($sg['scheduled_start'])) . ' · ' . $sg['surgeon_name'] : 'Date to be set by the surgeon') ?></small>
+                                </div>
+                                <span class="pp-pill is-sm <?= $surgery_pill[$sg['status']] ?? '' ?>"><?= htmlspecialchars(SURGERY_PATIENT_STATUS_LABELS[$sg['status']] ?? ucfirst($sg['status'])) ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </section>
+                <?php endif; ?>
 
                 <?php $labs = $labs_by_confinement[(int) $confinement['confinement_id']] ?? []; ?>
                 <section class="pp-card">

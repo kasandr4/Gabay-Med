@@ -132,6 +132,12 @@
 .dc-pop .dc-kv { font-size: 13px; }
 .dc-pop-x { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border: 0; background: none; border-radius: 8px; font-size: 16px; cursor: pointer; color: #66737f; }
 .dc-pop-x:hover { background: #f3f6f6; }
+/* Surgeries in the SURG / ANES pop-up (2026-12-08 surgery workflow). */
+.dc-sx { padding: 6px 0; border-bottom: 1px solid var(--dc-line); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; justify-content: space-between; }
+.dc-sx > div { min-width: 0; }
+.dc-sx b { display: block; font-weight: 600; }
+.dc-sx > div span { color: var(--dc-mut); }
+.dc-sx em { flex-basis: 100%; font-style: normal; color: var(--dc-red); }
 .dc-bar-meter { height: 6px; background: #eef2f4; border-radius: 99px; overflow: hidden; margin: 4px 0 2px; }
 .dc-bar-meter i { display: block; height: 100%; background: #14a08f; }
 .dc-bar-meter i.full { background: #c93b3b; }

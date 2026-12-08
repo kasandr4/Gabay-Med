@@ -282,6 +282,21 @@
         popOpener = null;
     }
 
+    // Surgeries that day (SURG / ANES doctors; includes/duty_calendar.php 'sx'):
+    // time, procedure, patient and the workflow status (includes/surgery.php).
+    var SX_TONE = { scheduled: 'p-ok', cleared: 'p-ok', on_hold: 'p-full', completed: 'p-ok', cancelled: 'p-lv' };
+    function appendSurgeries(box, info) {
+        var list = info.sx || [];
+        box.appendChild(el('div', { class: 'dc-kv' }, [el('span', { text: 'Surgeries' }), el('b', { text: list.length ? String(list.length) : 'None' })]));
+        list.forEach(function (x) {
+            box.appendChild(el('div', { class: 'dc-sx' }, [
+                el('div', null, [el('b', { text: x.t + ' · ' + x.p }), el('span', { text: x.pt })]),
+                el('span', { class: 'dc-pill ' + (SX_TONE[x.st] || 'p-ok'), text: x.sl }),
+                x.na ? el('em', { text: 'No anesthesiologist assigned' }) : null
+            ]));
+        });
+    }
+
     function openPop(e, doc, day) {
         e.stopPropagation();
         var date = dateOf(day);
@@ -308,6 +323,7 @@
             // Surgery / Anesthesiology: no OPD booking, so no booked count.
             pop.appendChild(el('div', { class: 'dc-kv', style: 'margin-top:8px' }, [el('span', { text: 'Duty' }), el('b', { text: dutyKind(doc) })]));
             pop.appendChild(el('div', { class: 'dc-kv' }, [el('span', { text: 'Patient booking' }), el('b', { text: NOT_BOOKABLE })]));
+            appendSurgeries(pop, info);
         } else {
             pop.appendChild(el('div', { class: 'dc-kv', style: 'margin-top:8px' }, [el('span', { text: 'Hours' }), el('b', { text: info.h || WHOLE_DAY })]));
             pop.appendChild(el('div', { class: 'dc-kv', style: 'display:block' }, [

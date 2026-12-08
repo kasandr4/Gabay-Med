@@ -263,6 +263,38 @@ function dc_month_payload(mysqli $conn, string $monthStart): array
     }
     $stmt->close();
 
+    // Surgeries per SURG / ANES doctor and date (2026-12-08 workflow,
+    // includes/surgery.php) for the pop-up: time, procedure, patient, status.
+    // Requests not yet accepted and declined ones have no date, so they don't show.
+    $surgeries = [];
+    $stmt = $conn->prepare(
+        "SELECT s.surgeon_id, s.anesthesiologist_id, s.scheduled_start, s.procedure_name, s.status,
+                CONCAT(p.first_name, ' ', p.last_name) AS patient_name
+         FROM surgery_schedules s JOIN users p ON p.user_id = s.patient_id
+         WHERE s.scheduled_start >= ? AND s.scheduled_start < DATE_ADD(?, INTERVAL 1 DAY)
+           AND s.status IN ('scheduled','cleared','on_hold','completed','cancelled')
+         ORDER BY s.scheduled_start"
+    );
+    $stmt->bind_param('ss', $monthStart, $monthEnd);
+    $stmt->execute();
+    $sxLabels = ['scheduled' => 'Scheduled · to evaluate', 'cleared' => 'Cleared for anesthesia', 'on_hold' => 'On hold', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        $item = [
+            't' => date('g:i A', strtotime($r['scheduled_start'])),
+            'p' => $r['procedure_name'],
+            'pt' => $r['patient_name'],
+            'st' => $r['status'],
+            'sl' => $sxLabels[$r['status']],
+            'na' => $r['anesthesiologist_id'] === null && in_array($r['status'], ['scheduled', 'cleared', 'on_hold'], true),
+        ];
+        $day = substr($r['scheduled_start'], 0, 10);
+        $surgeries[(int) $r['surgeon_id']][$day][] = $item;
+        if ($r['anesthesiologist_id'] !== null) {
+            $surgeries[(int) $r['anesthesiologist_id']][$day][] = $item;
+        }
+    }
+    $stmt->close();
+
     $outDoctors = [];
     foreach ($doctors as $id => $doc) {
         $days = [];
@@ -280,6 +312,9 @@ function dc_month_payload(mysqli $conn, string $monthStart): array
             } elseif ($s['calendar_status'] === 'leave') {
                 $why = DC_LEAVE_LABELS[$s['override_status'] ?? ''] ?? 'On leave';
                 $days[$d] = ['k' => 'leave', 'r' => $why . ($s['reason'] ? ' — ' . $s['reason'] : ''), 'b' => $n];
+            }
+            if (isset($days[$d]) && !empty($surgeries[$id][$d])) {
+                $days[$d]['sx'] = $surgeries[$id][$d];
             }
         }
         // "Copy last month's days": the weekdays of last month's duty days.

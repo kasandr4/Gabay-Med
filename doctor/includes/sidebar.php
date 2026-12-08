@@ -110,6 +110,36 @@ if (isset($conn) && isset($_SESSION['user_id']) && is_surgeon($conn, (int) $_SES
     ];
 }
 
+// ANESTHESIOLOGIST PORTAL (2026-12-08): doctors in the ANES department only
+// use Home, My Surgeries, Duty Calendar (read-only), Patient Records (only
+// their surgeries' patients) and My Info. includes/doctor_portal.php also
+// keeps them off every other doctor page.
+require_once __DIR__ . '/../../includes/doctor_portal.php';
+if (isset($conn) && isset($_SESSION['user_id']) && is_anesthesiologist($conn, (int) $_SESSION['user_id'])) {
+    $navigation = [
+        'main' => [
+            'title' => 'Main',
+            'items' => [
+                ['key' => 'anes-home', 'label' => 'Home', 'href' => 'anes-home.php', 'icon' => 'dashboard'],
+                ['key' => 'my-surgeries', 'label' => 'My Surgeries', 'href' => 'my-surgeries.php', 'icon' => 'scissors'],
+                ['key' => 'duty-calendar', 'label' => 'Duty Calendar', 'href' => 'duty-calendar.php', 'icon' => 'calendar'],
+            ],
+        ],
+        'patient_care' => [
+            'title' => 'Patients',
+            'items' => [
+                ['key' => 'patient-records', 'label' => 'Patient Records', 'href' => 'patient-records.php', 'icon' => 'file'],
+            ],
+        ],
+        'account' => [
+            'title' => 'Account',
+            'items' => [
+                ['key' => 'profile', 'label' => 'My Info', 'href' => 'my-profile.php', 'icon' => 'user'],
+            ],
+        ],
+    ];
+}
+
 // SVG icon templates
 $icons = [
     'scissors' => '<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line>',
