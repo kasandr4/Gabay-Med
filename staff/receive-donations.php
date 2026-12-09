@@ -234,7 +234,8 @@ $current_page = 'receive-donations';
                             </svg></span>
                         <div class="exp-scan-main">
                             <b>Scan a box</b><small>Scan the barcode or the square 2D code on each box with the USB scanner (or <b>Use camera</b>): its medicine row is added (or filled). A 2D code also fills the lot no. and expiry; for a plain barcode, pick the month and year printed on the box. A box the catalog doesn't know yet asks which medicine it is. Nothing to scan? Tick the medicine on the left.</small>
-                            <div class="exp-scan-row"><input type="text" id="scanIn" autocomplete="off" spellcheck="false" placeholder="Scan here…" aria-label="Scan a box"><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></div>
+                            <!-- 2026-12-09: a form, so Enter, a phone keyboard's Go / Done and the Add button all submit it (expiry-scan.js). -->
+                            <form class="exp-scan-row" id="scanForm" method="post" action="#" novalidate data-no-validate autocomplete="off" role="search" aria-label="Scan or type a barcode"><input type="text" id="scanIn" name="scan" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan here… or type the number under the barcode" aria-label="Scan a box, or type the number under the barcode"><button type="submit" class="btn btn-primary" id="scanAdd">Add</button><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></form>
                         </div>
                     </div>
                     <div id="scanMsg" class="exp-toast" hidden aria-live="polite"></div>
@@ -634,6 +635,9 @@ $current_page = 'receive-donations';
                         if (mine.length) more = ' Its other row already has an expiry, so this box has a row of its own.';
                     }
                     row.expLine.setProduct(g.gtin);
+                    // 2026-12-09: a camera read - the same frame is read in the
+                    // background for EXP / LOT text (a suggestion only).
+                    if (g.frame && g.oneD) row.expLine.autoReadLabel(g.frame);
                     say('ok', '&#10003; Barcode found: <b>' + esc(med.name) + '</b>' + (med.isNew ? ' <span class="nm-tag">New medicine</span>' : '') + '. This barcode has no expiry. Pick the month and year printed on the box.' + more);
                     focusQtyThenMonth(row);
                     return;
@@ -1034,8 +1038,9 @@ $current_page = 'receive-donations';
                 });
             });
 
-            function handleCode(code) {
+            function handleCode(code, via, info) {
                 const g = ES.parse(code);
+                if (g && via === 'camera' && info && info.frame) g.frame = info.frame; // for the label read (place())
                 if (!g) {
                     if (!/\bask\b/.test(toast.className)) toast.hidden = true; // the red line under the Scan box says why; an open question / form stays
                     return false;
@@ -1058,6 +1063,11 @@ $current_page = 'receive-donations';
             // 2026-12-09: the Scan box (Enter, or a scanner-speed burst of digits),
             // with a Read / Couldn't read line, beep and Last scans under it.
             // A JS error while handling a scan shows "Scanner error" there.
+            // Short expiry = under EXPIRY_SHORT_MONTHS (the server's rule), for
+            // the Expired / Expires in N days / OK badge on each line.
+            ES.setRules({
+                shortMonths: <?= (int) EXPIRY_SHORT_MONTHS ?>
+            });
             const bar = ES.scanBar(scanIn, handleCode, {
                 result: toast,
                 failHint: 'pick the medicine on the left',

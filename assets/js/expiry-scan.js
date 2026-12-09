@@ -41,9 +41,16 @@
     const pad = function (n) { return String(n).padStart(2, '0'); };
     const esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
 
+    // ---- Dates: the hospital's calendar (Asia/Manila) ---------------------
+    // "Today" is the date in Manila (as the server, config/db.php), whatever
+    // the computer's own time zone is.
     function todayYmd() {
-        const d = new Date();
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        try {
+            return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+        } catch (e) {
+            const d = new Date();
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        }
     }
     function monthEnd(y, m0) { // m0 = 0..11
         const d = new Date(y, m0 + 1, 0);
@@ -58,10 +65,28 @@
         const t = today || todayYmd();
         return (+ymd.substr(0, 4) - +t.substr(0, 4)) * 12 + (+ymd.substr(5, 2) - +t.substr(5, 2));
     }
-    function yearPlus(n) {
-        const d = new Date(); d.setFullYear(d.getFullYear() + n);
-        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    // Today + n months (Manila), the day kept or the month's last day.
+    function monthsPlus(n) {
+        const t = todayYmd();
+        const total = +t.substr(0, 4) * 12 + (+t.substr(5, 2) - 1) + n;
+        const y = Math.floor(total / 12), m0 = total % 12;
+        const last = new Date(y, m0 + 1, 0).getDate();
+        return y + '-' + pad(m0 + 1) + '-' + pad(Math.min(+t.substr(8, 2), last));
     }
+    function yearPlus(n) { return monthsPlus(12 * n); }
+    // Calendar days from today (Manila) to the date (negative = past).
+    function daysUntil(ymd) {
+        const t = todayYmd();
+        return Math.round((Date.UTC(+ymd.substr(0, 4), +ymd.substr(5, 2) - 1, +ymd.substr(8, 2)) - Date.UTC(+t.substr(0, 4), +t.substr(5, 2) - 1, +t.substr(8, 2))) / 86400000);
+    }
+    // Short-expiry minimum: under this many months left is flagged (12 for
+    // donations and deliveries - includes/expiry_scan.php EXPIRY_SHORT_MONTHS,
+    // passed in by the pages with setRules()).
+    const RULES = { shortMonths: 12 };
+    function setRules(r) {
+        if (r && +r.shortMonths > 0) RULES.shortMonths = +r.shortMonths;
+    }
+    function shortLimit() { return monthsPlus(RULES.shortMonths); }
 
     // ---- Product codes ------------------------------------------------------
     // GS1 check digit (EAN-8, UPC-A, EAN-13, GTIN-14): from the right, the
@@ -79,12 +104,35 @@
         return g.padStart(14, '0');
     }
 
-    // ---- GS1 parsing ------------------------------------------------------
-    // Fixed-length Application Identifiers we may meet on medicine boxes;
-    // anything else is variable length, ending at a GS separator (or the end).
-    const FIXED = { '00': 18, '01': 14, '02': 14, '11': 6, '12': 6, '13': 6, '15': 6, '16': 6, '17': 6, '20': 2 };
-    const VARIABLE2 = { '10': 1, '21': 1, '22': 1, '30': 1, '37': 1, '90': 1, '91': 1, '92': 1 };
-
+    // ---- GS1 parsing (2026-12-09: one parser for every input) --------------
+    // Camera, USB scanner and typed text all go through parse():
+    //   - a symbology identifier in front is dropped: ]C1 (GS1-128), ]e0
+    //     (GS1 DataBar), ]d2 (GS1 DataMatrix), ]Q3 (GS1 QR), ]E0 (EAN)...
+    //   - the group separator: the real GS character (\x1d), or spelled out
+    //     by the scanner (<GS>, {GS}, [GS], |, the visible symbol U+241D)
+    //   - the bracket text form "(01)...(17)...(10)..." (also what GS1
+    //     DataBar Expanded gives) and the raw concatenated form
+    //     "01...17...10..." (GS1-128 / DataMatrix)
+    //   - AI 17 (expiry) YYMMDD: day "00" = the last day of that month; an
+    //     impossible date (month 13, Feb 30) makes the WHOLE code refused -
+    //     a wrong expiry must never be filled in.
+    // Plain digits of an EAN-8 / UPC-A / EAN-13 / GTIN-14 length are read
+    // FIRST as an ordinary barcode (check digit tested), so an EAN that
+    // starts with "17" or "10" is never read as an expiry or a lot.
+    const FIXED2 = { '00': 18, '01': 14, '02': 14, '03': 14, '11': 6, '12': 6, '13': 6, '15': 6, '16': 6, '17': 6, '20': 2 };
+    // The AI starting at s[i]: { key, len (null = variable, ends at GS) } or null.
+    function aiAt(s, i) {
+        const two = s.substr(i, 2), three = s.substr(i, 3), four = s.substr(i, 4);
+        if (FIXED2[two]) return { key: two, len: FIXED2[two] };
+        if (/^(10|21|22|30|37|9\d)$/.test(two)) return { key: two, len: null };
+        if (/^41[0-7]$/.test(three)) return { key: three, len: 13 };
+        if (/^(24[0-3]|25[0-4]|40[0-3]|42[0-7]|71[0-5])$/.test(three)) return { key: three, len: null };
+        if (/^3[1-6]\d\d$/.test(four)) return { key: four, len: 6 };      // weights / measures
+        if (four === '7003') return { key: four, len: 10 };                // expiry date + time
+        if (/^(7001|8005)$/.test(four)) return { key: four, len: four === '7001' ? 13 : 6 };
+        if (/^(70\d\d|80\d\d)$/.test(four)) return { key: four, len: null };
+        return null;
+    }
     function yymmdd(v) {
         if (!/^\d{6}$/.test(v || '')) return null;
         const y = 2000 + +v.substr(0, 2), m = +v.substr(2, 2), d = +v.substr(4, 2);
@@ -93,58 +141,69 @@
         const last = new Date(y, m, 0).getDate();
         return d > last ? null : y + '-' + pad(m) + '-' + pad(d);
     }
+    function clean(v) {
+        return String(v || '').replace(/[^\x20-\x7E]/g, '').trim();
+    }
 
-    function parse(code) {
+    // -> { g: result or null, why: '' or the reason it was refused }
+    function parseDetail(code) {
         let s = String(code || '').trim();
-        if (!s) return null;
-        s = s.replace(/^\][A-Za-z]\d/, '');             // symbology prefix (]d2, ]C1, ]Q3, ]E0)
-        // An ordinary striped barcode (EAN-8, UPC-A, EAN-13, or a 14-digit
-        // GTIN): only digits. Checked BEFORE the GS1 reading below, so an
-        // EAN that happens to start with "17" or "10" is never read as an
-        // expiry or a lot. A wrong check digit = a misread: refused.
+        if (!s) return { g: null, why: 'empty' };
+        s = s.replace(/^\][A-Za-z][0-9A-Za-z]/, '');                 // symbology identifier
+        s = s.replace(/<GS>|\{GS\}|\[GS\]|\||␝/gi, GS);         // spelled-out separators
+        s = s.replace(/^[\x1d\s]+|[\x1d\s]+$/g, '');                 // leading FNC1 / trailing GS
         if (/^\d+$/.test(s) && [8, 12, 13, 14].indexOf(s.length) !== -1) {
-            if (!checkDigitOk(s)) return null;
-            return { gtin: gtinKey(s), expiry: null, lot: null, mfg: null, oneD: true, code: s };
+            if (!checkDigitOk(s)) return { g: null, why: 'check digit wrong' };
+            return { g: { gtin: gtinKey(s), expiry: null, lot: null, mfg: null, oneD: true, code: s }, why: '' };
         }
-        s = s.replace(/<GS>|\{GS\}|\[GS\]|\|/gi, GS);   // scanners that spell the separator out
         const ai = {};
-        if (s.indexOf('(') !== -1) {
-            // Human-readable form: (01)04800361001234(17)280831(10)AMX24117
+        if (/^\(\d{2,4}\)/.test(s)) {
+            // Bracket form: (01)04800361001234(17)280831(10)AMX24117
             const re = /\((\d{2,4})\)([^(]*)/g;
             let m;
-            while ((m = re.exec(s))) ai[m[1]] = m[2].replace(new RegExp(GS, 'g'), '').trim();
-        } else {
+            while ((m = re.exec(s))) ai[m[1]] = m[2].split(GS).join('').trim();
+        } else if (/^\d{2}/.test(s)) {
             let i = 0;
             while (i < s.length) {
                 if (s[i] === GS) { i++; continue; }
-                const two = s.substr(i, 2);
-                let key = null, len = null;
-                if (FIXED[two]) { key = two; len = FIXED[two]; }
-                else if (VARIABLE2[two]) { key = two; }
-                else if (/^(24[01]|71[0-5])$/.test(s.substr(i, 3))) { key = s.substr(i, 3); }
-                else break;
-                i += key.length;
-                if (len) {
-                    ai[key] = s.substr(i, len);
-                    i += len;
+                const a = aiAt(s, i);
+                if (!a || ai[a.key] !== undefined) break; // unknown, or the same AI twice: a misread - stop
+                i += a.key.length;
+                if (a.len) {
+                    ai[a.key] = s.substr(i, a.len);
+                    i += a.len;
                 } else {
                     const end = s.indexOf(GS, i);
-                    ai[key] = s.substring(i, end < 0 ? s.length : end);
+                    ai[a.key] = s.substring(i, end < 0 ? s.length : end);
                     i = end < 0 ? s.length : end + 1;
                 }
             }
         }
+        // A scanner that drops the GS after a lot: "...10LOT1217280831" -
+        // the lot swallowed (17)YYMMDD. Split it back off when it is a real date.
+        if (ai['10'] && !ai['17']) {
+            const t = /^(.+?)17(\d{6})$/.exec(ai['10']);
+            if (t && yymmdd(t[2])) { ai['10'] = t[1]; ai['17'] = t[2]; }
+        }
+        const gtin = /^\d{14}$/.test(ai['01'] || '') ? ai['01'] : null;
+        if (gtin && !checkDigitOk(gtin)) return { g: null, why: 'check digit wrong' };
+        let expiry = null;
+        if (ai['17'] !== undefined) {
+            expiry = yymmdd(ai['17']);
+            if (!expiry) return { g: null, why: 'the expiry in the code (17)' + clean(ai['17']) + ' is not a real date' };
+        }
         const out = {
-            gtin: /^\d{14}$/.test(ai['01'] || '') ? ai['01'] : null,
-            expiry: yymmdd(ai['17']),
-            lot: (ai['10'] || '').replace(/[^\x20-\x7E]/g, '').trim().substr(0, 50) || null,
+            gtin: gtin,
+            expiry: expiry,
+            lot: clean(ai['10']).substr(0, 50) || null,
             mfg: yymmdd(ai['11']),
             oneD: false,
-            code: null
+            code: gtin
         };
-        if (out.gtin) out.code = out.gtin;
-        return (out.gtin || out.expiry) ? out : null;
+        if (!out.gtin && !out.expiry) return { g: null, why: 'not a product barcode' };
+        return { g: out, why: '' };
     }
+    function parse(code) { return parseDetail(code).g; }
 
     // ---- One row: Lot no. / Expiry / Source -------------------------------
     // opts: { lotCell, expCell, srcCell, shelf (months|null), knownLots
@@ -228,17 +287,24 @@
     };
     // "Read expiry from label": text from the camera (label-ocr.js) ->
     // Month / Year and Lot as SUGGESTIONS the inspector confirms.
-    Line.prototype.applyLabelText = function (text) {
+    // opts.quiet (the automatic read after a camera scan): nothing found =
+    // no message, the Month / Year pickers are simply left for the inspector.
+    // A lot is only filled into an empty Lot box (or over an earlier
+    // suggestion) - never over one the inspector typed.
+    Line.prototype.applyLabelText = function (text, opts) {
+        opts = opts || {};
         const r = window.LabelOCR && window.LabelOCR.expiry ? window.LabelOCR.expiry(text) : null;
         const notes = [];
-        const y0 = new Date().getFullYear();
-        if (r && r.lot && this.source !== 'scanned') {
+        const y0 = +todayYmd().substr(0, 4);
+        const lotFree = this.lotInput.value.trim() === '' || !this.lotTag.hidden;
+        if (r && r.lot && this.source !== 'scanned' && lotFree) {
             this.lotInput.value = r.lot.substr(0, 50);
             this.markLot(true);
             notes.push('lot ' + esc(r.lot));
+            this.changed();
         }
         if (!r || r.month === null) {
-            this.ocrNote = '<span class="w">&#9888; Couldn\'t find an expiry date next to EXP on the label' + (notes.length ? ' (filled in the ' + notes.join('') + ': please check)' : '') + '. Pick the month and year from the box.</span>';
+            this.ocrNote = opts.quiet ? '' : '<span class="w">&#9888; Couldn\'t find an expiry date next to EXP on the label' + (notes.length ? ' (filled in the ' + notes.join('') + ': please check)' : '') + '. Pick the month and year from the box.</span>';
         } else {
             const end = monthEnd(r.year, r.month);
             const said = esc(MONTHS[r.month] + ' ' + r.year);
@@ -257,6 +323,29 @@
         }
         this.render();
         if (this.suggested) this.flash();
+    };
+    // After a camera scan of a plain retail barcode (2026-12-09): the frame
+    // the camera saw is read in the background (label-ocr.js, Tesseract in
+    // a worker - the page and the next scan aren't held up) for EXP / LOT
+    // text. Only a suggestion, as above; skipped once the inspector starts
+    // picking the month / year themselves.
+    Line.prototype.autoReadLabel = function (frame) {
+        if (!frame || this.expiry || this.ocrBusy || !window.LabelOCR || !window.LabelOCR.read) return;
+        const self = this;
+        this.ocrBusy = true;
+        this.ocrNote = '<span class="i">&#8987; Reading expiry from the label&hellip;</span>';
+        this.render();
+        const done = function (text) {
+            self.ocrBusy = false;
+            const picking = self.pick.m !== '' || self.pick.y !== '';
+            if (self.expiry || picking || text === null) {
+                self.ocrNote = '';
+                self.render();
+                return;
+            }
+            self.applyLabelText(text, { quiet: true });
+        };
+        window.LabelOCR.read(frame).then(done, function () { done(null); });
     };
     Line.prototype.render = function () {
         const self = this, cell = this.o.expCell;
@@ -277,7 +366,7 @@
             }
             let years = '';
             for (let y = y0; y <= y0 + 9; y++) years += '<option value="' + y + '"' + (+self.pick.y === y ? ' selected' : '') + '>' + y + '</option>';
-            const ocr = !this.expiry && window.LabelOCR && window.LabelOCR.expiry && this.o.readLabel !== false;
+            const ocr = !this.expiry && !this.ocrBusy && window.LabelOCR && window.LabelOCR.expiry && this.o.readLabel !== false;
             cell.innerHTML = '<div class="exp-my' + (this.suggested ? ' is-ocr' : '') + '"><select class="exp-m" aria-label="Expiry month"><option value="">Month</option>' +
                 MONTHS.map(function (m, k) { return '<option value="' + k + '"' + (self.pick.m !== '' && +self.pick.m === k ? ' selected' : '') + '>' + m + '</option>'; }).join('') +
                 '</select><select class="exp-y" aria-label="Expiry year"><option value="">Year</option>' + years + '</select></div>' +
@@ -343,8 +432,8 @@
             } else if (onRecord && onRecord !== this.expiry) {
                 problem = 'lot ' + lot + ' is already in stock with expiry ' + fmt(onRecord) + ' - check the box';
                 html = '<span class="b">&#10005; Lot ' + esc(lot) + ' is on record as ' + esc(fmt(onRecord)) + '</span>';
-            } else if (this.expiry < yearPlus(1)) {
-                html = '<span class="w">&#9888; Under 12 months left &mdash; flagged as short expiry</span>';
+            } else if (this.expiry < shortLimit()) {
+                html = '<span class="w">&#9888; Under ' + RULES.shortMonths + ' months left &mdash; flagged as short expiry</span>';
             } else {
                 html = '<span class="g">&#10003; Within shelf life' + (shelf ? ' (' + shelf + ' mo)' : '') + '</span>';
             }
@@ -355,8 +444,21 @@
         }
         if (flag) flag.innerHTML = html;
         const src = this.expiry ? (this.source === 'scanned' ? ['Scanned', 'src-scan'] : ['Picked from label', 'src-pick']) : ['Not set', 'src-none'];
-        this.o.srcCell.innerHTML = '<span class="exp-src ' + src[1] + '">' + src[0] + '</span>';
+        this.o.srcCell.innerHTML = '<span class="exp-src ' + src[1] + '">' + src[0] + '</span>' + this.badge();
         return problem;
+    };
+    // Status badge once an expiry is set (2026-12-09), Manila dates - the
+    // same rules as above, shown at a glance: Expired (can't go into stock),
+    // Expires in N days (under the short-expiry minimum), OK.
+    Line.prototype.badge = function () {
+        if (!this.expiry) return '';
+        const days = daysUntil(this.expiry);
+        if (this.expiry < todayYmd()) return '<span class="exp-badge bad" title="Already expired - can\'t be accepted into stock">Expired</span>';
+        if (this.expiry < shortLimit()) {
+            const t = days === 0 ? 'Expires today' : 'Expires in ' + days + ' day' + (days === 1 ? '' : 's');
+            return '<span class="exp-badge warn" title="Under ' + RULES.shortMonths + ' months left - flagged as short expiry">' + t + '</span>';
+        }
+        return '<span class="exp-badge ok" title="' + RULES.shortMonths + ' months or more left">OK</span>';
     };
     Line.prototype.changed = function (dateChanged) {
         this.check();
@@ -367,8 +469,8 @@
     Line.prototype.conditionFor = function (current) {
         if (!this.expiry) return current;
         if (this.expiry < todayYmd()) return 'expired';
-        if (this.expiry < yearPlus(1) && (current === 'good' || current === 'expired')) return 'short_expiry';
-        if (this.expiry >= yearPlus(1) && (current === 'short_expiry' || current === 'expired')) return 'good';
+        if (this.expiry < shortLimit() && (current === 'good' || current === 'expired')) return 'short_expiry';
+        if (this.expiry >= shortLimit() && (current === 'short_expiry' || current === 'expired')) return 'good';
         return current;
     };
 
@@ -383,9 +485,9 @@
     //           (camera reads of an unknown code are checked first).
     //   bar.camera() opens the webcam scanner through the same handler.
     // A USB scanner "types" the code: Enter ends it, and so does a pause -
-    // 8-14 digits typed at scanner speed (no gap over 60 ms) count as one
-    // complete scan 200 ms after the last digit, for scanners set up with
-    // no Enter. Slow (hand) typing still needs Enter.
+    // 8-14 digits typed at scanner speed (every gap under 50 ms) count as
+    // one complete scan 200 ms after the last digit, for scanners set up
+    // with no Enter. Slow (hand) typing waits for Enter / Add (see take()).
     const MUTE_KEY = 'gabaymed.scanMute';
     let audio = null;
     function muted() {
@@ -410,9 +512,7 @@
     }
     // Why a code was refused, for the red line.
     function failReason(code) {
-        const s = String(code || '').trim().replace(/^\][A-Za-z]\d/, '');
-        if (/^\d+$/.test(s) && [8, 12, 13, 14].indexOf(s.length) !== -1) return 'check digit wrong';
-        return 'not a product barcode';
+        return parseDetail(code).why || 'not a product barcode';
     }
     function shown(code) {
         return String(code || '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().substr(0, 60);
@@ -480,13 +580,28 @@
             const first = t.match(/^.*?[.?!](\s|$)/);
             return (first ? first[0] : t).trim().substr(0, 110);
         }
-        function run(code, via) {
+        // Cooldown (2026-12-09): after a code is ACCEPTED, the same code is
+        // ignored for 3 s (a scanner that fires twice, a box held under the
+        // camera), so one box isn't added twice. Other codes are read at
+        // once. A code typed by hand is meant, so it isn't held back.
+        const COOLDOWN_MS = 3000;
+        let lastOk = { key: '', t: 0 };
+        function sameKey(raw) {
+            const g = parse(raw);
+            return g ? [g.gtin || '', g.expiry || '', g.lot || ''].join('|') : String(raw).trim();
+        }
+        function run(code, via, info) {
             dropPanel();
             const raw = String(code || '');
             if (!raw.trim()) return;
+            const key = sameKey(raw);
+            if (via !== 'typed' && key === lastOk.key && Date.now() - lastOk.t < COOLDOWN_MS) {
+                say('info', 'Same code again within 3 seconds &mdash; ignored, so the box isn\'t added twice.');
+                return 'ignored';
+            }
             let r;
             try {
-                r = handler(raw, via || 'scanner');
+                r = handler(raw, via || 'scanner', info || {});
             } catch (err) {
                 console.error('[ExpiryScan] scanner error while handling', JSON.stringify(raw), err);
                 remember(raw, false);
@@ -494,6 +609,7 @@
                 return;
             }
             remember(raw, r !== false);
+            if (r !== false) lastOk = { key: key, t: Date.now() };
             if (r === false) {
                 say('bad', '&#10007; Couldn\'t read that code (' + failReason(raw) + '). Try again or ' + esc(opts.failHint || 'pick the medicine on the left') + '.');
             } else {
@@ -507,41 +623,114 @@
             }, 0);
         }
 
-        let timer = null, lastAt = 0, slow = false, prevLen = 0;
-        function take(via) {
-            clearTimeout(timer);
-            timer = null;
-            const v = input.value;
+        // ---- Typed and scanned input (2026-12-09) ----
+        // The box is a normal text box: no key is blocked, it is never made
+        // read-only, and nothing clears or replaces it while someone types.
+        // ENTER (or the form's submit: "Go" / "Done" on a phone keyboard, or
+        // the Add button) takes whatever is in it, at any typing speed:
+        // trimmed, and when it is a number, spaces and dashes removed
+        // ("4 806520 350771" is how it's printed). Without Enter, a code is
+        // taken by itself ONLY when it came in at scanner speed - every
+        // character under 50 ms after the one before - 200 ms after the last
+        // one (USB scanners set up with no Enter). Slow typing waits.
+        // Typed by hand (slower than a scanner): a code that fails the check
+        // digit stays in the box for correcting, and a code the page doesn't
+        // know yet asks "Is this the number printed under the barcode?" first.
+        // burstFrom = where the current run of scanner-speed characters
+        // starts (every gap under 50 ms); freshFrom = where typing resumed
+        // after a real pause (400 ms+). A scan that lands after text left in
+        // the box (e.g. a kept typo) is taken from freshFrom on its own - so
+        // an uneven scanner whose gaps sometimes pass 50 ms still gives its
+        // whole code, not just the last run.
+        const FAST_MS = 50, PAUSE_MS = 400;
+        let timer = null, lastAt = 0, prevLen = 0, burstFrom = 0, freshFrom = 0;
+        function normalized(v) {
+            const t = String(v || '').trim();
+            const digits = t.replace(/[\s-]+/g, '');
+            return /^\d+$/.test(digits) ? digits : t;
+        }
+        function clearBox() {
             input.value = '';
             prevLen = 0;
-            run(v, via);
+            burstFrom = 0;
+            freshFrom = 0;
         }
-        input.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                take('enter');
+        // The last 6+ characters came in at scanner speed: a scanner's code.
+        function scannerTail() {
+            const tail = input.value.slice(burstFrom).trim();
+            return tail.length >= 6 ? tail : '';
+        }
+        function take(how) { // how: 'burst' (no Enter) | 'submit'
+            clearTimeout(timer);
+            timer = null;
+            const tail = scannerTail();
+            const typed = !tail; // a person, not a scanner
+            const code = normalized(typed ? input.value : input.value.slice(freshFrom));
+            if (!code) return;
+            if (!typed) {
+                clearBox();
+                run(code, 'scanner');
+                return;
             }
-        });
+            const g = parse(code);
+            const key = g ? gtinKey(g.gtin) : '';
+            if (!g || (!g.expiry && !key)) {
+                // Kept in the box (cursor at the end) to be corrected.
+                dropPanel();
+                remember(code, false);
+                say('bad', '&#10007; ' + esc(shown(code)) + ' doesn\'t look like a valid barcode. Check the numbers under the barcode.');
+                input.focus({ preventScroll: true });
+                const end = input.value.length;
+                try { input.setSelectionRange(end, end); } catch (e) {}
+                return;
+            }
+            // opts.confirmTyped === false (2026-12-09, Link barcodes): no check for a
+            // typed code - picking the medicine is the check there.
+            if (key && opts.confirmTyped !== false && typeof opts.isKnown === 'function' && !opts.isKnown(key)) {
+                askNumber(code, g, 'typed');
+                return;
+            }
+            clearBox();
+            run(code, 'typed');
+        }
+        const form = input.form;
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                take('submit');
+            });
+        } else {
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    take('submit');
+                }
+            });
+            const go = row.querySelector('[data-scan-go]');
+            if (go) go.addEventListener('click', function () { take('submit'); input.focus(); });
+        }
         input.addEventListener('input', function () {
             const now = Date.now(), len = input.value.length;
-            if (prevLen === 0) slow = false;              // a new code starts
-            else if (now - lastAt > 60) slow = true;      // a human-speed gap
+            if (len === 0 || prevLen === 0) {                                     // a new code starts
+                burstFrom = 0;
+                freshFrom = 0;
+            } else if (now - lastAt >= FAST_MS) {                                 // a human-speed gap: a new run
+                burstFrom = Math.min(prevLen, len);
+                if (now - lastAt >= PAUSE_MS) freshFrom = burstFrom;              // ... after a real pause
+            }
             lastAt = now;
             prevLen = len;
             clearTimeout(timer);
             timer = null;
-            if (!slow && /^\d{8,14}$/.test(input.value.trim())) timer = setTimeout(function () { take('scanner'); }, 200);
+            // Without Enter: only a run of 8-14 digits that came at scanner speed.
+            if (/^\d{8,14}$/.test(input.value.slice(burstFrom).trim())) timer = setTimeout(function () { take('burst'); }, 200);
         });
-        const btn = row.querySelector('[data-scan-go]');
-        if (btn) btn.addEventListener('click', function () { take('enter'); });
 
-        // ---- Camera reads (2026-12-09) ----
-        // A camera read is only used after the camera saw the SAME code 3
-        // times in a row (camera() below). A code the page doesn't know yet
-        // (opts.isKnown(gtin14) false) would make a NEW link, so its digits
-        // are shown big first: "Is this the number printed under the
-        // barcode?" - Yes uses it, Rescan opens the camera again. Known codes
-        // go straight through.
+        // ---- "Is this the number printed under the barcode?" ----
+        // Before a NEW link (the page doesn't know the code yet): for a
+        // camera read (after its 3 matching reads) - Yes / Rescan - and for
+        // a code typed by hand - Yes / Edit. Known codes go straight through,
+        // and so do USB-scanner reads.
         let panel = null;
         function dropPanel() {
             if (panel) { panel.remove(); panel = null; }
@@ -551,42 +740,56 @@
             if (d.length === 12) return d[0] + ' ' + d.substr(1, 5) + ' ' + d.substr(6, 5) + ' ' + d[11];
             return d;
         }
-        function fromCamera(text) {
-            const g = parse(text);
-            const key = g ? gtinKey(g.gtin) : '';
-            if (!g || !key || typeof opts.isKnown !== 'function' || opts.isKnown(key)) {
-                run(text, 'camera');
-                return;
-            }
-            const digits = g.oneD ? g.code : key;
+        function askNumber(text, g, via, info) {
+            const digits = g.oneD ? g.code : gtinKey(g.gtin);
+            const cam = via === 'camera';
             dropPanel();
             panel = document.createElement('div');
             panel.className = 'exp-scan-confirm';
             panel.setAttribute('role', 'group');
-            panel.setAttribute('aria-label', 'Check the number the camera read');
+            panel.setAttribute('aria-label', 'Check the number');
             panel.innerHTML = '<div class="exp-confirm-digits">' + esc(grouped(digits)) + '</div>' +
                 '<p>Is this the number printed under the barcode?</p>' +
                 '<div class="exp-confirm-acts"><button type="button" class="btn btn-primary" data-yes>&#10003; Yes</button>' +
-                '<button type="button" class="btn btn-secondary" data-rescan>Rescan</button></div>';
+                (cam ? '<button type="button" class="btn btn-secondary" data-rescan>Rescan</button>'
+                    : '<button type="button" class="btn btn-secondary" data-edit>Edit</button>') + '</div>';
             fb.insertBefore(panel, status.nextSibling);
-            say('wait', '&#128247; The camera read a code this page doesn\'t know yet &mdash; check it before it is linked to a medicine.');
+            say('wait', (cam ? '&#128247; The camera read' : 'You typed') + ' a code this page doesn\'t know yet &mdash; check it before it is linked to a medicine.');
             panel.querySelector('[data-yes]').addEventListener('click', function () {
                 dropPanel();
-                run(text, 'camera');
+                if (!cam) clearBox();
+                run(text, via, info);
             });
-            panel.querySelector('[data-rescan]').addEventListener('click', function () {
+            const again = panel.querySelector(cam ? '[data-rescan]' : '[data-edit]');
+            again.addEventListener('click', function () {
                 dropPanel();
-                openCamera();
+                if (cam) {
+                    openCamera();
+                    return;
+                }
+                say('info', 'Correct the number, then press Enter.');
+                input.focus({ preventScroll: true });
+                const end = input.value.length;
+                try { input.setSelectionRange(end, end); } catch (e) {}
             });
             panel.querySelector('[data-yes]').focus({ preventScroll: true });
+        }
+        function fromCamera(text, info) {
+            const g = parse(text);
+            const key = g ? gtinKey(g.gtin) : '';
+            if (!g || !key || typeof opts.isKnown !== 'function' || opts.isKnown(key)) {
+                run(text, 'camera', info);
+                return;
+            }
+            askNumber(text, g, 'camera', info);
         }
         function openCamera() {
             dropPanel();
             let got = false;
             say('wait', '&#128247; Looking for a barcode&hellip; hold it flat, in good light.');
-            camera(function (text) {
+            camera(function (text, info) {
                 got = true;
-                fromCamera(text);
+                fromCamera(text, info);
             }, function (why) {
                 if (got) return;
                 if (why === 'type') {
@@ -599,8 +802,7 @@
                 say('wait', '&#128247; Hold still&hellip; ' + n + '/3');
             });
         }
-        // A scanner / typed code while the check is open: that one wins.
-        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') dropPanel(); });
+        // Typing again while the check is open: the new text wins.
         input.addEventListener('input', dropPanel);
 
         return {
@@ -611,8 +813,8 @@
     }
 
     // ---- Webcam scanner (backup for no USB scanner) -----------------------
-    // Reads EAN-13, UPC-A and Code 128 barcodes and the square 2D codes
-    // (DataMatrix, QR). NOT EAN-8 / UPC-E (2026-12-09): a laptop camera read
+    // Reads EAN-13, UPC-A, Code 128 / GS1-128 and GS1 DataBar (RSS-14,
+    // Expanded) barcodes and the square 2D codes (DataMatrix, QR). NOT EAN-8 / UPC-E (2026-12-09): a laptop camera read
     // part of an EAN-13 (4806520350771) as the EAN-8 "05177110", whose check
     // digit happened to be right - short codes are what partial reads of
     // longer barcodes look like. Any 8-or-fewer-digit read is ignored here;
@@ -621,7 +823,8 @@
     // 2 seconds (onProgress(1 | 2) meanwhile). The highest resolution the
     // camera offers (at least 1280 x 720 when it can), and a wide, low scan
     // box (80% x 35%) that suits a striped barcode.
-    //   camera(onCode(text), onClose(why: 'close' | 'type' | 'read'), onProgress(n))
+    //   camera(onCode(text, { format, frame: canvas of what the camera saw }),
+    //          onClose(why: 'close' | 'type' | 'read'), onProgress(n))
     const NEED = 3, WITHIN_MS = 2000;
     let cam = null;
     function camera(onCode, onClose, onProgress) {
@@ -630,12 +833,34 @@
         box.innerHTML = '<div class="exp-cam" role="dialog" aria-label="Scan with the camera">' +
             '<div class="exp-cam-head"><b>Hold the barcode or the square code inside the frame</b><button type="button" class="btn btn-secondary btn-sm" data-close>Close</button></div>' +
             '<p class="exp-cam-tip">Hold 15&ndash;20 cm away &middot; barcode lines vertical &middot; good light &middot; keep still</p>' +
-            '<div id="expCamView" class="exp-cam-view"></div>' +
+            '<div class="exp-cam-view"><div id="expCamView" class="exp-cam-hires"></div></div>' +
             '<p class="exp-cam-msg" aria-live="polite">Starting the camera&hellip;</p>' +
             '<a href="#" class="exp-cam-type" data-type>Type the number instead</a></div>';
         document.body.appendChild(box);
         const msg = box.querySelector('.exp-cam-msg');
         let closed = false, done = false;
+        // 2026-12-09: html5-qrcode decodes the scan box at its size ON SCREEN
+        // (the camera frame is shrunk to it first). In a 528 px window that
+        // left a GS1-128 with (01)(17)(10) about 1 px per bar - unreadable.
+        // So the viewfinder is laid out HIRES_W px wide (what html5-qrcode
+        // measures) and only shrunk to the window with a CSS transform: the
+        // scan box is decoded at the camera's own resolution.
+        const HIRES_W = 1280;
+        const outer = box.querySelector('.exp-cam-view');
+        const inner = box.querySelector('#expCamView');
+        function fit() {
+            if (closed) return;
+            const k = outer.clientWidth / HIRES_W;
+            inner.style.transform = 'scale(' + k + ')';
+            if (inner.offsetHeight) { outer.style.minHeight = '0'; outer.style.height = Math.round(inner.offsetHeight * k) + 'px'; }
+        }
+        fit();
+        window.addEventListener('resize', fit);
+        new MutationObserver(function () {
+            const v = inner.querySelector('video');
+            if (v && !v.__fit) { v.__fit = true; v.addEventListener('loadedmetadata', fit); v.addEventListener('resize', fit); }
+            fit();
+        }).observe(inner, { childList: true, subtree: true });
         const close = function (why) {
             if (closed) return;
             closed = true;
@@ -645,6 +870,7 @@
                 try { c.stop().catch(function () {}).then(function () { try { c.clear(); } catch (e) {} }); }
                 catch (e) { try { c.clear(); } catch (e2) {} }
             }
+            window.removeEventListener('resize', fit);
             box.remove();
             if (onClose) onClose(why || 'close');
         };
@@ -660,9 +886,22 @@
             return;
         }
         const F = window.Html5QrcodeSupportedFormats || {};
-        const formats = ['EAN_13', 'UPC_A', 'CODE_128', 'DATA_MATRIX', 'QR_CODE'].map(function (k) { return F[k]; }).filter(function (v) { return v !== undefined; });
+        // GS1-128 is CODE_128 (with FNC1); GS1 DataBar is RSS_14 / RSS_EXPANDED.
+        // Every read goes through the same GS1 parser (parse()).
+        const formats = ['EAN_13', 'UPC_A', 'CODE_128', 'RSS_14', 'RSS_EXPANDED', 'DATA_MATRIX', 'QR_CODE'].map(function (k) { return F[k]; }).filter(function (v) { return v !== undefined; });
         const looking = 'Looking for a barcode… hold it flat, in good light.';
 
+        function grabFrame() {
+            const v = box.querySelector('#expCamView video');
+            if (!v || !v.videoWidth) return null;
+            try {
+                const c = document.createElement('canvas');
+                c.width = v.videoWidth;
+                c.height = v.videoHeight;
+                c.getContext('2d').drawImage(v, 0, 0);
+                return c;
+            } catch (e) { return null; }
+        }
         let streak = { code: null, n: 0, t0: 0 };
         function onRead(text, result) {
             if (done || closed) return;
@@ -682,8 +921,11 @@
                 return;
             }
             done = true;
+            // The frame the camera saw, for the label read after a plain
+            // retail barcode (copied before the camera is closed).
+            const frame = grabFrame();
             close('read');
-            onCode(s);
+            onCode(s, { format: fmtName, frame: frame });
         }
 
         // At least 1280 x 720 if the camera can; any resolution if it can't.
@@ -720,5 +962,5 @@
         start(0);
     }
 
-    window.ExpiryScan = { MONTHS: MONTHS, parse: parse, gtinKey: gtinKey, checkDigitOk: checkDigitOk, fmt: fmt, monthsLeft: monthsLeft, monthEnd: monthEnd, Line: Line, scanBar: scanBar, camera: camera, failReason: failReason, beep: beep, esc: esc };
+    window.ExpiryScan = { MONTHS: MONTHS, parse: parse, parseDetail: parseDetail, setRules: setRules, todayYmd: todayYmd, daysUntil: daysUntil, gtinKey: gtinKey, checkDigitOk: checkDigitOk, fmt: fmt, monthsLeft: monthsLeft, monthEnd: monthEnd, Line: Line, scanBar: scanBar, camera: camera, failReason: failReason, beep: beep, esc: esc };
 })();

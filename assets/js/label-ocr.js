@@ -19,6 +19,8 @@
  *       wording).
  *   LabelOCR.suggest(text, { names: [catalog names], forms: [Form options] })
  *       -> { strength, generic, genericFromCatalog, form }
+ *   LabelOCR.read(canvas)  -> Promise of the text, no dialog (2026-12-09: the
+ *       automatic read after a camera scan of a plain retail barcode)
  *   LabelOCR.expiry(text)  (2026-12-09, "Read expiry from label")
  *       -> { month (0-11) | null, year | null, lot | null, dateText }
  *       The date next to EXP / EXPIRY / EXP. DATE / USE BEFORE (08/2028,
@@ -110,6 +112,21 @@
         } finally {
             onProgress = null;
         }
+    }
+
+    // ---- Background read (2026-12-09) ------------------------------------
+    // LabelOCR.read(canvas | image | video) -> Promise of the text. No
+    // dialog: used after a camera scan of a plain retail barcode, to look for
+    // EXP / LOT on the same frame. The picture is copied (prepare) at once;
+    // reads run one after another on the one local Tesseract worker, which
+    // works off the main thread, so scanning goes on meanwhile.
+    let queue = Promise.resolve();
+    function read(src) {
+        let canvas;
+        try { canvas = prepare(src); } catch (e) { return Promise.reject(e); }
+        const p = queue.then(function () { return recognize(canvas, null); });
+        queue = p.catch(function () {});
+        return p;
     }
 
     // ---- The dialog -------------------------------------------------------
@@ -475,5 +492,5 @@
         return out;
     }
 
-    window.LabelOCR = { open: open, suggest: suggest, expiry: expiry, esc: esc };
+    window.LabelOCR = { open: open, read: read, suggest: suggest, expiry: expiry, esc: esc };
 })();

@@ -162,7 +162,8 @@ $current_page = 'inspect-deliveries';
                                 </svg></span>
                             <div class="exp-scan-main">
                                 <b>Scan a box</b><small>Click the box below and scan the barcode or the square 2D code on the medicine box with the USB scanner (or <b>Use camera</b>). A 2D code fills the lot no. and expiry by itself; for a plain barcode, pick the month and year printed on the box.</small>
-                                <div class="exp-scan-row"><input type="text" id="scanIn" autocomplete="off" spellcheck="false" placeholder="Scan here…" aria-label="Scan a box"><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></div>
+                                <!-- 2026-12-09: a form, so Enter, a phone keyboard's Go / Done and the Add button all submit it (expiry-scan.js). -->
+                                <form class="exp-scan-row" id="scanForm" method="post" action="#" novalidate data-no-validate autocomplete="off" role="search" aria-label="Scan or type a barcode"><input type="text" id="scanIn" name="scan" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan here… or type the number under the barcode" aria-label="Scan a box, or type the number under the barcode"><button type="submit" class="btn btn-primary" id="scanAdd">Add</button><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></form>
                             </div>
                         </div>
                         <div id="scanMsg" class="exp-toast" hidden aria-live="polite"></div>
@@ -457,13 +458,16 @@ $current_page = 'inspect-deliveries';
                 // "Not set" for the Month / Year pickers (or "Read expiry from
                 // label"). A line that already has an expiry is left as it is.
                 // Returns true when the focus went to the line (not back to Scan).
-                function product(tr) {
+                // 2026-12-09: g (optional) - after a camera read, the same frame
+                // is read in the background for EXP / LOT text (a suggestion only).
+                function product(tr, g) {
                     const before = tr.expLine.value();
                     if (before.expiry_date) {
                         say('ok', '&#10003; Barcode found: <b>' + ES.esc(tr.dataset.name) + '</b>. Its line already has an expiry (' + ES.esc(ES.fmt(before.expiry_date)) + ', ' + (before.expiry_source === 'scanned' ? 'scanned' : 'picked from the label') + '), so nothing was changed. This barcode has no expiry in it.');
                         return false;
                     }
                     tr.expLine.setProduct(ES.gtinKey(tr.dataset.gtin));
+                    if (g && g.frame && g.oneD) tr.expLine.autoReadLabel(g.frame);
                     say('ok', '&#10003; Barcode found: <b>' + ES.esc(tr.dataset.name) + '</b>. This barcode has no expiry. Pick the month and year printed on the box.');
                     const rec = tr.querySelector('.ii-received');
                     const toMonth = function() {
@@ -486,8 +490,9 @@ $current_page = 'inspect-deliveries';
                     return true;
                 }
 
-                function handleCode(code) {
+                function handleCode(code, via, info) {
                     const g = ES.parse(code);
+                    if (g && via === 'camera' && info && info.frame) g.frame = info.frame; // for the label read (product())
                     if (!g) {
                         if (!/\bask\b/.test(toast.className)) toast.hidden = true; // the red line under the Scan box says why; an open question / form stays
                         return false;
@@ -502,7 +507,7 @@ $current_page = 'inspect-deliveries';
                     });
                     if (hit.length) {
                         if (!g.expiry) {
-                            product(hit[0]); // read either way (a line with an expiry is left as it is)
+                            product(hit[0], g); // read either way (a line with an expiry is left as it is)
                             return true;
                         }
                         fill(hit[0], g);
@@ -526,7 +531,7 @@ $current_page = 'inspect-deliveries';
                             const tr = rows[+b.dataset.row];
                             if (!tr.dataset.gtin) tr.dataset.gtin = key;
                             if (!g.expiry) {
-                                if (!product(tr)) scanIn.focus();
+                                if (!product(tr, g)) scanIn.focus();
                                 return;
                             }
                             fill(tr, g);
@@ -537,6 +542,11 @@ $current_page = 'inspect-deliveries';
                 // 2026-12-09: the Scan box (Enter, or a scanner-speed burst of
                 // digits), with a Read / Couldn't read line, beep and Last scans
                 // under it; focus returns to it unless a scan moved it to a line.
+                // Short expiry = under EXPIRY_SHORT_MONTHS (the server's rule), for
+                // the Expired / Expires in N days / OK badge on each line.
+                ES.setRules({
+                    shortMonths: <?= (int) EXPIRY_SHORT_MONTHS ?>
+                });
                 const bar = ES.scanBar(scanIn, handleCode, {
                     result: toast,
                     failHint: 'pick the month and year on its line',
