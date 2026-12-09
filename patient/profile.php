@@ -121,8 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // password-reset links - so it can't be changed from this page any
     // more (the field has no name, and anything posted is ignored). The
     // admin changes it in User Management if a patient really needs to.
-    // A BACKUP EMAIL (optional, 062_backup_email.sql) can be added or changed
-    // here instead - contact only: no sign-in, no password-reset links.
+    // (The optional backup email was removed on 2026-12-09: one email per
+    // account. users.backup_email is left in the database, unused.)
     $emStmt = $conn->prepare("SELECT email FROM users WHERE user_id = ?");
     $emStmt->bind_param('i', $user_id);
     $emStmt->execute();
@@ -162,12 +162,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $errors[] = $np;
     }
     // (Email is no longer checked here - it isn't edited on this page.)
-    $backup_email = mb_substr(trim((string) ($_POST['backup_email'] ?? '')), 0, 150);
-    if ($backup_email !== '' && !filter_var($backup_email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Please enter a valid backup email, or leave it blank.';
-    } elseif ($backup_email !== '' && strcasecmp($backup_email, $email) === 0) {
-        $errors[] = 'Your backup email is the same as your main email. Use a different one, or leave it blank.';
-    }
     // Sex is required (2026-10-10) - it decides which concerns (e.g.
     // pregnancy / OB-GYN) can be booked.
     // Date of birth (2026-10-12): 18 or older, never today or a future
@@ -242,7 +236,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // specific failure; the exception would crash the request first.
     $usersOk = false;
     $middle_value = $middle_name !== '' ? $middle_name : null;
-    $backup_value = $backup_email !== '' ? $backup_email : null;
     try {
         $stmt = $conn->prepare("
             UPDATE users
@@ -252,19 +245,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 last_name = ?,
                 phone_number = ?,
                 email = ?,
-                backup_email = ?,
                 birthdate = ?,
                 sex = ?
             WHERE user_id = ?
         ");
         $stmt->bind_param(
-            "ssssssssi",
+            "sssssssi",
             $first_name,
             $middle_value,
             $last_name,
             $phone_number,
             $email,
-            $backup_value,
             $birthdate,
             $sex,
             $user_id
@@ -335,7 +326,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 'last_name'     => htmlspecialchars($last_name),
                 'phone_number'  => htmlspecialchars($phone_number),
                 'email'         => htmlspecialchars($email),
-                'backup_email'  => htmlspecialchars($backup_email),
                 'birthdate'     => htmlspecialchars($birthdate),
                 'sex'           => htmlspecialchars($sex),
                 'address'       => htmlspecialchars($address),
@@ -357,7 +347,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // ─── Normal page load: pull patient's current info ─────────────────────────
 $stmt = $conn->prepare("
-    SELECT u.first_name, u.middle_name, u.last_name, u.username, u.phone_number, u.email, u.backup_email, u.birthdate, u.sex, u.address, u.philhealth_id,
+    SELECT u.first_name, u.middle_name, u.last_name, u.username, u.phone_number, u.email, u.birthdate, u.sex, u.address, u.philhealth_id,
            u.philhealth_status, u.philhealth_doc_type, u.philhealth_submitted_at, u.philhealth_reject_reason,
            u.address_street, u.address_barangay, u.address_city, u.address_province, u.address_region, u.address_postal_code, u.address_psgc_code,
            pp.blood_type, pp.civil_status, pp.emergency_contact_name, pp.emergency_contact_number
@@ -840,21 +830,6 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <span class="pf-lock-note">Verified at sign-up &middot; ask the hospital to change it</span>
                         </div>
 
-                        <!-- Backup email (2026-10-16, 062_backup_email.sql): optional,
-                             edited here; contact only, never used to sign in. -->
-                        <div class="profile-info-item">
-                            <label class="profile-info-label" for="backup_email">Backup Email <span style="font-weight:400;color:var(--text-muted);">(optional)</span></label>
-                            <input
-                                type="email"
-                                id="backup_email"
-                                name="backup_email"
-                                maxlength="150"
-                                class="profile-input"
-                                placeholder="Not set"
-                                value="<?= val($patient['backup_email'] ?? '') ?>"
-                                disabled>
-                        </div>
-
                         <div class="profile-info-item">
                             <label class="profile-info-label" for="phone_number">Phone Number</label>
                             <input
@@ -1135,7 +1110,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
     <script src="../assets/js/address-picker.js"></script>
     <script src="../assets/js/location-finder.js"></script>
     <script src="../assets/js/input-guard.js"></script>
-    <script src="../assets/js/profile.js"></script>
+    <script src="../assets/js/profile.js?v=<?= @filemtime(__DIR__ . '/../assets/js/profile.js') ?>"></script>
     <script>
         // PhilHealth card (2026-12-08): the uploads stay off until the number
         // has 12 digits; "card" needs front + back, "MDR" one page.

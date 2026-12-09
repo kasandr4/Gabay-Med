@@ -12,9 +12,9 @@
 // password (current password first, same rules as sign-up). EMAIL LOCKED
 // (2026-10-16, panel revision): it signs in and receives password-reset
 // links, so only the admin changes it (User Management); it's shown here,
-// but not editable, and anything posted for it is ignored. Instead there is
-// an optional BACKUP EMAIL (062_backup_email.sql) people add or change
-// themselves - contact only: no sign-in, no password-reset links. Name,
+// but not editable, and anything posted for it is ignored. The optional
+// backup email (062_backup_email.sql) was removed on 2026-12-09: one email
+// per account. users.backup_email is left in the database, unused. Name,
 // role, account type, department, lab section and PRC / PTR stay with the
 // admin (User Management). Every change goes to the audit trail, which is
 // also where "Recent account activity" comes from.
@@ -103,14 +103,8 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
 
     if ($action === 'update_contact' && $allowContact) {
         $phoneRaw = trim((string) ($_POST['phone_number'] ?? ''));
-        $backupEmail = mb_substr(trim((string) ($_POST['backup_email'] ?? '')), 0, 150);
         $errs = [];
         $phone = phone_normalize($phoneRaw);
-        if ($backupEmail !== '' && !filter_var($backupEmail, FILTER_VALIDATE_EMAIL)) {
-            $errs['backup_email'] = 'Enter a valid email address, or leave it blank.';
-        } elseif ($backupEmail !== '' && strcasecmp($backupEmail, (string) $u['email']) === 0) {
-            $errs['backup_email'] = 'This is already your main email. Use a different one, or leave it blank.';
-        }
         if ($pe = phone_error($phoneRaw)) {
             $errs['phone_number'] = $pe;
             $phone = null;
@@ -125,21 +119,17 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
             $st->close();
         }
         if ($errs) {
-            $back('error', reset($errs), $errs, ['phone_number' => $phoneRaw, 'backup_email' => $backupEmail, 'edit' => 1]);
+            $back('error', reset($errs), $errs, ['phone_number' => $phoneRaw, 'edit' => 1]);
         }
         $changed = [];
         if ((string) $u['phone_number'] !== (string) $phone) {
             $changed[] = 'mobile number';
         }
-        if (strcasecmp((string) ($u['backup_email'] ?? ''), $backupEmail) !== 0) {
-            $changed[] = 'backup email';
-        }
-        $backupValue = $backupEmail !== '' ? $backupEmail : null;
         if (!$changed) {
             $back('ok', 'Nothing changed.');
         }
-        $st = $conn->prepare("UPDATE users SET phone_number = ?, backup_email = ? WHERE user_id = ?");
-        $st->bind_param('ssi', $phone, $backupValue, $userId);
+        $st = $conn->prepare("UPDATE users SET phone_number = ? WHERE user_id = ?");
+        $st->bind_param('si', $phone, $userId);
         $st->execute();
         $st->close();
         write_audit_log($conn, $userId, (string) $u['role'], 'contact_updated', 'account', 'Changed own ' . implode(' and ', $changed) . '.');
@@ -325,10 +315,6 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
                         <dd><?= $u['email'] ? $h($u['email']) : '<span class="ma-muted">Not set</span>' ?></dd>
                     </div>
                     <div>
-                        <dt>Backup email</dt>
-                        <dd><?= !empty($u['backup_email']) ? $h($u['backup_email']) : '<span class="ma-muted">Not set</span>' ?><small>Optional &middot; for contact only, not for signing in</small></dd>
-                    </div>
-                    <div>
                         <dt>Username</dt>
                         <dd><?= $h($u['username'] ?: '—') ?><small>Sign in with this or your email</small></dd>
                     </div>
@@ -348,10 +334,6 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
                         <label class="ma-f">Email
                             <input type="email" value="<?= $h($u['email']) ?>" readonly disabled title="Signs you in and receives password-reset links. Ask the administrator to change it.">
                             <span class="ma-lock">Locked &middot; ask the administrator to change it</span>
-                        </label>
-                        <label class="ma-f">Backup email <em>(optional)</em>
-                            <input type="email" name="backup_email" maxlength="150" placeholder="e.g. juan.backup@example.com" class="<?= isset($fe['backup_email']) ? 'is-invalid' : '' ?>" value="<?= $h($old['backup_email'] ?? ($u['backup_email'] ?? '')) ?>">
-                            <?php if (isset($fe['backup_email'])): ?><span class="ma-ferr"><?= $h($fe['backup_email']) ?></span><?php else: ?><span class="ma-hint">For contact only &mdash; not for signing in</span><?php endif; ?>
                         </label>
                     </div>
                     <div class="ma-acts">
