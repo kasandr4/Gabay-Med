@@ -21,6 +21,7 @@ $def['key'] = 'expired-medicines';
 $def['title'] = 'Expired Batches';
 $def['singular'] = 'Expired Batch';
 $def['page'] = 'expired-medicines.php';
+$def['report_name'] = 'Expired Medicines'; // My Reports tab + "Expired Medicines as of ..." (2026-12-08)
 
 $def['base_where'] = ['b.expired_units > 0'];
 $def['date_column'] = 'b.expiry_date';

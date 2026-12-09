@@ -1,7 +1,7 @@
 /* assets/css/duty-calendar-print.css
    Monthly Calendar PRINT (admin/duty-calendar-print.php, 2026-12-08), laid
-   out like the hospital's paper "Doctors Schedule of Duties": letterhead,
-   title, the month written down a green strip, the calendar with full
+   out like the hospital's paper "Doctors Schedule of Duties": the shared
+   report letterhead and title band, the month written down a green strip, the calendar with full
    surnames ("DR. BIRUNG-IM"), the doctor list with full names, "Approved by".
    A4 landscape, the same paper as the other reports (includes/report_sheet.php).
 
@@ -52,24 +52,9 @@ body {
 }
 .dp-sheet { width: 281mm; }
 
-/* ---- Letterhead ---- */
-.dp-head {
-    display: grid;
-    grid-template-columns: 22mm 1fr 22mm;
-    align-items: center;
-    text-align: center;
-}
-.dp-seal { width: 19mm; height: 19mm; object-fit: contain; display: block; margin: 0 auto; }
-.dp-head p { margin: 0; line-height: 1.3; font-size: 8.5pt; }
-.dp-head .dp-h1 { font-family: "Times New Roman", Times, serif; font-size: 10pt; font-weight: 700; }
-.dp-head .dp-h2 { font-family: "Times New Roman", Times, serif; font-size: 11.5pt; font-weight: 700; letter-spacing: .02em; }
-
-.dp-title {
-    margin: 2.5mm 0 1.5mm;
-    font-size: 10pt;
-    font-weight: 700;
-    text-align: left;
-}
+/* Letterhead + title band: the shared report header
+   (includes/report_header.php), styled by report_letterhead_css() in the
+   page's own <style>. */
 
 /* ---- Calendar + side list ---- */
 .dp-wrap {

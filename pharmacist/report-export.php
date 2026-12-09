@@ -20,6 +20,7 @@ require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/audit_log.php';
 require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 
 $reportId = filter_var($_GET['report_id'] ?? null, FILTER_VALIDATE_INT);
 $format = strtolower(trim($_GET['format'] ?? ''));
@@ -78,9 +79,15 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
         . 'th,td{text-align:left;padding:7px;border:1px solid #dfe5ea}th{background:#e6fbf8;color:#0f766e}'
         . '.bar{margin-bottom:14px}.bar button{padding:8px 14px;font-size:13px;cursor:pointer}'
         . '@media print{.bar{display:none}body{padding:0}thead{display:table-header-group}tr{page-break-inside:avoid}}'
+        // Shared letterhead (includes/report_header.php, 2026-12-08): the full
+        // one with the seal on the PDF; text rows (name, address, email) in
+        // Excel / Word, where an image path would not travel with the file.
+        . ($forPrint ? report_letterhead_css() . '.rh-letterhead{margin-bottom:12px}' : '')
         . '</style></head><body>'
         . ($forPrint ? '<div class="bar"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>' : '')
-        . '<h1>' . $escape((string) $report['report_name']) . '</h1>'
+        . ($forPrint
+            ? report_letterhead_html((string) $report['report_name'], '', '../' . REPORT_SEAL, true)
+            : report_letterhead_text_html() . '<h1>' . $escape((string) $report['report_name']) . '</h1>')
         . '<p>Saved ' . $escape((string) $report['saved_at']) . ' by ' . $escape((string) $report['saved_by'])
         . ' | Total items: ' . (int) $report['total_items'] . ' | Total count: ' . (int) $report['total_count'] . '</p><table><thead><tr>';
     foreach ($headers as $header) $html .= '<th>' . $escape($header) . '</th>';

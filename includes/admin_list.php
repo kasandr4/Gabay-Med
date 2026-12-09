@@ -26,8 +26,16 @@
 //   search => [cols[], placeholder, id_column?]
 //   filters => [key => [label, type(select|text), options|options_fn,
 //                       where(fn($value): [sql, types, params])]]
-//   columns => [[key, label, sql, type?(text|date|datetime|pill|number),
-//                pill_map?]]
+//   columns => [[key, label, sql, type?(text|date|datetime|pill|number|links),
+//                pill_map?, links?]]
+//                'links' (2026-12-08): screen-only buttons built from the
+//                column's value (a record id), e.g. a saved count report's
+//                Excel / Word / PDF exports; links => [[label, url with
+//                {v}, new tab?]]. Left out of printed reports.
+//   report_name (optional)                the report's own name for the
+//                                         Reports page ("Medicine Stock"):
+//                                         report-print.php?named=1 titles it
+//                                         "<report_name> as of <period>"
 //   default_sort                          ORDER BY expression
 //   sorts (optional) => [key => [label, sql]]
 //   default_sort_label (optional)         Sort menu's first option (default 'Default order')
@@ -76,6 +84,7 @@ function al_registry(string $portal = 'admin'): array
         'my-patients', // doctor portal only (doctor/includes/records/my-patients.php) - no admin file
         'expired-medicines', // pharmacist portal only (pharmacist/includes/records/expired-medicines.php)
         'submitted-inventory', // staff portal only (staff/includes/records/submitted-inventory.php, 2026-12-07)
+        'inventory-counts', // pharmacist portal only (pharmacist/includes/records/inventory-counts.php, 2026-12-08)
     ];
     $out = [];
     foreach ($known as $key) {
@@ -333,6 +342,11 @@ function al_state_params(array $state, bool $withPage = false): array
     if ($state['range']['mode'] !== 'all') {
         $p['range'] = $state['range']['mode'];
         $p += $state['range']['params'];
+    } elseif (!empty($state['keep_all'])) {
+        // A page whose period defaults to something else (My Reports > Stock
+        // Issued opens on the current month) sets 'keep_all', so "All dates"
+        // survives paging, chips and the report buttons (2026-12-08).
+        $p['range'] = 'all';
     }
     if ($state['sort'] !== '') $p['sort'] = $state['sort'];
     if ($withPage && $state['page'] > 1) $p['page'] = $state['page'];
@@ -614,6 +628,7 @@ function al_period_metrics(mysqli $conn, array $module, array $state): array
 function al_cell_text(array $col, array $row): string
 {
     $v = $row[$col['key']] ?? null;
+    if (($col['type'] ?? '') === 'links') return ''; // screen-only buttons
     if ($v === null || $v === '') return '—';
     switch ($col['type'] ?? 'text') {
         case 'date':
@@ -659,6 +674,18 @@ function al_cell_html(array $col, array $row): string
         return number_format($pieces) . ($breakdown !== ''
             ? '<span class="al-pack" style="display:block;font-size:11.5px;color:var(--text-muted,#8a9a9a);white-space:nowrap;">' . htmlspecialchars($breakdown) . '</span>'
             : '');
+    }
+    if (($col['type'] ?? '') === 'links') {
+        // Screen-only buttons (2026-12-08); the value is a record id.
+        $id = (int) ($row[$col['key']] ?? 0);
+        if ($id <= 0) return '—';
+        $h = '<span class="al-links">';
+        foreach (($col['links'] ?? []) as $l) {
+            $h .= '<a class="btn btn-secondary al-link-btn" href="' . htmlspecialchars(str_replace('{v}', (string) $id, $l[1])) . '"'
+                . (!empty($l[2]) ? ' target="_blank" rel="noopener"' : '')
+                . (!empty($l[3]) ? ' title="' . htmlspecialchars($l[3]) . '"' : '') . '>' . htmlspecialchars($l[0]) . '</a>';
+        }
+        return $h . '</span>';
     }
     $text = htmlspecialchars(al_cell_text($col, $row));
     if (($col['type'] ?? '') === 'pill' && ($row[$col['key']] ?? null) !== null) {

@@ -38,6 +38,7 @@ $def = require __DIR__ . '/../../../admin/includes/records/stock-batches.php';
 $def['title'] = 'Tracked Batches';
 $def['singular'] = 'Tracked Batch';
 $def['page'] = 'expiry-tracking.php';
+$def['report_name'] = 'Stock Batches'; // My Reports tab + "Stock Batches as of ..." (2026-12-08)
 
 $def['base_where'][] = 'b.units_remaining > 0';
 // Not expired (2026-09-27): expired batches have their own page, Expired

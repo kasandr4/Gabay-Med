@@ -233,6 +233,19 @@
     width: 1%;
 }
 
+/* 'links' cells (2026-12-08): small export buttons, e.g. a saved count report's Excel / Word / PDF / RPCI. */
+.al-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.al-links .al-link-btn {
+    padding: 4px 10px;
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
 .al-empty .al-empty-hint {
     margin-top: 6px;
     font-size: 13px;

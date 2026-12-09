@@ -37,13 +37,7 @@
 
 require_once __DIR__ . '/lab_results.php';
 require_once __DIR__ . '/hospital_info.php';
-
-const LAB_PRINT_HOSPITAL = [
-    'name'    => 'Oriental Mindoro Central District Hospital',
-    'short'   => 'OMCDH',
-    'address' => '', // e.g. 'Barangay ..., [Municipality], Oriental Mindoro'
-    'contact' => '', // e.g. 'Tel. (043) ... · omcdh@example.gov.ph'
-];
+require_once __DIR__ . '/report_header.php'; // referral slip letterhead (2026-12-08)
 
 /** The hospital's round logo when it is in assets/img, else the provincial seal. */
 const LAB_RESULT_LOGO = 'assets/img/omcdh-logo.png';
@@ -66,25 +60,15 @@ function lab_print_by(): string
     return $name !== '' ? $name : 'GabayMed';
 }
 
-/** Letterhead + stripes + title strip (referral slip). */
+/**
+ * Letterhead + stripes + title strip (referral slip): the shared report
+ * letterhead (includes/report_header.php, 2026-12-08), with who printed it
+ * and when added to the facts.
+ */
 function lab_letterhead_html(string $title, string $factsHtml): string
 {
-    $hosp = LAB_PRINT_HOSPITAL;
-    if (trim($hosp['address']) === '') {
-        $hosp['address'] = hospital_info()['address'];
-    }
-    $contact = implode(' · ', array_filter([$hosp['address'], $hosp['contact']], fn($v) => trim($v) !== ''));
-    return '<header><div class="lp-lh">'
-        . '<img class="lp-seal" src="../assets/img/omcdh-seal.jpg" alt="Official seal of the Province of Oriental Mindoro">'
-        . '<div class="lp-text"><span class="lp-gov">Republic of the Philippines &middot; Province of Oriental Mindoro</span>'
-        . '<p class="lp-name">' . htmlspecialchars($hosp['name']) . '</p>'
-        . ($contact !== '' ? '<span class="lp-contact">' . htmlspecialchars($contact) . '</span>' : '')
-        . '<span class="lp-gov">Department of Laboratory</span></div>'
-        . '<div class="lp-generated"><span>Printed <strong>' . date('F j, Y g:i A') . '</strong></span><span>by <strong>' . htmlspecialchars(lab_print_by()) . '</strong></span></div>'
-        . '</div>'
-        . '<div class="lp-stripes" aria-hidden="true"><span class="s-green"></span><span class="s-red"></span><span class="s-gold"></span></div>'
-        . '<div class="lp-title"><h1>' . htmlspecialchars($title) . '</h1><span class="facts">' . $factsHtml . '</span></div>'
-        . '</header>';
+    $factsHtml .= ' &middot; Printed <strong>' . date('F j, Y g:i A') . '</strong> by <strong>' . htmlspecialchars(lab_print_by()) . '</strong>';
+    return '<style>' . report_letterhead_css() . '</style>' . report_letterhead_html($title, $factsHtml);
 }
 
 /** On-screen footer under a sheet (in print the page margin boxes draw it). */

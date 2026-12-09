@@ -10,6 +10,7 @@ require_staff_type('storage_inspector');
 require_once '../config/db.php';
 require_once '../includes/inspection_reports.php';
 require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 
 $f = insp_filters();
 $rows = insp_find($conn, $f, 'report');
@@ -55,28 +56,11 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
             cursor: pointer;
         }
 
-        .hd {
-            display: flex;
-            justify-content: space-between;
-            border-bottom: 2px solid #0f766e;
-            padding-bottom: 10px;
-            margin: 60px 0 14px;
-        }
+        /* Letterhead: includes/report_header.php (2026-12-08) */
+        <?php echo report_letterhead_css(); ?>
 
-        .hd h1 {
-            font-size: 19px;
-            margin: 0;
-        }
-
-        .hd p {
-            margin: 2px 0;
-            color: #55666b;
-        }
-
-        .org {
-            font-weight: 700;
-            color: #0f766e;
-            font-size: 13px;
+        .rh-letterhead {
+            margin-top: 48px;
         }
 
         .meta {
@@ -154,7 +138,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
                 margin: 12mm;
             }
 
-            .hd {
+            .rh-letterhead {
                 margin-top: 0;
             }
         }
@@ -163,17 +147,13 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
 
 <body>
     <div class="bar"><button onclick="window.print()">Print / Export PDF</button></div>
-    <div class="hd">
-        <div>
-            <div class="org">OMCDH · GabayMed</div>
-            <h1>Inspection Report — PO Deliveries &amp; Donations</h1>
-            <p>Storage Inspector: <?php echo htmlspecialchars($inspector); ?></p>
-        </div>
-        <div style="text-align:right">
-            <p>Generated <?php echo date('F j, Y g:i A'); ?></p>
-            <p><?php echo count($rows); ?> inspection<?php echo count($rows) === 1 ? '' : 's'; ?></p>
-        </div>
-    </div>
+    <?php echo report_letterhead_html(
+        'Inspection Report — PO Deliveries & Donations',
+        'Storage Inspector: <strong>' . htmlspecialchars($inspector) . '</strong> &middot; Generated <strong>' . date('F j, Y g:i A') . '</strong> &middot; '
+            . count($rows) . ' inspection' . (count($rows) === 1 ? '' : 's'),
+        '../' . REPORT_SEAL,
+        true
+    ); ?>
     <div class="meta"><b>Filters:</b> <?php echo $applied ? htmlspecialchars(implode(' · ', $applied)) : 'None (all inspections)'; ?></div>
     <div class="cards">
         <div><b><?php echo count($rows); ?></b>Inspections</div>

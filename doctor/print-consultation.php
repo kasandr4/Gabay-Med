@@ -13,6 +13,7 @@ require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/reference_number.php';
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 require_once '../includes/vital_ranges.php';
 
 $doctorId = (int) $_SESSION['user_id'];
@@ -106,24 +107,11 @@ $vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birt
             line-height: 1.5;
         }
 
-        header.doc-header {
-            border-bottom: 2px solid #1a1a1a;
-            padding-bottom: 16px;
-            margin-bottom: 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-        }
+        /* Letterhead: includes/report_header.php (2026-12-08) */
+        <?php echo report_letterhead_css(); ?>
 
-        header.doc-header h1 {
-            margin: 0;
-            font-size: 22px;
-        }
-
-        header.doc-header .ref {
-            font-family: 'Courier New', monospace;
-            font-size: 13px;
-            text-align: right;
+        .rh-letterhead {
+            margin-bottom: 10px;
         }
 
         .meta-grid {
@@ -220,16 +208,7 @@ $vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birt
 
 <body>
 
-    <header class="doc-header">
-        <div>
-            <h1>OMCDH</h1>
-            <div style="font-size: 13px; color: #555;">Visit Summary</div>
-        </div>
-        <div class="ref">
-            Ref: <?php echo htmlspecialchars($referenceNumber); ?><br>
-            <?php echo htmlspecialchars(date("M j, Y", strtotime($record['slot_start']))); ?>
-        </div>
-    </header>
+    <?php echo report_letterhead_html('Visit Summary', 'Ref: <strong>' . htmlspecialchars($referenceNumber) . '</strong> &middot; ' . htmlspecialchars(date("M j, Y", strtotime($record['slot_start']))), '../' . REPORT_SEAL, true); ?>
 
     <div class="meta-grid">
         <div>

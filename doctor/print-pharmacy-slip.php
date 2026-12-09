@@ -22,6 +22,7 @@ require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/reference_number.php';
+require_once '../includes/report_header.php'; // address + email lines (2026-12-08)
 
 $doctorId = (int) $_SESSION['user_id'];
 $consultationId = isset($_GET['consultation_id']) ? (int) $_GET['consultation_id'] : 0;
@@ -184,6 +185,12 @@ if ($consultationId > 0) {
             margin-top: 2px;
         }
 
+        /* Address and email lines, as on every report letterhead (2026-12-08) */
+        header.slip-header .contact {
+            font-size: 11px;
+            color: #444;
+        }
+
         .patient-fields {
             font-size: 13px;
             margin-bottom: 4px;
@@ -332,6 +339,9 @@ if ($consultationId > 0) {
 
     <header class="slip-header">
         <h1>OMCDH</h1>
+        <?php $lh = report_letterhead_lines(); ?>
+        <?php if ($lh['address'] !== ''): ?><div class="contact"><?php echo htmlspecialchars($lh['address']); ?></div><?php endif; ?>
+        <?php if ($lh['email'] !== ''): ?><div class="contact"><?php echo htmlspecialchars($lh['email']); ?></div><?php endif; ?>
         <div class="subtitle">Pharmacy Prescription Slip</div>
     </header>
 

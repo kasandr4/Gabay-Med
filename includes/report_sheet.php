@@ -10,8 +10,8 @@
 // shared report): seal, Republic / Province line, hospital name, three
 // seal-colour stripes, the title strip, seal-green table header, and on
 // every printed page "system-generated" | Page X of Y | title and period.
-// The styles below are a copy of that file's, so the two look identical;
-// if the letterhead ever changes, change both.
+// The letterhead comes from includes/report_header.php (one copy for every
+// report); the rest of the styles are a copy of report-print.php's.
 //
 //   rs_open($title, $periodLabel, $factsHtml, $generatedBy);
 //   ... <h2>Records</h2><table>...</table> ...
@@ -22,6 +22,11 @@
 // for rs_close), no longer in the top-right of the letterhead.
 //
 // $factsHtml is already-escaped HTML for the right side of the title strip.
+//
+// 2026-12-08: the letterhead itself (seal, hospital name, address and the
+// email line) is includes/report_header.php, shared with every other report.
+
+require_once __DIR__ . '/report_header.php';
 
 function rs_h($v): string
 {
@@ -36,10 +41,7 @@ function rs_css_str(string $s): string
 
 function rs_open(string $title, string $periodLabel, string $factsHtml, string $generatedBy): void
 {
-    $reportHospital = [
-        'name'    => 'Oriental Mindoro Central District Hospital',
-        'short'   => 'OMCDH',
-    ];
+    $reportShort = hospital_info()['short'];
     $generatedAt = date('F j, Y g:i A');
     $GLOBALS['rs_closing'] = ['by' => $generatedBy, 'at' => $generatedAt];
     // "as of" + the period (2026-12-05): "Medicine Consumption Report — By Month as of December 2026".
@@ -114,84 +116,8 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                 color: #fff;
             }
 
-            /* ---- Letterhead ---- */
-            .lh {
-                display: flex;
-                align-items: center;
-                gap: 18px;
-                padding: 24px 40px 18px;
-            }
-
-            .lh-seal {
-                width: 76px;
-                height: 76px;
-                object-fit: contain;
-                flex: none;
-            }
-
-            .lh-text {
-                flex: 1 1 auto;
-                display: flex;
-                flex-direction: column;
-                gap: 2px;
-                min-width: 0;
-            }
-
-            .lh-gov,
-            .lh-contact {
-                font-size: 12px;
-                color: var(--ink-soft);
-            }
-
-            .lh-name {
-                font-family: Georgia, "Times New Roman", serif;
-                font-size: 23px;
-                font-weight: 700;
-                color: var(--seal-green);
-                margin: 0;
-            }
-
-            .stripes span {
-                display: block;
-                height: 3px;
-            }
-
-            .stripes .s-green {
-                background: var(--seal-green);
-            }
-
-            .stripes .s-red {
-                background: var(--seal-red);
-            }
-
-            .stripes .s-gold {
-                background: var(--seal-gold);
-            }
-
-            .title-strip {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: baseline;
-                justify-content: space-between;
-                gap: 6px 24px;
-                padding: 14px 40px;
-                background: var(--strip);
-            }
-
-            .title-strip h1 {
-                margin: 0;
-                font-family: Georgia, "Times New Roman", serif;
-                font-size: 20px;
-            }
-
-            .title-strip .facts {
-                font-size: 13px;
-                color: var(--ink-soft);
-            }
-
-            .title-strip .facts strong {
-                color: var(--ink);
-            }
+            /* ---- Letterhead: includes/report_header.php ---- */
+            <?php echo report_letterhead_css(); ?>
 
             /* ---- Body ---- */
             .content {
@@ -299,7 +225,7 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                 margin: 14mm 12mm 16mm;
 
                 @top-left {
-                    content: <?php echo $rp($reportHospital['short'] . ' · ' . $title); ?>;
+                    content: <?php echo $rp($reportShort . ' · ' . $title); ?>;
                     font: 8.5pt "Segoe UI", Tahoma, sans-serif;
                     color: #3d4650;
                     vertical-align: bottom;
@@ -349,14 +275,6 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                     overflow: visible;
                 }
 
-                .lh {
-                    padding: 0 0 12px;
-                }
-
-                .title-strip {
-                    padding: 10px 12px;
-                }
-
                 .content {
                     padding: 14px 0 0;
                 }
@@ -369,8 +287,6 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
                     page-break-inside: avoid;
                 }
 
-                .stripes span,
-                .title-strip,
                 th,
                 tbody tr:nth-child(even) td {
                     -webkit-print-color-adjust: exact;
@@ -387,24 +303,7 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
         </div>
 
         <main class="sheet">
-            <header>
-                <div class="lh">
-                    <img class="lh-seal" src="../assets/img/omcdh-seal.jpg" alt="Official seal of the Province of Oriental Mindoro">
-                    <div class="lh-text">
-                        <span class="lh-gov">Republic of the Philippines &middot; Province of Oriental Mindoro</span>
-                        <p class="lh-name"><?php echo rs_h($reportHospital['name']); ?></p>
-                    </div>
-                </div>
-                <div class="stripes" aria-hidden="true">
-                    <span class="s-green"></span>
-                    <span class="s-red"></span>
-                    <span class="s-gold"></span>
-                </div>
-                <div class="title-strip">
-                    <h1><?php echo rs_h($displayTitle); ?></h1>
-                    <?php if (trim($factsHtml) !== ''): ?><span class="facts"><?php echo $factsHtml; ?></span><?php endif; ?>
-                </div>
-            </header>
+            <?php echo report_letterhead_html($displayTitle, $factsHtml); ?>
 
             <div class="content">
             <?php

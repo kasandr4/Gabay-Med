@@ -116,7 +116,7 @@ $navigation = [
     [
         'title' => 'Reports',
         'items' => [
-            ['key' => 'reports', 'label' => 'Reports', 'href' => 'reports.php', 'icon' => 'file-text'],
+            ['key' => 'reports', 'label' => 'My Reports', 'href' => 'reports.php', 'icon' => 'file-text'],
             ['key' => 'consumption-report', 'label' => 'Consumption Report', 'href' => 'consumption-report.php', 'icon' => 'trending-up'],
             ['key' => 'audit-trail', 'label' => 'Audit Trail', 'href' => 'audit-trail.php', 'icon' => 'history'],
             // Backup & Archive was removed (2026-10-16, panel revisions):

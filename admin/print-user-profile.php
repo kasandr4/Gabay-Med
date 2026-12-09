@@ -24,6 +24,7 @@ require_once '../includes/auth_guard.php';
 require_role('admin');
 require_once '../config/db.php';
 require_once 'includes/user-management-data.php';
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 
 $userId = isset($_GET['user_id']) ? (int) $_GET['user_id'] : 0;
 $user = $userId > 0 ? um_fetch_user($conn, $userId) : null;
@@ -61,57 +62,16 @@ if (!$user) {
             padding: 0 24px;
         }
 
-        .profile-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 3px solid var(--teal);
-            padding-bottom: 16px;
-            margin-bottom: 24px;
-        }
+        /* Letterhead: includes/report_header.php (2026-12-08) */
+        <?php echo report_letterhead_css(); ?>
 
-        .profile-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .profile-brand img {
-            width: 42px;
-            height: 42px;
-        }
-
-        .profile-brand h1 {
-            font-size: 20px;
-            margin: 0;
-        }
-
-        .profile-brand p {
-            margin: 2px 0 0;
-            font-size: 12.5px;
-            color: var(--muted);
-        }
-
-        .profile-id-box {
-            text-align: right;
-        }
-
-        .profile-id-box .profile-label {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            color: var(--muted);
-        }
-
-        .profile-id-box .profile-value {
-            font-size: 18px;
-            font-weight: 800;
-            color: var(--teal-dark);
+        .rh-letterhead {
+            margin: 12px 0 24px;
         }
 
         .profile-status-badge {
             display: inline-block;
-            margin-top: 6px;
+            margin-left: 6px;
             padding: 3px 10px;
             border-radius: 999px;
             background: #eef1f4;
@@ -267,20 +227,12 @@ if (!$user) {
     <button class="toolbar-btn" onclick="window.print()">Print this Profile</button>
     <button class="toolbar-btn secondary" onclick="window.print()">Download as PDF</button>
 
-    <div class="profile-header">
-        <div class="profile-brand">
-            <img src="../logo-icon.png" alt="GabayMed logo">
-            <div>
-                <h1>GabayMed Hospital</h1>
-                <p>User Management — User Profile</p>
-            </div>
-        </div>
-        <div class="profile-id-box">
-            <div class="profile-label">User ID</div>
-            <div class="profile-value">#<?php echo (int) $user['id']; ?></div>
-            <span class="profile-status-badge"><?php echo htmlspecialchars($user['status_label']); ?></span>
-        </div>
-    </div>
+    <?php echo report_letterhead_html(
+        'User Profile',
+        'User ID <strong>#' . (int) $user['id'] . '</strong><span class="profile-status-badge">' . htmlspecialchars($user['status_label']) . '</span>',
+        '../' . REPORT_SEAL,
+        true
+    ); ?>
 
     <div class="profile-identity">
         <div class="profile-avatar"><?php echo htmlspecialchars($user['initials']); ?></div>

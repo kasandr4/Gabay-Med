@@ -40,6 +40,7 @@
 
 require_once '../includes/auth_guard.php';
 require_once '../config/db.php'; // provides $conn (mysqli connection)
+require_once '../includes/report_header.php'; // shared letterhead for the PDF export (2026-12-08)
 require_role('admin');
 
 $statusPillHtml = function (string $class, string $label): string {
@@ -405,6 +406,14 @@ $current_page = 'reports';
             .status-source-donated { background:#e7f7f0; color:#22a06b; }
         `;
 
+        // Shared report letterhead (includes/report_header.php, 2026-12-08):
+        // built once by PHP with placeholders for the title, the time and the
+        // seal (the pop-up is about:blank, so the seal needs a full URL).
+        const RH_CSS = <?php echo json_encode(report_letterhead_css()); ?>;
+        const RH_HTML = <?php echo json_encode(report_letterhead_html('__RH_TITLE__', 'Generated <strong>__RH_GEN__</strong>', '__RH_SEAL__', true)); ?>;
+        const RH_SEAL = new URL(<?php echo json_encode('../' . REPORT_SEAL); ?>, location.href).href;
+        const rhEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
         function exportPdf(key) {
             const report = REPORTS[key];
             if (!report) return;
@@ -429,10 +438,8 @@ $current_page = 'reports';
 <title>${report.title} - GabayMed</title>
 <style>
     body { font-family: "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, sans-serif; color:#1c2733; margin:0; padding:36px; }
-    .pdf-header { display:flex; align-items:baseline; justify-content:space-between; border-bottom:2px solid #14b8a6; padding-bottom:12px; margin-bottom:6px; }
-    .pdf-header h1 { margin:0; font-size:19px; color:#0f9c8d; }
-    .pdf-brand { font-size:12px; font-weight:700; color:#1c2733; }
-    .pdf-meta { font-size:12px; color:#6b7785; margin-bottom:22px; }
+    ${RH_CSS}
+    .rh-letterhead { margin-bottom: 18px; }
     table { width:100%; border-collapse:collapse; font-size:12.5px; }
     th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #e7eaee; }
     th { background:#e6fbf8; color:#0c7e72; font-weight:700; }
@@ -441,11 +448,7 @@ $current_page = 'reports';
 </style>
 </head>
 <body>
-    <div class="pdf-header">
-        <h1>${report.title}</h1>
-        <span class="pdf-brand">GabayMed &middot; Admin Portal</span>
-    </div>
-    <div class="pdf-meta">Generated ${generatedAt} &middot; GabayMed Hospital Management System</div>
+    ${RH_HTML.replace('__RH_TITLE__', rhEsc(report.title)).replace('__RH_GEN__', rhEsc(generatedAt)).replace('__RH_SEAL__', rhEsc(RH_SEAL))}
     <table>
         <thead>${theadHtml}</thead>
         <tbody>${rowsHtml}</tbody>
