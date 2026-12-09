@@ -160,8 +160,10 @@ if ($action === 'set_shelf') {
         respond(['success' => false, 'error' => 'Medicine not found.'], 404);
     }
     if ($code !== null) {
-        $dup = $conn->prepare("SELECT name FROM inventory_medicines WHERE barcode = ? AND medicine_id <> ? LIMIT 1");
-        $dup->bind_param('si', $code, $medicineId);
+        // Compared as GTIN-14: 4806520350771 and 04806520350771 are one product.
+        $codeKey = expiry_gtin14($code);
+        $dup = $conn->prepare("SELECT name FROM inventory_medicines WHERE LPAD(barcode, 14, '0') = ? AND medicine_id <> ? LIMIT 1");
+        $dup->bind_param('si', $codeKey, $medicineId);
         $dup->execute();
         $other = $dup->get_result()->fetch_row();
         $dup->close();

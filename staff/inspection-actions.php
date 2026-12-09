@@ -76,7 +76,9 @@ function line_expiry(array $raw): array
             $source = $expiry = null;
         }
     }
-    $gtin = $source === 'scanned' ? expiry_clean_gtin($raw['gtin'] ?? '') : null;
+    // 2026-12-09: the product code is kept whatever the source - an ordinary
+    // barcode gives the code, the label the expiry ("Picked from label").
+    $gtin = expiry_clean_gtin($raw['gtin'] ?? '');
     return [$expiry, $source, expiry_clean_lot($raw['lot_no'] ?? null), $gtin];
 }
 
@@ -376,7 +378,7 @@ if ($action === 'save_donation') {
                     respond(['success' => false, 'error' => "Product code {$gtin} belongs to {$owner['name']}, not {$med['name']} - check the box and scan it again."], 422);
                 }
                 $own = expiry_clean_gtin($med['barcode']);
-                if ($own !== null && $own !== $gtin) {
+                if ($own !== null && expiry_gtin14($own) !== expiry_gtin14($gtin)) {
                     respond(['success' => false, 'error' => "{$med['name']} has another product code ({$own}) - this box ({$gtin}) can't be linked to it."], 422);
                 }
             }
@@ -384,10 +386,11 @@ if ($action === 'save_donation') {
         }
         $label = $med['name'];
         if ($gtin !== null) {
-            if (isset($codeTo[$gtin]) && $codeTo[$gtin] !== $medKey) {
+            $codeKey = expiry_gtin14($gtin);
+            if (isset($codeTo[$codeKey]) && $codeTo[$codeKey] !== $medKey) {
                 respond(['success' => false, 'error' => "Product code {$gtin} is linked to two different medicines in this donation - check the boxes."], 422);
             }
-            $codeTo[$gtin] = $medKey;
+            $codeTo[$codeKey] = $medKey;
         }
         // 2026-10-14: the same medicine may come in boxes from different lots -
         // one row per lot. The same lot twice should be one row.

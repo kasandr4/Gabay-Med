@@ -87,7 +87,7 @@ while ($res && ($m = $res->fetch_assoc())) {
         'box' => $pk['box'],
         'box_label' => $pk['box_label'],
         'pack' => $pk['box'] ? pack_description($pk) : '',
-        'gtin' => (string) expiry_clean_gtin($m['barcode']),
+        'gtin' => (string) expiry_gtin14($m['barcode']), // GTIN-14, as ExpiryScan.gtinKey()
         'shelf' => $m['shelf_life_months'] !== null ? (int) $m['shelf_life_months'] : null,
     ];
 }
@@ -233,7 +233,7 @@ $current_page = 'receive-donations';
                                 <path d="M7 8v8M10 8v8M13 8v8M16 8v8" />
                             </svg></span>
                         <div class="exp-scan-main">
-                            <b>Scan a box</b><small>Scan the square 2D code on each box with the USB scanner: its medicine row is added (or filled) with the lot no. and expiry. A box the catalog doesn't know yet asks which medicine it is. No 2D code? Tick the medicine on the left and pick the month and year printed on the box.</small>
+                            <b>Scan a box</b><small>Scan the barcode or the square 2D code on each box with the USB scanner (or <b>Use camera</b>): its medicine row is added (or filled). A 2D code also fills the lot no. and expiry; for a plain barcode, pick the month and year printed on the box. A box the catalog doesn't know yet asks which medicine it is. Nothing to scan? Tick the medicine on the left.</small>
                             <div class="exp-scan-row"><input type="text" id="scanIn" autocomplete="off" spellcheck="false" placeholder="Scan here…" aria-label="Scan a box"><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></div>
                         </div>
                     </div>
@@ -593,13 +593,51 @@ $current_page = 'receive-donations';
                 toast.innerHTML = html;
                 toast.hidden = false;
             }
+            // An ordinary barcode filled a row: the Quantity box first, then
+            // Enter there moves on to the expiry Month picker (straight to the
+            // Month picker when the quantity is already in).
+            function focusQtyThenMonth(tr) {
+                const rec = tr.querySelector('.ii-received');
+                const toMonth = function() {
+                    const m = tr.expLine.monthSelect();
+                    if (m) m.focus();
+                };
+                if (!rec.dataset.toMonth) {
+                    rec.dataset.toMonth = '1';
+                    rec.addEventListener('keydown', function(e) {
+                        if (e.key === 'Enter' && rec.value && !tr.expLine.value().expiry_date) {
+                            e.preventDefault();
+                            toMonth();
+                        }
+                    });
+                }
+                setTimeout(rec.value ? toMonth : function() {
+                    rec.focus();
+                }, 0);
+            }
             // A box of a known medicine: fill its row with no expiry yet, or the
             // row of the same lot; another lot gets a row of its own.
+            // 2026-12-09: an ordinary barcode (no expiry, no lot) fills a row
+            // with no expiry yet, else adds one; the expiry is then picked.
             function place(med, g) {
                 const mine = rowsOf(med.id);
                 const lotOf = function(tr) {
                     return (tr.expLine.lot() || '').toUpperCase();
                 };
+                if (!g.expiry) {
+                    let row = mine.find(function(r) {
+                        return !r.expLine.value().expiry_date;
+                    });
+                    let more = '';
+                    if (!row) {
+                        row = addRow(med);
+                        if (mine.length) more = ' Its other row already has an expiry, so this box has a row of its own.';
+                    }
+                    row.expLine.setProduct(g.gtin);
+                    say('ok', '&#10003; Barcode found: <b>' + esc(med.name) + '</b>' + (med.isNew ? ' <span class="nm-tag">New medicine</span>' : '') + '. This barcode has no expiry. Pick the month and year printed on the box.' + more);
+                    focusQtyThenMonth(row);
+                    return;
+                }
                 let tr = mine.find(function(r) {
                         return g.lot && lotOf(r) === g.lot.toUpperCase();
                     }) ||
@@ -666,7 +704,10 @@ $current_page = 'receive-donations';
                     seen[m.id] = 1;
                     return true;
                 });
-                say('ask', 'Product code <b>' + esc(g.gtin || '?') + '</b> (lot ' + esc(g.lot || '—') + ', expiry ' + esc(ES.fmt(g.expiry)) + ') isn\'t linked to a medicine in the catalog yet. Which medicine is this box?' +
+                say('ask', (g.expiry ?
+                        'Product code <b>' + esc(g.gtin || '?') + '</b> (lot ' + esc(g.lot || '—') + ', expiry ' + esc(ES.fmt(g.expiry)) + ')' :
+                        'Barcode <b>' + esc(g.code || g.gtin || '?') + '</b> (no expiry in it: you pick the month and year from the box)') +
+                    ' isn\'t linked to a medicine in the catalog yet. Which medicine is this box?' +
                     '<div class="nm-choice"><div class="nm-choice-h">In the catalog? Pick it:</div>' +
                     (quick.length ? '<div class="exp-link-row">' + quick.map(function(m) {
                         return '<button type="button" data-med="' + esc(m.id) + '">' + esc(m.name) + '</button>';
@@ -676,7 +717,7 @@ $current_page = 'receive-donations';
                     '<div class="nm-foot">The code is saved to the medicine you pick, so the next box is found by itself. Medicines that already have another product code can\'t be picked.</div></div>' +
                     '<div class="nm-choice nm-choice-new"><div class="nm-choice-h">Not in the catalog?</div>' +
                     '<button type="button" class="btn don-nm-btn nm-addnew">+ Add as new medicine</button>' +
-                    '<small>The product code, lot and expiry are filled in from this box.</small></div>');
+                    '<small>' + (g.expiry ? 'The product code, lot and expiry are filled in from this box.' : 'The product code is filled in from this box.') + '</small></div>');
                 toast.querySelectorAll('[data-med]').forEach(function(b) {
                     b.addEventListener('click', function() {
                         linkAndPlace(byId[b.dataset.med], g);
@@ -791,7 +832,8 @@ $current_page = 'receive-donations';
                     }).join('') + '</select></label>' +
                     '<label><span>pcs per box <small>(optional)</small></span><input type="number" data-f="units_per_box" min="1" max="99999" step="1" placeholder="e.g. 100"></label>' +
                     '</div>' +
-                    (g ? '<div class="nm-from nm-locked" title="Read from the box\'s 2D code: can\'t be changed here"><span aria-hidden="true">&#128274;</span> From the box\'s 2D code: Product code <b>' + esc(g.gtin || '—') + '</b> · Lot <b>' + esc(g.lot || '—') + '</b> · Expiry <b>' + esc(ES.fmt(g.expiry)) + '</b></div>' :
+                    (g && g.expiry ? '<div class="nm-from nm-locked" title="Read from the box\'s 2D code: can\'t be changed here"><span aria-hidden="true">&#128274;</span> From the box\'s 2D code: Product code <b>' + esc(g.gtin || '—') + '</b> · Lot <b>' + esc(g.lot || '—') + '</b> · Expiry <b>' + esc(ES.fmt(g.expiry)) + '</b></div>' :
+                    g ? '<div class="nm-from nm-locked" title="Read from the box\'s barcode: can\'t be changed here"><span aria-hidden="true">&#128274;</span> From the box\'s barcode: Product code <b>' + esc(g.code || g.gtin || '—') + '</b> · the expiry and lot are picked from the label on its row</div>' :
                         '<div class="nm-from">No box scanned: pick the expiry month and year from the label in its row.</div>') +
                     '<div class="nm-ocr-out" hidden></div>' +
                     '<div class="nm-match" hidden></div>' +
@@ -995,14 +1037,17 @@ $current_page = 'receive-donations';
             function handleCode(code) {
                 const g = ES.parse(code);
                 if (!g) {
-                    say('err', 'Couldn\'t read that code. Scan the square 2D code on the box, or pick the month / year.');
+                    if (!/\bask\b/.test(toast.className)) toast.hidden = true; // the red line under the Scan box says why; an open question / form stays
                     return false;
                 }
-                if (!g.expiry) {
-                    say('err', 'That is an ordinary barcode (product code only) &mdash; it has no expiry in it. Scan the square <b>2D</b> code, or pick the month / year from the label.');
-                    return false;
-                }
+                // 2026-12-09: an ordinary barcode (EAN-13 / UPC-A / EAN-8, check
+                // digit OK) is the product code only - found like a 2D code, the
+                // expiry is then picked from the label (place() / askFor()).
                 const key = ES.gtinKey(g.gtin);
+                if (!g.expiry && !key) {
+                    if (!/\bask\b/.test(toast.className)) toast.hidden = true; // the red line under the Scan box says why; an open question / form stays
+                    return false;
+                }
                 if (key && byGtin[key]) {
                     place(byGtin[key], g);
                     return true;
@@ -1010,13 +1055,24 @@ $current_page = 'receive-donations';
                 askFor(g);
                 return 'asked';
             }
-            ES.scanBar(scanIn, function(code) {
-                if (handleCode(code) === false) scanIn.focus();
+            // 2026-12-09: the Scan box (Enter, or a scanner-speed burst of digits),
+            // with a Read / Couldn't read line, beep and Last scans under it.
+            // A JS error while handling a scan shows "Scanner error" there.
+            const bar = ES.scanBar(scanIn, handleCode, {
+                result: toast,
+                failHint: 'pick the medicine on the left',
+                // Camera reads of a code not linked yet are checked first.
+                isKnown: function(key) {
+                    return !!byGtin[key];
+                }
             });
             document.getElementById('camBtn').addEventListener('click', function() {
-                ES.camera(function(code) {
-                    if (handleCode(code) === false) scanIn.focus();
-                });
+                bar.camera();
+            });
+            // Ready for the USB scanner as soon as the page opens (a scan
+            // typed into nothing gave no feedback at all).
+            if (!document.activeElement || document.activeElement === document.body) scanIn.focus({
+                preventScroll: true
             });
 
             async function send(mode, btn) {

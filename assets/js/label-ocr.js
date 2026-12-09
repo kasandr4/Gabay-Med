@@ -11,11 +11,19 @@
  * html5-qrcode. It is loaded the first time the button is used; the
  * language file is then kept in the browser (IndexedDB) for next time.
  *
- *   LabelOCR.open({ onText(text), onCancel() })
+ *   LabelOCR.open({ onText(text), onCancel(), title, tip, orType })
  *       Camera dialog (same look as the expiry-scan.js camera) with Capture
  *       and "Upload a photo", then "Reading the label..." with a progress bar.
+ *       title / tip / orType: the dialog's heading, the hint under it and
+ *       the "or ..." fallback in its messages (default: the New medicine
+ *       wording).
  *   LabelOCR.suggest(text, { names: [catalog names], forms: [Form options] })
  *       -> { strength, generic, genericFromCatalog, form }
+ *   LabelOCR.expiry(text)  (2026-12-09, "Read expiry from label")
+ *       -> { month (0-11) | null, year | null, lot | null, dateText }
+ *       The date next to EXP / EXPIRY / EXP. DATE / USE BEFORE (08/2028,
+ *       08-28, AUG 2028, 2028-08, 31 AUG 2028, 31/08/2028) and the value
+ *       after LOT / BATCH / LOT NO. Only suggestions for the inspector.
  */
 (function () {
     'use strict';
@@ -107,11 +115,14 @@
     // ---- The dialog -------------------------------------------------------
     function open(opts) {
         opts = opts || {};
+        const title = opts.title || 'Read label with camera';
+        const tip = opts.tip || 'Hold the front of the box with the name and strength facing the camera.';
+        const orType = opts.orType || 'type the name from the box';
         const box = document.createElement('div');
         box.className = 'exp-cam-overlay';
-        box.innerHTML = '<div class="exp-cam ocr-cam" role="dialog" aria-modal="true" aria-label="Read label with camera">' +
-            '<div class="exp-cam-head"><b>Read label with camera</b><button type="button" class="btn btn-secondary btn-sm" data-close>Close</button></div>' +
-            '<p class="exp-cam-msg ocr-tip">Hold the front of the box with the name and strength facing the camera.</p>' +
+        box.innerHTML = '<div class="exp-cam ocr-cam" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+            '<div class="exp-cam-head"><b>' + esc(title) + '</b><button type="button" class="btn btn-secondary btn-sm" data-close>Close</button></div>' +
+            '<p class="exp-cam-msg ocr-tip">' + esc(tip) + '</p>' +
             '<div class="exp-cam-view ocr-view"><video playsinline muted autoplay></video><canvas hidden></canvas></div>' +
             '<div class="ocr-busy" hidden><span class="ocr-busy-t" aria-live="polite">Reading the label&hellip;</span><progress max="100" value="0"></progress></div>' +
             '<p class="exp-cam-msg ocr-msg">Starting the camera&hellip;</p>' +
@@ -148,7 +159,7 @@
             video.hidden = false;
             retake.hidden = true;
             if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                msg.innerHTML = 'The browser only allows the camera on <b>localhost</b> or <b>https://</b>. Use <b>Upload a photo</b>, or type the name from the box.';
+                msg.innerHTML = 'The browser only allows the camera on <b>localhost</b> or <b>https://</b>. Use <b>Upload a photo</b>, or ' + esc(orType) + '.';
                 video.hidden = true;
                 return;
             }
@@ -162,7 +173,7 @@
                 capBtn.focus();
             }).catch(function (err) {
                 video.hidden = true;
-                msg.textContent = 'Could not open the camera (' + (err && err.message ? err.message : err) + '). Use Upload a photo, or type the name from the box.';
+                msg.textContent = 'Could not open the camera (' + (err && err.message ? err.message : err) + '). Use Upload a photo, or ' + orType + '.';
             });
         }
 
@@ -191,7 +202,7 @@
                 file.disabled = false;
                 box.querySelector('.ocr-up').classList.remove('is-off');
                 retake.hidden = !stream && video.hidden;
-                msg.textContent = 'Couldn\'t read the label (' + (err && err.message ? err.message : err) + '). Try again, or type it from the box.';
+                msg.textContent = 'Couldn\'t read the label (' + (err && err.message ? err.message : err) + '). Try again, or ' + orType + '.';
             }
         }
 
@@ -383,5 +394,86 @@
         return out;
     }
 
-    window.LabelOCR = { open: open, suggest: suggest, esc: esc };
+    // ---- Expiry and lot (for "Read expiry from label") ---------------------
+    const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const MON_RE = '(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*';
+    function year4(y) {
+        const n = +y;
+        return y.length === 2 ? 2000 + n : n;
+    }
+    // Every date shape found in a snippet: [{ index, len, month (0-11), year }].
+    function datesIn(s) {
+        const found = [];
+        const add = function (re, fn) {
+            let m;
+            re.lastIndex = 0;
+            while ((m = re.exec(s))) {
+                const d = fn(m);
+                if (d && d.month >= 0 && d.month <= 11 && d.year >= 2000 && d.year <= 2099) found.push({ index: m.index, len: m[0].length, month: d.month, year: d.year, text: m[0].trim() });
+                if (m[0].length === 0) re.lastIndex++;
+            }
+        };
+        // 31 AUG 2028 / 31-AUG-28
+        add(new RegExp('\\b(\\d{1,2})[\\s\\-\\/.]*' + MON_RE + '[\\s\\-\\/.,]*((?:20)?\\d{2})\\b', 'g'), function (m) {
+            return +m[1] >= 1 && +m[1] <= 31 ? { month: MON.indexOf(m[2]), year: year4(m[3]) } : null;
+        });
+        // AUG 2028 / AUG-28 / AUGUST 2028
+        add(new RegExp('\\b' + MON_RE + '[\\s\\-\\/.,]*((?:20)?\\d{2})\\b', 'g'), function (m) {
+            return { month: MON.indexOf(m[1]), year: year4(m[2]) };
+        });
+        // 2028-08 / 2028/08/31
+        add(/\b(20\d{2})[\-\/.](\d{1,2})(?:[\-\/.]\d{1,2})?\b/g, function (m) {
+            return { month: +m[2] - 1, year: +m[1] };
+        });
+        // 31/08/2028 / 31.08.28 (day first, as printed here: the middle is the month)
+        add(/\b(\d{1,2})[\-\/.](\d{1,2})[\-\/.]((?:20)?\d{2})\b/g, function (m) {
+            return +m[1] >= 1 && +m[1] <= 31 ? { month: +m[2] - 1, year: year4(m[3]) } : null;
+        });
+        // 08/2028 / 08 2028
+        add(/\b(\d{1,2})[\-\/.\s](20\d{2})\b/g, function (m) {
+            return { month: +m[1] - 1, year: +m[2] };
+        });
+        // 08/28 / 08-28
+        add(/\b(\d{1,2})[\-\/.](\d{2})\b/g, function (m) {
+            return { month: +m[1] - 1, year: 2000 + +m[2] };
+        });
+        return found;
+    }
+    // OCR mixes up O/0, I/l/1, B/8 and S/5 inside numbers: 0B/2O28 -> 08/2028.
+    function fixDigits(s) {
+        let prev;
+        do {
+            prev = s;
+            s = s.replace(/(\d[\-\/.]?)[OQ]/g, '$10').replace(/[OQ]([\-\/.]?\d)/g, '0$1')
+                 .replace(/(\d[\-\/.]?)[IL|]/g, '$11').replace(/[IL|]([\-\/.]?\d)/g, '1$1')
+                 .replace(/(\d)B(?=[\-\/.]?\d|[\-\/.])/g, '$18').replace(/(\d)S(?=[\-\/.]?\d|[\-\/.])/g, '$15');
+        } while (s !== prev);
+        return s;
+    }
+    function expiry(text) {
+        const out = { month: null, year: null, lot: null, dateText: '' };
+        const t = String(text || '').toUpperCase().replace(/[‐-―]/g, '-').replace(/\s+/g, ' ');
+        const kw = /\b(?:EXP(?:IRY|IRATION|IRES)?|EXD|USE\s*(?:BEFORE|BY)|BEST\s*BEFORE)\b\.?(?:\s*\.?\s*DATE\b)?\.?\s*[:.]?/g;
+        let k;
+        while (out.month === null && (k = kw.exec(t))) {
+            let snip = t.substr(k.index + k[0].length, 32);
+            const cut = snip.search(/\b(?:MFG|MFD|MANUF|MANUFACTURED|LOT|BATCH|B\.?\s?NO|REG|DR-?X)\b/);
+            if (cut >= 0) snip = snip.substr(0, cut);
+            const ds = datesIn(fixDigits(snip));
+            if (!ds.length) continue;
+            ds.sort(function (a, b) { return a.index - b.index || b.len - a.len; });
+            out.month = ds[0].month;
+            out.year = ds[0].year;
+            out.dateText = ds[0].text;
+        }
+        const lotRe = /\b(?:LOT|BATCH)\s*(?:NO\b\.?|NUMBER\b|#)?\s*[:.#]?\s*([A-Z0-9][A-Z0-9\-\/]{1,19})/g;
+        let l;
+        while (!out.lot && (l = lotRe.exec(t))) {
+            const v = l[1].replace(/[\-\/]+$/, '');
+            if (!/^(NO|NUMBER|EXP|EXPIRY|MFG|MFD|DATE)$/.test(v) && v.length >= 2) out.lot = v;
+        }
+        return out;
+    }
+
+    window.LabelOCR = { open: open, suggest: suggest, expiry: expiry, esc: esc };
 })();

@@ -155,15 +155,19 @@ function catalog_medicine_by_name(mysqli $conn, string $name): ?array
     return $row ?: null;
 }
 
-/** The catalog medicine already using this product code, or null. */
+/**
+ * The catalog medicine already using this product code, or null. Compared
+ * as GTIN-14 (2026-12-09), so a 1D barcode (13 digits) and the 2D code's
+ * GTIN (14 digits) of the same box find the same medicine.
+ */
 function catalog_medicine_by_code(mysqli $conn, ?string $code): ?array
 {
-    $code = expiry_clean_gtin($code);
-    if ($code === null) {
+    $key = expiry_gtin14($code);
+    if ($key === null) {
         return null;
     }
-    $stmt = $conn->prepare("SELECT medicine_id, name, barcode FROM inventory_medicines WHERE barcode = ? LIMIT 1");
-    $stmt->bind_param('s', $code);
+    $stmt = $conn->prepare("SELECT medicine_id, name, barcode FROM inventory_medicines WHERE LPAD(barcode, 14, '0') = ? LIMIT 1");
+    $stmt->bind_param('s', $key);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
@@ -352,7 +356,7 @@ function new_med_match(mysqli $conn, int $itemId, int $pharmacistId, int $medici
     }
     $typed = new_med_display_name((string) $it['new_medicine_name'], $it['new_strength'], $it['new_form']);
     $note = '';
-    if ($code !== null && ($med['barcode'] ?? '') !== '' && $med['barcode'] !== $code) {
+    if ($code !== null && ($med['barcode'] ?? '') !== '' && expiry_gtin14($med['barcode']) !== expiry_gtin14($code)) {
         $note = " {$med['name']} keeps its product code {$med['barcode']}; this box's code {$code} isn't saved.";
     }
     require_once __DIR__ . '/audit_log.php';

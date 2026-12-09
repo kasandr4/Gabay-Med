@@ -83,6 +83,22 @@ function expiry_clean_gtin(?string $gtin): ?string
     return $g;
 }
 
+/**
+ * The product code as a GTIN-14 (2026-12-09): digits, left-padded with
+ * zeros (4806520350771 -> 04806520350771) - the form a 2D code carries.
+ * Codes are COMPARED in this form (SQL: LPAD(barcode, 14, '0')), so a
+ * medicine linked by its 1D barcode is found by its 2D code and the other
+ * way round, whether the catalog holds 13 or 14 digits.
+ */
+function expiry_gtin14(?string $gtin): ?string
+{
+    $g = preg_replace('/\D/', '', (string) $gtin);
+    if (strlen($g) < 8 || strlen($g) > 14) {
+        return null;
+    }
+    return str_pad($g, 14, '0', STR_PAD_LEFT);
+}
+
 /** Lots already in stock records: [medicine_id => [LOT (upper) => expiry]]. $medicineIds = null for all. */
 function expiry_known_lots(mysqli $conn, ?array $medicineIds = null): array
 {
@@ -123,8 +139,9 @@ function expiry_learn_gtin(mysqli $conn, int $medicineId, ?string $gtin): void
     if ($code === null) {
         return;
     }
-    $stmt = $conn->prepare("SELECT 1 FROM inventory_medicines WHERE barcode = ? LIMIT 1");
-    $stmt->bind_param('s', $code);
+    $key = expiry_gtin14($code);
+    $stmt = $conn->prepare("SELECT 1 FROM inventory_medicines WHERE LPAD(barcode, 14, '0') = ? LIMIT 1");
+    $stmt->bind_param('s', $key);
     $stmt->execute();
     $taken = (bool) $stmt->get_result()->fetch_row();
     $stmt->close();
