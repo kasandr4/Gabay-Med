@@ -40,7 +40,7 @@ $sourceLabels = [
 // (medicine_units untouched), so the unit Legacy flag below still applies.
 $batches = [];
 $result = $conn->query(
-    "SELECT im.medicine_id, im.name, im.strength, im.unit,
+    "SELECT im.medicine_id, im.name, im.strength, im.unit, im.barcode,
             mn.name AS generic_name, mu.unit_id,
             mb.batch_id, mb.source, mb.brand, mb.expiry_date, mb.units_remaining,
             mb.unit_price, mb.selling_price
@@ -78,6 +78,20 @@ $shelfMedicines = $conn->query(
 )->fetch_all(MYSQLI_ASSOC);
 $noCode = count(array_filter($shelfMedicines, fn($m) => (string) $m['barcode'] === ''));
 
+// Link barcodes / Import barcodes (2026-12-09, assets/js/barcode-link.js):
+// every medicine for the picker, and the "No barcode yet" filter on the
+// Medicines list (counted per medicine, not per batch row).
+$bcMedicines = array_map(fn($m) => [
+    'id' => (int) $m['medicine_id'],
+    'name' => $m['name'],
+    'unit' => unit_label($m['unit']),
+    'code' => (string) $m['barcode'],
+], $shelfMedicines);
+$listNoCode = count(array_unique(array_map(
+    fn($b) => (int) $b['medicine_id'],
+    array_filter($batches, fn($b) => (string) $b['barcode'] === '')
+)));
+
 $units = [];
 $unitResult = $conn->query("SELECT unit_id, name FROM medicine_units ORDER BY name ASC");
 if ($unitResult) {
@@ -97,6 +111,279 @@ $current_page = 'medicine-catalog';
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">
     <link rel="stylesheet" href="../assets/css/medicine-catalog.css">
     <link rel="stylesheet" href="../assets/css/admin-list.css"><!-- page buttons (.al-pagination), 2026-10-16 -->
+    <!-- The Storage Inspector's scanner styles (Scan box, Read / Couldn't read line, camera), 2026-12-09 -->
+    <link rel="stylesheet" href="../assets/css/inspector.css?v=<?= @filemtime(__DIR__ . '/../assets/css/inspector.css') ?>">
+    <style>
+        /* Link barcodes / Import barcodes (2026-12-09) */
+        .mc-head-acts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .mc-head-acts .btn[aria-pressed='true'] {
+            box-shadow: inset 0 0 0 2px var(--teal);
+        }
+
+        .bc-card {
+            margin-bottom: 18px;
+        }
+
+        .bc-card[hidden] {
+            display: none !important;
+        }
+
+        .bc-body {
+            padding: 0 20px 18px;
+        }
+
+        .bc-card .exp-scanbar {
+            margin-bottom: 10px;
+        }
+
+        .exp-toast.info {
+            background: #F1F5F9;
+            color: #334155;
+        }
+
+        .bc-unlink {
+            margin-left: 6px;
+            vertical-align: middle;
+        }
+
+        .bc-hint {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        .bc-pick {
+            border: 2px solid #FDBA74;
+            background: #FFFBF5;
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin: 0 0 14px;
+        }
+
+        .bc-pick[hidden] {
+            display: none;
+        }
+
+        .bc-pick p {
+            margin: 0 0 8px;
+            font-size: 14px;
+        }
+
+        .bc-pick-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .bc-pick-row input {
+            flex: 1;
+            min-width: 0;
+            height: 40px;
+            border: 1px solid #FDBA74;
+            border-radius: 9px;
+            padding: 0 12px;
+            font: inherit;
+            font-size: 14.5px;
+        }
+
+        .bc-pick-list {
+            list-style: none;
+            margin: 6px 0 0;
+            padding: 0;
+            max-height: 300px;
+            overflow: auto;
+        }
+
+        .bc-pick-list li {
+            padding: 8px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px 8px;
+            align-items: baseline;
+        }
+
+        .bc-pick-list li.bc-active {
+            background: #CCFBF1;
+            outline: 2px solid #2DD4BF;
+        }
+
+        .bc-pick-list li.bc-blocked {
+            cursor: not-allowed;
+            color: #64748b;
+        }
+
+        .bc-pick-list li.bc-none {
+            cursor: default;
+            color: var(--text-muted);
+        }
+
+        .bc-opt-name {
+            font-weight: 600;
+        }
+
+        .bc-opt-meta {
+            font-size: 12.5px;
+            color: var(--text-muted);
+        }
+
+        .bc-opt-has {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #92400E;
+            background: #FEF3C7;
+            border-radius: 999px;
+            padding: 0 8px;
+        }
+
+        .bc-err {
+            color: #A32A21;
+            font-size: 14px;
+            font-weight: 600;
+            margin: 8px 0 0;
+        }
+
+        .bc-err[hidden] {
+            display: none;
+        }
+
+        .bc-session h3 {
+            font-size: 15px;
+            margin: 4px 0 8px;
+        }
+
+        .bc-session table td,
+        .bc-session table th {
+            padding: 7px 10px;
+        }
+
+        .bc-session tr.bc-undone td {
+            color: var(--text-muted);
+            text-decoration: line-through;
+        }
+
+        .bc-session tr.bc-undone td:last-child {
+            text-decoration: none;
+        }
+
+        .bc-undone-tag {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .bc-left {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            font-size: 14px;
+            margin: 12px 0 0;
+        }
+
+        .bc-import-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .bc-sum {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 6px 0 10px;
+        }
+
+        .bc-sum .insp-pill {
+            font-size: 12.5px;
+            padding: 3px 10px;
+        }
+
+        .bc-prev-wrap {
+            max-height: 420px;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .bc-prev td,
+        .bc-prev th {
+            padding: 7px 10px;
+            font-size: 13.5px;
+            vertical-align: top;
+        }
+
+        .bc-why {
+            display: block;
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .bc-apply-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+        }
+
+        .bc-done {
+            background: #E8F7F1;
+            color: #14532d;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 14px;
+        }
+
+        .bc-wait {
+            font-size: 14px;
+            color: #075985;
+        }
+
+        .bc-prev td,
+        .bc-prev th,
+        .bc-session td,
+        .bc-session th {
+            text-align: left !important;
+        }
+
+        /* Phones: the Scan / search boxes get a line of their own. */
+        @media (max-width: 640px) {
+            .bc-card .exp-scanbar .exp-ico {
+                display: none;
+            }
+
+            .bc-card .exp-scan-row,
+            .bc-pick-row {
+                flex-wrap: wrap;
+            }
+
+            .bc-card .exp-scan-row input,
+            .bc-pick-row input {
+                flex: 1 1 100%;
+            }
+
+            .bc-card .card-header {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+        }
+
+        .mc-legend-item.mc-nocode[aria-pressed='true'] {
+            background: #FEF3C7;
+            border-color: #F59E0B;
+            color: #92400E;
+        }
+    </style>
     <style>
         /* Prescription classification (2026-10-01) */
         .rx-class-bar {
@@ -301,7 +588,83 @@ $current_page = 'medicine-catalog';
                     <h1>Medicine Catalog</h1>
                     <p class="page-subtitle">Browse current stock.</p>
                 </div>
+                <!-- Barcodes (2026-12-09, assets/js/barcode-link.js) -->
+                <div class="mc-head-acts">
+                    <button type="button" class="btn btn-primary" id="bcLinkBtn" aria-pressed="false" aria-controls="bcLinkCard">Link barcodes</button>
+                    <button type="button" class="btn btn-secondary" id="bcImportBtn" aria-pressed="false" aria-controls="bcImportCard">Import barcodes (Excel/CSV)</button>
+                </div>
             </header>
+
+            <!-- Link barcodes (2026-12-09): scan each box, pick its medicine once.
+                 The Storage Inspector's scanner then finds it by itself. -->
+            <section class="card bc-card" id="bcLinkCard" hidden aria-labelledby="bcLinkTitle">
+                <div class="card-header">
+                    <div>
+                        <h2 id="bcLinkTitle">Link barcodes</h2>
+                        <span class="card-subtitle">Scan each box with the USB scanner (or <b>Use camera</b>, or type the number under the barcode). A barcode the catalog doesn't know yet opens the medicine search: type 2 or more letters, pick the medicine, press Enter. Boxes the Storage Inspector scans are then found by themselves.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bc-done>Done</button>
+                </div>
+                <div class="bc-body">
+                    <div class="exp-scanbar">
+                        <span class="exp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+                                <path d="M7 8v8M10 8v8M13 8v8M16 8v8" />
+                            </svg></span>
+                        <div class="exp-scan-main">
+                            <b>Scan a box</b><small>One box per medicine is enough. A 2D code works too (its product code is used).</small>
+                            <form class="exp-scan-row" id="bcScanForm" method="post" action="#" novalidate data-no-validate autocomplete="off" role="search" aria-label="Scan or type a barcode"><input type="text" id="bcScan" name="scan" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan here… or type the number under the barcode" aria-label="Scan a box, or type the number under the barcode"><button type="submit" class="btn btn-primary" id="bcAdd">Add</button><button type="button" class="btn btn-secondary" id="bcCam">Use camera</button></form>
+                        </div>
+                    </div>
+                    <div id="bcMsg" class="exp-toast" hidden aria-live="polite"></div>
+                    <div class="bc-pick" id="bcPick" hidden>
+                        <p id="bcPickHead"></p>
+                        <div class="bc-pick-row">
+                            <input type="search" id="bcPickSearch" role="combobox" aria-expanded="true" aria-controls="bcPickList" aria-autocomplete="list" autocomplete="off" placeholder="Medicine name or catalog ID…" aria-label="Find the medicine for this barcode">
+                            <button type="button" class="btn btn-secondary" data-bc-cancel>Cancel</button>
+                        </div>
+                        <ul class="bc-pick-list" id="bcPickList" role="listbox" aria-label="Medicines"></ul>
+                        <p class="bc-err" id="bcPickErr" role="alert" hidden></p>
+                    </div>
+                    <div class="bc-session">
+                        <h3>Linked this session: <span id="bcSessionCount">0</span></h3>
+                        <table class="data-table" id="bcSession">
+                            <thead>
+                                <tr>
+                                    <th>Medicine</th>
+                                    <th>Barcode</th>
+                                    <th>Time</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                        <p class="bc-hint" id="bcSessionEmpty">Nothing linked yet.</p>
+                    </div>
+                    <p class="bc-left"><span><b id="bcLeft"><?php echo $noCode; ?></b> of <?php echo count($shelfMedicines); ?> catalog medicines have no barcode yet.</span>
+                        <button type="button" class="btn btn-secondary btn-sm" id="bcShowLeft">Show them in the list</button>
+                    </p>
+                </div>
+            </section>
+
+            <!-- Import barcodes (2026-12-09): preview first, then only the valid rows are linked. -->
+            <section class="card bc-card" id="bcImportCard" hidden aria-labelledby="bcImportTitle">
+                <div class="card-header">
+                    <div>
+                        <h2 id="bcImportTitle">Import barcodes (Excel/CSV)</h2>
+                        <span class="card-subtitle">Columns: <b>Catalog ID</b> or <b>Medicine name</b>, and <b>Barcode</b>. Nothing changes until you check the preview and press <b>Link</b>. In Excel, keep the Barcode column as <b>Text</b> (the template already is), or long numbers turn into 4.80652E+12.</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bc-done>Done</button>
+                </div>
+                <div class="bc-body">
+                    <form class="bc-import-form" id="bcImportForm" novalidate data-no-validate>
+                        <input type="file" id="bcFile" name="import_file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" aria-label="Excel or CSV file">
+                        <button type="submit" class="btn btn-primary">Preview</button>
+                        <a class="btn btn-secondary" href="medicine-catalog-action.php?action=barcode_template" download>Download template (.xlsx)</a>
+                    </form>
+                    <div id="bcImportOut" aria-live="polite"></div>
+                </div>
+            </section>
 
             <!-- Tabs (2026-10-06): one part of the catalog at a time; the page
                  remembers the tab in the address (#rx), so a refresh or
@@ -330,6 +693,8 @@ $current_page = 'medicine-catalog';
                     <?php foreach ($sourceLabels as $sourceKey => $sourceLabel): ?>
                         <button type="button" class="mc-legend-item" data-source="<?php echo htmlspecialchars($sourceKey); ?>"><span class="mc-legend-swatch mc-source-<?php echo htmlspecialchars($sourceKey); ?>"></span><?php echo htmlspecialchars($sourceLabel); ?></button>
                     <?php endforeach; ?>
+                    <!-- 2026-12-09: what's left to link (Link barcodes); combines with the source filter. -->
+                    <button type="button" class="mc-legend-item mc-nocode" id="mcNoCodeBtn" aria-pressed="false" title="Medicines in this list with no barcode linked yet"><span>No barcode yet (<b id="mcNoCodeCount"><?php echo $listNoCode; ?></b>)</span></button>
                 </div>
                 <?php if (empty($batches)): ?>
                     <div class="empty-state">
@@ -352,7 +717,7 @@ $current_page = 'medicine-catalog';
                             </thead>
                             <tbody>
                                 <?php foreach ($batches as $batch): ?>
-                                    <tr class="mc-row-<?php echo htmlspecialchars($batch['source']); ?>">
+                                    <tr class="mc-row-<?php echo htmlspecialchars($batch['source']); ?>" data-mid="<?php echo (int) $batch['medicine_id']; ?>" data-code="<?php echo (string) $batch['barcode'] === '' ? '0' : '1'; ?>">
                                         <td><span class="mc-medicine-id"><?php echo 'MED-' . str_pad((string) $batch['medicine_id'], 4, '0', STR_PAD_LEFT); ?></span></td>
                                         <td><strong><?php echo htmlspecialchars($batch['name']); ?></strong><?php if ($batch['generic_name'] !== $batch['name']): ?><span class="mc-muted"><?php echo htmlspecialchars($batch['generic_name']); ?></span><?php endif; ?></td>
                                         <td><?php echo htmlspecialchars($batch['brand'] ?: '—'); ?></td>
@@ -487,6 +852,11 @@ $current_page = 'medicine-catalog';
     </div>
 
     <script src="../assets/js/table-pager.js"></script>
+    <!-- Link barcodes / Import barcodes (2026-12-09): the Storage Inspector's scanner, local files only. -->
+    <script type="application/json" id="bcData"><?php echo json_encode(['csrf' => $csrfToken, 'medicines' => $bcMedicines], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>
+    <script src="../assets/js/html5-qrcode.min.js"></script>
+    <script src="../assets/js/expiry-scan.js?v=<?= @filemtime(__DIR__ . '/../assets/js/expiry-scan.js') ?>"></script>
+    <script src="../assets/js/barcode-link.js?v=<?= @filemtime(__DIR__ . '/../assets/js/barcode-link.js') ?>"></script>
     <script>
         (function() {
             'use strict';
@@ -677,8 +1047,11 @@ $current_page = 'medicine-catalog';
 
             const search = document.getElementById('medicineCatalogSearch');
             const rows = document.querySelectorAll('#medicineCatalogTable tbody tr');
-            const sourceButtons = document.querySelectorAll('#medicineCatalogSourceFilter .mc-legend-item');
+            const sourceButtons = document.querySelectorAll('#medicineCatalogSourceFilter .mc-legend-item[data-source]');
             let activeSource = 'all';
+            // "No barcode yet" (2026-12-09): on top of the source filter.
+            const noCodeBtn = document.getElementById('mcNoCodeBtn');
+            let onlyNoCode = false;
             const pager = tablePager('#medicineCatalogTable tbody', {
                 perPage: 25,
                 info: '#mcInfo',
@@ -692,12 +1065,54 @@ $current_page = 'medicine-catalog';
                 rows.forEach(function(row) {
                     const matchesSearch = row.textContent.toLowerCase().includes(query);
                     const matchesSource = activeSource === 'all' || row.classList.contains('mc-row-' + activeSource);
-                    row.dataset.off = (matchesSearch && matchesSource) ? '' : '1';
+                    const matchesCode = !onlyNoCode || row.dataset.code === '0';
+                    row.dataset.off = (matchesSearch && matchesSource && matchesCode) ? '' : '1';
                 });
                 pager.refresh();
             }
 
             search.addEventListener('input', applyMedicineCatalogFilters);
+
+            function setNoCodeFilter(on) {
+                onlyNoCode = on;
+                if (noCodeBtn) noCodeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                applyMedicineCatalogFilters();
+            }
+            if (noCodeBtn) noCodeBtn.addEventListener('click', function() {
+                setNoCodeFilter(!onlyNoCode);
+            });
+
+            // A barcode linked / unlinked / imported (assets/js/barcode-link.js):
+            // the Medicines list, its "No barcode yet" count and the Shelf life tab follow.
+            document.addEventListener('bc:changed', function(e) {
+                const id = String(e.detail.id), code = e.detail.code || '';
+                rows.forEach(function(row) {
+                    if (row.dataset.mid === id) row.dataset.code = code ? '1' : '0';
+                });
+                const left = new Set();
+                rows.forEach(function(row) {
+                    if (row.dataset.code === '0') left.add(row.dataset.mid);
+                });
+                const count = document.getElementById('mcNoCodeCount');
+                if (count) count.textContent = left.size;
+                const shelfRow = document.querySelector('#shelfTable tbody tr[data-id="' + id + '"]');
+                if (shelfRow) {
+                    shelfRow.querySelector('.shelf-code').value = code;
+                    shelfRow.dataset.code = code ? '1' : '0';
+                    const shelfCount = document.getElementById('shelfNoCode');
+                    if (shelfCount) shelfCount.textContent = document.querySelectorAll('#shelfTable tbody tr[data-code="0"]').length;
+                }
+                if (onlyNoCode) applyMedicineCatalogFilters();
+            });
+            // "Show them in the list" in Link barcodes.
+            document.addEventListener('bc:show-left', function() {
+                showTab('medicines');
+                setNoCodeFilter(true);
+                document.getElementById('medicineCatalogTable').scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+            });
 
             sourceButtons.forEach(function(button) {
                 button.addEventListener('click', function() {
