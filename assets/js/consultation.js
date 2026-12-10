@@ -83,13 +83,25 @@ function initConsultationOutcome() {
     }
 
     // "+ 2 lab tests will be sent to the laboratory" beside each final button.
+    // 2026-12-10: referred-out tests are named with a "Referred out" badge and
+    // where they are done.
     function updateLabSummary() {
         var list = document.getElementById("labTestsList");
-        var n = list ? Array.prototype.filter.call(list.querySelectorAll('select[name="labTestName[]"]'), function (s) { return s.value !== ""; }).length : 0;
+        var names = list ? Array.prototype.map.call(list.querySelectorAll('select[name="labTestName[]"]'), function (s) { return s.value; }).filter(Boolean) : [];
+        var n = names.length;
+        var sum = window.GabayLabPicker && window.GabayLabPicker.summary ? window.GabayLabPicker.summary(names) : { referred: [] };
         var urgent = outcomeField.value === "admitted";
         document.querySelectorAll("[data-lab-summary]").forEach(function (p) {
             p.hidden = n === 0;
-            p.textContent = n ? "+ " + n + " laboratory test" + (n === 1 ? "" : "s") + " will be sent to the laboratory" + (urgent ? " as Urgent" : "") + ". Results will come back to you to review." : "";
+            if (!n) { p.textContent = ""; return; }
+            var html = escapeHtml("+ " + n + " laboratory test" + (n === 1 ? "" : "s") + " will be sent to the laboratory" + (urgent ? " as Urgent" : "") + ". Results will come back to you to review.");
+            if (sum.referred.length) {
+                html += '<span class="lab-summary-ref">' + escapeHtml(sum.referred.length === n ? "All of them are done outside OMCDH:" : sum.referred.length + " of them " + (sum.referred.length === 1 ? "is" : "are") + " done outside OMCDH:") + "</span>";
+                sum.referred.forEach(function (r) {
+                    html += '<span class="lab-summary-ref-item"><span class="lab-ref-tag">Referred out</span> ' + escapeHtml(r.name + " — " + r.where) + "</span>";
+                });
+            }
+            p.innerHTML = html;
         });
     }
     document.addEventListener("change", function (e) {
@@ -209,13 +221,18 @@ function initLabTests() {
         row.className = "medicine-row lab-test-row";
         row.setAttribute("data-row-id", labTestRowCount);
 
-        var optionsHtml = '<option value="">Select test</option>';
-        (window.labTestOptions || []).forEach(function (name) {
-            // Label: name · price · test days · fasting (assets/js/lab-picker.js);
-            // the value stays the plain test name.
-            var optionLabel = window.GabayLabPicker ? window.GabayLabPicker.label(name) : name;
-            optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(optionLabel) + "</option>";
-        });
+        // Label: name · price · test days · fasting (assets/js/lab-picker.js);
+        // the value stays the plain test name. In-house tests first, then the
+        // group "Referred out (done outside OMCDH)" (2026-12-10).
+        var optionsHtml;
+        if (window.GabayLabPicker && window.GabayLabPicker.optionsHtml) {
+            optionsHtml = window.GabayLabPicker.optionsHtml(window.labTestOptions || [], escapeHtml);
+        } else {
+            optionsHtml = '<option value="">Select test</option>';
+            (window.labTestOptions || []).forEach(function (name) {
+                optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
+            });
+        }
 
         // Section (lab rework Phase 4): "Auto" (value "") lets the server
         // route the test with the lab keyword map; picking a section is

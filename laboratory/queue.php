@@ -52,7 +52,8 @@ $sql =
     "SELECT lo.lab_order_id, lo.lab_request_id, lo.consultation_id, lo.confinement_id,
             lo.test_name, lo.notes, lo.status, lo.created_at, lo.accepted_at, lo.return_reason,
             lo.referred_to, lo.section_id, ls.name AS section_name, lo.collected_at,
-            t.result_template, t.performed_where, t.is_confidential, t.run_days, t.requires_fasting,
+            t.result_template, t.performed_where, t.referred_to AS catalog_referred_to, lo.referred_at, lo.entered_at,
+            t.is_confidential, t.run_days, t.requires_fasting,
             EXISTS(SELECT 1 FROM lab_results r WHERE r.lab_order_id = lo.lab_order_id) AS has_results,
             lr.request_no, lr.created_at AS request_created_at, lr.priority, lr.fasting, lr.sample_id,
             c.created_at AS consultation_date,
@@ -129,6 +130,10 @@ foreach ($rows as $row) {
         'template_letter' => LAB_TEMPLATES[$row['result_template'] ?? '']['0'] ?? null,
         'accepted_by_name' => $row['accepted_by_first'] ? trim($row['accepted_by_first'] . ' ' . $row['accepted_by_last']) : null,
         'entered_name' => $row['entered_first'] ? trim($row['entered_first'] . ' ' . $row['entered_last']) : null,
+        // 2026-12-10: a test done outside OMCDH skips sample / results and
+        // goes straight to Refer out -> Upload outside result.
+        'refer_first' => $row['status'] === 'pending' && lab_order_is_referred($row),
+        'refer_place' => lab_order_referred_place($row),
         'schedule' => lab_queue_schedule($row['run_days'] ?? null),
         'fasting_warning' => lab_queue_fasting_warning($row),
     ];
@@ -271,7 +276,7 @@ unset($_SESSION['lab_flash']);
                                                 <?php if ($line['schedule']): ?><span class="lab-sched"><?php echo htmlspecialchars($line['schedule']); ?></span><?php endif; ?>
                                                 <?php if ($line['fasting_warning']): ?><span class="lab-fast-warn" role="note">⚠ <?php echo htmlspecialchars($line['fasting_warning']); ?></span><?php endif; ?>
                                                 <?php if ((int) $line['is_confidential'] === 1): ?><span class="lab-test-sub">🔒 Confidential</span><?php endif; ?>
-                                                <?php if (($line['performed_where'] ?? '') === 'referred' && $line['status'] === 'pending'): ?><span class="lab-test-sub">Usually referred out</span><?php endif; ?>
+                                                <?php if ($line['refer_first']): ?><span class="lab-test-sub"><span class="lab-ref-tag">Referred out</span> done at <?php echo htmlspecialchars($line['refer_place']); ?></span><?php endif; ?>
                                             </td>
                                             <td>
                                                 <?php if ($line['section_name'] !== null): ?>
@@ -294,9 +299,15 @@ unset($_SESSION['lab_flash']);
                                             <td>
                                                 <div class="lab-actions">
                                                     <?php if ($line['status'] === 'pending'): ?>
-                                                        <?php if (($line['performed_where'] ?? '') === 'referred'): ?>
-                                                            <a class="lab-btn sm primary" href="result.php?id=<?php echo $oid; ?>#refer">Refer out</a>
-                                                            <button type="button" class="lab-btn sm lab-accept-btn" data-lab-order-id="<?php echo $oid; ?>">Sample collected</button>
+                                                        <?php if ($line['refer_first']): ?>
+                                                            <form method="POST" action="result-actions.php" style="margin:0;">
+                                                                <?php echo csrf_field(); ?>
+                                                                <input type="hidden" name="action" value="refer_out">
+                                                                <input type="hidden" name="lab_order_id" value="<?php echo $oid; ?>">
+                                                                <input type="hidden" name="referred_to" value="<?php echo htmlspecialchars($line['refer_place']); ?>">
+                                                                <button type="submit" class="lab-btn sm primary" title="Mark as referred to <?php echo htmlspecialchars($line['refer_place']); ?>, then print the referral slip">Refer out</button>
+                                                            </form>
+                                                            <a class="lab-btn sm" href="result.php?id=<?php echo $oid; ?>#refer">Other place…</a>
                                                         <?php else: ?>
                                                             <button type="button" class="lab-btn sm primary lab-accept-btn" data-lab-order-id="<?php echo $oid; ?>">Sample collected</button>
                                                             <a class="lab-btn sm" href="result.php?id=<?php echo $oid; ?>#refer">Refer out</a>
@@ -325,7 +336,7 @@ unset($_SESSION['lab_flash']);
                 <?php endforeach; ?>
             <?php endif; ?>
 
-            <p class="lab-legend">Statuses: Waiting for sample → Sample collected → (results entered) Waiting for pathologist → Released · or Returned for correction · or Referred out (the outside lab's result is uploaded when it comes back). <b>STAT</b> = urgent, always at the top.</p>
+            <p class="lab-legend">Statuses: Waiting for sample → Sample collected → (results entered) Waiting for pathologist → Released · or Returned for correction · or Referred out (the outside lab's result is uploaded when it comes back). Tests not on OMCDH's request form (LF-001) are <b>done outside OMCDH</b>: Waiting to be referred out → Refer out (print the referral slip) → Upload outside result. <b>STAT</b> = urgent, always at the top.</p>
         </main>
     </div>
 

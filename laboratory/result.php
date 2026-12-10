@@ -138,7 +138,11 @@ unset($_SESSION['lab_flash']);
             <?php if (in_array($order['status'], ['pending', 'accepted'], true)): ?>
                 <div class="lab-card" id="refer">
                     <h2>Refer out</h2>
-                    <p class="lab-hint">Send this test to another laboratory when it isn't done here. A referral slip prints with the same request number, and the outside lab's signed result is uploaded when it comes back.</p>
+                    <?php if ($order['status'] === 'pending' && ($order['performed_where'] ?? '') === 'referred'): ?>
+                        <p class="lab-hint"><span class="lab-ref-tag">Referred out</span> This test is done outside OMCDH (it is not on the request form LF-001), so no sample or results are entered here. Mark it as referred out, print the referral slip, and upload the outside lab's signed result when it comes back.</p>
+                    <?php else: ?>
+                        <p class="lab-hint">Send this test to another laboratory when it isn't done here. A referral slip prints with the same request number, and the outside lab's signed result is uploaded when it comes back.</p>
+                    <?php endif; ?>
                     <form method="POST" action="result-actions.php" class="lab-row" style="margin:0;">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="refer_out">

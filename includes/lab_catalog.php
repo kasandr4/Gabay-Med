@@ -88,31 +88,70 @@ function lab_fasting_late(?string $collectedAt): bool
     return $collectedAt !== null && $collectedAt !== '' && date('H:i', strtotime($collectedAt)) > LAB_FASTING_CUTOFF;
 }
 
+// In-house / referred out (2026-12-10, sql/lab_in_house_referred_lf001_2026-12-10.sql):
+// the tests on OMCDH LF-001 are done at OMCDH; every other lab test is
+// referred out (lab_tests.performed_where / referred_to).
+const LAB_REFERRED_GROUP = 'Referred out (done outside OMCDH)';
+const LAB_REFERRED_DEFAULT_PLACE = 'Outside laboratory';
+
 /**
- * What the doctors' order forms need: the active tests in the lab's order
- * (section, then the form's order), and per test name its price, run days
- * and fasting flag.
+ * Is this lab order done outside OMCDH? Yes once the lab has referred it
+ * out (referred_at); no once the lab has worked on it here (sample
+ * collected or results entered); otherwise what the catalog says
+ * (performed_where). Expects keys referred_at, collected_at, entered_at,
+ * performed_where (any may be missing).
+ */
+function lab_order_is_referred(array $o): bool
+{
+    if (!empty($o['referred_at'])) {
+        return true;
+    }
+    if (!empty($o['collected_at']) || !empty($o['entered_at'])) {
+        return false;
+    }
+    return ($o['performed_where'] ?? 'in_house') === 'referred';
+}
+
+/** Where a referred order is done: the lab's own entry, else the catalog's, else "Outside laboratory". */
+function lab_order_referred_place(array $o): string
+{
+    foreach (['referred_to', 'default_referred_to', 'catalog_referred_to'] as $k) {
+        if (trim((string) ($o[$k] ?? '')) !== '') {
+            return trim((string) $o[$k]);
+        }
+    }
+    return LAB_REFERRED_DEFAULT_PLACE;
+}
+
+/**
+ * What the doctors' order forms need: the active tests - in-house ones
+ * first (section, then the form's order), then the referred-out ones - and
+ * per test name its price, run days, fasting flag and, for a referred-out
+ * test, where it is done.
  *
- * @return array{names: string[], info: array<string, array{price: string, days: string, fasting: bool}>}
+ * @return array{names: string[], info: array<string, array{price: string, amount: ?float, days: string, fasting: bool, referred: bool, where: string}>}
  */
 function lab_picker_catalog(mysqli $conn): array
 {
     $names = [];
     $info = [];
     $res = $conn->query(
-        "SELECT t.test_name, t.price, t.run_days, t.requires_fasting
+        "SELECT t.test_name, t.price, t.run_days, t.requires_fasting, t.performed_where, t.referred_to
          FROM lab_tests t
          LEFT JOIN lab_sections s ON s.section_id = t.section_id
          WHERE t.is_active = 1
-         ORDER BY s.sort_order IS NULL, s.sort_order, t.sort_order, t.test_name"
+         ORDER BY t.performed_where = 'referred', s.sort_order IS NULL, s.sort_order, t.sort_order, t.test_name"
     );
     while ($r = $res->fetch_assoc()) {
+        $referred = $r['performed_where'] === 'referred';
         $names[] = $r['test_name'];
         $info[$r['test_name']] = [
             'price' => lab_peso($r['price']),
             'amount' => $r['price'] !== null ? (float) $r['price'] : null,
             'days' => lab_run_days_label($r['run_days']),
             'fasting' => (int) $r['requires_fasting'] === 1,
+            'referred' => $referred,
+            'where' => $referred ? (trim((string) $r['referred_to']) ?: LAB_REFERRED_DEFAULT_PLACE) : '',
         ];
     }
     return ['names' => $names, 'info' => $info];

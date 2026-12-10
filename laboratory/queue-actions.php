@@ -77,6 +77,19 @@ switch ($action) {
     // LF-001 (2026-12-08): the request's first one is also "Request
     // received", and gives the request its Sample ID (includes/lab_request_slip.php).
     case 'accept_lab_order': {
+            // 2026-12-10: tests done outside OMCDH (lab_tests.performed_where =
+            // 'referred') skip the sample here - they are referred out instead.
+            if ($target['lab_test_id'] !== null) {
+                $stmt = $conn->prepare("SELECT performed_where FROM lab_tests WHERE lab_test_id = ?");
+                $tid = (int) $target['lab_test_id'];
+                $stmt->bind_param("i", $tid);
+                $stmt->execute();
+                $where = $stmt->get_result()->fetch_column();
+                $stmt->close();
+                if ($where === 'referred') {
+                    respond(['success' => false, 'error' => 'This test is done outside OMCDH. Use "Refer out" instead.'], 409);
+                }
+            }
             $conn->begin_transaction();
             $stmt = $conn->prepare(
                 "UPDATE lab_orders lo

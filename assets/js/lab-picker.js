@@ -7,29 +7,83 @@
 //                               for the Test dropdown. The option VALUE stays
 //                               the plain test name (the server and
 //                               diagnosis-suggest.js match on it).
+//   GabayLabPicker.optionsHtml(names, esc)
+//                               the Test dropdown's options: in-house tests
+//                               first, then the group "Referred out (done
+//                               outside OMCDH)" (2026-12-10).
 //   GabayLabPicker.bind(list)   watches a list of labTestName[] selects and
 //                               keeps the block from lab_picker_extras_html()
 //                               (includes/lab_catalog.php) up to date:
 //                               Fasting / Non-fasting shown and required only
-//                               while a selected test requires fasting, and
-//                               the total, information only (not a bill).
+//                               while a selected test requires fasting, the
+//                               total (information only, not a bill), and a
+//                               "Referred out · <where>" badge under a chosen
+//                               referred-out test.
+//   GabayLabPicker.summary(names)
+//                               {total, inHouse, referred: [{name, where}]}
+//                               for the "will be sent to the laboratory" line.
 //
-// Data: window.labTestInfo = { "test name": {price, amount, days, fasting} }.
+// Data: window.labTestInfo = { "test name": {price, amount, days, fasting,
+// referred, where} }.
 (function () {
     "use strict";
 
+    var REFERRED_GROUP = "Referred out (done outside OMCDH)";
+
     function info(name) {
         return (window.labTestInfo || {})[name] || null;
+    }
+
+    function isReferred(name) {
+        var i = info(name);
+        return !!(i && i.referred);
     }
 
     function label(name) {
         var i = info(name);
         if (!i) return name;
         var parts = [name];
+        if (i.referred) parts.push("Referred out — " + (i.where || "Outside laboratory"));
         if (i.price) parts.push(i.price);
         if (i.days) parts.push(i.days);
         if (i.fasting) parts.push("fasting");
         return parts.join(" · ");
+    }
+
+    function defaultEsc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+    }
+
+    // <option>s for the Test dropdown: in-house first, referred out in their own group.
+    function optionsHtml(names, esc) {
+        esc = esc || defaultEsc;
+        var inHouse = "", referred = "";
+        (names || []).forEach(function (name) {
+            var opt = '<option value="' + esc(name) + '">' + esc(label(name)) + "</option>";
+            if (isReferred(name)) referred += opt; else inHouse += opt;
+        });
+        var html = '<option value="">Select test</option>';
+        if (referred) {
+            html += '<optgroup label="Done at OMCDH">' + inHouse + "</optgroup>";
+            html += '<optgroup label="' + esc(REFERRED_GROUP) + '">' + referred + "</optgroup>";
+        } else {
+            html += inHouse;
+        }
+        return html;
+    }
+
+    function summary(names) {
+        var out = { total: 0, inHouse: 0, referred: [] };
+        (names || []).forEach(function (n) {
+            if (!n) return;
+            out.total++;
+            var i = info(n);
+            if (i && i.referred) out.referred.push({ name: n, where: i.where || "Outside laboratory" });
+            else out.inHouse++;
+        });
+        return out;
     }
 
     function peso(n) {
@@ -39,6 +93,28 @@
         return "₱" + whole.toLocaleString("en-US") + (cents ? "." + (cents < 10 ? "0" : "") + cents : "");
     }
 
+    // "Referred out · Pinamalayan RHU (TB DOTS)" under a select whose test is referred out.
+    function badge(select) {
+        var box = select.parentNode;
+        var b = box.querySelector(".lab-ref-badge");
+        var i = info(select.value);
+        if (!(i && i.referred)) {
+            if (b) b.remove();
+            return;
+        }
+        var where = i.where || "Outside laboratory";
+        // Only touch the DOM when something changed: bind() watches the list's
+        // subtree, so rewriting the badge every time would loop forever.
+        if (b && b.getAttribute("data-where") === where) return;
+        if (!b) {
+            b = document.createElement("span");
+            b.className = "lab-ref-badge";
+            box.appendChild(b);
+        }
+        b.setAttribute("data-where", where);
+        b.innerHTML = '<span class="lab-ref-tag">Referred out</span> ' + defaultEsc("done at " + where);
+    }
+
     function bind(list) {
         if (!list) return;
         var scope = list.closest("section, form, .card") || list.parentNode;
@@ -46,10 +122,9 @@
         var totalEl = scope.querySelector("[data-lab-total]");
 
         function update() {
-            var names = Array.prototype.map.call(
-                list.querySelectorAll('select[name="labTestName[]"]'),
-                function (s) { return s.value; }
-            ).filter(Boolean);
+            var selects = list.querySelectorAll('select[name="labTestName[]"]');
+            Array.prototype.forEach.call(selects, badge);
+            var names = Array.prototype.map.call(selects, function (s) { return s.value; }).filter(Boolean);
 
             if (fastBlock) {
                 var needs = names.some(function (n) { var i = info(n); return i && i.fasting; });
@@ -61,9 +136,11 @@
             }
 
             if (totalEl) {
-                var sum = 0, priced = 0, unpriced = 0;
+                // The total is for the tests done at OMCDH (LF-001's prices).
+                var sum = 0, priced = 0, unpriced = 0, referred = 0;
                 names.forEach(function (n) {
                     var i = info(n);
+                    if (i && i.referred) { referred++; return; }
                     if (i && i.amount !== null && i.amount !== undefined) { sum += i.amount; priced++; }
                     else unpriced++;
                 });
@@ -71,6 +148,7 @@
                 totalEl.textContent = priced === 0 ? "" :
                     "Estimated total: " + peso(sum) +
                     (unpriced ? " (+ " + unpriced + " test" + (unpriced === 1 ? "" : "s") + " without a listed price)" : "") +
+                    (referred ? " (referred-out tests not included)" : "") +
                     " — for information only, not a bill.";
             }
         }
@@ -118,5 +196,5 @@
         refresh();
     }
 
-    window.GabayLabPicker = { label: label, bind: bind, info: info };
+    window.GabayLabPicker = { label: label, bind: bind, info: info, optionsHtml: optionsHtml, summary: summary, isReferred: isReferred };
 })();

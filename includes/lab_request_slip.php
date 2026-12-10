@@ -210,6 +210,7 @@ function lab_slip_requests(mysqli $conn, array $orderIds): array
     $res = $conn->query(
         "SELECT lo.lab_order_id, lo.lab_request_id, lo.consultation_id, lo.confinement_id, lo.test_name, lo.price, lo.notes,
                 lo.created_at, lo.accepted_by, lo.accepted_at, lo.collected_at, lo.entered_by, lo.entered_at,
+                lo.referred_to, lo.referred_at, t.performed_where, t.referred_to AS catalog_referred_to,
                 ls.name AS section_name, ls.sort_order AS section_sort,
                 lr.request_no, lr.fasting, lr.clinical_info, lr.remarks, lr.received_at, lr.sample_id, lr.priority,
                 lr.created_at AS request_created_at,
@@ -221,6 +222,7 @@ function lab_slip_requests(mysqli $conn, array $orderIds): array
          FROM lab_orders lo
          LEFT JOIN lab_requests lr ON lr.lab_request_id = lo.lab_request_id
          LEFT JOIN lab_sections ls ON ls.section_id = lo.section_id
+         LEFT JOIN lab_tests t ON t.lab_test_id = lo.lab_test_id
          JOIN users pat ON pat.user_id = lo.patient_id
          LEFT JOIN users g ON g.user_id = pat.guardian_id
          LEFT JOIN users doc ON doc.user_id = lo.doctor_id
@@ -278,6 +280,9 @@ function lab_slip_requests(mysqli $conn, array $orderIds): array
             'section_sort' => $r['section_sort'] !== null ? (int) $r['section_sort'] : 9999,
             'price' => $r['price'],
             'notes' => $r['notes'],
+            // 2026-12-10: done outside OMCDH (includes/lab_catalog.php).
+            'referred' => lab_order_is_referred($r),
+            'where' => lab_order_referred_place($r),
         ];
         $slips[$key]['_orders'][] = $r;
     }
@@ -364,7 +369,12 @@ function lab_request_slip_html(array $slip): string
         . '<div class="lf-row"><span>Date/Time:</span><b>' . $line(lab_slip_datetime($trk['encoded_at'])) . '</b></div>'
         . '</div></div>';
 
-    // ---- tests requested, by section
+    // ---- tests requested, by section. 2026-12-10: the LF-001 list holds only
+    // the tests done at OMCDH; referred-out tests are listed apart, marked
+    // "Referred out" with where they are done (the lab prints each one's
+    // referral slip).
+    $inHouse = array_values(array_filter($slip['tests'], fn($t) => empty($t['referred'])));
+    $referred = array_values(array_filter($slip['tests'], fn($t) => !empty($t['referred'])));
     $html .= '<section class="lf-tests"><div class="lf-tests-h">TESTS REQUESTED'
         . ($req['urgent'] ? ' <span class="lf-stat">STAT</span>' : '')
         . '<span class="lf-date">' . $h(date('M j, Y g:i A', strtotime($req['requested_at']))) . '</span></div>'
@@ -372,7 +382,7 @@ function lab_request_slip_html(array $slip): string
     $sum = 0.0;
     $priced = 0;
     $lastSection = null;
-    foreach ($slip['tests'] as $t) {
+    foreach ($inHouse as $t) {
         if ($t['section'] !== $lastSection) {
             $html .= '<tr class="lf-sec"><td colspan="3">' . $h(mb_strtoupper($t['section'])) . '</td></tr>';
             $lastSection = $t['section'];
@@ -384,10 +394,22 @@ function lab_request_slip_html(array $slip): string
         $html .= '<tr><td><span class="lf-box">&#10003;</span> ' . $h($t['name']) . '</td><td>' . $h($t['notes'] ?? '') . '</td>'
             . '<td class="lf-num">' . ($t['price'] !== null && $t['price'] !== '' ? lab_peso($t['price']) : '&mdash;') . '</td></tr>';
     }
-    $unpriced = count($slip['tests']) - $priced;
+    if (!$inHouse) {
+        $html .= '<tr><td colspan="3" class="lf-none">No tests on this request are done at OMCDH &mdash; see Referred out below.</td></tr>';
+    }
+    $unpriced = count($inHouse) - $priced;
     $html .= '</tbody><tfoot><tr><td colspan="2">TOTAL <small>(for information only &mdash; not a bill'
         . ($unpriced > 0 ? '; ' . $unpriced . ' test' . ($unpriced === 1 ? '' : 's') . ' without a listed price' : '') . ')</small></td>'
-        . '<td class="lf-num">' . ($priced > 0 ? lab_peso($sum) : '&mdash;') . '</td></tr></tfoot></table></section>';
+        . '<td class="lf-num">' . ($priced > 0 ? lab_peso($sum) : '&mdash;') . '</td></tr></tfoot></table>';
+    if ($referred) {
+        $html .= '<div class="lf-ref"><div class="lf-ref-h">' . $h(mb_strtoupper(LAB_REFERRED_GROUP)) . '</div>'
+            . '<table><thead><tr><th>Test</th><th>Done at</th><th>Notes</th></tr></thead><tbody>';
+        foreach ($referred as $t) {
+            $html .= '<tr><td><span class="lf-ref-tag">Referred out</span> ' . $h($t['name']) . '</td><td>' . $h($t['where']) . '</td><td>' . $h($t['notes'] ?? '') . '</td></tr>';
+        }
+        $html .= '</tbody></table><p class="lf-ref-note">Not done at OMCDH. The laboratory gives a referral slip for each of these.</p></div>';
+    }
+    $html .= '</section>';
 
     // ---- fasting, remarks, contact
     $tick = fn($on) => '<span class="lf-box">' . ($on ? '&#10003;' : '&nbsp;') . '</span>';

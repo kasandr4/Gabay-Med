@@ -48,13 +48,18 @@ function initLabTestRows() {
         row.className = "medicine-row lab-test-row";
         row.setAttribute("data-row-id", labTestRowCount);
 
-        var optionsHtml = '<option value="">Select test</option>';
-        (window.labTestOptions || []).forEach(function (name) {
-            // Label: name · price · test days · fasting (assets/js/lab-picker.js);
-            // the value stays the plain test name.
-            var optionLabel = window.GabayLabPicker ? window.GabayLabPicker.label(name) : name;
-            optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(optionLabel) + "</option>";
-        });
+        // Label: name · price · test days · fasting (assets/js/lab-picker.js);
+        // the value stays the plain test name. In-house tests first, then the
+        // group "Referred out (done outside OMCDH)" (2026-12-10).
+        var optionsHtml;
+        if (window.GabayLabPicker && window.GabayLabPicker.optionsHtml) {
+            optionsHtml = window.GabayLabPicker.optionsHtml(window.labTestOptions || [], escapeHtml);
+        } else {
+            optionsHtml = '<option value="">Select test</option>';
+            (window.labTestOptions || []).forEach(function (name) {
+                optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
+            });
+        }
 
         // Section (lab rework Phase 4): "Auto" (value "") lets the server
         // route the test with the lab keyword map; picking a section is

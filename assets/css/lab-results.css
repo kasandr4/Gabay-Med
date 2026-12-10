@@ -283,3 +283,7 @@
 /* Result entry (2026-12-08): unit beside each box, method / time analyzed row. */
 .lab-wrap .lab-unit-inline { margin-left: 6px; color: #3d4650; font-size: 12.5px; white-space: nowrap; }
 .lab-wrap .lab-inline-cell { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+
+/* In-house / referred out (2026-12-10). */
+.lab-where-filter { align-items: center; }
+.lab-ref-tag { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #efe7ff; color: #5b21b6; font-size: 11.5px; font-weight: 700; line-height: 1.6; white-space: nowrap; }

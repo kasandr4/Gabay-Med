@@ -598,6 +598,10 @@ function lab_queue_status(array $o): array
 {
     switch ($o['status']) {
         case 'pending':
+            // 2026-12-10: a test done outside OMCDH needs no sample here.
+            if (($o['performed_where'] ?? '') === 'referred') {
+                return ['Waiting to be referred out', 'lab-pill-wait'];
+            }
             return ['Waiting for sample', 'lab-pill-wait'];
         case 'accepted':
             if (!empty($o['return_reason'])) {

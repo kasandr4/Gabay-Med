@@ -82,3 +82,15 @@
   .lf { margin: 0; box-shadow: none; width: auto; min-height: 274mm; padding: 0; }
   .lf-station, .lf-fast-y { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Referred-out tests (2026-12-10): not on the LF-001 list - their own block,
+   each marked "Referred out" with where it is done. */
+.lf-tests .lf-none { color: #555; font-style: italic; }
+.lf-ref { margin-top: 10px; border: 1.3px dashed #5b21b6; padding: 6px 8px; }
+.lf-ref-h { font-weight: 700; font-size: 12px; color: #3b1a7a; }
+.lf-ref table { margin-top: 4px; }
+.lf-ref-tag { display: inline-block; border: 1px solid #5b21b6; color: #5b21b6; border-radius: 999px; padding: 0 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; vertical-align: 1px; }
+.lf-ref-note { margin: 4px 0 0; font-size: 10.5px; color: #333; }
+@media print {
+  .lf-ref, .lf-ref-tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

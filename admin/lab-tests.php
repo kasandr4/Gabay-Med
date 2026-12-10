@@ -29,20 +29,25 @@ $tests = $conn->query(
      ORDER BY ls.sort_order IS NULL, ls.sort_order, t.sort_order, t.test_name"
 )->fetch_all(MYSQLI_ASSOC);
 
+// In-house / Referred out / Inactive (2026-12-10): the chips filter the list
+// (?show=in_house|referred|inactive). "In-house" = on OMCDH's request form
+// LF-001; every other lab test is referred out (where: lab_tests.referred_to).
+$kind = fn(array $t): string => (int) $t['is_active'] !== 1 ? 'inactive' : ($t['performed_where'] === 'referred' ? 'referred' : 'in_house');
+$counts = ['in_house' => 0, 'referred' => 0, 'inactive' => 0];
+foreach ($tests as $t) {
+    $counts[$kind($t)]++;
+}
+$show = $_GET['show'] ?? '';
+if (!isset($counts[$show])) {
+    $show = '';
+}
 $bySection = [];
 foreach ($tests as $t) {
-    $bySection[$t['section_name'] ?? 'No section'][] = $t;
-}
-$counts = ['active' => 0, 'referred' => 0, 'inactive' => 0];
-foreach ($tests as $t) {
-    if ((int) $t['is_active'] !== 1) {
-        $counts['inactive']++;
-    } elseif ($t['performed_where'] === 'referred') {
-        $counts['referred']++;
-    } else {
-        $counts['active']++;
+    if ($show === '' || $kind($t) === $show) {
+        $bySection[$t['section_name'] ?? 'No section'][] = $t;
     }
 }
+$chips = ['' => ['All', count($tests), 'lab-st-all'], 'in_house' => ['In-house', $counts['in_house'], 'lab-st-in'], 'referred' => ['Referred out', $counts['referred'], 'lab-st-ref'], 'inactive' => ['Inactive', $counts['inactive'], 'lab-st-off']];
 
 $flash = $_SESSION['lab_admin_flash'] ?? null;
 unset($_SESSION['lab_admin_flash']);
@@ -83,13 +88,18 @@ unset($_SESSION['lab_admin_flash']);
                     <div><span class="lab-tpl"><?php echo $tpl[0]; ?></span><span><b><?php echo htmlspecialchars($tpl[1]); ?></b><?php echo htmlspecialchars($tpl[2]); ?></span></div>
                 <?php endforeach; ?>
             </div>
-            <div class="lab-filters" style="align-items:center;">
-                <span class="lab-st lab-st-in">In-house · <?php echo $counts['active']; ?></span>
-                <span class="lab-st lab-st-ref">Referred out · <?php echo $counts['referred']; ?></span>
-                <span class="lab-st lab-st-off">Inactive · <?php echo $counts['inactive']; ?></span>
-                <span class="lab-muted" style="font-size:12.5px;">Normal ranges are SAMPLE values until replaced with the hospital laboratory's own.</span>
-            </div>
+            <nav class="lab-filters lab-where-filter" aria-label="Show tests">
+                <?php foreach ($chips as $key => [$chipLabel, $chipCount, $chipClass]): ?>
+                    <a href="lab-tests.php<?php echo $key !== '' ? '?show=' . $key : ''; ?>" class="lab-st <?php echo $chipClass; ?><?php echo $show === $key ? ' on' : ''; ?>" <?php echo $show === $key ? 'aria-current="page"' : ''; ?>><?php echo $chipLabel; ?> · <?php echo $chipCount; ?></a>
+                <?php endforeach; ?>
+                <span class="lab-muted" style="font-size:12.5px;">In-house = on OMCDH's request form (LF-001). Every other lab test is referred out. Normal ranges are SAMPLE values until replaced with the hospital laboratory's own.</span>
+            </nav>
 
+            <?php if (!$bySection): ?>
+                <div class="lab-card">
+                    <div class="lab-empty">No tests here.</div>
+                </div>
+            <?php endif; ?>
             <div class="lab-sec-grid">
                 <?php foreach ($bySection as $sectionName => $list): ?>
                     <div class="lab-card">
@@ -103,9 +113,10 @@ unset($_SESSION['lab_admin_flash']);
                                         <?php if ((int) $t['is_composite'] && !(int) $t['component_count']): ?><span class="lab-note-tbc">Contents to be confirmed by OMCDH lab</span><?php endif; ?>
                                     </td>
                                     <td style="width:34px;"><?php if ($tpl): ?><span class="lab-tpl" title="<?php echo htmlspecialchars($tpl[1]); ?>"><?php echo $tpl[0]; ?></span><?php endif; ?></td>
-                                    <td style="width:110px;text-align:right;">
+                                    <td style="width:150px;text-align:right;">
                                         <?php if ((int) $t['is_active'] !== 1): ?><span class="lab-st lab-st-off">Inactive</span>
                                         <?php elseif ($t['performed_where'] === 'referred'): ?><span class="lab-st lab-st-ref">Referred out</span>
+                                            <span class="lab-test-sub"><?php echo htmlspecialchars(trim((string) $t['referred_to']) ?: LAB_REFERRED_DEFAULT_PLACE); ?></span>
                                         <?php else: ?><span class="lab-st lab-st-in">In-house</span><?php endif; ?>
                                     </td>
                                     <td style="width:60px;text-align:right;"><a class="lab-btn sm" href="lab-test-edit.php?id=<?php echo (int) $t['lab_test_id']; ?>">Edit</a></td>
@@ -115,7 +126,7 @@ unset($_SESSION['lab_admin_flash']);
                     </div>
                 <?php endforeach; ?>
             </div>
-            <p class="lab-legend">Based on the DOH secondary-laboratory test list (AO 2021-0037) and PhilHealth Konsulta. Check against the hospital's own price list — any test can be switched off or marked "Referred out" without code changes.</p>
+            <p class="lab-legend">In-house tests are the ones on OMCDH's Laboratory Request Form (LF-001); every other lab test is referred out. Edit a test to change where it's done ("Where it's done" and "Usually referred to") or to switch it off — no code changes needed.</p>
 
             <footer class="page-footer">
                 <p>&copy; <?php echo date('Y'); ?> GabayMed Hospital Management System</p>
