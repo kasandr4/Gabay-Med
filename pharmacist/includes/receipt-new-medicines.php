@@ -9,7 +9,8 @@
 //                               code) + shelf life, reorder point, Rx / OTC
 //   Match to existing medicine - it is really already in the catalog
 // Expects: $detail, $newLines, $catalogList, $formList, $unitList, $newOld,
-// $guessMatch (all set by receipts-to-confirm.php).
+// $guessMatch (all set by receipts-to-confirm.php), and $backField (2026-12-09:
+// the list's filters, so the review keeps them after Add / Match).
 
 if (!isset($detail, $newLines) || !$newLines) {
     return;
@@ -48,6 +49,7 @@ if (!isset($detail, $newLines) || !$newLines) {
                 <input type="hidden" name="action" value="add_new_medicine">
                 <input type="hidden" name="inspection_id" value="<?php echo (int) $detail['inspection_id']; ?>">
                 <input type="hidden" name="item_id" value="<?php echo $iid; ?>">
+                <?php echo $backField ?? ''; ?>
                 <label>Generic name *<input type="text" name="generic" maxlength="120" required value="<?php echo $v('generic', $it['new_medicine_name']); ?>"></label>
                 <label>Strength *<input type="text" name="strength" maxlength="50" required value="<?php echo $v('strength', $it['new_strength']); ?>"></label>
                 <label>Form *<input type="text" name="form" maxlength="40" required list="rcForms" value="<?php echo $v('form', $form); ?>"><span class="rc-hint">Saved in the name: "Generic Strength (Form)"</span></label>
@@ -74,6 +76,7 @@ if (!isset($detail, $newLines) || !$newLines) {
                 <input type="hidden" name="action" value="match_new_medicine">
                 <input type="hidden" name="inspection_id" value="<?php echo (int) $detail['inspection_id']; ?>">
                 <input type="hidden" name="item_id" value="<?php echo $iid; ?>">
+                <?php echo $backField ?? ''; ?>
                 <label>Find<input type="search" data-match-filter placeholder="Type to narrow the list…" aria-label="Filter the medicine list"></label>
                 <label>Medicine in the catalog *<select name="medicine_id" required data-match-select>
                         <option value="">Choose…</option>

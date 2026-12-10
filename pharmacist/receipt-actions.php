@@ -7,6 +7,11 @@
 // medicine" lines are resolved here first - add_new_medicine (put it in the
 // catalog) or match_new_medicine (it is already there) - see
 // includes/new_medicine.php. Confirm is refused until every one is done.
+// 2026-12-09: every form posts "back" - the Incoming Stock list's filters
+// (q, type, status, result, from, to, who, quick, page) the review was opened
+// from. A successful Confirm / Return goes back to THAT list with the message;
+// anything that went wrong (e.g. Return without a reason) stays on the review
+// (?id=N, list filters kept) with the message. Add / Match stay on the review.
 
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
@@ -20,6 +25,22 @@ require_csrf('receipts-to-confirm.php', 'receipt_flash');
 $pharmacistId = (int) $_SESSION['user_id'];
 $id = (int) ($_POST['inspection_id'] ?? 0);
 $action = $_POST['action'] ?? '';
+
+/** The list's filters from "back", only the known keys (the page re-checks every value). */
+function rc_back_query(string $back): string
+{
+    parse_str($back, $in);
+    $keep = [];
+    foreach (['q', 'type', 'status', 'result', 'from', 'to', 'who', 'quick', 'page'] as $k) {
+        if (isset($in[$k]) && is_string($in[$k]) && $in[$k] !== '') {
+            $keep[$k] = mb_substr($in[$k], 0, 150);
+        }
+    }
+    return http_build_query($keep);
+}
+$back = rc_back_query((string) ($_POST['back'] ?? ''));
+$toList = 'receipts-to-confirm.php' . ($back !== '' ? '?' . $back : '');
+$toReview = 'receipts-to-confirm.php?id=' . $id . ($back !== '' ? '&' . $back : '');
 
 if ($action === 'add_new_medicine' || $action === 'match_new_medicine') {
     $itemId = (int) ($_POST['item_id'] ?? 0);
@@ -51,7 +72,7 @@ if ($action === 'add_new_medicine' || $action === 'match_new_medicine') {
         $keep = array_intersect_key($_POST, array_flip(['action', 'generic', 'strength', 'form', 'unit', 'units_per_box', 'barcode', 'shelf_life_months', 'minimum_stock', 'requires_rx', 'medicine_id']));
         $_SESSION['rc_new_old'] = [$itemId => array_map(fn($x) => mb_substr((string) $x, 0, 150), $keep)];
     }
-    header('Location: receipts-to-confirm.php?id=' . $id . '#' . ($r['ok'] ? 'receiptDetail' : 'newMedicines'));
+    header('Location: ' . $toReview . ($r['ok'] ? '' : '#newMedicines'));
     exit;
 }
 
@@ -68,5 +89,5 @@ if ($action === 'confirm') {
 } else {
     $_SESSION['receipt_flash'] = ['type' => 'error', 'message' => 'Unknown action.'];
 }
-header('Location: receipts-to-confirm.php' . (($r['ok'] ?? false) ? '' : '?id=' . $id));
+header('Location: ' . (($r['ok'] ?? false) ? $toList : $toReview));
 exit;

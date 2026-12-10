@@ -355,3 +355,24 @@
 .exp-confirm-digits { font: 700 30px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; color: #0f172a; word-break: break-all; }
 .exp-scan-confirm p { margin: 4px 0 8px; font-size: 14px; font-weight: 600; color: #7c2d12; }
 .exp-confirm-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Incoming Stock - review view (2026-12-09): breadcrumb, title + buttons; on phones the
+   title wraps and the buttons go under it, the table scrolls sideways (.insp-items-wrap). */
+.rc-crumb { margin-bottom: 8px; }
+.rc-crumb ol { flex-wrap: wrap; font-size: 14px; }
+.rc-crumb li:not(:last-child)::after { content: "\203A"; }
+.rc-review-head { align-items: flex-start; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 20px; }
+.rc-review-title { flex: 1 1 320px; min-width: 0; }
+.rc-review-title h1 { overflow-wrap: anywhere; }
+.rc-review-acts { display: flex; gap: 8px; flex-wrap: wrap; flex: 0 0 auto; }
+@media (max-width: 640px) {
+    .rc-review-head { flex-direction: column; }
+    .rc-review-title { flex: 0 0 auto; width: 100%; }
+    .rc-review-title h1 { font-size: 22px; }
+    .rc-review-acts { width: 100%; flex-wrap: nowrap; }
+    .rc-review-acts .btn { flex: 1 1 0; width: auto; justify-content: center; }
+}
+@media (max-width: 480px) {
+    .insp-return { min-width: 0; flex-wrap: wrap; flex-basis: 100%; }
+    .insp-return input { flex: 1 1 100%; }
+}
