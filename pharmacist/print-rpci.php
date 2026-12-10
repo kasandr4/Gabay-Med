@@ -221,12 +221,6 @@ unset($l);
             background: #f6f6f6;
         }
 
-        .note {
-            margin-top: 6px;
-            font-size: 10.5px;
-            color: #444;
-        }
-
         .sig {
             display: grid;
             grid-template-columns: 1.4fr 1fr 1fr;
@@ -351,11 +345,7 @@ unset($l);
             </tr>
         </tfoot>
     </table>
-    <div class="note">
-        Balance per card = the system stock when the count was submitted (for counts before Oct 17, 2026: when it was assigned). On hand per count = the final count confirmed by the pharmacist.
-        Unit value = latest purchase cost of the medicine<?php echo $totals['unpriced'] ? ' (' . $totals['unpriced'] . ' item' . ($totals['unpriced'] === 1 ? ' has' : 's have') . ' no recorded cost, shown as —)' : ''; ?>.
-        Counted <?php echo $rep['submitted_at'] ? date('F j, Y', strtotime($rep['submitted_at'])) : '—'; ?> · confirmed <?php echo date('F j, Y g:i A', strtotime($asAt)); ?> in GabayMed.
-    </div>
+    <?php // 2026-12-09: no note box above the signatures (no footer notes on reports). ?>
 
     <div class="sig">
         <div>

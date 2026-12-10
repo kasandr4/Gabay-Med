@@ -75,7 +75,7 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
 {
     $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' . $escape((string) $report['report_name']) . '</title><style>'
         . 'body{font-family:Arial,sans-serif;color:#1c2733;padding:24px}h1{font-size:20px;color:#0f9c8d}'
-        . 'p{font-size:12px;color:#6b7785}table{width:100%;border-collapse:collapse;font-size:11px}'
+        . 'p{font-size:12px;color:#6b7785}.closing{margin-top:18px;color:#3d4650}table{width:100%;border-collapse:collapse;font-size:11px}'
         . 'th,td{text-align:left;padding:7px;border:1px solid #dfe5ea}th{background:#e6fbf8;color:#0f766e}'
         . '.bar{margin-bottom:14px}.bar button{padding:8px 14px;font-size:13px;cursor:pointer}'
         . '@media print{.bar{display:none}body{padding:0}thead{display:table-header-group}tr{page-break-inside:avoid}}'
@@ -88,8 +88,9 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
         . ($forPrint
             ? report_letterhead_html((string) $report['report_name'], '', '../' . REPORT_SEAL, true)
             : report_letterhead_text_html() . '<h1>' . $escape((string) $report['report_name']) . '</h1>')
-        . '<p>Saved ' . $escape((string) $report['saved_at']) . ' by ' . $escape((string) $report['saved_by'])
-        . ' | Total items: ' . (int) $report['total_items'] . ' | Total count: ' . (int) $report['total_count'] . '</p><table><thead><tr>';
+        // 2026-12-09: no "Saved … | Total items | Total count" line under the
+        // title - only the title; who saved it and when print after the table.
+        . '<table><thead><tr>';
     foreach ($headers as $header) $html .= '<th>' . $escape($header) . '</th>';
     $html .= '</tr></thead><tbody>';
     foreach ($rows as $row) {
@@ -98,6 +99,8 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
         $html .= '</tr>';
     }
     $html .= '</tbody></table>';
+    $html .= '<p class="closing">Prepared by: <strong>' . $escape((string) $report['saved_by']) . '</strong> &nbsp;&middot;&nbsp; Saved <strong>'
+        . $escape(date('F j, Y g:i A', strtotime((string) $report['saved_at']))) . '</strong></p>';
     if ($forPrint) {
         $html .= '<script>window.addEventListener("load",function(){window.print();});</script>';
     }

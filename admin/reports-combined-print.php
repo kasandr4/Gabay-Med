@@ -22,19 +22,17 @@ require_once '../includes/report_header.php'; // the shared letterhead (+ hospit
 require_once '../includes/combined_report.php';
 
 $tab = ($_GET['tab'] ?? 'records') === 'inventory' ? 'inventory' : 'records';
+// 2026-12-09: only the title in the title band, and no note boxes (period
+// warning, "Showing the first N of M") - the filters still pick the rows.
 if ($tab === 'records') {
     $s = cr_records_state($conn, $_GET);
-    $cnt = cr_records_count($conn, $s);
-    $total = $cnt['visits'] + $cnt['confinements'];
     $rows = cr_records_rows($conn, $s, null, 0);
     $title = cr_records_title($s);
 } else {
     $s = cr_inventory_state($_GET);
-    $total = cr_inventory_count($conn, $s);
     $rows = cr_inventory_rows($conn, $s, null, 0);
     $title = cr_inventory_title($s);
 }
-$truncated = $total > count($rows);
 
 $generatedAt = date('F j, Y g:i A');
 $generatedBy = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? '')) ?: 'Administrator';
@@ -161,13 +159,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _\-]+/u', '', $title);
         td.num,
         th.num {
             text-align: right;
-        }
-
-        .note {
-            margin: 10px 0 0;
-            padding: 8px 10px;
-            background: #fef3e0;
-            border-radius: 6px;
         }
 
         .empty {
@@ -336,10 +327,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _\-]+/u', '', $title);
         <?php echo report_letterhead_html($title); ?>
 
         <div class="content">
-            <?php if (!empty($s['period']['error'])): ?>
-                <p class="note" style="margin: 0 0 12px;"><?php echo al_h($s['period']['error']); ?></p>
-            <?php endif; ?>
-
             <?php if (!$rows): ?>
                 <p class="empty"><?php echo $tab === 'records' ? 'No visits or confinements match these filters for this period.' : 'No medicines match these filters.'; ?></p>
             <?php elseif ($tab === 'records'): ?>
@@ -409,9 +396,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _\-]+/u', '', $title);
                         <?php endforeach; ?>
                     </tbody>
                 </table>
-            <?php endif; ?>
-            <?php if ($truncated): ?>
-                <p class="note">Showing the first <?php echo number_format(count($rows)); ?> of <?php echo number_format($total); ?> rows. Narrow the period or filters to include the rest.</p>
             <?php endif; ?>
 
             <div class="closing">

@@ -189,7 +189,9 @@
     .reports-filter-bar,
     .reports-grid,
     .page-footer,
-    .report-preview-header-actions {
+    .report-preview-header-actions,
+    #previewSubtitle {
+        /* #previewSubtitle: the "N records" count - not printed (2026-12-09) */
         display: none !important;
     }
 }

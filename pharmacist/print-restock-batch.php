@@ -84,7 +84,8 @@ foreach ($items as $item) {
 <body>
     <div class="print-btn"><button onclick="window.print()">Print</button></div>
 
-    <?php echo report_letterhead_html('Restock Batch Report', '<strong>' . htmlspecialchars($batch['restock_no']) . '</strong>', '../' . REPORT_SEAL, true); ?>
+    <?php // 2026-12-09: the batch number is part of the title; nothing else in the title band.
+    echo report_letterhead_html('Restock Batch Report — ' . $batch['restock_no'], '', '../' . REPORT_SEAL, true); ?>
 
     <table class="meta-table">
         <tr>

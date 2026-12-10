@@ -410,7 +410,8 @@ $current_page = 'reports';
         // built once by PHP with placeholders for the title, the time and the
         // seal (the pop-up is about:blank, so the seal needs a full URL).
         const RH_CSS = <?php echo json_encode(report_letterhead_css()); ?>;
-        const RH_HTML = <?php echo json_encode(report_letterhead_html('__RH_TITLE__', 'Generated <strong>__RH_GEN__</strong>', '__RH_SEAL__', true)); ?>;
+        // 2026-12-09: only the title in the band; "Generated" is printed at the end.
+        const RH_HTML = <?php echo json_encode(report_letterhead_html('__RH_TITLE__', '', '__RH_SEAL__', true)); ?>;
         const RH_SEAL = new URL(<?php echo json_encode('../' . REPORT_SEAL); ?>, location.href).href;
         const rhEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -448,12 +449,12 @@ $current_page = 'reports';
 </style>
 </head>
 <body>
-    ${RH_HTML.replace('__RH_TITLE__', rhEsc(report.title)).replace('__RH_GEN__', rhEsc(generatedAt)).replace('__RH_SEAL__', rhEsc(RH_SEAL))}
+    ${RH_HTML.replace('__RH_TITLE__', rhEsc(report.title)).replace('__RH_SEAL__', rhEsc(RH_SEAL))}
     <table>
         <thead>${theadHtml}</thead>
         <tbody>${rowsHtml}</tbody>
     </table>
-    <div class="pdf-footer">This is a read-only exported record. To make changes, update the source data and export again.</div>
+    <div class="pdf-footer">Generated <strong>${rhEsc(generatedAt)}</strong></div>
 </body>
 </html>`);
             win.document.close();

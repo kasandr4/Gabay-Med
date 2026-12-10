@@ -150,7 +150,8 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Disposition: attachment; filename="consumption-' . $view . '-' . preg_replace('/[^0-9A-Za-z-]/', '-', $periodLabel) . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Medicine Consumption Report', $periodLabel, $source === 'all' ? 'All sources' : ucfirst($source)]);
+    // 2026-12-09: the title only (no source / filter cell).
+    fputcsv($out, ['Medicine Consumption Report — ' . ['year' => 'By Year', 'month' => 'By Month', 'day' => 'By Day'][$view] . ' as of ' . preg_replace('/^Year /', '', $periodLabel)]);
     if ($view === 'year') {
         fputcsv($out, array_merge(['Medicine', 'Unit'], $monthNames, ['Total', 'Average per day']));
         foreach ($meds as $m) {
@@ -187,15 +188,13 @@ if (($_GET['export'] ?? '') === 'csv') {
 // can be saved as a PDF. (?export=csv above still works for old links.)
 if (($_GET['export'] ?? '') === 'report') {
     require_once '../includes/report_sheet.php';
-    $sourceLabel = ['all' => 'All dispensing', 'prescription' => 'Prescriptions only', 'discharge' => 'Discharge medicines only'][$source];
     $rTitle = 'Medicine Consumption Report — ' . ['year' => 'By Year', 'month' => 'By Month', 'day' => 'By Day'][$view];
     $me = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? ''));
     // (No "Period:" here since 2026-12-05 - the title says "as of <period>".)
-    $facts = 'Source: <strong>' . rs_h($sourceLabel) . '</strong>'
-        . ' &middot; Units dispensed: <strong>' . number_format($totalUnits) . '</strong>'
-        . ' &middot; Medicines: <strong>' . number_format(count($meds)) . '</strong>'
-        . ' &middot; Dispenses: <strong>' . number_format($totalDispenses) . '</strong>';
-    rs_open($rTitle, $periodLabel, $facts, $me !== '' ? $me . ', Head Pharmacist' : 'Head Pharmacist');
+    // 2026-12-09: no "Source / Units dispensed / Medicines / Dispenses" line and
+    // no "Average per day is over N days" note - only the title. The source
+    // filter still decides what is counted.
+    rs_open($rTitle, $periodLabel, '', $me !== '' ? $me . ', Head Pharmacist' : 'Head Pharmacist');
     echo '<h2>Medicines dispensed</h2>';
     if (!$meds) {
         echo '<p class="empty">No medicines were dispensed in this period.</p>';
@@ -224,9 +223,6 @@ if (($_GET['export'] ?? '') === 'report') {
             echo '</tr>';
         }
         echo '</tbody></table>';
-        if ($view !== 'day') {
-            echo '<p class="note">Average per day is over ' . $elapsedDays . ' day' . ($elapsedDays === 1 ? '' : 's') . ($view === 'year' ? ' of the year' : ' of the month') . ' so far.</p>';
-        }
     }
     rs_close($rTitle, $periodLabel, !empty($_GET['autoprint']));
     exit;

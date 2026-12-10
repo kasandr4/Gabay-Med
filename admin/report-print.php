@@ -55,9 +55,7 @@ if (!$module) {
 }
 
 $state = al_state($conn, $module, $_GET);
-$total = al_count($conn, $module, $state);
 $rows = al_rows($conn, $module, $state, AL_REPORT_MAX, 0);
-$truncated = $total > count($rows);
 $applied = al_describe_state($conn, $module, $state);
 
 $periodLabel = $state['range']['label'];
@@ -115,18 +113,10 @@ $reportShort = hospital_info()['short'];
 
 // Heading shown on the sheet: the title already carries the period ("as of",
 // 2026-12-05), so the "Period / Total records" line and the footer notes are gone.
+// 2026-12-09: the title band shows ONLY the title - no "Filters: …" / "Search: …"
+// line, and no note boxes (range warning, "Showing the first N of M"). The
+// filters and search still decide which rows are printed.
 $displayTitle = $title;
-// The title strip no longer lists the filters (the title already names the
-// dropdown ones); a typed search is not in the title, so it still shows.
-$searchNote = trim((string) ($state['q'] ?? ''));
-$facts = [];
-if ($namedReport && $titleFilterValues) {
-    $facts[] = 'Filters: <strong>' . al_h(implode(', ', $titleFilterValues)) . '</strong>';
-}
-if ($searchNote !== '') {
-    $facts[] = 'Search: <strong>' . al_h($searchNote) . '</strong>';
-}
-$factsHtml = implode(' &middot; ', $facts);
 
 // Columns on paper: 'links' columns are screen-only buttons (2026-12-08).
 $printColumns = array_values(array_filter($module['columns'], fn($c) => ($c['type'] ?? '') !== 'links'));
@@ -249,13 +239,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
         td.num,
         th.num {
             text-align: right;
-        }
-
-        .note {
-            margin: 10px 0 0;
-            padding: 8px 10px;
-            background: #fef3e0;
-            border-radius: 6px;
         }
 
         .empty {
@@ -393,13 +376,9 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
     </div>
 
     <main class="sheet">
-        <?php echo report_letterhead_html($displayTitle, $factsHtml); ?>
+        <?php echo report_letterhead_html($displayTitle); ?>
 
         <div class="content">
-            <?php if (!empty($state['range']['error'])): ?>
-                <p class="note" style="margin: 0 0 12px;"><?php echo al_h($state['range']['error']); ?></p>
-            <?php endif; ?>
-
             <h2>Records</h2>
             <?php if (!$rows): ?>
                 <p class="empty">No <?php echo al_h(strtolower($module['title'])); ?> match these filters for this period.</p>
@@ -424,9 +403,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
                         <?php endforeach; ?>
                     </tbody>
                 </table>
-                <?php if ($truncated): ?>
-                    <p class="note">Showing the first <?php echo number_format(count($rows)); ?> of <?php echo number_format($total); ?> records. Narrow the date range or filters to include the rest.</p>
-                <?php endif; ?>
             <?php endif; ?>
 
             <div class="closing">
