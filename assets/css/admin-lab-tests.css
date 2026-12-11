@@ -1,0 +1,87 @@
+/* assets/css/admin-lab-tests.css
+   Admin > Lab Tests (admin/lab-tests.php, 2026-12-10): section dropdown +
+   search toolbar, the list grouped by section with sticky headings, and rows
+   that stack on phones. Builds on lab-results.css (lab-card, lab-btn). */
+
+.lt-card { padding: 18px 20px; }
+
+/* ---- Toolbar: one row, wraps on phones ---- */
+.lt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+.lt-sec { position: relative; flex: 0 0 auto; }
+/* .lab-wrap + type: outranks lab-results.css's ".lab-wrap input[type=text], .lab-wrap select". */
+.lab-wrap .lt-sec select {
+    height: 44px; min-width: 240px; max-width: 100%;
+    border: 1px solid var(--lab-border, #e3e9ec); border-radius: 10px;
+    padding: 0 38px 0 14px; font: inherit; font-size: 14px; font-weight: 600; color: #1f2933;
+    background: #fff; appearance: none; -webkit-appearance: none; cursor: pointer;
+}
+.lt-sec::after { content: "▾"; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: #7b8794; pointer-events: none; }
+.lt-search { position: relative; flex: 1 1 280px; min-width: 0; }
+.lab-wrap .lt-search input[type=text] {
+    width: 100%; height: 44px; border: 1px solid var(--lab-border, #e3e9ec); border-radius: 10px;
+    padding: 0 42px 0 40px; font: inherit; font-size: 14px; color: #1f2933; background: #fff;
+}
+.lab-wrap .lt-sec select:focus, .lab-wrap .lt-search input[type=text]:focus { outline: 2px solid #a8e6dd; outline-offset: 0; border-color: #14a08f; }
+.lt-ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #7b8794; pointer-events: none; }
+.lt-clear {
+    position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+    width: 28px; height: 28px; border: 0; border-radius: 999px; background: #eef2f4; color: #4b5563;
+    font-size: 13px; cursor: pointer; line-height: 1;
+}
+.lt-clear:hover { background: #e2e8eb; }
+.lt-clear[hidden] { display: none; }
+.lt-inactive { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: #4b5563; cursor: pointer; white-space: nowrap; }
+.lt-inactive input { width: 17px; height: 17px; accent-color: #14a08f; }
+
+/* ---- List: grouped by section, sticky headings ---- */
+.lt-list { border: 1px solid var(--lab-border, #e3e9ec); border-radius: 12px; max-height: 70vh; overflow: auto; }
+.lt-group[hidden] { display: none; }
+.lt-grp-h {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; justify-content: space-between; gap: 10px;
+    padding: 8px 14px; background: #f7f9fa; border-bottom: 1px solid var(--lab-border, #e3e9ec);
+    font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #4b5563;
+}
+.lt-group-ref .lt-grp-h { background: #faf7ff; color: #5b34b5; }
+
+.lt-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid #eef2f4; }
+.lt-row[hidden] { display: none; }
+.lt-row:hover { background: #fafcfc; }
+.lt-row.lt-off { background: #fbfbfc; }
+.lt-row.lt-off .lt-nm { color: #6b7785; }
+.lt-name { flex: 1; min-width: 0; }
+.lt-nm { display: inline; font-weight: 600; color: #1f2933; text-decoration: none; overflow-wrap: anywhere; }
+.lt-nm:hover { text-decoration: underline; }
+.lt-code { display: block; font-size: 12px; color: #7b8794; margin-top: 1px; }
+.lt-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.lt-tag { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.lt-tag-fast { background: #fff1dc; color: #8a5208; }
+.lt-tag-day { background: #e8effd; color: #2a54b5; }
+.lt-tag-ref { background: #efe7fd; color: #5b34b5; white-space: normal; }
+.lt-row mark { background: #fff1b8; color: inherit; border-radius: 3px; padding: 0 1px; }
+
+.lt-meta { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+.lt-where { width: 96px; font-size: 12.5px; color: #4b5563; }
+.lt-price { width: 74px; text-align: right; color: #374151; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lt-st { min-width: 62px; text-align: center; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 2px 9px; }
+.lt-st.on { background: #e3f6eb; color: #167a42; }
+.lt-st.off { background: #eef2f5; color: #55666b; }
+
+.lt-empty { padding: 30px 16px; text-align: center; color: #6b7785; }
+.lt-empty[hidden] { display: none; }
+.lt-empty a { color: #0f8577; font-weight: 600; }
+.lt-count { margin: 8px 0 0; font-size: 12.5px; color: #6b7785; }
+
+/* ---- Phones: the toolbar stacks; each row = name + tags on top,
+   place, price, status and Edit below ---- */
+@media (max-width: 640px) {
+    .lt-card { padding: 14px; }
+    .lt-sec, .lab-wrap .lt-sec select { width: 100%; min-width: 0; }
+    .lt-search { flex-basis: 100%; }
+    .lt-list { max-height: none; overflow: visible; }
+    .lt-row { flex-direction: column; align-items: stretch; gap: 8px; }
+    .lt-meta { gap: 10px; flex-wrap: wrap; }
+    .lt-where { width: auto; }
+    .lt-price { width: auto; text-align: left; }
+    .lt-meta .lab-btn { margin-left: auto; }
+}
