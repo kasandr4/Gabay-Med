@@ -323,6 +323,26 @@
 .ocr-up { cursor: pointer; }
 .ocr-up.is-off { opacity: .5; pointer-events: none; }
 .ocr-cam [hidden] { display: none !important; }
+/* "Read expiry from label" (2026-12-10): mark the Lot / Mfd / Exp lines on
+   the photo, then the result panel under the Month / Year pickers. */
+.exp-cam-view.ocr-view { display: flex; align-items: center; justify-content: center; }
+.ocr-shot { position: relative; margin: 0 auto; max-width: 100%; }
+.ocr-view .ocr-shot canvas { display: block; }
+.ocr-mark { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; }
+.ocr-mark-box { position: absolute; border: 2px solid #2DD4BF; background: rgba(45, 212, 191, .14); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .38); border-radius: 4px; cursor: move; }
+.exp-read { margin-top: 6px; max-width: 280px; padding: 7px 9px; border: 1px solid #FCD34D; background: #FFFBEB; border-radius: 9px; font-size: 12px; line-height: 1.45; color: #3f3a2c; }
+.exp-read-h { font-size: 11px; font-weight: 700; color: #92400E; text-transform: uppercase; letter-spacing: .02em; margin-bottom: 2px; }
+.exp-read-l small { font-size: 11px; font-weight: 500; }
+.exp-read .rd-ok { color: #14532d; font-weight: 700; }
+.exp-read .rd-low { color: #92400E; font-weight: 700; background: #FEF3C7; border-radius: 4px; padding: 0 3px; }
+.exp-read .rd-bad { color: #991b1b; font-weight: 600; }
+.exp-read .rd-mfd { color: #626d7a; }
+.exp-read .rd-dot { color: #a8a29e; }
+.exp-read mark.rd-amb { background: #F59E0B; color: #fff; border-radius: 3px; padding: 0 2px; }
+.exp-read .rd-alt { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: #0f766e; text-decoration: underline; cursor: pointer; }
+.exp-read-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.exp-read .rd-no { border: 1px solid #d6d3d1; background: #fff; color: #44403c; border-radius: 999px; padding: 2px 9px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.exp-read .rd-raw { margin-top: 5px; }
 /* Scan feedback under the Scan box (2026-12-09): Read / Couldn't read line,
    a brief green or red flash on the box, mute, and the last 5 scans. */
 .exp-scan-fb { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; margin-top: 7px; }

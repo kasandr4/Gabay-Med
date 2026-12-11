@@ -306,6 +306,7 @@ $current_page = 'receive-donations';
     </template>
 
     <script src="../assets/js/html5-qrcode.min.js"></script>
+    <script src="../assets/js/zbar-wasm.min.js"></script>
     <script src="../assets/js/expiry-scan.js?v=<?= @filemtime(__DIR__ . '/../assets/js/expiry-scan.js') ?>"></script>
     <script src="../assets/js/label-ocr.js?v=<?= @filemtime(__DIR__ . '/../assets/js/label-ocr.js') ?>"></script>
     <script>

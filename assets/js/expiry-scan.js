@@ -218,6 +218,7 @@
         this.gtin = init.gtin || null;
         this.suggested = false; // month / year suggested by "Read expiry from label", not confirmed yet
         this.ocrNote = '';
+        this.readOut = null; // 2026-12-10: what "Read expiry from label" found, waiting for "Matches the box"
         // A draft saved before 2026-10-14 may have a typed date with no source:
         // it opens as a month / year pick of that date, to be checked again.
         if (this.expiry && this.source !== 'scanned') this.source = 'label';
@@ -258,6 +259,7 @@
         this.gtin = gtin || null;
         this.suggested = false;
         this.ocrNote = '';
+        this.readOut = null;
         this.lotInput.value = lot || '';
         this.markLot(false);
         this.render();
@@ -286,43 +288,94 @@
         this.lotTag.hidden = !on;
     };
     // "Read expiry from label": text from the camera (label-ocr.js) ->
-    // Month / Year and Lot as SUGGESTIONS the inspector confirms.
+    // a result panel under the pickers (2026-12-10):
+    //   Expiry: May 2028 ✓ · Lot: 5D122 (check: could be 50122) · Mfd: May 2025 (not used)
+    // with "What the camera read" (the raw text). NOTHING is filled until
+    // the inspector presses "✓ Matches the box": then only the Month / Year
+    // and the Lot box. Low-confidence values (a month digit corrected, no
+    // EXP word, a letter that may be a digit in the lot) are amber.
     // opts.quiet (the automatic read after a camera scan): nothing found =
     // no message, the Month / Year pickers are simply left for the inspector.
-    // A lot is only filled into an empty Lot box (or over an earlier
-    // suggestion) - never over one the inspector typed.
+    // A lot is only filled into an empty Lot box - never over one the
+    // inspector typed. An expired or too-far date is shown, never filled.
     Line.prototype.applyLabelText = function (text, opts) {
         opts = opts || {};
-        const r = window.LabelOCR && window.LabelOCR.expiry ? window.LabelOCR.expiry(text) : null;
-        const notes = [];
-        const y0 = +todayYmd().substr(0, 4);
-        const lotFree = this.lotInput.value.trim() === '' || !this.lotTag.hidden;
-        if (r && r.lot && this.source !== 'scanned' && lotFree) {
-            this.lotInput.value = r.lot.substr(0, 50);
-            this.markLot(true);
-            notes.push('lot ' + esc(r.lot));
-            this.changed();
+        // opts.result: the voted reading from label-ocr.js (else the text is parsed here).
+        const r = opts.result || (window.LabelOCR && window.LabelOCR.expiry ? window.LabelOCR.expiry(text) : null);
+        this.ocrNote = '';
+        if (opts.quiet && !(r && (r.expiry || r.lot || r.mfd))) {
+            this.readOut = null;
+            this.render();
+            return;
         }
-        if (!r || r.month === null) {
-            this.ocrNote = opts.quiet ? '' : '<span class="w">&#9888; Couldn\'t find an expiry date next to EXP on the label' + (notes.length ? ' (filled in the ' + notes.join('') + ': please check)' : '') + '. Pick the month and year from the box.</span>';
-        } else {
-            const end = monthEnd(r.year, r.month);
-            const said = esc(MONTHS[r.month] + ' ' + r.year);
-            if (end < todayYmd()) {
-                // Never filled in by itself: an expired box must be looked at.
-                this.ocrNote = '<span class="b">&#9888; The label reads EXP ' + said + ' &mdash; already expired. Not filled in: check the box. If it really is expired, set the condition to "Expired / Near expiry".</span>';
-            } else if (r.year > y0 + 9) {
-                this.ocrNote = '<span class="b">&#9888; The label reads EXP ' + said + ', too far away to be right. Check the box and pick the month and year.</span>';
-            } else {
-                this.pick = { m: r.month, y: r.year };
-                this.expiry = end;
-                this.source = 'label';
-                this.suggested = true;
-                this.ocrNote = '';
-            }
-        }
+        this.readOut = {
+            r: r || { expiry: null, mfd: null, lot: null, lotInfo: null, rejected: [] },
+            raw: String(text || '').trim(),
+            lot: r && r.lotInfo ? { value: r.lotInfo.value, alt: r.lotInfo.alt, ambiguous: r.lotInfo.ambiguous.slice() } : null
+        };
         this.render();
-        if (this.suggested) this.flash();
+        this.flash();
+    };
+    // What "Matches the box" would fill: the date (if usable) and the lot
+    // (if the Lot box is still empty).
+    Line.prototype.readUse = function () {
+        const o = this.readOut, e = o ? o.r.expiry : null;
+        let date = null, dateWhy = '';
+        if (e) {
+            const end = monthEnd(e.year, e.month);
+            if (end < todayYmd()) dateWhy = 'expired';
+            else if (e.year > +todayYmd().substr(0, 4) + 9) dateWhy = 'far';
+            else date = { m: e.month, y: e.year, end: end };
+        }
+        const lot = o && o.lot && this.source !== 'scanned' && this.lotInput.value.trim() === '' ? o.lot.value : null;
+        return { date: date, dateWhy: dateWhy, lot: lot };
+    };
+    Line.prototype.readHtml = function () {
+        const o = this.readOut, r = o.r, use = this.readUse();
+        const show = function (d) { return MONTHS[d.month] + ' ' + d.year; };
+        const parts = [];
+        if (r.expiry) {
+            const said = esc(show(r.expiry));
+            if (use.dateWhy === 'expired') parts.push('<span class="rd-bad">Expiry: ' + said + ' &mdash; already expired, not filled in. If it really is expired, set the condition to &ldquo;Expired / Near expiry&rdquo;.</span>');
+            else if (use.dateWhy === 'far') parts.push('<span class="rd-bad">Expiry: ' + said + ' &mdash; too far away to be right, not filled in</span>');
+            else if (r.expiry.low) parts.push('<span class="rd-low">Expiry: ' + said + ' <small>(check: ' + esc(r.expiry.why) + ')</small></span>');
+            else parts.push('<span class="rd-ok">Expiry: ' + said + ' &#10003;</span>');
+        } else {
+            const rej = (r.rejected || [])[0];
+            parts.push('<span class="rd-bad">Expiry: not found' + (rej ? ' <small>(read ' + esc(show(rej)) + ': ' + esc(rej.why) + ')</small>' : '') + '</span>');
+        }
+        if (o.lot) {
+            const marked = o.lot.value.split('').map(function (c, i) { return o.lot.ambiguous.indexOf(i) !== -1 ? '<mark class="rd-amb">' + esc(c) + '</mark>' : esc(c); }).join('');
+            const kept = this.source === 'scanned' ? ' <small>(scanned lot kept)</small>' : (!use.lot && this.lotInput.value.trim() !== '' && this.lotInput.value.trim().toUpperCase() !== o.lot.value ? ' <small>(Lot box already filled, not changed)</small>' : '');
+            parts.push(o.lot.alt ?
+                '<span class="rd-low">Lot: ' + marked + ' <small>(check: could be <button type="button" class="rd-alt" title="Use this instead">' + esc(o.lot.alt) + '</button>)</small>' + kept + '</span>' :
+                '<span class="rd-ok">Lot: ' + marked + '</span>' + kept);
+        }
+        if (r.mfd) parts.push('<span class="rd-mfd">Mfd: ' + esc(show(r.mfd)) + ' (not used)</span>');
+        const can = use.date || use.lot;
+        return '<div class="exp-read" role="status"><div class="exp-read-h">Read from the label &middot; check against the box</div>' +
+            '<div class="exp-read-l">' + parts.join(' <span class="rd-dot">&middot;</span> ') + '</div>' +
+            '<div class="exp-read-acts">' + (can ? '<button type="button" class="exp-sug-ok rd-yes">&#10003; Matches the box</button>' : '') +
+            '<button type="button" class="rd-no">' + (can ? 'Not right' : 'Close') + '</button></div>' +
+            '<details class="nm-raw rd-raw"><summary>What the camera read</summary><pre>' + esc(o.raw || '(no text)') + '</pre></details></div>';
+    };
+    // "✓ Matches the box": fill the Month / Year and the Lot box.
+    Line.prototype.readConfirm = function () {
+        const use = this.readUse();
+        if (use.date) {
+            this.pick = { m: use.date.m, y: use.date.y };
+            this.expiry = use.date.end;
+            this.source = 'label';
+            this.suggested = false;
+        }
+        if (use.lot) {
+            this.lotInput.value = use.lot.substr(0, 50);
+            this.markLot(false);
+        }
+        this.readOut = null;
+        this.ocrNote = use.date ? '' : '<span class="w">&#9888; Pick the expiry month and year from the box.</span>';
+        this.render();
+        this.flash();
     };
     // After a camera scan of a plain retail barcode (2026-12-09): the frame
     // the camera saw is read in the background (label-ocr.js, Tesseract in
@@ -335,7 +388,8 @@
         this.ocrBusy = true;
         this.ocrNote = '<span class="i">&#8987; Reading expiry from the label&hellip;</span>';
         this.render();
-        const done = function (text) {
+        const done = function (got) {
+            const text = got && typeof got === 'object' ? got.text : got;
             self.ocrBusy = false;
             const picking = self.pick.m !== '' || self.pick.y !== '';
             if (self.expiry || picking || text === null) {
@@ -343,9 +397,9 @@
                 self.render();
                 return;
             }
-            self.applyLabelText(text, { quiet: true });
+            self.applyLabelText(text, { quiet: true, result: got && got.result });
         };
-        window.LabelOCR.read(frame).then(done, function () { done(null); });
+        window.LabelOCR.read(frame, { detail: true }).then(done, function () { done(null); });
     };
     Line.prototype.render = function () {
         const self = this, cell = this.o.expCell;
@@ -366,13 +420,14 @@
             }
             let years = '';
             for (let y = y0; y <= y0 + 9; y++) years += '<option value="' + y + '"' + (+self.pick.y === y ? ' selected' : '') + '>' + y + '</option>';
-            const ocr = !this.expiry && !this.ocrBusy && window.LabelOCR && window.LabelOCR.expiry && this.o.readLabel !== false;
+            const ocr = !this.expiry && !this.ocrBusy && !this.readOut && window.LabelOCR && window.LabelOCR.expiry && this.o.readLabel !== false;
             cell.innerHTML = '<div class="exp-my' + (this.suggested ? ' is-ocr' : '') + '"><select class="exp-m" aria-label="Expiry month"><option value="">Month</option>' +
                 MONTHS.map(function (m, k) { return '<option value="' + k + '"' + (self.pick.m !== '' && +self.pick.m === k ? ' selected' : '') + '>' + m + '</option>'; }).join('') +
                 '</select><select class="exp-y" aria-label="Expiry year"><option value="">Year</option>' + years + '</select></div>' +
                 (this.suggested ? '<span class="exp-sug"><em class="exp-sug-tag">Read from label &middot; please check</em><button type="button" class="exp-sug-ok">&#10003; Matches the box</button></span>' : '') +
                 (ocr ? '<button type="button" class="exp-ocr" title="Optional: reads the EXP date and LOT from a photo of the box">&#128247; Read expiry from label</button>' : '') +
                 (this.ocrNote ? '<span class="exp-flag exp-ocr-note">' + this.ocrNote + '</span>' : '') +
+                (this.readOut ? this.readHtml() : '') +
                 '<span class="exp-flag"></span>';
             const ms = cell.querySelector('.exp-m'), ys = cell.querySelector('.exp-y');
             const pickChanged = function () {
@@ -400,13 +455,35 @@
                 const m = self.monthSelect();
                 if (m) m.focus();
             });
+            const yes = cell.querySelector('.rd-yes'), no = cell.querySelector('.rd-no'), alt = cell.querySelector('.rd-alt');
+            if (yes) yes.addEventListener('click', function () {
+                self.readConfirm();
+                const m = self.monthSelect();
+                if (m) m.focus();
+            });
+            if (no) no.addEventListener('click', function () {
+                self.readOut = null;
+                self.render();
+                const m = self.monthSelect();
+                if (m) m.focus();
+            });
+            // "could be 50122": swap the lot suggestion (the marked letters stay marked).
+            if (alt) alt.addEventListener('click', function () {
+                const l = self.readOut.lot, v = l.value;
+                l.value = l.alt;
+                l.alt = v;
+                self.render();
+                const again = self.o.expCell.querySelector('.rd-alt');
+                if (again) again.focus();
+            });
             const btn = cell.querySelector('.exp-ocr');
             if (btn) btn.addEventListener('click', function () {
                 window.LabelOCR.open({
+                    mode: 'expiry',
                     title: 'Read expiry from label',
-                    tip: 'Hold the side of the box with the EXP date and LOT number facing the camera.',
+                    tip: 'Hold the side of the box with the Lot, Mfd. and Exp. lines facing the camera.',
                     orType: 'pick the month and year from the box',
-                    onText: function (text) { self.applyLabelText(text); }
+                    onText: function (text, info) { self.applyLabelText(text, { result: info && info.result }); }
                 });
             });
         }
@@ -839,6 +916,8 @@
         document.body.appendChild(box);
         const msg = box.querySelector('.exp-cam-msg');
         let closed = false, done = false;
+        // 2026-12-10: second decoder (zbar-wasm) for 1D barcodes; see zLoop() below.
+        let zTimer = null, zBusy = false;
         // 2026-12-09: html5-qrcode decodes the scan box at its size ON SCREEN
         // (the camera frame is shrunk to it first). In a 528 px window that
         // left a GS1-128 with (01)(17)(10) about 1 px per bar - unreadable.
@@ -864,6 +943,7 @@
         const close = function (why) {
             if (closed) return;
             closed = true;
+            if (zTimer) { clearInterval(zTimer); zTimer = null; }
             const c = cam; cam = null;
             if (c) {
                 // stop() throws (not just rejects) when the camera never started.
@@ -939,7 +1019,7 @@
                 cam.start({ facingMode: 'environment' }, {
                     fps: 15,
                     qrbox: function (w, h) {
-                        return { width: Math.max(120, Math.floor(w * 0.8)), height: Math.max(80, Math.floor(h * 0.35)) };
+                        return { width: Math.max(120, Math.floor(w * 0.8)), height: Math.max(80, Math.floor(h * 0.8)) };
                     },
                     videoConstraints: Object.assign({ facingMode: { ideal: 'environment' } }, sizes[k])
                 }, onRead, function () {}).then(function () {
@@ -960,6 +1040,42 @@
             }
         }
         start(0);
+
+        // 2026-12-10: html5-qrcode (ZXing) misses ordinary 1D barcodes from a
+        // laptop camera unless the barcode fills most of the picture (tested:
+        // a real EAN-13 box at normal distance was never read). zbar reads the
+        // same frames reliably, so it runs alongside on the full video frame
+        // about 5 times a second, for 1D codes only (EAN-13, UPC-A, CODE-128 /
+        // GS1-128, DataBar). Square codes (DataMatrix, QR) stay with
+        // html5-qrcode. Both feed onRead(), so the 3-matching-reads rule and the
+        // short-code filter apply to both. Offline: assets/js/zbar-wasm.min.js
+        // (@undecaf/zbar-wasm, LGPL-2.1, WebAssembly inlined).
+        const ZMAP = { ZBAR_EAN13: 'EAN_13', ZBAR_UPCA: 'UPC_A', ZBAR_CODE128: 'CODE_128', ZBAR_DATABAR: 'RSS_14', ZBAR_DATABAR_EXP: 'RSS_EXPANDED', ZBAR_EAN8: 'EAN_8', ZBAR_UPCE: 'UPC_E' };
+        if (window.zbarWasm && typeof window.zbarWasm.scanImageData === 'function') {
+            const zCanvas = document.createElement('canvas');
+            const zCtx = zCanvas.getContext('2d', { willReadFrequently: true });
+            zTimer = setInterval(function () {
+                if (zBusy || done || closed) return;
+                const v = box.querySelector('#expCamView video');
+                if (!v || !v.videoWidth) return;
+                zBusy = true;
+                try {
+                    zCanvas.width = v.videoWidth;
+                    zCanvas.height = v.videoHeight;
+                    zCtx.drawImage(v, 0, 0);
+                    window.zbarWasm.scanImageData(zCtx.getImageData(0, 0, zCanvas.width, zCanvas.height)).then(function (res) {
+                        zBusy = false;
+                        if (done || closed || !res) return;
+                        for (let i = 0; i < res.length; i++) {
+                            const f = ZMAP[res[i].typeName];
+                            if (!f) continue; // QR and others: html5-qrcode handles them
+                            onRead(res[i].decode(), { result: { format: { formatName: f } } });
+                            break;
+                        }
+                    }, function () { zBusy = false; });
+                } catch (e) { zBusy = false; }
+            }, 200);
+        }
     }
 
     window.ExpiryScan = { MONTHS: MONTHS, parse: parse, parseDetail: parseDetail, setRules: setRules, todayYmd: todayYmd, daysUntil: daysUntil, gtinKey: gtinKey, checkDigitOk: checkDigitOk, fmt: fmt, monthsLeft: monthsLeft, monthEnd: monthEnd, Line: Line, scanBar: scanBar, camera: camera, failReason: failReason, beep: beep, esc: esc };

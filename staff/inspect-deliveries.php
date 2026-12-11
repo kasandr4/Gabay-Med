@@ -310,6 +310,7 @@ $current_page = 'inspect-deliveries';
 
     <?php if ($form && $form['items']): ?>
         <script src="../assets/js/html5-qrcode.min.js"></script>
+        <script src="../assets/js/zbar-wasm.min.js"></script>
         <script src="../assets/js/expiry-scan.js?v=<?= @filemtime(__DIR__ . '/../assets/js/expiry-scan.js') ?>"></script>
         <!-- "Read expiry from label" on lines with no expiry (2026-12-09) -->
         <script src="../assets/js/label-ocr.js?v=<?= @filemtime(__DIR__ . '/../assets/js/label-ocr.js') ?>"></script>
