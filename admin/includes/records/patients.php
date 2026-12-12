@@ -379,7 +379,7 @@ return [
         $apptRows = [];
         $consultIds = [];
         $stmt = $conn->prepare(
-            "SELECT a.slot_start, a.status, dep.department_name,
+            "SELECT a.appointment_id, a.slot_start, a.status, dep.department_name,
                     CONCAT('Dr. ', d.first_name, ' ', d.last_name) AS doctor,
                     c.consultation_id, c.findings,
                     c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
@@ -404,6 +404,15 @@ return [
         $stmt->execute();
         $apptRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        // "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
+        require_once __DIR__ . '/../../../includes/doctor_emergency.php';
+        $covering = de_covering_for($conn, array_column($apptRows, 'appointment_id'));
+        foreach ($apptRows as &$r) {
+            if (isset($covering[(int) $r['appointment_id']])) {
+                $r['doctor'] .= ' (covering for ' . $covering[(int) $r['appointment_id']]['name'] . ')';
+            }
+        }
+        unset($r);
         foreach ($apptRows as $r) {
             if ($r['consultation_id'] !== null) $consultIds[(int) $r['consultation_id']] = true;
         }

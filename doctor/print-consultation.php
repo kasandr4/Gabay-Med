@@ -61,6 +61,10 @@ $stmt->execute();
 $record = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
+// "Covering for Dr. A" under the attending physician (emergency hand-over, 2026-12-12).
+require_once '../includes/doctor_emergency.php';
+$cover = $record ? (de_covering_for($conn, [(int) $record['appointment_id']])[(int) $record['appointment_id']] ?? null) : null;
+
 if (!$record) {
     http_response_code(404);
     exit('Consultation not found, or does not belong to you.');
@@ -224,6 +228,7 @@ $vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birt
             <div class="label">Attending Physician</div>
             Dr. <?php echo htmlspecialchars(trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last'] ?? ''))); ?>
             <?php // PRC: a blank line to fill in by hand while not on file (2026-12-08). ?>
+            <?php if ($cover): ?><br><span style="font-size: 12px; color: #555;">Covering for <?php echo htmlspecialchars($cover['full']); ?></span><?php endif; ?>
             <br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo !empty($record['doctor_prc']) ? htmlspecialchars((string) $record['doctor_prc']) : '________'; ?></span>
         </div>
         <div>

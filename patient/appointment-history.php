@@ -101,6 +101,15 @@ $stmt->execute();
 $history = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmt->close();
 
+// "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
+require_once '../includes/doctor_emergency.php';
+$covering = de_covering_for($conn, array_column($history, 'appointment_id'));
+foreach ($history as &$hrow) {
+    $c = $covering[(int) $hrow['appointment_id']] ?? null;
+    $hrow['cover_txt'] = $c ? ' (covering for ' . $c['name'] . ')' : '';
+}
+unset($hrow);
+
 // Batch-fetch prescriptions and lab orders for every consultation found
 // above in two queries total, rather than one query per appointment.
 $consultationIds = array_values(array_unique(array_filter(array_column($history, 'consultation_id'))));
@@ -200,7 +209,7 @@ foreach ($history as $row) {
         'reference'  => format_appointment_reference($row['appointment_id'], $row['created_at']),
         'date'       => date('l, F j, Y \a\t g:i A', strtotime($row['slot_start'])),
         'department' => $row['department_name'],
-        'doctor'     => 'Dr. ' . $row['doctor_first'] . ' ' . $row['doctor_last'],
+        'doctor'     => 'Dr. ' . $row['doctor_first'] . ' ' . $row['doctor_last'] . $row['cover_txt'],
         'status'     => $row['status'],
         'status_label' => $row['status'] === 'no_show' ? 'Missed (No Show)' : ucwords(str_replace('_', ' ', $row['status'])),
         'outcome'    => get_outcome_summary($row['status'], $row['outcome']),
@@ -306,7 +315,7 @@ $show_titles = ['' => 'All past visits', 'completed' => 'Completed visits', 'no_
                                         <?php if ($show_patient_col): ?><?= family_person_tag($family, (int) $row['patient_id']) ?><?php endif; ?>
                                     </div>
                                     <div class="pp-meta">
-                                        <span><?= pp_icon('user', 13) ?>Dr. <?= htmlspecialchars($row['doctor_first'] . ' ' . $row['doctor_last']) ?></span>
+                                        <span><?= pp_icon('user', 13) ?>Dr. <?= htmlspecialchars($row['doctor_first'] . ' ' . $row['doctor_last'] . $row['cover_txt']) ?></span>
                                         <span><?= pp_icon('clock-s', 13) ?><?= date('D, g:i A', $ts) ?></span>
                                         <span class="pp-ref"><?= htmlspecialchars($d['reference']) ?></span>
                                     </div>

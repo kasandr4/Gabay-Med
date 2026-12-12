@@ -12,6 +12,7 @@ require_once '../includes/auth_guard.php';
 require_role('admin');
 require_once '../config/db.php';
 require_once '../includes/doctor_day.php';
+require_once '../includes/csrf.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -59,4 +60,6 @@ foreach ($payload['patients'] as &$p) {
 }
 unset($p);
 
-echo json_encode(['ok' => true] + $payload);
+// The one action the admin has here: "Report emergency for this doctor"
+// (admin/emergency-actions.php, 2026-12-12) - it needs the CSRF token.
+echo json_encode(['ok' => true, 'csrf' => csrf_token()] + $payload);

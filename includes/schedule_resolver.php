@@ -122,6 +122,9 @@ function get_schedule_override(mysqli $conn, int $doctorId, string $dateStr): ?a
  *                            unavailable), else null
  *   reason, notes   ?string  from the override, if any
  *   source          string   override | calendar | none
+ *   leave_from      ?string  'HH:MM:SS' when an emergency leave starts
+ *                            part-way through the day (2026-12-12); the
+ *                            doctor is then on duty start..leave_from
  */
 function resolve_effective_schedule(mysqli $conn, int $doctorId, string $dateStr): array
 {
@@ -138,9 +141,24 @@ function resolve_effective_schedule(mysqli $conn, int $doctorId, string $dateStr
         'reason'          => $override['reason'] ?? null,
         'notes'           => $override['notes'] ?? null,
         'source'          => 'none',
+        'leave_from'      => null,
     ];
 
     if ($override && $override['status'] !== 'no_change') {
+        // Emergency leave from a time of day (2026-12-12,
+        // includes/doctor_emergency.php): on duty from the duty start until
+        // the leave starts; 'leave_from' tells the pages to say "Emergency
+        // leave from 10:30 AM". start_time NULL = the whole day (below).
+        if ($override['status'] === 'emergency_leave' && !empty($override['start_time']) && $override['start_time'] > DUTY_CALENDAR_START) {
+            $base['on_duty'] = true;
+            $base['start'] = DUTY_CALENDAR_START;
+            $base['end'] = $override['start_time'];
+            $base['max_patients'] = get_doctor_current_limit($conn, $doctorId);
+            $base['calendar_status'] = 'half_day';
+            $base['leave_from'] = $override['start_time'];
+            $base['source'] = 'override';
+            return $base;
+        }
         if (in_array($override['status'], OVERRIDE_STATUSES_ON_DUTY, true)) {
             $base['on_duty'] = true;
             $base['max_patients'] = get_doctor_current_limit($conn, $doctorId);

@@ -22,6 +22,7 @@ require_once __DIR__ . '/schedule_resolver.php';
 require_once __DIR__ . '/slot_grid.php';
 require_once __DIR__ . '/reference_number.php';
 require_once __DIR__ . '/front_desk.php'; // FD_CHECKIN_OPENS_SECONDS, fd_check_in_url()
+require_once __DIR__ . '/doctor_emergency.php'; // de_can_report(), de_covering_for() (2026-12-12)
 
 const DA_STATUS = [
     'available' => ['Available', 'av'],
@@ -145,6 +146,11 @@ function doctor_day_payload(mysqli $conn, array $doc, string $date): array
     $isToday = $date === $today;
     $s = resolve_effective_schedule($conn, $id, $date);
     [$statusLabel, $tone] = DA_STATUS[$s['calendar_status']];
+    // Emergency leave from a time of day (2026-12-12, includes/doctor_emergency.php).
+    $leaveFrom = !empty($s['leave_from']) ? 'Emergency leave from ' . date('g:i A', strtotime($s['leave_from'])) : null;
+    if ($leaveFrom) {
+        [$statusLabel, $tone] = [$leaveFrom, 'leave'];
+    }
     $inNow = da_in_now($s, $date);
     $working = da_is_in($s);
     $max = (int) ($s['max_patients'] ?? 0);
@@ -164,6 +170,9 @@ function doctor_day_payload(mysqli $conn, array $doc, string $date): array
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
+
+    // "Covering for Dr. A" on patients handed to this doctor (2026-12-12).
+    $covering = de_covering_for($conn, array_column($rows, 'appointment_id'));
 
     $booked = $arrived = $done = $noShow = 0;
     $taken = [];
@@ -204,6 +213,7 @@ function doctor_day_payload(mysqli $conn, array $doc, string $date): array
             'can_check_in' => $isToday && $key === 'booked' && $now >= $opens && !$needsId,
             'admit_url' => $isToday && $key === 'booked' && $now >= $opens && $needsId ? fd_check_in_url($ref) : null,
             'opens' => $isToday && $key === 'booked' && $now < $opens ? 'Opens ' . date('g:i A', $opens) : null,
+            'cover' => isset($covering[(int) $r['appointment_id']]) ? 'Covering for ' . $covering[(int) $r['appointment_id']]['name'] : null,
         ];
     }
 
@@ -302,6 +312,8 @@ function doctor_day_payload(mysqli $conn, array $doc, string $date): array
         // Walk-ins are booked for today (staff/walk-in.php books the same day).
         'can_book' => $working && $isToday && !$full && $open > 0,
         'book_url' => 'walk-in.php?' . http_build_query(['doctor_id' => $id, 'date' => $date]),
+        // "Report emergency for this doctor" (today, OPD, on duty, hours not over).
+        'can_report_emergency' => $isToday && de_can_report($conn, $id),
         'next_in' => $nextLabel,
         'reason' => $reason,
         'week' => $week,

@@ -49,6 +49,23 @@ require_once '../includes/family.php';
 $family = family_people($conn, (int) $user_id);
 $familyIdsSql = family_ids_sql($family);
 $has_family = count($family) > 1;
+
+// "Your appointment changed" (doctor emergency hand-over, 2026-12-12,
+// includes/doctor_emergency.php): appointments another doctor took over
+// today that are waiting for Keep / Reschedule. Answers go to
+// handover-actions.php.
+require_once '../includes/csrf.php';
+require_once '../includes/doctor_emergency.php';
+$changes = de_pending_changes($conn, array_keys($family));
+$changeSlots = [];
+foreach ($changes as $c) {
+    $o = (int) $c['original_doctor_id'];
+    if (!isset($changeSlots[$o])) {
+        $changeSlots[$o] = de_original_slots($conn, $o);
+    }
+}
+$handover_flash = $_SESSION['handover_flash'] ?? null;
+unset($_SESSION['handover_flash']);
 $stmt = $conn->prepare("
     SELECT a.appointment_id, a.patient_id, a.status, a.slot_start, a.created_at, a.is_follow_up, d.department_name,
            u.first_name AS doctor_first, u.last_name AS doctor_last
@@ -131,6 +148,7 @@ $whose = function (int $pid) use ($family, $has_family): string {
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/dashboard.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/family.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/patient-portal.css')) ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/emergency-handover.css')) ?>">
     <script src="../assets/js/qrcode.min.js"></script>
 </head>
 
@@ -160,6 +178,70 @@ $whose = function (int $pid) use ($family, $has_family): string {
                     </div>
                 </div>
             <?php endif; ?>
+
+            <?php if ($handover_flash): ?>
+                <div class="pp-banner <?= $handover_flash['type'] === 'error' ? 'is-amber' : '' ?>" role="status">
+                    <?= pp_icon($handover_flash['type'] === 'error' ? 'alert' : 'check', 18) ?>
+                    <div><?= htmlspecialchars($handover_flash['message']) ?></div>
+                </div>
+            <?php endif; ?>
+
+            <?php foreach ($changes as $i => $c):
+                $oldDr = 'Dr. ' . $c['o_first'] . ' ' . $c['o_last'];
+                $newDr = 'Dr. ' . $c['n_first'] . ' ' . $c['n_last'];
+                $newTs = strtotime($c['slot_start']);
+                $moved = $c['old_slot_start'] !== $c['new_slot_start'];
+                $who = ($has_family && (int) $c['patient_id'] !== (int) $user_id) ? $c['p_first'] . "'s appointment" : 'Your appointment';
+                $slotsFor = $changeSlots[(int) $c['original_doctor_id']] ?? [];
+            ?>
+                <section class="de-change" <?= $i === 0 ? 'id="changed"' : '' ?> aria-labelledby="deChange<?= (int) $c['handover_id'] ?>">
+                    <h3 id="deChange<?= (int) $c['handover_id'] ?>"><?= htmlspecialchars($who) ?> changed</h3>
+                    <p class="de-when">
+                        <?= htmlspecialchars($oldDr) ?> can't see patients today due to an emergency.<br>
+                        <s><?= htmlspecialchars($oldDr) ?></s> &rarr; <strong><?= htmlspecialchars($newDr) ?></strong> (<?= htmlspecialchars($c['department_name']) ?>)
+                        · <?= date('l, M j', $newTs) ?>,
+                        <?php if ($moved): ?><s><?= date('g:i A', strtotime($c['old_slot_start'])) ?></s> &rarr; <strong><?= date('g:i A', $newTs) ?></strong><?php else: ?><?= date('g:i A', $newTs) ?> (same time)<?php endif; ?>
+                    </p>
+                    <div class="de-acts">
+                        <form method="post" action="handover-actions.php">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="handover_id" value="<?= (int) $c['handover_id'] ?>">
+                            <input type="hidden" name="action" value="keep">
+                            <button type="submit" class="pp-btn is-primary">Keep with <?= htmlspecialchars('Dr. ' . $c['n_last']) ?></button>
+                        </form>
+                        <?php if ($c['checked_in_at'] === null): ?>
+                            <details class="de-resched">
+                                <summary class="pp-btn">Reschedule with <?= htmlspecialchars('Dr. ' . $c['o_last']) ?></summary>
+                                <?php if (!$slotsFor): ?>
+                                    <p class="de-foot"><?= htmlspecialchars($oldDr) ?> has no open times in the next few weeks. Keep the appointment, or call the front desk.</p>
+                                <?php else: ?>
+                                    <form method="post" action="handover-actions.php" class="de-slots">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="handover_id" value="<?= (int) $c['handover_id'] ?>">
+                                        <input type="hidden" name="action" value="reschedule">
+                                        <?php foreach ($slotsFor as $day): ?>
+                                            <fieldset>
+                                                <legend class="de-day"><?= htmlspecialchars($day['label']) ?></legend>
+                                                <div class="de-times">
+                                                    <?php foreach ($day['slots'] as $sl): ?>
+                                                        <label><input type="radio" name="slot" value="<?= htmlspecialchars($sl['value']) ?>" required> <?= htmlspecialchars($sl['label']) ?></label>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                            </fieldset>
+                                        <?php endforeach; ?>
+                                        <div class="de-acts"><button type="submit" class="pp-btn is-primary">Move to this time</button></div>
+                                    </form>
+                                <?php endif; ?>
+                            </details>
+                        <?php endif; ?>
+                    </div>
+                    <p class="de-foot">
+                        <?= $c['checked_in_at'] !== null
+                            ? 'You are already checked in, so you keep your place in line. Please ask the front desk if you want to see ' . htmlspecialchars('Dr. ' . $c['o_last']) . ' another day.'
+                            : 'If you do nothing, ' . htmlspecialchars('Dr. ' . $c['n_last']) . ' sees you. Your reference number stays the same.' ?>
+                    </p>
+                </section>
+            <?php endforeach; ?>
 
             <div class="pp-stats">
                 <?= stat_panel('#upcoming', 'teal', 'calendar', count($upcoming_appointments), count($upcoming_appointments) === 1 ? 'Upcoming appointment' : 'Upcoming appointments') ?>

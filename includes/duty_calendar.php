@@ -301,7 +301,11 @@ function dc_month_payload(mysqli $conn, string $monthStart): array
         foreach ($dates as $d) {
             $s = resolve_effective_schedule($conn, $id, $d);
             $n = $booked[$id][$d] ?? 0;
-            if ($s['on_duty']) {
+            if (!empty($s['leave_from'])) {
+                // Emergency leave from a time of day (2026-12-12): shown as
+                // leave (struck through), with the time it started.
+                $days[$d] = ['k' => 'leave', 'r' => 'Emergency leave from ' . date('g:i A', strtotime($s['leave_from'])), 'b' => $n];
+            } elseif ($s['on_duty']) {
                 $max = (int) ($s['max_patients'] ?? 0);
                 $days[$d] = [
                     'k' => $s['calendar_status'] === 'half_day' ? 'half' : 'on',

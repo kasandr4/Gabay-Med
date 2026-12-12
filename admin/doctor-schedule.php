@@ -145,6 +145,7 @@ $current_page = 'doctor-schedule';
     <link rel="stylesheet" href="../assets/css/admin-list.css"><!-- View day panel look -->
     <link rel="stylesheet" href="../assets/css/doctor-availability.css"><!-- View day panel -->
     <link rel="stylesheet" href="../assets/css/duty-calendar.css">
+    <link rel="stylesheet" href="../assets/css/emergency-handover.css?v=<?= @filemtime(__DIR__ . '/../assets/css/emergency-handover.css') ?>"><!-- emergency hand-over (2026-12-12) -->
     <style>
         .ds-tab-count {
             display: inline-block;
@@ -481,6 +482,7 @@ $current_page = 'doctor-schedule';
 
     <script src="../assets/js/list-search.js"></script>
     <script src="../assets/js/doctor-day-panel.js"></script>
+    <script src="../assets/js/emergency-handover.js?v=<?= @filemtime(__DIR__ . '/../assets/js/emergency-handover.js') ?>"></script>
     <script src="../assets/js/duty-calendar.js?v=20261208b"></script>
 </body>
 

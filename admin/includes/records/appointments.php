@@ -272,6 +272,12 @@ return [
         $a = $stmt->get_result()->fetch_assoc();
         $stmt->close();
         if (!$a) return null;
+        // "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
+        require_once __DIR__ . '/../../../includes/doctor_emergency.php';
+        $cover = de_covering_for($conn, [(int) $a['appointment_id']])[(int) $a['appointment_id']] ?? null;
+        if ($cover) {
+            $a['doctor_name'] .= ' (covering for ' . $cover['name'] . ')';
+        }
 
         $dt = fn($v) => $v ? date('M j, Y g:i A', strtotime($v)) : null;
         $priorityLabels = ['regular' => 'Regular', 'senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'Indigenous Person'];

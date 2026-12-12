@@ -32,6 +32,7 @@
     var toastEl = document.getElementById('dvToast');
     var endpoint = backdrop.getAttribute('data-endpoint');
     var checkinUrl = backdrop.getAttribute('data-checkin');
+    var emergencyEndpoint = backdrop.getAttribute('data-emergency-endpoint') || 'emergency-actions.php';
 
     var state = { doctor: 0, date: '', tab: 'patients', data: null, opener: null, seq: 0, fromUrl: false };
 
@@ -188,6 +189,13 @@
         if (d.can_book) {
             actionsEl.appendChild(el('a', { class: 'btn btn-primary al-panel-btn', href: d.book_url }, ['+ Book walk-in']));
         }
+        // Emergency hand-over (2026-12-12, assets/js/emergency-handover.js opens it).
+        if (d.can_report_emergency && d.csrf) {
+            actionsEl.appendChild(el('button', {
+                type: 'button', class: 'btn btn-secondary al-panel-btn eh-open-btn', 'data-emergency': true,
+                'data-endpoint': emergencyEndpoint, 'data-doctor-id': d.doctor.id, 'data-csrf': d.csrf
+            }, ['Report emergency for this doctor']));
+        }
 
         // body
         bodyEl.textContent = '';
@@ -297,7 +305,7 @@
             }
             return el('tr', null, [
                 el('td', { 'data-l': 'Time' }, [el('b', { text: p.time })]),
-                el('td', { 'data-l': 'Patient' }, [el('div', { class: 'dv-pt' }, [el('span', { text: p.name }), el('small', { text: p.ref })])]),
+                el('td', { 'data-l': 'Patient' }, [el('div', { class: 'dv-pt' }, [el('span', { text: p.name }), p.cover ? el('span', { class: 'de-cover', text: p.cover }) : null, el('small', { text: p.ref })])]),
                 el('td', { 'data-l': 'Booked by', text: p.source }),
                 el('td', { 'data-l': 'Status' }, [el('span', { class: 'dv-st ' + st[1], text: st[0] })]),
                 el('td', { 'data-l': '', class: 'dv-act' }, [action])
@@ -357,6 +365,7 @@
     });
     document.addEventListener('keydown', function (e) {
         if (backdrop.hidden) return;
+        if (document.documentElement.classList.contains('eh-open')) return; // the emergency window is on top
         if (e.key === 'Escape') { e.preventDefault(); close(); return; }
         var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
         if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing && state.data && !e.altKey && !e.ctrlKey && !e.metaKey) {

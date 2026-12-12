@@ -53,7 +53,21 @@ function find_conflicting_appointments_for_override(mysqli $conn, int $doctorId,
         return [];
     }
 
-    if (override_is_full_day_off($overrideStatus)) {
+    // 2026-12-12: emergency leave from a time of day - everything from
+    // that time on is orphaned (the same check as the queries below).
+    if ($overrideStatus === 'emergency_leave' && $overrideStart !== null && $overrideStart !== '') {
+        $stmt = $conn->prepare(
+            "SELECT a.appointment_id, a.slot_start, a.slot_end, a.status,
+                    p.user_id AS patient_id, p.first_name, p.last_name, p.phone_number
+             FROM appointments a
+             JOIN users p ON p.user_id = a.patient_id
+             WHERE a.doctor_id = ? AND DATE(a.slot_start) = ?
+               AND a.status IN ('pending', 'confirmed')
+               AND TIME(a.slot_start) >= ?
+             ORDER BY a.slot_start ASC"
+        );
+        $stmt->bind_param("iss", $doctorId, $dateStr, $overrideStart);
+    } elseif (override_is_full_day_off($overrideStatus)) {
         // Whole day is off - every active appointment that date is orphaned.
         $stmt = $conn->prepare(
             "SELECT a.appointment_id, a.slot_start, a.slot_end, a.status,
@@ -139,7 +153,10 @@ function find_all_schedule_conflicts(mysqli $conn): array
          WHERE o.override_date >= CURDATE()
            AND o.status NOT IN ('no_change', 'available')
            AND (
-                o.status IN ('emergency_leave', 'training', 'meeting', 'unavailable')
+                o.status IN ('training', 'meeting', 'unavailable')
+                -- 2026-12-12: emergency leave from a time of day only catches
+                -- appointments from that time (includes/doctor_emergency.php)
+                OR (o.status = 'emergency_leave' AND (o.start_time IS NULL OR TIME(a.slot_start) >= o.start_time))
                 OR (o.status = 'half_day' AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
            )
          UNION ALL "
@@ -174,7 +191,10 @@ function count_schedule_conflicts(mysqli $conn): int
          WHERE o.override_date >= CURDATE()
            AND o.status NOT IN ('no_change', 'available')
            AND (
-                o.status IN ('emergency_leave', 'training', 'meeting', 'unavailable')
+                o.status IN ('training', 'meeting', 'unavailable')
+                -- 2026-12-12: emergency leave from a time of day only catches
+                -- appointments from that time (includes/doctor_emergency.php)
+                OR (o.status = 'emergency_leave' AND (o.start_time IS NULL OR TIME(a.slot_start) >= o.start_time))
                 OR (o.status = 'half_day' AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
            )"
     );
@@ -211,7 +231,10 @@ function find_schedule_conflicts_for_doctor(mysqli $conn, int $doctorId): array
            AND o.override_date >= CURDATE()
            AND o.status <> 'no_change'
            AND (
-                o.status IN ('emergency_leave', 'training', 'meeting', 'unavailable')
+                o.status IN ('training', 'meeting', 'unavailable')
+                -- 2026-12-12: emergency leave from a time of day only catches
+                -- appointments from that time (includes/doctor_emergency.php)
+                OR (o.status = 'emergency_leave' AND (o.start_time IS NULL OR TIME(a.slot_start) >= o.start_time))
                 OR (o.status = 'half_day' AND (TIME(a.slot_start) < o.start_time OR TIME(a.slot_start) >= o.end_time))
                 -- 2026-10-10: changed hours (available + new hours) also
                 -- leave out anyone booked outside them

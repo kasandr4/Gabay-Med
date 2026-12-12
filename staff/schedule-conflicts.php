@@ -210,6 +210,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-list.css"><!-- floating panel look (2026-12-07) -->
     <link rel="stylesheet" href="../assets/css/doctor-availability.css">
+    <link rel="stylesheet" href="../assets/css/emergency-handover.css?v=<?= @filemtime(__DIR__ . '/../assets/css/emergency-handover.css') ?>"><!-- emergency hand-over (2026-12-12) -->
 </head>
 
 <body>
@@ -439,6 +440,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
         })();
     </script>
     <script src="../assets/js/doctor-day-panel.js"></script>
+    <script src="../assets/js/emergency-handover.js?v=<?= @filemtime(__DIR__ . '/../assets/js/emergency-handover.js') ?>"></script>
 </body>
 
 </html>

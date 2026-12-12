@@ -63,8 +63,12 @@ $queueStmt->execute();
 $queueRows = $queueStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $queueStmt->close();
 
-$queue = array_map(function ($row) {
+// Emergency hand-over (2026-12-12): "Covering for Dr. A" on patients handed to me.
+require_once '../includes/doctor_emergency.php';
+$covering = de_covering_for($conn, array_column($queueRows, 'appointment_id'));
+$queue = array_map(function ($row) use ($covering) {
     return [
+        "cover"      => $covering[(int) $row['appointment_id']] ?? null,
         "appointment_id" => (int) $row['appointment_id'],
         "name"       => $row['first_name'] . " " . $row['last_name'],
         "time"       => date("g:i A", strtotime($row['slot_start'])),
@@ -382,6 +386,7 @@ unset($_SESSION['consultation_flash']);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Home - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
+    <link rel="stylesheet" href="../assets/css/emergency-handover.css?v=<?= @filemtime(__DIR__ . '/../assets/css/emergency-handover.css') ?>">
     <style>
         /* Results to review (2026-10-05) */
         .lab-review-card {
@@ -522,6 +527,9 @@ unset($_SESSION['consultation_flash']);
                 </div>
                 <div class="header-actions">
                     <span class="header-date"><?php echo htmlspecialchars($today); ?></span>
+                    <?php if (de_can_report($conn, (int) $doctorId)): // Emergency hand-over (2026-12-12) ?>
+                        <button type="button" class="btn btn-secondary eh-open-btn" data-emergency data-endpoint="emergency-actions.php" data-csrf="<?php echo htmlspecialchars(csrf_token()); ?>">I can't attend today</button>
+                    <?php endif; ?>
 
                 </div>
             </header>
@@ -665,6 +673,7 @@ unset($_SESSION['consultation_flash']);
                                             <td class="patient-cell">
                                                 <span class="patient-avatar"><?php echo htmlspecialchars(strtoupper(substr($patient['name'], 0, 1))); ?></span>
                                                 <?php echo htmlspecialchars($patient['name']); ?>
+                                                <?php echo de_covering_pill($patient['cover']); ?>
                                             </td>
                                             <td><?php echo htmlspecialchars($patient['time']); ?></td>
                                             <td><?php echo htmlspecialchars($patient['department']); ?></td>
@@ -786,6 +795,7 @@ unset($_SESSION['consultation_flash']);
     </div>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script src="../assets/js/emergency-handover.js?v=<?= @filemtime(__DIR__ . '/../assets/js/emergency-handover.js') ?>"></script>
 </body>
 
 </html>

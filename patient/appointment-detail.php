@@ -74,6 +74,14 @@ $stmt->execute();
 $appointment = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
+// "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
+require_once '../includes/doctor_emergency.php';
+$coverTxt = '';
+if ($appointment) {
+    $c = de_covering_for($conn, [(int) $appointment['appointment_id']])[(int) $appointment['appointment_id']] ?? null;
+    $coverTxt = $c ? ' (covering for ' . $c['name'] . ')' : '';
+}
+
 // Chief complaint + vital signs from the consultation of a completed visit
 // (2026-12-07): read-only, plain values, no flag colours.
 $visitVitals = null;
@@ -152,7 +160,7 @@ if ($appointment && $appointment['status'] === 'completed') {
                         </div>
                         <div class="confirmation-row">
                             <span class="confirmation-key">Doctor</span>
-                            <span class="confirmation-value">Dr. <?= htmlspecialchars($appointment['doctor_first'] . ' ' . $appointment['doctor_last']) ?></span>
+                            <span class="confirmation-value">Dr. <?= htmlspecialchars($appointment['doctor_first'] . ' ' . $appointment['doctor_last'] . $coverTxt) ?></span>
                         </div>
                         <div class="confirmation-row">
                             <span class="confirmation-key">Date & Time</span>
