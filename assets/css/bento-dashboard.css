@@ -1,0 +1,863 @@
+/* assets/css/bento-dashboard.css
+   Bento dashboard (2026-12-13, approved design docs/bento-dashboards-draft.html)
+   for the Admin Home (admin/dashboard.php) and the Head Pharmacist Home
+   (pharmacist/dashboard.php). Charts: assets/js/bento-charts.js.
+   Every class is prefixed bn- so nothing here touches doctor-dashboard.css.
+
+   RESPONSIVE (Phase 3): the grid follows the width of the main area, not the
+   window, through container queries, so opening or collapsing the sidebar
+   re-flows it:
+     wide    >= 1100px of content  12 columns  (bn-s3 ... bn-s12)
+     medium  700 - 1099px           6 columns  (bn-m3 / bn-m6 on each card)
+     small   < 700px                1 column, cards in priority order (--o on
+                                    each card: alerts and today's numbers
+                                    first, activity last), row-span-2 cards
+                                    take their own height.
+   Each card is a container too, so what is inside it (the census and stock
+   health splits, the visits row) stacks when the card is narrow. */
+
+.bn-page {
+    --bn-bg: #EEF4F3;
+    --bn-ink: #122B33;
+    --bn-ink-soft: #4D6873;
+    --bn-mut: #627A82;
+    --bn-primary: #0B8FAC;
+    --bn-primary-dark: #086E85;
+    --bn-sage: #7BC1B7;
+    --bn-sage-pale: #E5F2EF;
+    --bn-line: #DDE7E6;
+    --bn-card: #fff;
+    --bn-warm: #FBF1EA;
+    --bn-green: #1F9D6B;
+    --bn-green-text: #17794F;
+    --bn-green-l: #E3F6EC;
+    --bn-amber: #C98A0B;
+    --bn-amber-text: #8A5A00;
+    --bn-amber-l: #FFF4DC;
+    --bn-red: #D64545;
+    --bn-red-text: #B42323;
+    --bn-red-l: #FDECEC;
+    --bn-deep: #0C3F4B;
+
+    container: bnpage / inline-size;
+    min-width: 0;
+    color: var(--bn-ink);
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+}
+
+body.bn-body {
+    background: #EEF4F3;
+}
+
+.bn-page a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.bn-page :focus-visible {
+    outline: 2px solid var(--bn-primary);
+    outline-offset: 3px;
+}
+
+/* ---------- header ---------- */
+.bn-top {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+    padding: 6px 0 6px;
+}
+
+.bn-top h1 {
+    margin: 0;
+    font-family: Fraunces, Georgia, serif;
+    font-size: 30px;
+    font-weight: 500;
+    line-height: 1.15;
+    color: var(--bn-ink);
+}
+
+.bn-top p {
+    margin: 4px 0 0;
+    color: var(--bn-ink-soft);
+}
+
+.bn-date {
+    margin-left: auto;
+    color: var(--bn-ink-soft);
+    font-weight: 600;
+    font-size: 13.5px;
+}
+
+/* Full-width alert above the grid (pharmacist low-stock / near-expiry). */
+.bn-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    margin: 14px 0 0;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: var(--bn-amber-l);
+    color: var(--bn-amber-text);
+    font-size: 14px;
+}
+
+.bn-banner svg {
+    flex: none;
+}
+
+.bn-banner span {
+    flex: 1;
+    min-width: 0;
+}
+
+.bn-banner b {
+    color: #6B4600;
+}
+
+.bn-banner .bn-banner-go {
+    flex: none;
+    font-weight: 700;
+}
+
+a.bn-banner:hover .bn-banner-go {
+    text-decoration: underline;
+}
+
+/* ---------- grid ---------- */
+.bn-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: minmax(150px, auto);
+    gap: 16px;
+    padding: 16px 0 32px;
+}
+
+.bn-c {
+    container: bncard / inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 20px 22px;
+    border-radius: 24px;
+    background: var(--bn-card);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+    transition: transform .25s ease, box-shadow .25s ease;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: bnIn .5s ease forwards;
+}
+
+.bn-c:hover {
+    box-shadow: 0 14px 34px rgba(12, 63, 75, .10);
+}
+
+a.bn-c:hover {
+    transform: translateY(-3px);
+}
+
+/* ↗ on hover: the card opens its records page with the filter set */
+a.bn-c::after,
+a.bn-mini::after {
+    content: "↗";
+    position: absolute;
+    top: 16px;
+    right: 18px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--bn-sage-pale);
+    color: var(--bn-primary-dark);
+    font-size: 13px;
+    opacity: 0;
+    transform: scale(.7);
+    transition: .2s;
+    pointer-events: none;
+}
+
+a.bn-mini::after {
+    top: 10px;
+    right: 10px;
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+}
+
+a.bn-c:hover::after,
+a.bn-c:focus-visible::after,
+a.bn-mini:hover::after,
+a.bn-mini:focus-visible::after {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.bn-c.bn-warm { background: var(--bn-warm); }
+.bn-c.bn-sage { background: var(--bn-sage-pale); }
+.bn-c.bn-dark { background: var(--bn-deep); color: #fff; }
+
+@keyframes bnIn {
+    to { opacity: 1; transform: none; }
+}
+
+.bn-lbl {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--bn-ink);
+}
+
+.bn-dark .bn-lbl { color: #cfe9ee; }
+
+.bn-sub {
+    font-size: 12.5px;
+    color: var(--bn-mut);
+}
+
+.bn-dark .bn-sub { color: #9cc3c8; }
+
+/* Underlined text link inside a card ("Active doctors", "N medicines ...") */
+.bn-tlink {
+    align-self: flex-start;
+    text-decoration: underline !important;
+}
+
+.bn-big {
+    margin: 6px 0 2px;
+    font-size: 44px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+
+.bn-big.bn-40 { font-size: 40px; }
+
+.bn-mid {
+    margin: 4px 0;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.bn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: max-content;
+    max-width: 100%;
+    padding: 4px 10px;
+    border: 1.5px solid currentColor;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* A pill that is a link keeps overflow visible so its tap area (below) can
+   reach past the pill. */
+a.bn-pill {
+    position: relative;
+    overflow: visible;
+}
+
+/* A pill in a link card's top-right corner leaves room for the ↗. */
+.bn-pill-corner { margin-right: 34px; }
+
+.bn-up { color: var(--bn-green-text); background: var(--bn-green-l); border-color: #b9e6cf; }
+.bn-down { color: var(--bn-red-text); background: var(--bn-red-l); border-color: #f3c3c3; }
+.bn-warn { color: var(--bn-amber-text); background: var(--bn-amber-l); border-color: #f0d9a4; }
+.bn-flat { color: var(--bn-ink-soft); background: #F1F5F5; border-color: #DCE5E5; }
+
+.bn-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.bn-sp { flex: 1; }
+
+/* Pushes a card's button to the bottom, keeping at least 12px above it. */
+.bn-push { flex: 1 0 12px; }
+
+.bn-mini {
+    position: relative;
+    display: block;
+    padding: 14px 16px;
+    border: 1px solid rgba(221, 231, 230, .8);
+    border-radius: 16px;
+    background: #fff;
+    min-width: 0;
+}
+
+a.bn-mini {
+    transition: box-shadow .2s;
+}
+
+a.bn-mini:hover {
+    box-shadow: 0 8px 20px rgba(12, 63, 75, .08);
+}
+
+.bn-mini-sm {
+    flex: 1 1 0;
+    min-width: 84px;
+    padding: 10px 12px;
+}
+
+.bn-mini-sm b {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Row of small minis at the bottom of a card (confined, units received). */
+.bn-minis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 12px;
+}
+
+/* Two columns side by side inside a card (census, stock health). */
+.bn-split {
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    flex: 1;
+    margin-top: 14px;
+}
+
+/* Visits: change pill + line chart side by side. */
+.bn-vrow {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    margin-top: 8px;
+}
+
+.bn-vchart {
+    width: 58%;
+    flex: none;
+}
+
+/* Staff donut + its key. */
+.bn-drow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: auto 0;
+    padding-top: 10px;
+}
+
+.bn-drow .bn-donut {
+    width: auto;
+    flex: none;
+}
+
+.bn-keys {
+    flex: 1;
+    min-width: 0;
+    margin: 0 !important;
+}
+
+.bn-keys li {
+    padding: 3px 0 !important;
+    border: 0 !important;
+    font-size: 12px !important;
+}
+
+/* Role names wrap rather than cut, so the whole card stays one link. */
+.bn-keys .bn-txt {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* spans: wide (12 columns) */
+.bn-s3 { grid-column: span 3; }
+.bn-s4 { grid-column: span 4; }
+.bn-s5 { grid-column: span 5; }
+.bn-s6 { grid-column: span 6; }
+.bn-s9 { grid-column: span 9; }
+.bn-s12 { grid-column: span 12; }
+.bn-r2 { grid-row: span 2; }
+
+/* ---------- charts ---------- */
+.bn-page svg {
+    display: block;
+    overflow: visible;
+}
+
+.bn-chart {
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.bn-ring-wrap {
+    display: grid;
+    place-items: center;
+    margin: auto 0;
+    padding: 6px 0;
+}
+
+/* Rings and donuts take the width they're given and draw up to data-size,
+   so they grow with the card and shrink on narrow screens. */
+.bn-ring,
+.bn-donut {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+}
+
+.bn-draw {
+    stroke-dasharray: var(--len);
+    stroke-dashoffset: var(--len);
+    animation: bnDraw 1.2s .2s ease forwards;
+}
+
+@keyframes bnDraw {
+    to { stroke-dashoffset: 0; }
+}
+
+.bn-bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+    height: 110px;
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+.bn-bar {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    max-width: 52px;
+    min-height: 3px;
+    border-radius: 8px 8px 4px 4px;
+    background: #BFE3DC;
+    transform-origin: bottom;
+    animation: bnGrow .7s ease backwards;
+    cursor: default;
+}
+
+.bn-bar.bn-hi { background: var(--bn-primary); }
+.bn-bar:hover, .bn-bar:focus-visible { filter: brightness(.95); }
+
+.bn-bar span {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--bn-ink-soft);
+    white-space: nowrap;
+}
+
+@keyframes bnGrow {
+    from { transform: scaleY(0); }
+}
+
+.bn-blab {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.bn-blab span {
+    flex: 1;
+    min-width: 0;
+    max-width: 52px;
+    overflow: hidden;
+    font-size: 11px;
+    color: var(--bn-mut);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bn-hbar {
+    display: block;
+    margin: 9px 0;
+}
+
+a.bn-hbar {
+    margin: 3px -8px;
+    padding: 6px 8px;
+    border-radius: 10px;
+}
+
+a.bn-hbar:hover {
+    background: #F3F8F8;
+}
+
+.bn-hbar .bn-t {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-size: 12.5px;
+}
+
+.bn-hbar .bn-t span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bn-hbar .bn-t b {
+    flex: none;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.bn-track {
+    position: relative;
+    height: 8px;
+    border-radius: 99px;
+    background: #EDF2F2;
+    overflow: hidden;
+}
+
+.bn-warm .bn-track { background: rgba(18, 43, 51, .07); }
+
+.bn-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--bn-primary);
+    transform-origin: left;
+    animation: bnGrowX .9s ease backwards;
+}
+
+@keyframes bnGrowX {
+    from { transform: scaleX(0); }
+}
+
+.bn-avs {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    margin: 12px 0 6px;
+    padding-left: 9px;
+}
+
+.bn-av {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    margin-left: -9px;
+    border: 2.5px solid #fff;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: -.02em;
+}
+
+.bn-list {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bn-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 9px 0;
+    border-top: 1px solid #EEF3F3;
+    font-size: 13px;
+}
+
+.bn-list li:first-child { border-top: 0; }
+
+.bn-list .bn-txt {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bn-list .bn-sub { flex: none; }
+
+.bn-dot {
+    flex: none;
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 99px;
+}
+
+.bn-tag {
+    flex: none;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.bn-tag-red { background: var(--bn-red-l); color: var(--bn-red-text); }
+.bn-tag-amber { background: var(--bn-amber-l); color: var(--bn-amber-text); }
+.bn-tag-ok { background: var(--bn-sage-pale); color: var(--bn-primary-dark); }
+
+.bn-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    margin-top: auto;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--bn-primary);
+    color: #fff !important;
+    font: inherit;
+    font-weight: 700;
+    text-align: center;
+    cursor: pointer;
+}
+
+.bn-btn:hover { background: var(--bn-primary-dark); }
+
+.bn-btn.bn-ghost {
+    border: 1.5px solid var(--bn-line);
+    background: #fff;
+    color: var(--bn-ink) !important;
+}
+
+.bn-btn.bn-ghost:hover { background: #F3F8F8; }
+
+.bn-qa {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.bn-qa a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .1);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background .2s;
+}
+
+.bn-qa a:hover { background: rgba(255, 255, 255, .18); }
+.bn-qa svg { flex: none; }
+
+.bn-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--bn-amber-l);
+    color: #7a5200;
+    font-size: 12.5px;
+}
+
+.bn-alert svg { flex: none; margin-top: 1px; }
+
+.bn-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 12px;
+    margin-top: 10px;
+    font-size: 12px;
+}
+
+.bn-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* A chart with nothing to draw yet (fresh database). */
+.bn-empty {
+    margin: auto 0 0;
+    padding: 12px 0 2px;
+    font-size: 12.5px;
+    color: var(--bn-mut);
+}
+
+.bn-dark .bn-empty { color: #9cc3c8; }
+
+.bn-tip {
+    position: fixed;
+    z-index: 1100;
+    max-width: min(260px, calc(100vw - 16px));
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--bn-deep, #0C3F4B);
+    color: #fff;
+    font: 600 12px/1.3 Inter, "Segoe UI", system-ui, sans-serif;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+.bn-tip.show { opacity: 1; }
+
+.bn-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* ---------- inside a narrow card ---------- */
+@container bncard (max-width: 520px) {
+    .bn-split {
+        flex-direction: column;
+    }
+    .bn-split > * {
+        flex: none !important;
+    }
+}
+
+@container bncard (max-width: 400px) {
+    .bn-vrow {
+        flex-wrap: wrap;
+    }
+    .bn-vchart {
+        width: 100%;
+        order: -1;
+    }
+}
+
+@container bncard (max-width: 300px) {
+    .bn-qa {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ---------- medium: 6 columns ---------- */
+@container bnpage (max-width: 1099px) {
+    .bn-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-auto-flow: row dense;
+    }
+    .bn-grid > .bn-m3 { grid-column: span 3; }
+    .bn-grid > .bn-m6 { grid-column: span 6; }
+    .bn-grid > .bn-last { order: 100; }
+}
+
+/* ---------- small: one column, priority order ---------- */
+@container bnpage (max-width: 699px) {
+    .bn-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-rows: auto;
+        gap: 14px;
+    }
+    .bn-grid > .bn-c {
+        grid-column: 1 / -1;
+        grid-row: auto;
+        order: var(--o, 50);
+        padding: 18px;
+    }
+    .bn-top h1 { font-size: 26px; }
+    .bn-date { margin-left: 0; }
+    .bn-big { font-size: 38px; }
+    .bn-big.bn-40 { font-size: 36px; }
+    .bn-banner { flex-wrap: wrap; }
+    .bn-banner span { flex-basis: calc(100% - 40px); }
+    .bn-banner .bn-banner-go { margin-left: 32px; }
+}
+
+/* ---------- touch and small screens: 44px tap targets ---------- */
+@media (pointer: coarse), (max-width: 760px) {
+    a.bn-hbar {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-height: 44px;
+        padding: 9px 8px;
+    }
+    .bn-hbar[data-t] {
+        min-height: 44px;
+    }
+    .bn-tlink {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+    a.bn-pill::before {
+        content: "";
+        position: absolute;
+        inset: -11px -4px;
+    }
+    .bn-avs {
+        gap: 6px;
+        padding-left: 0;
+    }
+    .bn-av {
+        width: 44px;
+        height: 44px;
+        margin-left: 0;
+    }
+    .bn-list li {
+        min-height: 44px;
+        padding: 6px 0;
+    }
+    .bn-keys li {
+        min-height: 0;
+    }
+    /* A focusable name (near expiry) fills its 44px row. */
+    .bn-list .bn-txt[tabindex] {
+        margin: -6px 0;
+        line-height: 44px;
+    }
+    .bn-bars {
+        gap: 4px;
+    }
+    .bn-blab {
+        gap: 4px;
+    }
+    /* A bar's tap area runs the full height of the chart. */
+    .bn-bar::before {
+        content: "";
+        position: absolute;
+        left: -2px;
+        right: -2px;
+        bottom: 0;
+        height: 92px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bn-c, .bn-bar, .bn-fill {
+        animation: none !important;
+        opacity: 1;
+        transform: none;
+    }
+    .bn-draw { animation: none; stroke-dashoffset: 0; }
+    a.bn-c:hover { transform: none; }
+    a.bn-c::after, a.bn-mini::after, .bn-tip { transition: none; }
+}

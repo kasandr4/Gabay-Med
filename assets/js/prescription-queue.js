@@ -4,7 +4,7 @@
 //     reference no. that isn't waiting asks the page why
 //   * QR scan with the camera (assets/js/html5-qrcode.min.js) - or a USB
 //     scanner, which simply types into the search box
-//   * "PCS to give" shows boxes + PCS as you type (includes/pack_units.php)
+//   * "pcs to give" shows boxes + pcs as you type (includes/pack_units.php)
 //   * Release / Mark Out of Stock / Mark Not Available post to
 //     staff/dispense-actions.php, which re-verifies everything server-side.
 (function () {
@@ -36,7 +36,7 @@
             .then(function (r) { return r.json().catch(function () { return { success: false, error: 'Something went wrong. Please try again.' }; }); });
     }
 
-    // ---- boxes / PCS (strips removed 2026-12-03) ----------------------------------------------
+    // ---- boxes / pcs (strips removed 2026-12-03) ----------------------------------------------
     function word(n, label) {
         var w = String(label).toLowerCase();
         if (n === 1) return w;
@@ -45,19 +45,20 @@
     function breakdown(pcs, p) {
         var parts = [], rest = pcs;
         if (p.box) { var b = Math.floor(rest / p.box); rest -= b * p.box; if (b) parts.push(b + ' ' + word(b, p.box_label)); }
-        if (rest || !parts.length) parts.push(rest + ' ' + (/^pcs$/i.test(p.unit) || rest === 1 ? p.unit : p.unit + 's'));
+        if (rest || !parts.length) parts.push(rest + ' ' + (/^pcs$/i.test(p.unit) || rest === 1 ? gmUnitLabel(p.unit) : p.unit + 's'));
         return parts.join(' + ');
     }
+    // Blind counts (2026-12-06): the page carries no stock number, so the
+    // box only checks for a whole number of 1 or more. More than is in stock
+    // is refused by dispense-actions.php, with a message that has no number.
     var inputs = Array.prototype.slice.call(document.querySelectorAll('.dm-pcs'));
     function showPack(input) {
         var out = input.parentNode.querySelector('.dm-pack-out');
         var p = JSON.parse(input.dataset.pack || '{}');
         var n = parseInt(input.value, 10);
-        var stock = parseInt(input.dataset.stock, 10);
-        input.classList.toggle('is-bad', !isNaN(n) && (n < 1 || n > stock));
-        if (isNaN(n) || n < 1) { out.textContent = p.unit || 'PCS'; return; }
-        if (n > stock) { out.textContent = 'only ' + stock + ' left'; return; }
-        out.textContent = p.box ? '= ' + breakdown(n, p) : (p.unit || 'PCS');
+        input.classList.toggle('is-bad', !isNaN(n) && n < 1);
+        if (isNaN(n) || n < 1) { out.textContent = gmUnitLabel(p.unit || 'PCS'); return; }
+        out.textContent = p.box ? '= ' + breakdown(n, p) : gmUnitLabel(p.unit || 'PCS');
     }
     inputs.forEach(function (i) { i.addEventListener('input', function () { showPack(i); }); showPack(i); });
 
@@ -68,14 +69,14 @@
             err.hidden = true;
             var g = D.group, items = [], bad = null;
             inputs.forEach(function (i) {
-                var n = parseInt(i.value, 10), stock = parseInt(i.dataset.stock, 10);
-                if (isNaN(n) || n < 1 || n > stock || String(n) !== String(i.value).trim()) { bad = bad || i; return; }
+                var n = parseInt(i.value, 10);
+                if (isNaN(n) || n < 1 || String(n) !== String(i.value).trim()) { bad = bad || i; return; }
                 var it = { medicine_id: parseInt(i.dataset.medicine, 10), pieces: n };
                 it[g.type === 'discharge' ? 'discharge_medication_id' : 'prescription_id'] = parseInt(i.dataset.line, 10);
                 items.push(it);
             });
             if (bad) {
-                err.textContent = 'Enter how many PCS to give for every medicine — a whole number from 1 up to what is in stock.';
+                err.textContent = 'Enter how many pcs you are handing over for every medicine — a whole number of 1 or more.';
                 err.hidden = false;
                 bad.focus();
                 return;
@@ -226,3 +227,10 @@
         });
     }
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

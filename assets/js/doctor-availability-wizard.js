@@ -255,10 +255,10 @@
                     return `<optgroup label="${esc(day.label)}${dayFull ? ' - full' : ''}">${opts}</optgroup>`;
                 }).join('');
                 const isSuggested = d.slot && d.slot === a.suggested;
-                cell = `<select class="aw-slot-select" data-id="${id}">${d.slot ? '' : '<option value="" selected>Pick a time…</option>'}${groups}</select>` +
+                cell = `<select aria-label="New time" class="aw-slot-select" data-id="${id}">${d.slot ? '' : '<option value="" selected>Pick a time…</option>'}${groups}</select>` +
                     (isSuggested ? '<small class="aw-tag">Suggested</small>' : '');
             } else if (d.action === 'cancel') {
-                cell = `<input type="text" class="aw-cancel-reason" data-id="${id}" maxlength="500" value="${esc(d.cancel_reason)}" placeholder="Reason the patient will see">`;
+                cell = `<input aria-label="Reason the patient will see" type="text" class="aw-cancel-reason" data-id="${id}" maxlength="500" value="${esc(d.cancel_reason)}" placeholder="Reason the patient will see">`;
             } else {
                 cell = '<small class="aw-muted">Stays booked and in the reminder on My Schedule.</small>';
             }

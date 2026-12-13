@@ -72,7 +72,8 @@ $labCollected = collect_lab_order_rows(
     $conn,
     (array) ($_POST['labTestName'] ?? []),
     (array) ($_POST['labTestNotes'] ?? []),
-    (array) ($_POST['labTestSection'] ?? [])
+    (array) ($_POST['labTestSection'] ?? []),
+    (string) ($_POST['labFasting'] ?? '') // Fasting / Non-fasting (OMCDH LF-001)
 );
 if ($labCollected['error'] !== null) {
     backToRecord($confinementId, "error", $labCollected['error']);
@@ -87,7 +88,11 @@ if (empty($labOrderRows)) {
 // (LR number with only some of its tests) would be worse than none.
 $conn->begin_transaction();
 try {
-    $labRequest = create_lab_request($conn, $patientId, $doctorId, null, $confinementId, $labOrderRows);
+    // LF-001: Admitting diagnosis / complaints - as typed, else from the
+    // consultation that admitted the patient; Other tests / remarks.
+    $labClinicalInfo = lab_request_text((string) ($_POST['labClinicalInfo'] ?? '')) ?? lab_confinement_clinical_info($conn, $confinementId);
+    $labRequest = create_lab_request($conn, $patientId, $doctorId, null, $confinementId, $labOrderRows, $labCollected['fasting'],
+        $labClinicalInfo, (string) ($_POST['labRemarks'] ?? ''));
     $conn->commit();
 } catch (Throwable $e) {
     $conn->rollback();

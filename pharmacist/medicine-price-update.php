@@ -17,6 +17,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once 'includes/price_update_helpers.php';
 
 if (empty($_SESSION['csrf_token'])) {
@@ -120,7 +121,7 @@ $current_page = 'medicine-price-update';
 
         .mpu-period-banner.active {
             background: var(--green-light);
-            color: var(--green);
+            color: var(--green-text, #1a7d53);
         }
 
         .mpu-period-banner.locked {
@@ -160,12 +161,12 @@ $current_page = 'medicine-price-update';
 
         .mpu-status-priced {
             background: var(--green-light);
-            color: var(--green);
+            color: var(--green-text, #1a7d53);
         }
 
         .mpu-status-unpriced {
             background: var(--amber-light);
-            color: var(--amber);
+            color: var(--amber-text, #9b6207);
         }
 
         .rsb-drop-wrap {
@@ -468,7 +469,7 @@ $current_page = 'medicine-price-update';
                                 <h2><?php echo $showTitles[$show]; ?></h2>
                                 <span class="card-subtitle"><?php echo count($shownMeds); ?> of <?php echo count($medicines); ?> medicines<?php if ($show !== ''): ?> · <a href="?#mpuList">Show all</a><?php endif; ?></span>
                             </div>
-                            <input class="mpu-search" id="mpuSearch" type="search" placeholder="Search medicine name">
+                            <input aria-label="Search medicine name" class="mpu-search" id="mpuSearch" type="text" data-search-box placeholder="Search medicine name">
                         </div>
                         <?php if (empty($shownMeds)): ?>
                             <div class="empty-state">
@@ -495,7 +496,7 @@ $current_page = 'medicine-price-update';
                                         ?>
                                             <tr>
                                                 <td><strong><?php echo htmlspecialchars($medicine['name']); ?></strong><?php if ($medicine['strength']): ?> <span class="mpu-sub"><?php echo htmlspecialchars($medicine['strength']); ?></span><?php endif; ?><span class="mpu-id">ID <?php echo (int) $medicine['medicine_id']; ?></span></td>
-                                                <td><?php echo htmlspecialchars($medicine['unit']); ?></td>
+                                                <td><?php echo htmlspecialchars(unit_label($medicine['unit'])); ?></td>
                                                 <td class="num"><?php echo $medicine['unit_price'] !== null ? '₱' . number_format((float) $medicine['unit_price'], 2) : '—'; ?></td>
                                                 <td class="num"><?php echo $medicine['selling_price'] !== null ? '₱' . number_format((float) $medicine['selling_price'], 2) : '—'; ?></td>
                                                 <td>
@@ -748,7 +749,7 @@ $current_page = 'medicine-price-update';
                         const strong = document.createElement('strong');
                         strong.textContent = item.medicine_name;
                         medCell.appendChild(strong);
-                        medCell.appendChild(note('ID ' + item.medicine_id + (item.unit ? ' \u00b7 ' + item.unit : '')));
+                        medCell.appendChild(note('ID ' + item.medicine_id + (item.unit ? ' \u00b7 ' + (/^(pcs|piece)$/i.test(item.unit) ? 'pcs' : item.unit) : '')));
                     } else {
                         medCell.appendChild(note(item.file_name || 'Not matched'));
                     }

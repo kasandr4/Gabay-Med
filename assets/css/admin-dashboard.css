@@ -27,12 +27,12 @@
 
 .stat-purple .stat-icon {
     background: var(--purple-light);
-    color: var(--purple);
+    color: var(--purple-text, #7a44f5);
 }
 
 .stat-green .stat-icon {
     background: var(--green-light);
-    color: var(--green);
+    color: var(--green-text, #1a7d53);
 }
 
 /* ---------- 2. Six-card stats grid ---------- */
@@ -106,7 +106,7 @@
     padding: 10px 12px;
     border: 1px solid var(--red);
     border-radius: var(--radius-md);
-    color: var(--red);
+    color: #f37272;
     background: transparent;
     text-decoration: none;
     font-size: 14px;

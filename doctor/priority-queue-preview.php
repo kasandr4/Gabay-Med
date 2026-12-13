@@ -78,7 +78,7 @@ $current_page = 'priority-queue-preview';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Priority Queue Preview - GabayMed</title>
+    <title>Classification Queue Preview - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
 </head>
 
@@ -92,14 +92,14 @@ $current_page = 'priority-queue-preview';
 
             <header class="page-header">
                 <div>
-                    <h1>Priority Queue Preview</h1>
-                    <p class="page-subtitle">A preview of Senior Citizen / PWD / IP priority queueing &mdash; separate from Today's Queue, which stays arrival-order only until this is wired up for real.</p>
+                    <h1>Classification Queue Preview</h1>
+                    <p class="page-subtitle">A preview of Senior Citizen / PWD / IP classification queueing &mdash; separate from Today's Queue, which stays arrival-order only until this is wired up for real.</p>
                 </div>
             </header>
 
             <section class="card pq-rules-card">
                 <div class="card-header">
-                    <h2>How Priority Order Would Work</h2>
+                    <h2>How Classification Order Would Work</h2>
                     <span class="card-subtitle">Not enforced anywhere yet &mdash; this is what the rule would be</span>
                 </div>
                 <div class="pq-rules-list">
@@ -111,11 +111,11 @@ $current_page = 'priority-queue-preview';
                     </div>
                     <div class="pq-rule-row">
                         <span class="priority-badge priority-regular">Regular</span>
-                        <span>patients keep their normal arrival order, just pushed behind whichever priority patients are already waiting.</span>
+                        <span>patients keep their normal arrival order, just pushed behind any Senior Citizen / PWD / IP patients already waiting.</span>
                     </div>
                     <div class="pq-rule-row">
                         <span class="status-pill status-checked-in">Note</span>
-                        <span>Senior Citizen and PWD priority lanes are mandated by RA 9994 and RA 10754. IP priority, if wanted, would be a hospital/LGU policy choice &mdash; worth confirming with your adviser rather than assuming it's legally required the same way.</span>
+                        <span>Serving Senior Citizen and PWD patients first is mandated by RA 9994 and RA 10754. Doing the same for IP patients, if wanted, would be a hospital/LGU policy choice &mdash; worth confirming with your adviser rather than assuming it's legally required the same way.</span>
                     </div>
                 </div>
             </section>
@@ -129,7 +129,7 @@ $current_page = 'priority-queue-preview';
                 <div class="toolbar-filters">
                     <div class="priority-toggle" role="group" aria-label="Queue order">
                         <button type="button" class="priority-toggle-btn active" data-order="arrival">Arrival Order</button>
-                        <button type="button" class="priority-toggle-btn" data-order="priority">Priority Order</button>
+                        <button type="button" class="priority-toggle-btn" data-order="priority">Classification Order</button>
                     </div>
                     <button type="button" class="btn btn-secondary" id="openAddToQueueBtn">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -147,7 +147,7 @@ $current_page = 'priority-queue-preview';
                                 <th>#</th>
                                 <th>Patient</th>
                                 <th>Arrival Time</th>
-                                <th>Priority</th>
+                                <th>Classification</th>
                                 <th>Reason for Visit</th>
                             </tr>
                         </thead>
@@ -197,7 +197,7 @@ $current_page = 'priority-queue-preview';
                         <input type="time" id="queueTime" required>
                     </div>
                     <div class="pq-field">
-                        <label for="queuePriority">Priority Type</label>
+                        <label for="queuePriority">Classification</label>
                         <select id="queuePriority">
                             <option value="regular">Regular</option>
                             <option value="senior">Senior Citizen</option>

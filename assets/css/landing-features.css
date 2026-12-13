@@ -56,7 +56,7 @@
   border-bottom: 1px solid var(--line);
 }
 .lf-lab-top h4 { font-size: 15.5px; font-weight: 700; color: var(--ink); }
-.lf-count { font-size: 12px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.lf-count { font-size: 12px; font-weight: 700; color: var(--primary-text, #09758D); white-space: nowrap; }
 .lf-tests { list-style: none; display: grid; gap: 6px; }
 .lf-tests li {
   position: relative;

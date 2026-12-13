@@ -29,6 +29,8 @@ require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/lab_sections.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_catalog.php';
+require_once '../includes/lab_request_slip.php';
 
 $current_page = 'queue';
 $staff_id = (int) $_SESSION['user_id'];
@@ -49,10 +51,11 @@ if ($filterSection && !isset($sections[$filterSection])) {
 $sql =
     "SELECT lo.lab_order_id, lo.lab_request_id, lo.consultation_id, lo.confinement_id,
             lo.test_name, lo.notes, lo.status, lo.created_at, lo.accepted_at, lo.return_reason,
-            lo.referred_to, lo.section_id, ls.name AS section_name,
-            t.result_template, t.performed_where, t.is_confidential,
+            lo.referred_to, lo.section_id, ls.name AS section_name, lo.collected_at,
+            t.result_template, t.performed_where, t.referred_to AS catalog_referred_to, lo.referred_at, lo.entered_at,
+            t.is_confidential, t.run_days, t.requires_fasting,
             EXISTS(SELECT 1 FROM lab_results r WHERE r.lab_order_id = lo.lab_order_id) AS has_results,
-            lr.request_no, lr.created_at AS request_created_at, lr.priority,
+            lr.request_no, lr.created_at AS request_created_at, lr.priority, lr.fasting, lr.sample_id,
             c.created_at AS consultation_date,
             acc.first_name AS accepted_by_first, acc.last_name AS accepted_by_last,
             en.first_name AS entered_first, en.last_name AS entered_last,
@@ -107,6 +110,8 @@ foreach ($rows as $row) {
             'lab_request_id' => $row['lab_request_id'] !== null ? (int) $row['lab_request_id'] : null,
             'request_no' => $row['request_no'],
             'urgent' => ($row['priority'] ?? 'routine') === 'urgent',
+            'fasting' => $row['fasting'] ?? null, // OMCDH LF-001
+            'sample_id' => $row['sample_id'] ?? null,
             'sort_at' => $groupDate,
             'type' => $row['confinement_id'] !== null ? 'Inpatient stay' : 'Outpatient visit',
             'patient_name' => trim($row['patient_first'] . ' ' . $row['patient_last']),
@@ -125,6 +130,12 @@ foreach ($rows as $row) {
         'template_letter' => LAB_TEMPLATES[$row['result_template'] ?? '']['0'] ?? null,
         'accepted_by_name' => $row['accepted_by_first'] ? trim($row['accepted_by_first'] . ' ' . $row['accepted_by_last']) : null,
         'entered_name' => $row['entered_first'] ? trim($row['entered_first'] . ' ' . $row['entered_last']) : null,
+        // 2026-12-10: a test done outside OMCDH skips sample / results and
+        // goes straight to Refer out -> Upload outside result.
+        'refer_first' => $row['status'] === 'pending' && lab_order_is_referred($row),
+        'refer_place' => lab_order_referred_place($row),
+        'schedule' => lab_queue_schedule($row['run_days'] ?? null),
+        'fasting_warning' => lab_queue_fasting_warning($row),
     ];
 }
 
@@ -153,6 +164,9 @@ if ($techSectionId !== null && !empty($requestIds)) {
 }
 
 // STAT (urgent) requests first; otherwise first come, first served.
+// LF-001 request tracking (received / collected / encoded) per request.
+$queueTracking = lab_request_tracking($conn, array_column($labOrderGroups, 'lab_request_id'));
+
 usort($labOrderGroups, fn($a, $b) => [empty($a['urgent']), strtotime($a['sort_at'])] <=> [empty($b['urgent']), strtotime($b['sort_at'])]);
 $labOrderGroups = array_values($labOrderGroups);
 
@@ -222,12 +236,26 @@ unset($_SESSION['lab_flash']);
                                 <?php if (!empty($group['urgent'])): ?>
                                     <span class="lab-pill lab-pill-stat" title="Urgent - do these first">STAT</span>
                                 <?php endif; ?>
+                                <?php if (lab_fasting_label($group['fasting'])): ?>
+                                    <span class="lab-pill" title="<?php echo htmlspecialchars(LAB_FASTING_NOTE); ?>"><?php echo lab_fasting_label($group['fasting']); ?></span>
+                                <?php endif; ?>
                                 <strong><?php echo htmlspecialchars($group['patient_name']); ?></strong>
                                 <span class="lab-muted" style="font-size:13px;"> &middot; <?php echo htmlspecialchars($group['patient_meta']); ?><?php if ($group['minor']): ?> <span class="lab-pill lab-pill-minor">Minor</span><?php endif; ?>
                                 &middot; <?php echo htmlspecialchars($group['doctor_name']); ?> &middot; <?php echo htmlspecialchars($group['type']); ?></span>
                             </div>
-                            <span class="lab-muted" style="font-size:12.5px;"><?php echo date('M j, Y g:i A', strtotime($group['date'])); ?></span>
+                            <span class="lab-muted" style="font-size:12.5px;"><?php echo date('M j, Y g:i A', strtotime($group['date'])); ?>
+                                <?php if ($group['lab_request_id'] !== null): ?> &middot; <a href="print-lab-request.php?lab_request_id=<?php echo (int) $group['lab_request_id']; ?>" target="_blank" rel="noopener">Print request slip</a><?php endif; ?></span>
                         </div>
+                        <?php // LF-001: Sample ID + request tracking (includes/lab_request_slip.php).
+                        $trk = $group['lab_request_id'] !== null ? ($queueTracking[$group['lab_request_id']] ?? null) : null;
+                        if ($trk && ($group['sample_id'] || $trk['received_at'])): ?>
+                            <p class="lab-tracking">
+                                <?php if ($group['sample_id']): ?><span>Sample ID <b><?php echo htmlspecialchars($group['sample_id']); ?></b></span><?php endif; ?>
+                                <?php if ($trk['received_at']): ?><span>Received <?php echo htmlspecialchars(lab_slip_datetime($trk['received_at'])); ?><?php echo $trk['received_by'] ? ' by ' . htmlspecialchars($trk['received_by']) : ''; ?></span><?php endif; ?>
+                                <?php if ($trk['collected_at']): ?><span>Collected <?php echo htmlspecialchars(lab_slip_datetime($trk['collected_at'])); ?><?php echo $trk['collected_by'] ? ' by ' . htmlspecialchars($trk['collected_by']) : ''; ?></span><?php endif; ?>
+                                <?php if ($trk['encoded_at']): ?><span>Encoded <?php echo htmlspecialchars(lab_slip_datetime($trk['encoded_at'])); ?><?php echo $trk['encoded_by'] ? ' by ' . htmlspecialchars($trk['encoded_by']) : ''; ?></span><?php endif; ?>
+                            </p>
+                        <?php endif; ?>
                         <div class="lab-table-scroll">
                             <table>
                                 <thead>
@@ -245,8 +273,10 @@ unset($_SESSION['lab_flash']);
                                             <td>
                                                 <?php echo htmlspecialchars($line['test_name']); ?>
                                                 <?php if ($line['template_letter']): ?><span class="lab-tpl" style="width:18px;height:18px;font-size:10.5px;margin-left:4px;" title="Form template"><?php echo $line['template_letter']; ?></span><?php endif; ?>
+                                                <?php if ($line['schedule']): ?><span class="lab-sched"><?php echo htmlspecialchars($line['schedule']); ?></span><?php endif; ?>
+                                                <?php if ($line['fasting_warning']): ?><span class="lab-fast-warn" role="note">⚠ <?php echo htmlspecialchars($line['fasting_warning']); ?></span><?php endif; ?>
                                                 <?php if ((int) $line['is_confidential'] === 1): ?><span class="lab-test-sub">🔒 Confidential</span><?php endif; ?>
-                                                <?php if (($line['performed_where'] ?? '') === 'referred' && $line['status'] === 'pending'): ?><span class="lab-test-sub">Usually referred out</span><?php endif; ?>
+                                                <?php if ($line['refer_first']): ?><span class="lab-test-sub"><span class="lab-ref-tag">Referred out</span> done at <?php echo htmlspecialchars($line['refer_place']); ?></span><?php endif; ?>
                                             </td>
                                             <td>
                                                 <?php if ($line['section_name'] !== null): ?>
@@ -269,9 +299,15 @@ unset($_SESSION['lab_flash']);
                                             <td>
                                                 <div class="lab-actions">
                                                     <?php if ($line['status'] === 'pending'): ?>
-                                                        <?php if (($line['performed_where'] ?? '') === 'referred'): ?>
-                                                            <a class="lab-btn sm primary" href="result.php?id=<?php echo $oid; ?>#refer">Refer out</a>
-                                                            <button type="button" class="lab-btn sm lab-accept-btn" data-lab-order-id="<?php echo $oid; ?>">Sample collected</button>
+                                                        <?php if ($line['refer_first']): ?>
+                                                            <form method="POST" action="result-actions.php" style="margin:0;">
+                                                                <?php echo csrf_field(); ?>
+                                                                <input type="hidden" name="action" value="refer_out">
+                                                                <input type="hidden" name="lab_order_id" value="<?php echo $oid; ?>">
+                                                                <input type="hidden" name="referred_to" value="<?php echo htmlspecialchars($line['refer_place']); ?>">
+                                                                <button type="submit" class="lab-btn sm primary" title="Mark as referred to <?php echo htmlspecialchars($line['refer_place']); ?>, then print the referral slip">Refer out</button>
+                                                            </form>
+                                                            <a class="lab-btn sm" href="result.php?id=<?php echo $oid; ?>#refer">Other place…</a>
                                                         <?php else: ?>
                                                             <button type="button" class="lab-btn sm primary lab-accept-btn" data-lab-order-id="<?php echo $oid; ?>">Sample collected</button>
                                                             <a class="lab-btn sm" href="result.php?id=<?php echo $oid; ?>#refer">Refer out</a>
@@ -300,7 +336,7 @@ unset($_SESSION['lab_flash']);
                 <?php endforeach; ?>
             <?php endif; ?>
 
-            <p class="lab-legend">Statuses: Waiting for sample → Sample collected → (results entered) Waiting for pathologist → Released · or Returned for correction · or Referred out (the outside lab's result is uploaded when it comes back). <b>STAT</b> = urgent, always at the top.</p>
+            <p class="lab-legend">Statuses: Waiting for sample → Sample collected → (results entered) Waiting for pathologist → Released · or Returned for correction · or Referred out (the outside lab's result is uploaded when it comes back). Tests not on OMCDH's request form (LF-001) are <b>done outside OMCDH</b>: Waiting to be referred out → Refer out (print the referral slip) → Upload outside result. <b>STAT</b> = urgent, always at the top.</p>
         </main>
     </div>
 

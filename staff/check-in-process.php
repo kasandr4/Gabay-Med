@@ -19,8 +19,19 @@ require_once '../includes/reference_number.php';
 require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
 
+// JSON MODE (2026-12-07): the Doctor Availability "View day" panel posts
+// here with ajax=1 to admit a patient without leaving the page. Every rule
+// below is the same; only the answer differs - {"ok": true|false,
+// "message": ...} instead of a redirect with a flash message.
+$isAjax = ($_POST['ajax'] ?? '') === '1';
+
 function backToCheckIn($ref, $type, $message)
 {
+    if ($GLOBALS['isAjax']) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => $type === 'success', 'message' => $message]);
+        exit;
+    }
     $_SESSION['checkin_flash'] = ["type" => $type, "message" => $message];
     $target = $ref !== '' ? "check-in.php?reference_number=" . urlencode($ref) : "check-in.php";
     header("Location: " . $target);
@@ -32,6 +43,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+if ($isAjax && (empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], (string) ($_POST['csrf_token'] ?? '')))) {
+    backToCheckIn('', 'error', 'Your session expired. Please reload the page and try again.');
+}
 require_csrf('check-in.php', 'checkin_flash');
 
 $appointmentId = isset($_POST['appointment_id']) ? (int) $_POST['appointment_id'] : 0;
@@ -95,7 +109,7 @@ $priorityIdNumber = trim($_POST['priority_id_number'] ?? '');
 $priorityVerifiedBox = ($_POST['priority_verified'] ?? '') === '1';
 
 if ($needsVerification && (!$priorityVerifiedBox || $priorityIdNumber === '')) {
-    backToCheckIn($referenceNumber, "error", "Please confirm the ID and enter its number before checking in a priority patient.");
+    backToCheckIn($referenceNumber, "error", "Please confirm the ID and enter its number before checking in a Senior Citizen / PWD / IP patient.");
 }
 
 // DUPLICATE ID CHECK: same fraud signal staff/edit-priority.php checks
@@ -172,6 +186,11 @@ create_notification(
     'todays-queue.php'
 );
 
+if ($isAjax) {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => true, 'message' => trim($appointment['patient_first'] . ' ' . $appointment['patient_last']) . ' admitted.' . $duplicateWarning]);
+    exit;
+}
 $_SESSION['checkin_flash'] = ["type" => $duplicateWarning ? "error" : "success", "message" => "Patient admitted successfully." . $duplicateWarning];
 header("Location: check-in.php");
 exit;

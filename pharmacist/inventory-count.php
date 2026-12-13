@@ -34,7 +34,7 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
-require_once '../includes/pack_units.php'; // pack_unit_word(): "31 PCS", "399 Bottles" (2026-10-16)
+require_once '../includes/pack_units.php'; // pack_unit_word(): "31 pcs", "399 Bottles" (2026-10-16); loads unit_label()
 require_once '../includes/csrf.php';
 require_once '../includes/inventory_count_rules.php'; // Overdue / Too old to confirm (2026-10-17)
 
@@ -423,13 +423,13 @@ $current_page = 'inventory-count';
 
                 <div class="ic-field ic-assignment-panel is-active" data-assignment-panel="selection">
                     <span>Select Medicines to Count</span>
-                    <input type="text" id="medicineSearch" class="ic-medicine-search" placeholder="Search medicine name&hellip;">
+                    <input aria-label="Search medicine name" type="text" id="medicineSearch" data-search-box class="ic-medicine-search" placeholder="Search medicine name&hellip;">
                     <div class="ic-medicine-list" id="medicineList">
                         <?php foreach ($medicines as $m): ?>
                             <label class="ic-medicine-row" data-name="<?php echo htmlspecialchars(strtolower($m['name'] . ' ' . $m['id'])); ?>">
                                 <input type="checkbox" name="medicine_ids[]" value="<?php echo $m['id']; ?>">
                                 <span class="ic-medicine-name">#<?php echo $m['id']; ?> &middot; <?php echo htmlspecialchars($m['name']); ?></span>
-                                <span class="ic-medicine-meta"><?php echo htmlspecialchars($m['unit']); ?></span>
+                                <span class="ic-medicine-meta"><?php echo htmlspecialchars(unit_label($m['unit'])); ?></span>
                             </label>
                         <?php endforeach; ?>
                     </div>

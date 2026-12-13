@@ -46,7 +46,7 @@ require_once '../includes/auth_guard.php';
 require_role($alReportPortal);
 require_once '../config/db.php';
 require_once '../includes/admin_list_ui.php';
-require_once '../includes/hospital_info.php';
+require_once '../includes/report_header.php'; // the shared letterhead (+ hospital_info.php)
 
 $module = al_load_module((string) ($_GET['module'] ?? ''), $alReportPortal);
 if (!$module) {
@@ -55,9 +55,7 @@ if (!$module) {
 }
 
 $state = al_state($conn, $module, $_GET);
-$total = al_count($conn, $module, $state);
 $rows = al_rows($conn, $module, $state, AL_REPORT_MAX, 0);
-$truncated = $total > count($rows);
 $applied = al_describe_state($conn, $module, $state);
 
 $periodLabel = $state['range']['label'];
@@ -91,34 +89,37 @@ foreach ($applied as $a) {
 if (!empty($module['report_scope'])) {
     $title .= ' — ' . $module['report_scope'];
 }
+// Named reports (2026-12-08, Head Pharmacist > My Reports, ?named=1): the
+// report's own name, "Medicine Stock as of December 8, 2026"; the dropdown
+// filters move to the title band ("Filters: Low Stock") instead.
+$namedReport = !empty($_GET['named']) && !empty($module['report_name']);
+if ($namedReport) {
+    $title = $module['report_name'] . ' as of ' . $asOf;
+}
 
 $generatedAt = date('F j, Y g:i A');
 $generatedBy = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? ''));
 if ($alReportPortal === 'doctor') {
     $generatedBy = $generatedBy !== '' ? 'Dr. ' . $generatedBy : 'Doctor';
 } elseif ($alReportPortal === 'pharmacist') {
-    $generatedBy = $generatedBy !== '' ? $generatedBy . ', Pharmacist' : 'Pharmacist';
+    $generatedBy = $generatedBy !== '' ? $generatedBy . ', Head Pharmacist' : 'Head Pharmacist';
 } elseif ($generatedBy === '') {
     $generatedBy = 'Administrator';
 }
 $autoprint = !empty($_GET['autoprint']);
 
-// ---- Letterhead details -------------------------------------------------
-// Fill these in once. A blank value is simply left off the letterhead.
-$reportHospital = [
-    'name'    => 'Oriental Mindoro Central District Hospital',
-    'short'   => 'OMCDH',
-    'address' => hospital_info()['address'], // from includes/hospital_info.php (2026-10-17)
-    'contact' => '', // e.g. 'Tel. (043) ... · omcdh@example.gov.ph'
-];
-$letterheadContact = implode(' · ', array_filter([$reportHospital['address'], $reportHospital['contact']], fn($v) => trim($v) !== ''));
+// Letterhead (seal, hospital name, address, email): includes/report_header.php (2026-12-08).
+$reportShort = hospital_info()['short'];
 
 // Heading shown on the sheet: the title already carries the period ("as of",
 // 2026-12-05), so the "Period / Total records" line and the footer notes are gone.
+// 2026-12-09: the title band shows ONLY the title - no "Filters: …" / "Search: …"
+// line, and no note boxes (range warning, "Showing the first N of M"). The
+// filters and search still decide which rows are printed.
 $displayTitle = $title;
-// The title strip no longer lists the filters (the title already names the
-// dropdown ones); a typed search is not in the title, so it still shows.
-$searchNote = trim((string) ($state['q'] ?? ''));
+
+// Columns on paper: 'links' columns are screen-only buttons (2026-12-08).
+$printColumns = array_values(array_filter($module['columns'], fn($c) => ($c['type'] ?? '') !== 'links'));
 
 /** A PHP string as a CSS string literal (for the page margin boxes). */
 function rp_css_str(string $s): string
@@ -194,84 +195,8 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
             color: #fff;
         }
 
-        /* ---- Letterhead ---- */
-        .lh {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            padding: 24px 40px 18px;
-        }
-
-        .lh-seal {
-            width: 76px;
-            height: 76px;
-            object-fit: contain;
-            flex: none;
-        }
-
-        .lh-text {
-            flex: 1 1 auto;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            min-width: 0;
-        }
-
-        .lh-gov,
-        .lh-contact {
-            font-size: 12px;
-            color: var(--ink-soft);
-        }
-
-        .lh-name {
-            font-family: Georgia, "Times New Roman", serif;
-            font-size: 23px;
-            font-weight: 700;
-            color: var(--seal-green);
-            margin: 0;
-        }
-
-        .stripes span {
-            display: block;
-            height: 3px;
-        }
-
-        .stripes .s-green {
-            background: var(--seal-green);
-        }
-
-        .stripes .s-red {
-            background: var(--seal-red);
-        }
-
-        .stripes .s-gold {
-            background: var(--seal-gold);
-        }
-
-        .title-strip {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 6px 24px;
-            padding: 14px 40px;
-            background: var(--strip);
-        }
-
-        .title-strip h1 {
-            margin: 0;
-            font-family: Georgia, "Times New Roman", serif;
-            font-size: 20px;
-        }
-
-        .title-strip .facts {
-            font-size: 13px;
-            color: var(--ink-soft);
-        }
-
-        .title-strip .facts strong {
-            color: var(--ink);
-        }
+        /* ---- Letterhead: includes/report_header.php ---- */
+        <?php echo report_letterhead_css(); ?>
 
         /* ---- Body ---- */
         .content {
@@ -314,13 +239,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
         td.num,
         th.num {
             text-align: right;
-        }
-
-        .note {
-            margin: 10px 0 0;
-            padding: 8px 10px;
-            background: #fef3e0;
-            border-radius: 6px;
         }
 
         .empty {
@@ -380,7 +298,7 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
             margin: 14mm 12mm 16mm;
 
             @top-left {
-                content: <?php echo rp_css_str($reportHospital['short'] . ' · ' . $title); ?>;
+                content: <?php echo rp_css_str($reportShort . ' · ' . $title); ?>;
                 font: 8.5pt "Segoe UI", Tahoma, sans-serif;
                 color: #3d4650;
                 vertical-align: bottom;
@@ -430,14 +348,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
                 overflow: visible;
             }
 
-            .lh {
-                padding: 0 0 12px;
-            }
-
-            .title-strip {
-                padding: 10px 12px;
-            }
-
             .content {
                 padding: 14px 0 0;
             }
@@ -450,8 +360,6 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
                 page-break-inside: avoid;
             }
 
-            .stripes span,
-            .title-strip,
             th,
             tbody tr:nth-child(even) td {
                 -webkit-print-color-adjust: exact;
@@ -468,35 +376,9 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
     </div>
 
     <main class="sheet">
-        <header>
-            <div class="lh">
-                <img class="lh-seal" src="../assets/img/omcdh-seal.jpg" alt="Official seal of the Province of Oriental Mindoro">
-                <div class="lh-text">
-                    <span class="lh-gov">Republic of the Philippines &middot; Province of Oriental Mindoro</span>
-                    <p class="lh-name"><?php echo al_h($reportHospital['name']); ?></p>
-                    <?php if ($letterheadContact !== ''): ?>
-                        <span class="lh-contact"><?php echo al_h($letterheadContact); ?></span>
-                    <?php endif; ?>
-                </div>
-            </div>
-            <div class="stripes" aria-hidden="true">
-                <span class="s-green"></span>
-                <span class="s-red"></span>
-                <span class="s-gold"></span>
-            </div>
-            <div class="title-strip">
-                <h1><?php echo al_h($displayTitle); ?></h1>
-                <?php if ($searchNote !== ''): ?>
-                    <span class="facts">Search: <strong><?php echo al_h($searchNote); ?></strong></span>
-                <?php endif; ?>
-            </div>
-        </header>
+        <?php echo report_letterhead_html($displayTitle); ?>
 
         <div class="content">
-            <?php if (!empty($state['range']['error'])): ?>
-                <p class="note" style="margin: 0 0 12px;"><?php echo al_h($state['range']['error']); ?></p>
-            <?php endif; ?>
-
             <h2>Records</h2>
             <?php if (!$rows): ?>
                 <p class="empty">No <?php echo al_h(strtolower($module['title'])); ?> match these filters for this period.</p>
@@ -505,7 +387,7 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
                     <thead>
                         <tr>
                             <th class="num">#</th>
-                            <?php foreach ($module['columns'] as $c): ?>
+                            <?php foreach ($printColumns as $c): ?>
                                 <th><?php echo al_h($c['label']); ?></th>
                             <?php endforeach; ?>
                         </tr>
@@ -514,16 +396,13 @@ $fileTitle = preg_replace('/[^A-Za-z0-9 _-]+/', '', $title);
                         <?php foreach ($rows as $i => $r): ?>
                             <tr>
                                 <td class="num"><?php echo $i + 1; ?></td>
-                                <?php foreach ($module['columns'] as $c): ?>
+                                <?php foreach ($printColumns as $c): ?>
                                     <td><?php echo al_h(al_cell_text($c, $r)); ?></td>
                                 <?php endforeach; ?>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
-                <?php if ($truncated): ?>
-                    <p class="note">Showing the first <?php echo number_format(count($rows)); ?> of <?php echo number_format($total); ?> records. Narrow the date range or filters to include the rest.</p>
-                <?php endif; ?>
             <?php endif; ?>
 
             <div class="closing">

@@ -16,6 +16,14 @@
 // Batch no. = GabayMed's (given on confirm). Lot no. = the manufacturer's.
 // The browser side is assets/js/expiry-scan.js.
 
+/**
+ * Short expiry: under this many months to go (2026-12-09). The same rule as
+ * the saves (staff/inspection-actions.php, pharmacist/receipts-to-confirm.php:
+ * '+12 months'); the pages pass it to ExpiryScan.setRules() for the
+ * Expired / Expires in N days / OK badge on each line.
+ */
+const EXPIRY_SHORT_MONTHS = 12;
+
 const EXPIRY_SOURCES = [
     'scanned' => ['Scanned', 'src-scan'],
     'label'   => ['Picked from label', 'src-pick'],
@@ -83,6 +91,41 @@ function expiry_clean_gtin(?string $gtin): ?string
     return $g;
 }
 
+/**
+ * The product code as a GTIN-14 (2026-12-09): digits, left-padded with
+ * zeros (4806520350771 -> 04806520350771) - the form a 2D code carries.
+ * Codes are COMPARED in this form (SQL: LPAD(barcode, 14, '0')), so a
+ * medicine linked by its 1D barcode is found by its 2D code and the other
+ * way round, whether the catalog holds 13 or 14 digits.
+ */
+function expiry_gtin14(?string $gtin): ?string
+{
+    $g = preg_replace('/\D/', '', (string) $gtin);
+    if (strlen($g) < 8 || strlen($g) > 14) {
+        return null;
+    }
+    return str_pad($g, 14, '0', STR_PAD_LEFT);
+}
+
+/**
+ * GTIN check digit (2026-12-09) - the same test as ExpiryScan.checkDigitOk():
+ * 8 to 14 digits, the last one the mod-10 check digit of the rest. Leading
+ * zeros don't change it, so a code and its GTIN-14 pass or fail together.
+ */
+function expiry_gtin_check_ok(string $digits): bool
+{
+    if (!preg_match('/^\d{8,14}$/', $digits)) {
+        return false;
+    }
+    $sum = 0;
+    $w = 3;
+    for ($i = strlen($digits) - 2; $i >= 0; $i--) {
+        $sum += (int) $digits[$i] * $w;
+        $w = 4 - $w;
+    }
+    return (10 - $sum % 10) % 10 === (int) $digits[strlen($digits) - 1];
+}
+
 /** Lots already in stock records: [medicine_id => [LOT (upper) => expiry]]. $medicineIds = null for all. */
 function expiry_known_lots(mysqli $conn, ?array $medicineIds = null): array
 {
@@ -123,8 +166,9 @@ function expiry_learn_gtin(mysqli $conn, int $medicineId, ?string $gtin): void
     if ($code === null) {
         return;
     }
-    $stmt = $conn->prepare("SELECT 1 FROM inventory_medicines WHERE barcode = ? LIMIT 1");
-    $stmt->bind_param('s', $code);
+    $key = expiry_gtin14($code);
+    $stmt = $conn->prepare("SELECT 1 FROM inventory_medicines WHERE LPAD(barcode, 14, '0') = ? LIMIT 1");
+    $stmt->bind_param('s', $key);
     $stmt->execute();
     $taken = (bool) $stmt->get_result()->fetch_row();
     $stmt->close();

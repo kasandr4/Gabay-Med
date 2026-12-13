@@ -9,19 +9,15 @@ require_role('staff');
 require_staff_type('storage_inspector');
 require_once '../config/db.php';
 require_once '../includes/inspection_reports.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 
 $f = insp_filters();
 $rows = insp_find($conn, $f, 'report');
 $problems = insp_problems($conn, $rows, $f);
-$applied = [];
-if ($f['q'] !== '') $applied[] = 'Search: "' . $f['q'] . '"';
-if ($f['from'] !== '' || $f['to'] !== '') $applied[] = 'Period: ' . ($f['from'] ? date('M j, Y', strtotime($f['from'])) : 'start') . ' – ' . ($f['to'] ? date('M j, Y', strtotime($f['to'])) : 'today');
-if ($f['type'] !== '') $applied[] = 'Type: ' . ($f['type'] === 'po' ? 'PO deliveries' : 'Donations');
-if ($f['supplier'] !== '') $applied[] = 'Supplier / donor: ' . $f['supplier'];
-$res = $f['quick'] === 'complete' || $f['quick'] === 'partial' ? $f['quick'] : $f['result'];
-if ($res !== '') $applied[] = 'Result: ' . ($res === 'complete' ? 'Complete' : 'Partial / with rejects');
-if ($f['problem'] !== '') $applied[] = 'Problem: ' . INSPECTION_PROBLEMS[$f['problem']];
-if ($f['quick'] === 'problems') $applied[] = 'Only inspections with problems';
+// 2026-12-09: the title band shows only the title - no inspector / count line,
+// no "Filters:" box and no count cards above the table (the filters still pick
+// the rows). "Generated" moved down next to "Prepared by".
 $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? ''));
 ?>
 <!DOCTYPE html>
@@ -54,56 +50,18 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
             cursor: pointer;
         }
 
-        .hd {
-            display: flex;
-            justify-content: space-between;
-            border-bottom: 2px solid #0f766e;
-            padding-bottom: 10px;
-            margin: 60px 0 14px;
+        /* Letterhead: includes/report_header.php (2026-12-08) */
+        <?php echo report_letterhead_css(); ?>
+
+        .rh-letterhead {
+            margin-top: 48px;
         }
 
-        .hd h1 {
-            font-size: 19px;
-            margin: 0;
-        }
-
-        .hd p {
-            margin: 2px 0;
-            color: #55666b;
-        }
-
-        .org {
-            font-weight: 700;
-            color: #0f766e;
-            font-size: 13px;
-        }
-
-        .meta {
+        .generated {
+            margin: 14px 0 0;
             font-size: 12px;
             color: #41545a;
-            background: #F4FBF9;
-            border: 1px solid #d5ece7;
-            border-radius: 8px;
-            padding: 8px 12px;
-            margin-bottom: 14px;
-        }
-
-        .cards {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 10px;
-            margin-bottom: 16px;
-        }
-
-        .cards div {
-            border: 1px solid #dce6e6;
-            border-radius: 8px;
-            padding: 8px 12px;
-        }
-
-        .cards b {
-            display: block;
-            font-size: 20px;
+            text-align: right;
         }
 
         h2 {
@@ -153,7 +111,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
                 margin: 12mm;
             }
 
-            .hd {
+            .rh-letterhead {
                 margin-top: 0;
             }
         }
@@ -162,24 +120,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
 
 <body>
     <div class="bar"><button onclick="window.print()">Print / Export PDF</button></div>
-    <div class="hd">
-        <div>
-            <div class="org">OMCDH · GabayMed</div>
-            <h1>Inspection Report — PO Deliveries &amp; Donations</h1>
-            <p>Storage Inspector: <?php echo htmlspecialchars($inspector); ?></p>
-        </div>
-        <div style="text-align:right">
-            <p>Generated <?php echo date('F j, Y g:i A'); ?></p>
-            <p><?php echo count($rows); ?> inspection<?php echo count($rows) === 1 ? '' : 's'; ?></p>
-        </div>
-    </div>
-    <div class="meta"><b>Filters:</b> <?php echo $applied ? htmlspecialchars(implode(' · ', $applied)) : 'None (all inspections)'; ?></div>
-    <div class="cards">
-        <div><b><?php echo count($rows); ?></b>Inspections</div>
-        <div><b><?php echo count(array_filter($rows, fn($r) => $r['result'] === 'complete')); ?></b>Complete</div>
-        <div><b><?php echo count(array_filter($rows, fn($r) => $r['result'] === 'partial')); ?></b>Partial / with rejects</div>
-        <div><b><?php echo number_format(array_sum(array_column($problems, 'qty'))); ?></b>Not accepted, short or excess</div>
-    </div>
+    <?php echo report_letterhead_html('Inspection Report — PO Deliveries & Donations', '', '../' . REPORT_SEAL, true); ?>
     <h2>Inspection summary</h2>
     <table>
         <tr>
@@ -229,7 +170,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
                 <td><?php echo htmlspecialchars($p['medicine']); ?></td>
                 <td><?php echo htmlspecialchars($p['lot_no'] ?: '—'); ?></td>
                 <td><?php echo htmlspecialchars($p['problem_label'] . ($p['problem_note'] && !$p['is_po'] ? ' — ' . $p['problem_note'] : '')); ?></td>
-                <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars($p['unit']); ?></td>
+                <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars(unit_label($p['unit'])); ?></td>
             </tr>
         <?php endforeach; ?>
         <?php if (!$problems): ?><tr>
@@ -238,8 +179,9 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
     </table>
     <div class="sig">
         <div>Prepared by: <?php echo htmlspecialchars($inspector); ?><br>Storage Inspector</div>
-        <div>Noted by:<br>Pharmacist</div>
+        <div>Noted by:<br>Head Pharmacist</div>
     </div>
+    <p class="generated">Generated <strong><?php echo date('F j, Y g:i A'); ?></strong></p>
     <?php if (!empty($_GET['autoprint'])): ?><script>
             window.onload = function() {
                 window.print();

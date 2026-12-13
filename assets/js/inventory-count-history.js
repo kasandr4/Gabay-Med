@@ -125,7 +125,7 @@
             const itemNumber = String(item.item_id || '');
             html += '<tr>';
             html += '<td>' + (index + 1) + '</td>';
-            html += '<td>' + escapeHtml(medicineName) + '<span class="ic-count-row-meta">Item #' + escapeHtml(itemNumber) + ' | ' + escapeHtml(item.unit || '—') + '</span></td>';
+            html += '<td>' + escapeHtml(medicineName) + '<span class="ic-count-row-meta">Item #' + escapeHtml(itemNumber) + ' | ' + escapeHtml(gmUnitLabel(item.unit) || '—') + '</span></td>';
             html += '<td>' + formatDate(item.earliest_expiry) + '</td>';
             html += '<td>' + staffCount + '</td>';
             html += '<td>' + systemCount + '</td>';
@@ -169,3 +169,10 @@
         });
     });
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

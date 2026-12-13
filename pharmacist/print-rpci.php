@@ -26,6 +26,7 @@ require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/hospital_info.php';
 require_once '../includes/not_found.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $batchId = (int) ($_GET['batch_id'] ?? 0);
 $reportId = (int) ($_GET['report_id'] ?? 0);
@@ -220,12 +221,6 @@ unset($l);
             background: #f6f6f6;
         }
 
-        .note {
-            margin-top: 6px;
-            font-size: 10.5px;
-            color: #444;
-        }
-
         .sig {
             display: grid;
             grid-template-columns: 1.4fr 1fr 1fr;
@@ -287,7 +282,7 @@ unset($l);
 
     <div class="fund"><b>Fund Cluster:</b> ______________________ &nbsp;&nbsp; <b>Entity:</b> <?php echo htmlspecialchars($hosp['name']); ?> &nbsp;&nbsp; <b>Count no.:</b> <?php echo htmlspecialchars($rep['batch_number'] ?: '—'); ?></div>
     <div class="accountable">
-        For which <u><?php echo htmlspecialchars($rep['confirmed_by'] ?: '____________________'); ?></u>, <u>Pharmacist</u>,
+        For which <u><?php echo htmlspecialchars($rep['confirmed_by'] ?: '____________________'); ?></u>, <u>Head Pharmacist</u>,
         <u><?php echo htmlspecialchars($hosp['short']); ?> Pharmacy</u> is accountable, having assumed such accountability on ____________________.
     </div>
 
@@ -329,7 +324,7 @@ unset($l);
                         <?php endforeach; ?>
                     </td>
                     <td><?php echo 'MED-' . str_pad((string) (int) ($l['medicine_id'] ?? 0), 5, '0', STR_PAD_LEFT); ?></td>
-                    <td><?php echo htmlspecialchars($l['unit'] ?? ''); ?></td>
+                    <td><?php echo htmlspecialchars(unit_label($l['unit'] ?? '')); ?></td>
                     <td class="num"><?php echo $money($l['unit_cost']); ?></td>
                     <td class="num"><?php echo number_format((int) ($l['expected_count'] ?? $l['system_count'] ?? 0)); ?></td>
                     <td class="num"><b><?php echo number_format((int) ($l['final_count'] ?? 0)); ?></b></td>
@@ -350,18 +345,14 @@ unset($l);
             </tr>
         </tfoot>
     </table>
-    <div class="note">
-        Balance per card = the system stock when the count was submitted (for counts before Oct 17, 2026: when it was assigned). On hand per count = the final count confirmed by the pharmacist.
-        Unit value = latest purchase cost of the medicine<?php echo $totals['unpriced'] ? ' (' . $totals['unpriced'] . ' item' . ($totals['unpriced'] === 1 ? ' has' : 's have') . ' no recorded cost, shown as —)' : ''; ?>.
-        Counted <?php echo $rep['submitted_at'] ? date('F j, Y', strtotime($rep['submitted_at'])) : '—'; ?> · confirmed <?php echo date('F j, Y g:i A', strtotime($asAt)); ?> in GabayMed.
-    </div>
+    <?php // 2026-12-09: no note box above the signatures (no footer notes on reports). ?>
 
     <div class="sig">
         <div>
             <h3>Certified Correct by:</h3>
             <div class="pair">
                 <div class="line"><?php echo htmlspecialchars($rep['counted_by'] ?: ''); ?><small>Inventory Staff (counted)</small></div>
-                <div class="line"><?php echo htmlspecialchars($rep['confirmed_by'] ?: ''); ?><small>Pharmacist</small></div>
+                <div class="line"><?php echo htmlspecialchars($rep['confirmed_by'] ?: ''); ?><small>Head Pharmacist</small></div>
             </div>
             <div style="text-align:center;margin-top:4px;font-size:10.5px">Signature over Printed Name of Inventory Committee Members</div>
         </div>

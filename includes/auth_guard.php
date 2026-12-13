@@ -117,6 +117,39 @@ function require_role($allowed_role)
         header("Location: " . login_redirect_path());
         exit;
     }
+
+    require_password_changed();
+
+    // Anesthesiologists only use some doctor pages (2026-12-08,
+    // includes/doctor_portal.php).
+    if ($_SESSION['role'] === 'doctor') {
+        require_once __DIR__ . '/doctor_portal.php';
+        doctor_portal_guard();
+    }
+}
+
+/**
+ * Forced password change (2026-12-05, sql/must_change_password_2026-12-05.sql).
+ * An account given a temporary password by an admin (Add User / Reset
+ * Password) signs in with $_SESSION['must_change_password'] set by
+ * login.php. Until change-password.php saves a new password and clears it,
+ * every page that calls require_role() sends the user there, and JSON
+ * endpoints answer 403 - so the temporary password can't be used for
+ * anything else. change-password.php itself doesn't call require_role().
+ */
+function require_password_changed()
+{
+    if (empty($_SESSION['must_change_password'])) {
+        return;
+    }
+    if (is_json_action_endpoint()) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Please set a new password first.']);
+        exit;
+    }
+    header('Location: ' . substr(login_redirect_path(), 0, -strlen('login.php')) . 'change-password.php');
+    exit;
 }
 
 /**
@@ -171,11 +204,20 @@ function require_staff_type($allowed_type)
  */
 function require_active_patient(mysqli $conn)
 {
-    $stmt = $conn->prepare("SELECT status FROM users WHERE user_id = ?");
+    $stmt = $conn->prepare("SELECT status, archived_at FROM users WHERE user_id = ?");
     $stmt->bind_param("i", $_SESSION['user_id']);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
+
+    // Archived / closed account (2026-12-06, includes/account_closure.php):
+    // end a session that was open when the account was archived.
+    if ($row && !empty($row['archived_at'])) {
+        $_SESSION = [];
+        session_destroy();
+        header("Location: " . login_redirect_path());
+        exit;
+    }
 
     if ($row && $row['status'] === 'blocked') {
         header("Location: blocked.php");

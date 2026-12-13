@@ -54,7 +54,8 @@ $current_page = 'recommended-dosing';
             padding: 14px 20px;
         }
 
-        .rx-class-bar input[type=search] {
+        .rx-class-bar input[type=search],
+        .rx-class-bar input[data-search-box] {
             flex: 1 1 240px;
             max-width: 360px;
             height: 38px;
@@ -129,7 +130,7 @@ $current_page = 'recommended-dosing';
         }
 
         #rxClassTable td.rx-note {
-            font-size: 12px;
+            font-size: 14px; /* was 12px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
         }
 
@@ -146,12 +147,12 @@ $current_page = 'recommended-dosing';
         }
 
         #doseTable td.dose-summary {
-            font-size: 12.5px;
+            font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
             max-width: 520px;
         }
 
         #doseTable td.dose-reviewed {
-            font-size: 12px;
+            font-size: 14px; /* was 12px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
             white-space: nowrap;
         }
@@ -186,7 +187,7 @@ $current_page = 'recommended-dosing';
             border: 1px solid var(--border);
             border-radius: 8px;
             font: inherit;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
         }
 
         .dose-help {
@@ -228,7 +229,7 @@ $current_page = 'recommended-dosing';
                     </div>
                 </div>
                 <div class="rx-class-bar">
-                    <input type="search" id="doseSearch" placeholder="Search medicine..." aria-label="Search medicine">
+                    <input type="text" data-search-box id="doseSearch" placeholder="Search medicine..." aria-label="Search medicine">
                     <div class="rx-class-filter" role="group" aria-label="Show">
                         <button type="button" class="active" data-show="all">All</button>
                         <button type="button" data-show="unreviewed">Not reviewed (<span id="doseUnreviewedCount"><?php echo $doseCounts['unreviewed']; ?></span>)</button>

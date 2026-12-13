@@ -111,7 +111,7 @@
         get('follow-up.php?day=' + date + ignoreQ).then(function (d) {
             if (!d.slots || !d.slots.length || !d.free) { box.innerHTML = '<p class="fu-hint">No free time left that day.</p>'; summary(); return; }
             var firstFree = null;
-            box.innerHTML = '<p class="fu-hint fu-hours">Your hours ' + time12('2000-01-01 ' + d.start) + ' – ' + time12('2000-01-01 ' + d.end) + ' · lunch 11:00 AM – 1:00 PM skipped</p>' + d.slots.map(function (s) {
+            box.innerHTML = '<p class="fu-hint fu-hours">Your hours ' + time12('2000-01-01 ' + d.start) + ' – ' + time12('2000-01-01 ' + d.end) + (window.GM_LUNCH ? ' · lunch ' + window.GM_LUNCH.label + ' skipped' : '') + '</p>' + d.slots.map(function (s) {
                 if (s.free && !firstFree) firstFree = s.t;
                 return '<button type="button" class="' + (s.free ? '' : 'taken') + '" data-t="' + s.t + '"' + (s.free ? '' : ' disabled') + '>' + time12(s.t) + '</button>';
             }).join('');

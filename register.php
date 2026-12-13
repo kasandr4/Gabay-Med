@@ -39,6 +39,44 @@
 // same mobile number, as this page used to. Until then the person can't
 // sign in. A username / email / mobile number held by a sign-up in progress
 // can't be used by another one.
+//
+// PROFILE PHOTO (2026-12-05, sql/profile_photos_2026-12-05.sql,
+// includes/profile_photos.php): a new section 5 "Your photo" (the Valid ID
+// is now section 6). A selfie from the phone camera or a file, JPG / PNG up
+// to 5 MB, cropped to a square on the server, with a required consent. The
+// front desk compares it with the ID; on approval it becomes the account's
+// profile photo, which is kept after the ID scans are deleted.
+// "Take photo" opens the camera pop-up on every device (assets/js/photo-capture.js);
+// without getUserMedia it falls back to the phone-camera file input.
+// "I agree" comes FIRST: both photo buttons stay off until it is ticked, and
+// the form can't be sent without it (checked here on the server too). Every
+// photo - camera or file - is quality-checked in the browser (too small, too
+// dark, too bright, blurry) and again on the server before it is saved
+// (pp_store_upload in includes/profile_photos.php).
+//
+// PRIVACY NOTICE + TERMS OF USE (2026-12-06, sql/terms_consent_2026-12-06.sql):
+// a required box above the submit button links to privacy.php and terms.php
+// (new tab). Checked on the server (reg_error 'terms_consent'); the time is
+// saved as registration_requests.terms_accepted_at and copied to
+// users.terms_accepted_at on approval (reg_approve).
+//
+// EDIT MODE (2026-12-08): register.php?edit=1 - the "Change" link on the
+// code screen (register-verify.php) - reopens THIS browser's sign-up that is
+// still waiting for its code, with every field filled in from the saved
+// request, so a mistyped email or number can be fixed before the account is
+// made. The photo and ID files stay unless a new one is chosen; the password
+// stays if both password boxes are left blank. Saving updates the same
+// request (no new one). A new code is sent only when the place the last one
+// went to changed (the number for SMS, the email for email).
+//
+// PHILHEALTH (2026-12-08, sql/philhealth_verification_2026-12-08.sql,
+// includes/philhealth.php): its own required item in section 3 Health, not
+// a Valid ID type. The PIN first (mask 12-345678901-2, saved as 12 digits,
+// refused if another record or sign-up has it - without saying whose), then
+// the PhilHealth ID card (front + back) or the MDR (one page); those uploads
+// stay off until the PIN has 12 digits. The Valid ID uploads likewise wait
+// for the ID number (4-30 letters, digits, dashes). The front desk checks
+// both on staff/id-verification.php.
 
 // Needed for CSRF (added 2026-08-08, see below) - this page never called
 // it before since it's otherwise a no-login page with nothing else to
@@ -57,9 +95,39 @@ require_once 'includes/username.php';
 require_once 'includes/address.php';
 require_once 'includes/family.php';
 require_once 'includes/registration.php';
+require_once 'includes/profile_photos.php';
 require_once 'includes/input_rules.php';
 
 reg_cleanup($conn);
+
+// Edit mode (see the header): only this browser's own sign-up, and only while
+// it's still waiting for its code.
+$editReq = null;
+if (isset($_GET['edit']) || !empty($_POST['edit_request'])) {
+    $editRid = (int) ($_SESSION['reg_request_id'] ?? 0);
+    $editRow = $editRid > 0 ? reg_load($conn, $editRid) : null;
+    if (!$editRow || $editRow['status'] !== 'email_pending') {
+        header('Location: register-verify.php');
+        exit;
+    }
+    $editReq = $editRow;
+}
+$editId = $editReq ? (int) $editReq['request_id'] : 0;
+if ($editReq && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+    // Fill the form from the saved request (addresses are restored by name).
+    $_POST = [
+        'first_name' => $editReq['first_name'], 'middle_name' => (string) $editReq['middle_name'], 'last_name' => $editReq['last_name'],
+        'birthdate' => $editReq['birthdate'], 'sex' => $editReq['sex'], 'phone_number' => $editReq['phone_number'],
+        'email' => $editReq['email'], 'philhealth_id' => ph_format($editReq['philhealth_id']), 'username' => $editReq['username'],
+        'ph_doc_type' => (string) $editReq['philhealth_doc_type'],
+        'address_region' => (string) $editReq['address_region'], 'address_province' => (string) $editReq['address_province'],
+        'address_city' => (string) $editReq['address_city'], 'address_barangay' => (string) $editReq['address_barangay'],
+        'address_street' => (string) $editReq['address_street'], 'address_postal_code' => (string) $editReq['address_postal_code'],
+        'address_psgc_code' => (string) $editReq['address_psgc_code'],
+        'id_type' => $editReq['id_type'], 'id_number' => $editReq['id_number'],
+        'selfie_consent' => '1', 'id_consent' => '1', 'terms_consent' => '1',
+    ];
+}
 
 $errors = [];
 // Field-level errors (2026-09-30): which input each error belongs to, so
@@ -106,6 +174,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email        = trim($_POST['email'] ?? '');
     $birthdate    = trim($_POST['birthdate'] ?? '');
     $philhealth_id = trim($_POST['philhealth_id'] ?? '');
+    // PhilHealth document (2026-12-08): card (front + back) or MDR (one page).
+    $ph_doc_type  = trim($_POST['ph_doc_type'] ?? '');
     $sex          = trim($_POST['sex'] ?? '');
     // Address parts (see header note): read, checked and composed by the
     // shared rules in includes/address.php (also used by My Profile and the
@@ -120,6 +190,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id_type      = trim($_POST['id_type'] ?? '');
     $id_number    = trim($_POST['id_number'] ?? '');
     $id_consent   = !empty($_POST['id_consent']);
+    // Profile photo (2026-12-05): from the camera button or the file button.
+    $selfie_consent = !empty($_POST['selfie_consent']);
+    $selfieFile = $_FILES['selfie'] ?? null;
+    // Privacy Notice + Terms of Use (2026-12-06, sql/terms_consent_2026-12-06.sql):
+    // required; the time it was ticked is saved as terms_accepted_at.
+    $terms_consent = !empty($_POST['terms_consent']);
+    if (($selfieFile['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE && isset($_FILES['selfie_camera'])) {
+        $selfieFile = $_FILES['selfie_camera'];
+    }
+    $hasSelfie = ($selfieFile['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
 
     // No Priority Lane on the form for now (2026-09-28): new accounts are
     // Regular; the front desk sets senior / PWD / IP when they verify the
@@ -186,18 +266,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // PhilHealth ID (PIN): required, 12 digits. Typed with or without
-    // dashes/spaces; saved in the printed form 12-345678901-2.
-    $philhealth_digits = preg_replace('/[\s-]/', '', $philhealth_id);
-    if ($philhealth_id === '') {
-        reg_error('philhealth_id', "PhilHealth ID is required.");
-    } elseif (!preg_match('/^\d{12}$/', $philhealth_digits)) {
-        reg_error('philhealth_id', "PhilHealth ID must be 12 digits (e.g. 12-345678901-2).");
+    // PhilHealth (2026-12-08, includes/philhealth.php): required, its own
+    // item (not a Valid ID type). The PIN typed with or without dashes,
+    // SAVED AS 12 DIGITS; then the card (front + back) or the MDR (one
+    // page). In edit mode the saved document stays unless new files are
+    // chosen (a different document type needs its files).
+    $philhealthOk = ph_valid($philhealth_id) && preg_match('/^[\d\s-]+$/', $philhealth_id);
+    if (!$philhealthOk) {
+        reg_error('philhealth_id', PH_FORMAT_ERROR);
     } else {
-        $philhealth_id = substr($philhealth_digits, 0, 2) . '-' . substr($philhealth_digits, 2, 9) . '-' . substr($philhealth_digits, 11, 1);
+        $philhealth_id = ph_digits($philhealth_id);
+    }
+    $phHas = fn(string $k): bool => ($_FILES[$k]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+    $phNewFiles = $ph_doc_type === 'mdr' ? $phHas('ph_mdr') : ($phHas('ph_front') || $phHas('ph_back'));
+    $phKeepSaved = $editReq && $ph_doc_type === (string) $editReq['philhealth_doc_type'] && !$phNewFiles;
+    if (!isset(PH_DOC_TYPES[$ph_doc_type])) {
+        reg_error('ph_doc_type', 'Choose what you are uploading: your PhilHealth ID card or your MDR.');
+    } elseif ($philhealthOk && !$phKeepSaved) {
+        if ($ph_doc_type === 'card') {
+            if (!$phHas('ph_front')) {
+                reg_error('ph_front', 'Upload a photo or scan of the front of your PhilHealth ID card.');
+            }
+            if (!$phHas('ph_back')) {
+                reg_error('ph_back', 'Upload a photo or scan of the back of your PhilHealth ID card.');
+            }
+        } elseif (!$phHas('ph_mdr')) {
+            reg_error('ph_mdr', 'Upload a photo or scan of your MDR (Member Data Record).');
+        }
     }
 
-    if ($password === '') {
+    // Edit mode: both boxes blank = keep the password from the first try.
+    $keepPassword = $editReq && $password === '' && $confirm_password === '';
+    if ($keepPassword) {
+        // kept
+    } elseif ($password === '') {
         reg_error('password', "Password is required.");
     } else {
         // Build up a list of what's missing, so the user knows exactly what to fix
@@ -225,7 +327,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if ($password !== $confirm_password) {
+    if (!$keepPassword && $password !== $confirm_password) {
         reg_error('confirm_password', "Passwords do not match.");
     }
 
@@ -237,14 +339,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($id_number === '') {
         reg_error('id_number', "Enter the ID number printed on your ID.");
-    } elseif (mb_strlen($id_number) > 50 || !preg_match('/^[A-Za-z0-9 \-\/.]{4,50}$/', $id_number)) {
-        reg_error('id_number', "The ID number can only have letters, numbers, spaces and dashes.");
+    } elseif (!preg_match(REG_ID_NUMBER_PATTERN, $id_number)) {
+        reg_error('id_number', "The ID number must be 4 to 30 letters, numbers or dashes, as printed on your ID.");
     }
-    if (($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+    if (!$editReq && ($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
         reg_error('id_front', "Upload a photo or scan of the front of your ID.");
     }
     if (!$id_consent) {
         reg_error('id_consent', "Please agree to let OMCDH check your ID.");
+    }
+    // Profile photo (2026-12-05): checked and saved with the ID files below.
+    if (!$hasSelfie && !$editReq) {
+        reg_error('selfie', "Take or upload a photo of your face.");
+    }
+    if (!$selfie_consent) {
+        reg_error('selfie_consent', "Please agree that your photo is kept with your hospital record.");
+    }
+    if (!$terms_consent) {
+        reg_error('terms_consent', "Please read and agree to the Privacy Notice and Terms of Use.");
     }
 
     // Step 3: If no errors so far, check the database for an existing
@@ -280,14 +392,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // A sign-up still in progress holds its username, email and mobile
     // number (2026-10-14) - so two people can't both wait for the same one.
     if (empty($errors)) {
-        if (reg_pending_holds($conn, 'phone_number', $phone_number)) {
-            reg_error('phone_number', "A sign-up with this mobile number is already waiting to be verified. Check your email for the code, or wait for the front desk to check your ID.");
+        if (reg_pending_holds($conn, 'phone_number', $phone_number, $editId)) {
+            reg_error('phone_number', "A sign-up with this mobile number is already waiting to be verified. Enter the code we sent you, or wait for the front desk to check your ID.");
         }
-        if (reg_pending_holds($conn, 'username', $username)) {
+        if (reg_pending_holds($conn, 'username', $username, $editId)) {
             reg_error('username', "That username is already taken. Please choose another.");
         }
-        if (reg_pending_holds($conn, 'email', $email)) {
-            reg_error('email', "A sign-up with this email is already waiting to be verified. Check your email for the code.");
+        if (reg_pending_holds($conn, 'email', $email, $editId)) {
+            reg_error('email', "A sign-up with this email is already waiting to be verified. Enter the code we sent you.");
+        }
+        // PhilHealth number on another record or sign-up (2026-12-08) -
+        // the walk-in record being linked is the same person, so not it.
+        // Never says whose.
+        if (ph_taken($conn, $philhealth_id, $existing_guest_id ?? 0, $editId)) {
+            reg_error('philhealth_id', PH_TAKEN_ERROR);
         }
     }
 
@@ -310,17 +428,142 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // email the code. The account itself is made when the front desk
     // approves the ID (reg_approve() in includes/registration.php) - which
     // also links the walk-in record found above, if any.
+    $selfieName = null;
+    $front = null;
+    $back = null;
+    if (empty($errors) && (!$editReq || $hasSelfie)) {
+        $selfieName = pp_store_upload($selfieFile, true, 'your');
+        if (!is_string($selfieName) || !preg_match('/^[a-f0-9]{32}\.jpg$/', $selfieName)) {
+            reg_error('selfie', is_string($selfieName) ? $selfieName : 'Take or upload a photo of your face.');
+            $selfieName = null;
+        }
+    }
     if (empty($errors)) {
-        $front = reg_store_id_file($_FILES['id_front'] ?? null, true, 'front');
+        $front = reg_store_id_file($_FILES['id_front'] ?? null, !$editReq, 'front');
         $back = is_string($front) ? null : reg_store_id_file($_FILES['id_back'] ?? null, false, 'back');
         if (is_string($front)) {
             reg_error('id_front', $front);
         } elseif (is_string($back)) {
             reg_error('id_back', $back);
-            reg_delete_files(['id_front_path' => $front[0]]);
+            reg_delete_files(['id_front_path' => $front[0] ?? null]);
         }
     }
-    if (empty($errors)) {
+    // PhilHealth card (front + back) or MDR (one page), same checks and
+    // folder as the ID (2026-12-08). Kept as they are in edit mode when no
+    // new files were chosen.
+    $phFront = null;
+    $phBack = null;
+    if (empty($errors) && !$phKeepSaved) {
+        if ($ph_doc_type === 'card') {
+            $phFront = reg_store_id_file($_FILES['ph_front'] ?? null, true, 'front', 'your PhilHealth ID card');
+            $phBack = is_string($phFront) ? null : reg_store_id_file($_FILES['ph_back'] ?? null, true, 'back', 'your PhilHealth ID card');
+        } else {
+            $phFront = reg_store_id_file($_FILES['ph_mdr'] ?? null, true, 'page', 'your MDR');
+        }
+        if (is_string($phFront)) {
+            reg_error($ph_doc_type === 'card' ? 'ph_front' : 'ph_mdr', $phFront);
+        } elseif (is_string($phBack)) {
+            reg_error('ph_back', $phBack);
+        }
+    }
+    if (!empty($errors)) {
+        // Nothing is kept from a form that failed.
+        foreach (['id_front_path' => $front, 'id_back_path' => $back, 'philhealth_front_path' => $phFront, 'philhealth_back_path' => $phBack] as $k => $stored) {
+            if (is_array($stored)) {
+                reg_delete_files([$k => $stored[0]]);
+            }
+        }
+        $front = $back = $phFront = $phBack = null;
+    }
+    if (!empty($errors) && $selfieName !== null) {
+        pp_delete_file($selfieName);
+        $selfieName = null;
+    }
+    if (empty($errors) && $editReq) {
+        $before = $editReq;
+        $cols = [
+            'first_name' => $first_name, 'middle_name' => $middle_name !== '' ? $middle_name : null, 'last_name' => $last_name,
+            'birthdate' => $birthdate, 'sex' => $sex, 'phone_number' => $phone_number, 'email' => $email,
+            'philhealth_id' => $philhealth_id, 'address' => $address,
+            'address_street' => $addr['street'] !== '' ? $addr['street'] : null,
+            'address_barangay' => $addr['barangay'] !== '' ? $addr['barangay'] : null,
+            'address_city' => $addr['city'] !== '' ? $addr['city'] : null,
+            'address_province' => $addr['province'] !== '' ? $addr['province'] : null,
+            'address_region' => $addr['region'] !== '' ? $addr['region'] : null,
+            'address_postal_code' => $addr['postal_code'] !== '' ? $addr['postal_code'] : null,
+            'address_psgc_code' => $addr_psgc, 'username' => $username, 'id_type' => $id_type, 'id_number' => $id_number,
+        ];
+        $types = str_repeat('s', count($cols));
+        $cols['guest_user_id'] = $existing_guest_id;
+        $types .= 'i';
+        if (!$keepPassword) {
+            $cols['password_hash'] = password_hash($password, PASSWORD_BCRYPT);
+            $types .= 's';
+        }
+        $oldFiles = [];
+        if (is_array($front)) {
+            // A new front replaces the whole ID (its back too, or none).
+            $cols += ['id_front_path' => $front[0], 'id_front_mime' => $front[1], 'id_back_path' => $back[0] ?? null, 'id_back_mime' => $back[1] ?? null];
+            $types .= 'ssss';
+            $oldFiles = ['id_front_path' => $before['id_front_path'], 'id_back_path' => $before['id_back_path']];
+        } elseif (is_array($back)) {
+            $cols += ['id_back_path' => $back[0], 'id_back_mime' => $back[1]];
+            $types .= 'ss';
+            $oldFiles = ['id_back_path' => $before['id_back_path']];
+        }
+        if ($selfieName !== null) {
+            $cols['selfie_path'] = $selfieName;
+            $types .= 's';
+        }
+        if (is_array($phFront)) {
+            // New PhilHealth document: replaces the saved one completely.
+            $cols += [
+                'philhealth_doc_type' => $ph_doc_type,
+                'philhealth_front_path' => $phFront[0], 'philhealth_front_mime' => $phFront[1],
+                'philhealth_back_path' => $phBack[0] ?? null, 'philhealth_back_mime' => $phBack[1] ?? null,
+            ];
+            $types .= 'sssss';
+            $oldFiles += ['philhealth_front_path' => $before['philhealth_front_path'], 'philhealth_back_path' => $before['philhealth_back_path']];
+        }
+        $set = implode(', ', array_map(fn($c) => "{$c} = ?", array_keys($cols)));
+        $vals = array_values($cols);
+        $vals[] = $editId;
+        try {
+            $stmt = $conn->prepare("UPDATE registration_requests SET {$set} WHERE request_id = ? AND status = 'email_pending'");
+            $stmt->bind_param($types . 'i', ...$vals);
+            $stmt->execute();
+            $stmt->close();
+            reg_delete_files($oldFiles);
+            if ($selfieName !== null) {
+                pp_delete_file($before['selfie_path']);
+            }
+            // A new code only when the place the last one went to changed.
+            $last = $_SESSION['reg_last'] ?? null;
+            $lastChannel = (is_array($last) && (int) ($last['id'] ?? 0) === $editId) ? $last['channel'] : otp_channel($conn);
+            $phoneChanged = $phone_number !== $before['phone_number'];
+            $emailChanged = strcasecmp($email, $before['email']) !== 0;
+            $updated = reg_load($conn, $editId);
+            if (($lastChannel === 'sms' && $phoneChanged) || ($lastChannel === 'email' && $emailChanged)) {
+                $_SESSION['reg_send_result'] = reg_send_code($conn, $updated, $lastChannel, true);
+                $_SESSION['reg_edit_notice'] = 'Your details were saved. We sent a new code - the earlier one no longer works.';
+            } else {
+                if (is_array($last) && (int) ($last['id'] ?? 0) === $editId) {
+                    $last['to'] = otp_mask($lastChannel, ['phone' => $phone_number, 'email' => $email]);
+                    $_SESSION['reg_last'] = $last;
+                }
+                $_SESSION['reg_edit_notice'] = 'Your details were saved. The code we sent still works.';
+            }
+            header('Location: register-verify.php');
+            exit;
+        } catch (mysqli_sql_exception $e) {
+            reg_delete_files(['id_front_path' => $front[0] ?? null, 'id_back_path' => $back[0] ?? null, 'philhealth_front_path' => $phFront[0] ?? null, 'philhealth_back_path' => $phBack[0] ?? null]);
+            pp_delete_file($selfieName);
+            $errors[] = $e->getCode() === 1062
+                ? 'That username, email or mobile number was just taken. Please choose another.'
+                : 'Something went wrong while saving your changes. Please try again.';
+        }
+    }
+    if (empty($errors) && !$editReq) {
         $hashed_password = password_hash($password, PASSWORD_BCRYPT);
         $middle_value = $middle_name !== '' ? $middle_name : null;
         $addr_values = array_map(fn($v) => $v !== '' ? $v : null, $addr);
@@ -331,11 +574,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             "INSERT INTO registration_requests
                 (first_name, middle_name, last_name, birthdate, sex, phone_number, email, philhealth_id, address,
                  address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code,
-                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, consent_at, guest_user_id, requested_ip)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)"
+                 username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, terms_accepted_at, guest_user_id, requested_ip,
+                 philhealth_status, philhealth_doc_type, philhealth_front_path, philhealth_front_mime, philhealth_back_path, philhealth_back_mime)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), NOW(), ?, ?,
+                     'pending', ?, ?, ?, ?, ?)"
         );
+        $phBackName = $phBack[0] ?? null;
+        $phBackMime = $phBack[1] ?? null;
         $stmt->bind_param(
-            'ssssssssssssssssssssssssis',
+            str_repeat('s', 25) . 'i' . str_repeat('s', 6),
             $first_name,
             $middle_value,
             $last_name,
@@ -360,8 +607,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $front[1],
             $backName,
             $backMime,
+            $selfieName,
             $existing_guest_id,
-            $ip
+            $ip,
+            $ph_doc_type,
+            $phFront[0],
+            $phFront[1],
+            $phBackName,
+            $phBackMime
         );
         try {
             $stmt->execute();
@@ -375,13 +628,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: register-verify.php');
             exit;
         } catch (mysqli_sql_exception $e) {
-            reg_delete_files(['id_front_path' => $front[0], 'id_back_path' => $backName]);
+            reg_delete_files(['id_front_path' => $front[0], 'id_back_path' => $backName, 'philhealth_front_path' => $phFront[0], 'philhealth_back_path' => $phBackName]);
+            pp_delete_file($selfieName);
             $errors[] = "Something went wrong while saving your sign-up. Please try again.";
         }
     }
     // A failed form can't keep the chosen files - ask for them again.
     if (!empty($errors) && (($_FILES['id_front']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) && !isset($field_errors['id_front'])) {
         $field_errors['id_front'] = 'Please choose your ID file again (files can\'t be kept after an error).';
+    }
+    foreach (['ph_front' => 'PhilHealth card front', 'ph_back' => 'PhilHealth card back', 'ph_mdr' => 'MDR'] as $phKey => $phWhat) {
+        if (!empty($errors) && $phHas($phKey) && !isset($field_errors[$phKey])) {
+            $field_errors[$phKey] = "Please choose your {$phWhat} file again (files can't be kept after an error).";
+        }
+    }
+    if (!empty($errors) && $hasSelfie && !isset($field_errors['selfie'])) {
+        $field_errors['selfie'] = 'Please take or choose your photo again (files can\'t be kept after an error).';
     }
 }
 ?>
@@ -394,6 +656,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Create an Account - GabayMed</title>
     <link rel="stylesheet" href="assets/css/auth.css">
     <link rel="stylesheet" href="assets/css/register.css">
+    <link rel="stylesheet" href="assets/css/photo-capture.css?v=<?= @filemtime(__DIR__ . '/assets/css/photo-capture.css') ?>">
     <noscript>
         <style>
             body {
@@ -419,14 +682,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <?php // Account created / waiting screens moved to register-verify.php (2026-10-14). 
     ?>
-    <div class="reg-steps" aria-label="Sign-up steps"><span class="on">1 &middot; Your details</span><span>2 &middot; Verify email</span><span>3 &middot; ID check</span></div>
+    <div class="reg-steps" aria-label="Sign-up steps"><span class="on">1 &middot; Your details</span><span>2 &middot; Enter code</span><span>3 &middot; ID check</span></div>
     <div class="reg-intro">
-        <h1>Create your patient account</h1>
-        <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
+        <?php if ($editReq): ?>
+            <h1>Check and correct your details</h1>
+            <p>Fix anything that's wrong and press Save. Your photo, ID and password stay as they are unless you choose new ones.</p>
+        <?php else: ?>
+            <h1>Create your patient account</h1>
+            <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
+        <?php endif; ?>
     </div>
 
-    <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data">
+    <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data" data-ff>
         <?= csrf_field() ?>
+        <?php if ($editReq): ?><input type="hidden" name="edit_request" value="1"><?php endif; ?>
 
         <?php if (!empty($errors)): ?>
             <div class="error-banner reg-errors">
@@ -442,21 +711,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-3">
                 <div class="reg-field">
                     <label for="first_name">First Name<span class="reg-req">*</span></label>
-                    <input type="text" id="first_name" name="first_name" placeholder="Juan" maxlength="50" value="<?= $old('first_name') ?>" required autocomplete="given-name">
+                    <input type="text" id="first_name" name="first_name" placeholder="Juan" maxlength="50" value="<?= $old('first_name') ?>" required autocomplete="given-name" data-ff-rule="name" data-ff-label="First name">
                 </div>
                 <div class="reg-field">
                     <label for="middle_name">Middle Name<span class="reg-opt">(optional)</span></label>
-                    <input type="text" id="middle_name" name="middle_name" placeholder="Santos" maxlength="50" value="<?= $old('middle_name') ?>" autocomplete="additional-name">
+                    <input type="text" id="middle_name" name="middle_name" placeholder="Santos" maxlength="50" value="<?= $old('middle_name') ?>" autocomplete="additional-name" data-ff-rule="name" data-ff-label="Middle name">
                 </div>
                 <div class="reg-field">
                     <label for="last_name">Last Name<span class="reg-req">*</span></label>
-                    <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz" maxlength="50" value="<?= $old('last_name') ?>" required autocomplete="family-name">
+                    <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz" maxlength="50" value="<?= $old('last_name') ?>" required autocomplete="family-name" data-ff-rule="name" data-ff-label="Last name">
                 </div>
             </div>
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="birthdate">Date of Birth<span class="reg-req">*</span></label>
-                    <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday">
+                    <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday" data-ff-rule="adult">
                     <span class="form-hint" style="display:block;font-size:12px;color:#6b7785;margin-top:4px;">You must be 18 or older. Children are added by a parent under My Family.</span>
                 </div>
                 <div class="reg-field">
@@ -476,12 +745,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="phone_number">Mobile Number<span class="reg-req">*</span></label>
-                    <input type="tel" id="phone_number" name="phone_number" placeholder="917 123 4567" value="<?= htmlspecialchars(phone_local($_POST['phone_number'] ?? '')) ?>" required autocomplete="tel-national">
+                    <input type="tel" id="phone_number" name="phone_number" placeholder="917 123 4567" value="<?= htmlspecialchars(phone_local($_POST['phone_number'] ?? '')) ?>" required autocomplete="tel-national" data-ff-rule="mobile">
                     <div class="reg-hint">If you've been to the hospital before, use the number you gave them so your records are linked.</div>
                 </div>
                 <div class="reg-field">
                     <label for="email">Email<span class="reg-req">*</span></label>
-                    <input type="email" id="email" name="email" placeholder="juan@example.com" value="<?= $old('email') ?>" required autocomplete="email">
+                    <input type="email" id="email" name="email" placeholder="juan@example.com" value="<?= $old('email') ?>" required autocomplete="email" data-ff-rule="email">
                     <div class="reg-hint">Used to reset your password if you forget it.</div>
                 </div>
             </div>
@@ -534,13 +803,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- 3. Health -->
         <section class="reg-section">
             <h2 class="reg-section-title"><span class="reg-step">3</span> Health</h2>
+            <!-- PhilHealth (2026-12-08, includes/philhealth.php): required at
+                 OMCDH. The number (PIN) FIRST; the uploads stay off until it
+                 has 12 digits. Card = front + back, MDR = one page. The front
+                 desk checks the number against the document. -->
+            <p class="reg-hint reg-id-intro">PhilHealth is required at OMCDH. Type your PhilHealth number, then upload your PhilHealth ID card or your MDR so the front desk can check the number.</p>
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
-                    <label for="philhealth_id">PhilHealth ID<span class="reg-req">*</span></label>
-                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="20" inputmode="numeric" value="<?= $old('philhealth_id') ?>" required>
-                    <div class="reg-hint">The 12-digit number on your PhilHealth ID or MDR.</div>
+                    <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req">*</span></label>
+                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
+                    <div class="reg-hint">12 digits, exactly as printed on your card or MDR. The dashes are added for you.</div>
                 </div>
             </div>
+            <?php $phSaved = $editReq && !empty($editReq['philhealth_doc_type']) ? (string) $editReq['philhealth_doc_type'] : ''; ?>
+            <fieldset class="reg-gated" id="phDocs" data-gate="philhealth_id" data-saved="<?= htmlspecialchars($phSaved) ?>">
+                <legend class="reg-gated-legend">Upload your PhilHealth ID card (front and back) <b>or</b> your MDR (Member Data Record)<span class="reg-req">*</span></legend>
+                <p class="reg-gate-hint" data-gate-hint>Enter your 12-digit PhilHealth number first.</p>
+                <div class="reg-choice" role="radiogroup" aria-label="PhilHealth document">
+                    <?php foreach (PH_DOC_TYPES as $phKey => $phLabel): ?>
+                        <label class="reg-choice-opt">
+                            <input type="radio" name="ph_doc_type" value="<?= $phKey ?>" <?= ($_POST['ph_doc_type'] ?? '') === $phKey ? 'checked' : '' ?> required>
+                            <span><?= htmlspecialchars($phLabel) ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+                <?php if ($phSaved): ?><div class="reg-hint">Your <?= $phSaved === 'mdr' ? 'MDR' : 'PhilHealth card' ?> from before is kept. Choose files only to replace it.</div><?php endif; ?>
+                <?php
+                // One upload box (same look and checks as the Valid ID's).
+                $phDrop = function (string $id, string $label, string $small): void { ?>
+                    <div class="reg-field">
+                        <label for="<?= $id ?>"><?= $label ?><span class="reg-req">*</span></label>
+                        <label class="reg-drop" for="<?= $id ?>">
+                            <span class="reg-drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 16V4M7 9l5-5 5 5" />
+                                    <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                                </svg></span>
+                            <span class="reg-drop-text"><b>Choose a file or drag it here</b><small><?= $small ?></small></span>
+                            <span class="reg-drop-btn">Browse&hellip;</span>
+                        </label>
+                        <input type="file" id="<?= $id ?>" name="<?= $id ?>" class="reg-file" accept="image/jpeg,image/png,application/pdf">
+                        <div class="reg-file-chosen" data-for="<?= $id ?>" hidden></div>
+                    </div>
+                <?php }; ?>
+                <div class="reg-row reg-cols-2" data-ph-for="card">
+                    <?php $phDrop('ph_front', 'PhilHealth ID card &mdash; front', 'JPG, PNG or PDF &middot; up to 5 MB &middot; the whole card, number readable'); ?>
+                    <?php $phDrop('ph_back', 'PhilHealth ID card &mdash; back', 'JPG, PNG or PDF &middot; up to 5 MB'); ?>
+                </div>
+                <div data-ph-for="mdr">
+                    <?php $phDrop('ph_mdr', 'MDR &mdash; the page with your PhilHealth number', 'JPG, PNG or PDF &middot; up to 5 MB &middot; the whole page, readable'); ?>
+                </div>
+            </fieldset>
         </section>
 
         <!-- 4. Sign-in Details -->
@@ -560,8 +872,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="reg-field">
                     <label for="password">Password<span class="reg-req">*</span></label>
                     <div class="password-field-wrapper">
-                        <input type="password" id="password" name="password" placeholder="At least 8 characters" required
-                            oninput="checkPasswordStrength()" autocomplete="new-password">
+                        <input type="password" id="password" name="password" placeholder="<?= $editReq ? 'Leave blank to keep it' : 'At least 8 characters' ?>" <?= $editReq ? '' : 'required' ?>
+                            oninput="checkPasswordStrength()" autocomplete="new-password" data-ff-rule="password">
                         <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -573,7 +885,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="reg-field">
                     <label for="confirm_password">Confirm Password<span class="reg-req">*</span></label>
                     <div class="password-field-wrapper">
-                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter your password" required autocomplete="new-password">
+                        <input type="password" id="confirm_password" name="confirm_password" placeholder="<?= $editReq ? 'Leave blank to keep it' : 'Re-enter your password' ?>" <?= $editReq ? '' : 'required' ?> autocomplete="new-password">
                         <button type="button" class="toggle-password" onclick="togglePassword('confirm_password', this)" aria-label="Show password">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -591,10 +903,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </ul>
         </section>
 
-        <!-- 5. Valid ID (2026-10-14): checked by the front desk before the
+        <!-- 5. Your photo (2026-12-05): becomes the profile photo once the
+                 front desk has compared it with the ID - includes/profile_photos.php.
+                 "I agree" first; the buttons stay off until it is ticked.
+                 Two file inputs (hidden, filled by the buttons): "selfie" gets
+                 the camera pop-up's photo or the chosen file; "selfie_camera"
+                 is the phone-camera fallback. The server uses whichever is
+                 filled. data-fv-own: this step shows its own messages
+                 (assets/js/form-validate.js leaves these inputs alone). -->
+        <section class="reg-section" id="photoStep">
+            <h2 class="reg-section-title"><span class="reg-step">5</span> Your photo</h2>
+            <p class="reg-hint reg-id-intro">A clear photo of your face. The front desk checks it against your ID; after that it becomes your profile photo, so doctors and staff can recognise you.</p>
+            <div class="reg-photo">
+                <div class="reg-photo-pick">
+                    <div class="reg-photo-box" id="selfieBox">
+                        <span class="reg-photo-empty" id="selfieEmpty">
+                            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                                <circle cx="12" cy="13" r="3.5" />
+                            </svg>
+                            <?= $editReq ? 'Your photo is saved' : 'No photo yet' ?>
+                        </span>
+                        <img id="selfiePreview" alt="Your photo" hidden>
+                    </div>
+                </div>
+                <div class="reg-photo-side">
+                    <b>Photo rules</b>
+                    <ul>
+                        <?php foreach (PP_RULES as $rule): ?><li><?= htmlspecialchars($rule) ?></li><?php endforeach; ?>
+                        <li>Not blurry, not too dark and not too bright &mdash; it is checked when you take it</li>
+                    </ul>
+                    <label class="reg-consent" for="selfie_consent">
+                        <input type="checkbox" id="selfie_consent" name="selfie_consent" value="1" <?= !empty($_POST['selfie_consent']) ? 'checked' : '' ?> required data-ff-msg="Please agree that your photo is kept with your hospital record.">
+                        <span>I agree. <?= htmlspecialchars(PP_CONSENT_TEXT) ?></span>
+                    </label>
+                    <div class="reg-photo-btns">
+                        <button type="button" class="reg-photo-btn primary" id="selfieTake" disabled>Take photo</button>
+                        <button type="button" class="reg-photo-btn" id="selfieUpload" disabled>Upload a file</button>
+                        <input type="file" id="selfie" name="selfie" class="reg-photo-input" accept="image/jpeg,image/png" tabindex="-1" aria-hidden="true" data-fv-own>
+                        <!-- Fallback when the browser has no camera API: opens the phone camera. -->
+                        <input type="file" id="selfie_camera" name="selfie_camera" class="reg-photo-input" accept="image/jpeg,image/png" capture="user" tabindex="-1" aria-hidden="true" data-fv-own>
+                    </div>
+                    <p class="reg-photo-hint" id="selfieHint">Click &lsquo;I agree&rsquo; first to take or upload your photo.</p>
+                    <?php if ($editReq): ?><p class="reg-photo-hint">Your photo from before is kept. Take or upload a new one only to replace it.</p><?php endif; ?>
+                    <p class="reg-photo-msg" id="selfieMsg" role="alert" <?= isset($field_errors['selfie']) ? '' : 'hidden' ?>><?= htmlspecialchars($field_errors['selfie'] ?? '') ?></p>
+                </div>
+            </div>
+        </section>
+        <!-- 6. Valid ID (2026-10-14): checked by the front desk before the
                  account is created - includes/registration.php. -->
         <section class="reg-section">
-            <h2 class="reg-section-title"><span class="reg-step">5</span> Valid ID</h2>
+            <h2 class="reg-section-title"><span class="reg-step">6</span> Valid ID</h2>
             <p class="reg-hint reg-id-intro">A government ID with your photo, so the OMCDH front desk can confirm it's really you. The name, date of birth and sex on it must match what you typed above.</p>
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
@@ -608,9 +967,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
                 <div class="reg-field">
                     <label for="id_number">ID number<span class="reg-req">*</span></label>
-                    <input type="text" id="id_number" name="id_number" maxlength="50" placeholder="As printed on the ID" value="<?= $old('id_number') ?>" required autocomplete="off">
+                    <input type="text" id="id_number" name="id_number" minlength="4" maxlength="30" pattern="[A-Za-z0-9\-]{4,30}" placeholder="As printed on the ID" value="<?= $old('id_number') ?>" required autocomplete="off" data-guard="off" title="4 to 30 letters, numbers or dashes">
+                    <div class="reg-hint">4&ndash;30 letters, numbers or dashes, as printed on the ID.</div>
                 </div>
             </div>
+            <!-- The uploads stay off until the ID number is filled (2026-12-08). -->
+            <fieldset class="reg-gated" id="idDocs" data-gate="id_number">
+            <p class="reg-gate-hint" data-gate-hint>Enter the ID number first.</p>
             <div class="reg-field">
                 <label for="id_front">Photo or scan of the ID &mdash; front<span class="reg-req">*</span></label>
                 <label class="reg-drop" for="id_front">
@@ -621,7 +984,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <span class="reg-drop-text"><b>Choose a file or drag it here</b><small>JPG, PNG or PDF &middot; up to 5 MB &middot; the whole card, readable, not blurry</small></span>
                     <span class="reg-drop-btn">Browse&hellip;</span>
                 </label>
-                <input type="file" id="id_front" name="id_front" class="reg-file" accept="image/jpeg,image/png,application/pdf" required>
+                <input type="file" id="id_front" name="id_front" class="reg-file" accept="image/jpeg,image/png,application/pdf" <?= $editReq ? '' : 'required' ?>>
+                <?php if ($editReq): ?><div class="reg-hint">Your ID from before is kept. Choose a file only to replace it.</div><?php endif; ?>
                 <div class="reg-file-chosen" data-for="id_front" hidden></div>
             </div>
             <div class="reg-field">
@@ -637,15 +1001,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <input type="file" id="id_back" name="id_back" class="reg-file" accept="image/jpeg,image/png,application/pdf">
                 <div class="reg-file-chosen" data-for="id_back" hidden></div>
             </div>
+            </fieldset>
             <label class="reg-consent" for="id_consent">
-                <input type="checkbox" id="id_consent" name="id_consent" value="1" <?= !empty($_POST['id_consent']) ? 'checked' : '' ?> required>
+                <input type="checkbox" id="id_consent" name="id_consent" value="1" <?= !empty($_POST['id_consent']) ? 'checked' : '' ?> required data-ff-msg="Please agree to let OMCDH check your ID.">
                 <span>I agree that OMCDH may check this ID to confirm my identity. It is used only for that and kept only as long as the Data Privacy Act allows.</span>
             </label>
         </section>
 
         <div class="reg-actions">
-            <button type="submit" class="btn-primary reg-submit">Continue &mdash; send code to my email</button>
-            <p class="reg-note">Your account is created after your email is verified and the front desk has checked your ID.</p>
+            <!-- Privacy Notice + Terms of Use (2026-12-06): required; checked on
+                 the server too (reg_error 'terms_consent'). 2026-12-12: the
+                 red row and the message under it come from form-validate.js /
+                 form-feedback.js, also for the server's answer. -->
+            <div class="reg-terms">
+                <label class="reg-consent" for="terms_consent">
+                    <input type="checkbox" id="terms_consent" name="terms_consent" value="1" <?= !empty($_POST['terms_consent']) ? 'checked' : '' ?> required data-ff-msg="Please read and agree to the Privacy Notice and Terms of Use.">
+                    <span>I have read and agree to the <a href="privacy.php" target="_blank" rel="noopener">Privacy Notice</a> and <a href="terms.php" target="_blank" rel="noopener">Terms of Use</a>.<span class="reg-req">*</span></span>
+                </label>
+            </div>
+            <?php if ($editReq): ?>
+                <button type="submit" class="btn-primary reg-submit">Save changes</button>
+                <p class="reg-note"><a href="register-verify.php">Cancel &mdash; back to the code</a></p>
+            <?php else: ?>
+                <button type="submit" class="btn-primary reg-submit">Continue &mdash; send my code</button>
+            <?php endif; ?>
+            <p class="reg-note">Your account is created after you enter the code and the front desk has checked your ID.</p>
             <p class="reg-note"><span class="reg-req">*</span> Required</p>
             <p class="reg-footer">Already have an account? <a href="login.php">Sign in</a></p>
         </div>
@@ -654,14 +1034,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <script src="assets/js/page-transitions.js"></script>
     <!-- Typing rules: +63 mobile, letters-only names, numbers-only fields (2026-10-15). -->
     <script src="assets/js/input-guard.js"></script>
-    <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30). -->
+    <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30).
+         2026-12-12: shake, sliding message, "Please fix N fields" bar and the
+         data-ff-rule rules (the same as the checks above) - form-feedback.js. -->
     <script>
         window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;
     </script>
-    <script src="assets/js/form-validate.js" defer></script>
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script>
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <script src="assets/js/address-picker.js"></script>
+    <script src="assets/js/photo-capture.js?v=<?= @filemtime(__DIR__ . '/assets/js/photo-capture.js') ?>"></script>
     <script src="assets/js/location-finder.js" defer></script>
     <script>
         // Valid ID file boxes (2026-10-14): show the chosen file (with a small
@@ -724,6 +1108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             drop.addEventListener('drop', function(e) {
                 e.preventDefault();
+                if (input.disabled) return; // still locked (2026-12-08 gates below)
                 if (e.dataTransfer.files.length) {
                     input.files = e.dataTransfer.files;
                     show();
@@ -731,6 +1116,205 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
         });
 
+        // Upload gates (2026-12-08): a fieldset[data-gate] stays disabled
+        // until its field is valid - the PhilHealth uploads need the 12-digit
+        // PIN, the Valid ID uploads need the ID number (4-30 letters, digits,
+        // dashes). PhilHealth: "card" shows front + back (both required),
+        // "MDR" one page; the other boxes are disabled so they aren't sent.
+        // Edit mode: a saved document of the same type needs no new files.
+        (function() {
+            const GATES = {
+                philhealth_id: function(v) { return /^\d{12}$/.test(v.replace(/[\s-]/g, '')) && /^[\d\s-]+$/.test(v); },
+                id_number: function(v) { return /^[A-Za-z0-9-]{4,30}$/.test(v.trim()); }
+            };
+            document.querySelectorAll('fieldset[data-gate]').forEach(function(fs) {
+                const field = document.getElementById(fs.dataset.gate);
+                const hint = fs.querySelector('[data-gate-hint]');
+                const isPh = fs.id === 'phDocs';
+                function sync() {
+                    const open = GATES[fs.dataset.gate](field.value);
+                    fs.disabled = !open;
+                    fs.classList.toggle('is-locked', !open);
+                    if (hint) hint.hidden = open;
+                    if (!isPh) return;
+                    const picked = fs.querySelector('input[name="ph_doc_type"]:checked');
+                    const type = picked ? picked.value : '';
+                    const keep = fs.dataset.saved !== '' && fs.dataset.saved === type;
+                    fs.querySelectorAll('[data-ph-for]').forEach(function(group) {
+                        const on = group.dataset.phFor === type;
+                        group.hidden = !on;
+                        group.querySelectorAll('input[type=file]').forEach(function(inp) {
+                            inp.disabled = !on || !open;
+                            inp.required = on && open && !keep;
+                        });
+                    });
+                }
+                field.addEventListener('input', sync);
+                fs.addEventListener('change', sync);
+                sync();
+            });
+        })();
+
+        // Your photo (2026-12-05).
+        //  - "I agree" first: Take photo / Upload a file stay off until it is
+        //    ticked; unticking turns them off again and the form can't be sent.
+        //  - Every photo (camera pop-up, file, phone-camera fallback) is checked
+        //    by PhotoCapture.checkFile: too small / too dark / too bright /
+        //    blurry is shown with its reason, NOT kept in the form, and the
+        //    button reads "Retake photo". The server checks again.
+        //  - "Take or upload a photo of your face." only shows when someone
+        //    tries to send the form without a photo.
+        (function() {
+            const form = document.getElementById('photoStep').closest('form');
+            const consent = document.getElementById('selfie_consent');
+            const cam = document.getElementById('selfie_camera');
+            const file = document.getElementById('selfie');
+            const take = document.getElementById('selfieTake');
+            const upload = document.getElementById('selfieUpload');
+            const img = document.getElementById('selfiePreview');
+            const empty = document.getElementById('selfieEmpty');
+            const box = document.getElementById('selfieBox');
+            const hint = document.getElementById('selfieHint');
+            const msg = document.getElementById('selfieMsg');
+            const MAX = <?= PP_MAX_BYTES ?>;
+            // From the server after a failed submit (the file can't be kept).
+            const serverMsg = msg.hidden ? '' : msg.textContent;
+            let state = 'none'; // none | checking | ok | bad
+            let reason = '';
+            let camMsg = ''; // "Camera not available or blocked..."
+            let triedSubmit = false;
+            let url = null;
+            let seq = 0;
+
+            function setPreview(f) {
+                if (url) URL.revokeObjectURL(url);
+                url = f ? URL.createObjectURL(f) : null;
+                if (url) img.src = url;
+                else img.removeAttribute('src');
+            }
+
+            function render() {
+                const agreed = consent.checked;
+                take.disabled = !agreed;
+                upload.disabled = !agreed;
+                hint.hidden = agreed;
+                img.hidden = !url;
+                empty.hidden = !!url;
+                box.classList.toggle('has', state === 'ok');
+                box.classList.toggle('bad', state === 'bad');
+                let text = '',
+                    cls = '';
+                if (state === 'bad') text = reason;
+                else if (state === 'checking') {
+                    text = 'Checking your photo…';
+                    cls = 'info';
+                } else if (state === 'none' && camMsg) text = camMsg;
+                else if (state === 'none' && triedSubmit) text = 'Take or upload a photo of your face.';
+                else if (state === 'none' && serverMsg) text = serverMsg;
+                msg.textContent = text;
+                msg.className = 'reg-photo-msg' + (cls ? ' ' + cls : '');
+                msg.hidden = !text;
+                take.textContent = state === 'ok' || state === 'bad' ? 'Retake photo' : 'Take photo';
+            }
+
+            // A photo arrived in one of the inputs (its "change" event).
+            function accept(f, other) {
+                if (f) other.value = ''; // one photo only
+                camMsg = '';
+                const my = ++seq;
+                if (!f) {
+                    state = 'none';
+                    setPreview(null);
+                    render();
+                    return;
+                }
+                if (['image/jpeg', 'image/png'].indexOf(f.type) === -1 || f.size > MAX) {
+                    reason = f.size > MAX ? 'The photo is too large - up to 5 MB.' : 'The photo must be a JPG or PNG picture.';
+                    state = 'bad';
+                    setPreview(null);
+                    cam.value = '';
+                    file.value = '';
+                    render();
+                    return;
+                }
+                setPreview(f);
+                state = 'checking';
+                render();
+                window.PhotoCapture.checkFile(f).then(function(res) {
+                    if (my !== seq) return; // a newer photo came in
+                    if (res.ok) {
+                        state = 'ok';
+                    } else {
+                        // Shown with its reason, but not sent with the form.
+                        state = 'bad';
+                        reason = res.message;
+                        cam.value = '';
+                        file.value = '';
+                    }
+                    render();
+                });
+            }
+
+            file.addEventListener('change', function() {
+                accept(file.files[0] || null, cam);
+            });
+            cam.addEventListener('change', function() {
+                accept(cam.files[0] || null, file);
+            });
+            consent.addEventListener('change', render);
+            upload.addEventListener('click', function() {
+                if (consent.checked) file.click();
+            });
+            // Take photo: the camera pop-up; its photo goes into the normal
+            // file input ("change" fires), so the upload and server checks
+            // stay the same. No camera API at all -> the phone-camera input.
+            take.addEventListener('click', function() {
+                if (!consent.checked) return;
+                window.PhotoCapture.open({
+                    title: 'Take your photo',
+                    onUse: function(photo) {
+                        if (!window.PhotoCapture.putInInput(file, photo)) cam.click();
+                        take.focus();
+                    },
+                    onError: function(message) {
+                        camMsg = message;
+                        render();
+                        take.focus();
+                    },
+                    onFallback: function() {
+                        cam.click();
+                    }
+                });
+            });
+            // Pressing "Create account" (or Enter, which clicks it): the
+            // browser may stop the form for an empty field elsewhere before
+            // "submit" fires, so say "no photo" here too, next to the others.
+            form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach(function(b) {
+                b.addEventListener('click', function() {
+                    if (state === 'none') {
+                        triedSubmit = true;
+                        render();
+                    }
+                });
+            });
+            // Sending the form: needs "I agree" and a photo that passed.
+            form.addEventListener('submit', function(e) {
+                if (consent.checked && state === 'ok' && ((file.files && file.files[0]) || (cam.files && cam.files[0]))) return;
+                // Edit mode: the saved photo is kept when no new one is chosen.
+                if (<?= $editReq ? 'true' : 'false' ?> && consent.checked && state === 'none') return;
+                e.preventDefault();
+                if (state === 'none') triedSubmit = true;
+                render();
+                document.getElementById('photoStep').scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start'
+                });
+                (consent.checked ? take : consent).focus({
+                    preventScroll: true
+                });
+            });
+            render();
+        })();
         // Toggles a password field between hidden (••••) and visible (plain text)
         function togglePassword(fieldId, button) {
             const field = document.getElementById(fieldId);
@@ -756,6 +1340,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     </script>
+    <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->
+    <?php require_once __DIR__ . '/includes/public_footer.php'; render_public_footer(); ?>
 </body>
 
 </html>

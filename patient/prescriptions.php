@@ -324,7 +324,7 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
             display: flex;
             flex-direction: column;
             gap: 4px;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-muted);
             min-width: 0;
         }
@@ -336,7 +336,7 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
 
         .pp-rxqr-text .pp-ref {
             margin-top: 2px;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             overflow-wrap: anywhere;
         }
 
@@ -418,7 +418,7 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
                                             <b><?= htmlspecialchars($m['name']) ?></b>
                                             <?php if (!empty($m['instructions'])): ?><small><?= htmlspecialchars($m['instructions']) ?></small><?php endif; ?>
                                         </div>
-                                        <?php if ($m['quantity'] !== null && $m['quantity'] !== ''): ?><span class="pp-qty"><?= htmlspecialchars($m['quantity']) ?><?= is_numeric($m['quantity']) ? ' PCS' : '' ?></span><?php endif; ?>
+                                        <?php if ($m['quantity'] !== null && $m['quantity'] !== ''): ?><span class="pp-qty"><?= htmlspecialchars($m['quantity']) ?><?= is_numeric($m['quantity']) ? ' pcs' : '' ?></span><?php endif; ?>
                                         <span class="pp-pill is-sm <?= $rx_pill[$m['dispense_status']] ?? '' ?>"><?= htmlspecialchars($rx_labels[$m['dispense_status']] ?? ucfirst($m['dispense_status'])) ?></span>
                                     </div>
                                 <?php endforeach; ?>

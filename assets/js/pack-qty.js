@@ -6,14 +6,14 @@
    existing pieces field, so the server receives exactly what it did before.
 
    window.GabayPack.linked(container, piecesInput, pack)
-       Purchase requests: "[6] boxes = [600] PCS". Type in either, the other
+       Purchase requests: "[6] boxes = [600] pcs". Type in either, the other
        follows. A pieces amount that isn't whole boxes shows "Not a whole box
-       (6 boxes + 50 PCS)" with a Round-up button - it never rounds by itself.
+       (6 boxes + 50 pcs)" with a Round-up button - it never rounds by itself.
    window.GabayPack.breakdown(container, piecesInput, pack)
-       Receiving / counts: "[5] boxes + [24] PCS = 524 PCS".
+       Receiving / counts: "[5] boxes + [24] pcs = 524 pcs".
        The pieces field is filled with the total (and stays in sync if the
        page sets it).
-   window.GabayPack.text(pieces, pack) -> "4 boxes + 32 PCS"
+   window.GabayPack.text(pieces, pack) -> "4 boxes + 32 pcs"
    window.GabayPack.fromData(el) -> pack read from data-per-box,
        data-box-label, data-unit.
 
@@ -29,7 +29,7 @@
         if (k === 1) return w;
         return /(x|s|ch|sh)$/.test(w) ? w + 'es' : w + 's';
     }
-    function unitWord(k, unit) { return (String(unit).toUpperCase() === 'PCS' || k === 1) ? unit : unit + 's'; }
+    function unitWord(k, unit) { var u = gmUnitLabel(unit); return (u === 'pcs' || k === 1) ? u : u + 's'; } // 'pcs' shown lower case (2026-12-06)
 
     function fromData(el) {
         const box = n(el.getAttribute('data-per-box'));
@@ -86,7 +86,7 @@
     }
 
     // ---- Purchase requests: boxes <-> pieces ---------------------------------
-    // opts.into: put "[6] boxes = 600 PCS" on a separate line (that element)
+    // opts.into: put "[6] boxes = 600 pcs" on a separate line (that element)
     // and leave the pieces field where it is (e.g. a narrow grid column).
     function linked(container, pieces, p, opts) {
         opts = opts || {};
@@ -153,7 +153,7 @@
     // opts.into: put the boxes / pieces line in that element (e.g. a
     // full-width row under a narrow table row) and keep the pieces field
     // visible but read-only, showing the total.
-    // opts.totalOnly: the total line shows just "= 600 PCS" (no "(20 boxes)"),
+    // opts.totalOnly: the total line shows just "= 600 pcs" (no "(20 boxes)"),
     // for the one-line Received cell of Inspect Deliveries (2026-10-10).
     function breakdown(container, pieces, p, opts) {
         opts = opts || {};
@@ -205,3 +205,10 @@
 
     window.GabayPack = { linked: linked, breakdown: breakdown, text: text, fromData: fromData };
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

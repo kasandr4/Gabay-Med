@@ -7,7 +7,7 @@
      2. the filter toolbar + date-range selector
      3. result bar, active-filter chips, pagination
      4. pill tones
-     5. the detail drawer (al- prefixed so it can't collide with the
+     5. the floating details panel (al- prefixed so it can't collide with the
         User Management drawer classes)
      6. mobile layout
 */
@@ -79,9 +79,7 @@
     min-width: 220px;
 }
 
-.al-search input[type="search"]::-webkit-search-cancel-button {
-    cursor: pointer;
-}
+/* The search box has its own round X (assets/js/search-clear.js, 2026-12-13). */
 
 .al-filters {
     display: flex;
@@ -233,6 +231,19 @@
     width: 1%;
 }
 
+/* 'links' cells (2026-12-08): small export buttons, e.g. a saved count report's Excel / Word / PDF / RPCI. */
+.al-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.al-links .al-link-btn {
+    padding: 4px 10px;
+    font-size: 12.5px;
+    line-height: 1.4;
+}
+
 .al-empty .al-empty-hint {
     margin-top: 6px;
     font-size: 13px;
@@ -282,120 +293,320 @@ a.al-page:hover {
 
 /* ---------- 4. Pill tones ---------- */
 .al-pill-teal   { background: var(--teal-light);  color: var(--teal-dark); }
-.al-pill-blue   { background: var(--blue-light);  color: var(--blue); }
-.al-pill-amber  { background: var(--amber-light); color: #b26b00; }
-.al-pill-red    { background: var(--red-light);   color: var(--red); }
-.al-pill-green  { background: var(--green-light, #e7f7f0);  color: var(--green, #22a06b); }
-.al-pill-purple { background: var(--purple-light, #f2edfe); color: var(--purple, #8b5cf6); }
+.al-pill-blue   { background: var(--blue-light);  color: var(--blue-text, #1c62eb); }
+.al-pill-amber  { background: var(--amber-light); color: var(--amber-text, #9b6207); }
+.al-pill-red    { background: var(--red-light);   color: var(--red-text, #c62828); }
+.al-pill-green  { background: var(--green-light, #e7f7f0);  color: var(--green-text, #1a7d53); }
+.al-pill-purple { background: var(--purple-light, #f2edfe); color: var(--purple-text, #7a44f5); }
 .al-pill-gray   { background: #eef1f4; color: var(--text-secondary); }
 
-/* ---------- 5. Detail drawer ---------- */
-body.drawer-open {
+/* ---------- 5. Floating details panel (2026-12-05) ----------
+   One panel for every module and portal (replaces the right-hand drawer and
+   the Patient Records pop-up). Design: docs/view-details-prototype.html.
+   Laptop: fits the window; only the list inside a tab scrolls.
+   Short window: the body scrolls, the header stays.
+   Phone (<= 600px): full screen, ONE scroll for the whole panel, header pinned. */
+body.al-panel-open {
     overflow: hidden;
 }
 
-.al-drawer-backdrop {
+.al-panel-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 30, 0.45);
     z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(15, 23, 30, 0.5);
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity 0.18s ease;
 }
 
-.al-drawer-backdrop[hidden] {
+.al-panel-backdrop[hidden] {
     display: none;
 }
 
-.al-drawer-backdrop.active {
+.al-panel-backdrop.active {
     opacity: 1;
 }
 
-.al-drawer {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(480px, 100%);
-    background: var(--surface);
-    box-shadow: var(--shadow-lg);
+.al-panel {
+    width: min(1180px, 100%);
+    max-height: min(780px, 100%);
     display: flex;
     flex-direction: column;
-    transform: translateX(100%);
-    transition: transform 0.22s ease;
+    overflow: hidden;
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg);
+    transform: translateY(10px) scale(0.985);
+    transition: transform 0.18s ease;
 }
 
-.al-drawer-backdrop.active .al-drawer {
-    transform: translateX(0);
+/* With lists the panel takes its full height so the active tab has room. */
+.al-panel.al-panel-has-lists {
+    height: min(780px, 100%);
 }
 
-.al-drawer-header {
+.al-panel-backdrop.active .al-panel {
+    transform: none;
+}
+
+/* ---- Header ---- */
+.al-panel-head {
+    flex: none;
     display: flex;
-    justify-content: space-between;
     align-items: flex-start;
-    gap: 12px;
-    padding: 22px 22px 18px;
+    gap: 14px;
+    padding: 18px 22px;
     border-bottom: 1px solid var(--border);
+    background: var(--surface);
 }
 
-.al-drawer-title {
-    margin: 0 0 4px;
+.al-avatar {
+    flex: none;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--teal-light);
+    color: var(--teal-dark);
     font-size: 17px;
     font-weight: 700;
-    color: var(--text-primary);
 }
 
-.al-drawer-sub {
+.al-avatar:empty {
+    visibility: hidden;
+}
+
+.al-panel-headtext {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.al-panel-title {
     margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    overflow-wrap: break-word;
+}
+
+.al-panel-sub {
+    margin: 3px 0 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px 8px;
     font-size: 13px;
     color: var(--text-secondary);
 }
 
-.al-drawer-close {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--text-secondary);
-    padding: 6px;
-    border-radius: var(--radius-sm);
-    display: flex;
+.al-panel-sub:empty {
+    display: none;
 }
 
-.al-drawer-close:hover {
+.al-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.al-facts[hidden] {
+    display: none;
+}
+
+.al-fact {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.al-fact-key {
+    flex: none;
+}
+
+.al-fact b {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.al-panel-actions {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+#alPanelLink:empty {
+    display: none;
+}
+
+.al-panel-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 13px;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+/* Page actions sent in the detail payload (`actions`, tone "danger"):
+   e.g. Archive on User Management. */
+.al-panel-btn.al-panel-btn-danger {
+    color: var(--red-text, #c62828);
+    border-color: #f1c4c4;
+}
+
+.al-panel-btn.al-panel-btn-danger:hover {
+    background: var(--red-light);
+    color: var(--red-text, #c62828);
+}
+
+/* Several header buttons (User Management): let them wrap. */
+#alPanelLink {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#alPanelLink:empty {
+    display: none;
+}
+
+.al-panel-close {
+    flex: none;
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.al-panel-close:hover {
     background: var(--bg);
     color: var(--text-primary);
 }
 
-.al-drawer-body {
-    padding: 20px 22px 28px;
-    overflow-y: auto;
-    flex: 1;
+.al-panel-close:focus-visible,
+.al-panel-btn:focus-visible {
+    outline: 2px solid var(--teal-dark);
+    outline-offset: 2px;
 }
 
-.al-drawer-section {
-    margin-bottom: 24px;
+/* ---- Body ---- */
+.al-panel-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 18px 22px 22px;
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
-.al-drawer-section-title {
+/* Fact cards: side by side, --al-cols (1-4) set by admin-list.js */
+.al-fcards {
+    flex: none;
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(var(--al-cols, 3), minmax(0, 1fr));
+}
+
+.al-fcard {
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--bg);
+    container-type: inline-size;
+}
+
+/* A narrow card (e.g. 5 grid units on a laptop) puts each label above its
+   value instead of squeezing both onto one line. */
+@container (max-width: 250px) {
+    .al-info-row {
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .al-info-key,
+    .al-info-value {
+        flex: none;
+        text-align: left;
+    }
+}
+
+/* ID thumbnails stay small in a card; the viewer shows them full size. */
+.al-fcard .al-id-item img,
+.al-fcard .al-id-pdf {
+    height: 96px;
+}
+
+.al-fcard-wide {
+    grid-column: span 2;
+}
+
+.al-fcard-wide .al-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 22px;
+}
+
+.al-fcard-wide .al-rows .al-info-row:last-child {
+    border-bottom: 1px solid var(--border);
+}
+
+.al-fcard-warn {
+    background: var(--red-light);
+    border-color: var(--red);
+}
+
+.al-fcard-warn .al-fcard-title {
+    color: var(--red-text, #c62828);
+}
+
+.al-fcard-title {
+    margin: 0 0 6px;
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--text-muted);
-    margin: 0 0 10px;
 }
 
 .al-info-row {
     display: flex;
     justify-content: space-between;
-    gap: 16px;
-    padding: 9px 0;
+    gap: 12px;
+    padding: 6px 0;
     border-bottom: 1px solid var(--border);
-    font-size: 14px;
+    font-size: 13px;
 }
 
 .al-info-row:last-child {
@@ -403,15 +614,141 @@ body.drawer-open {
 }
 
 .al-info-key {
+    flex: 1 1 45%;
+    min-width: 0;
     color: var(--text-secondary);
-    flex-shrink: 0;
 }
 
 .al-info-value {
-    color: var(--text-primary);
-    font-weight: 600;
+    flex: 1 1 55%;
+    min-width: 0;
     text-align: right;
-    word-break: break-word;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: pre-line;
+    overflow-wrap: break-word;
+}
+
+.al-fcard .al-panel-text {
+    padding: 6px 0 0;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
+    color: var(--text-secondary);
+}
+
+/* Lists: tab bar (or one heading) + the only scrolling area */
+.al-lists {
+    flex: 1 1 auto;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+}
+
+.al-tabs {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 0 8px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    scrollbar-width: thin;
+}
+
+.al-tab {
+    flex: none;
+    padding: 11px 12px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.al-tab:hover {
+    color: var(--text-primary);
+}
+
+.al-tab[aria-selected="true"] {
+    color: var(--teal-dark);
+    border-bottom-color: var(--teal-dark);
+}
+
+.al-tab:focus-visible {
+    outline: 2px solid var(--teal-dark);
+    outline-offset: -2px;
+}
+
+.al-tab-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--text-primary);
+    font-size: 11px;
+    text-align: center;
+}
+
+.al-tab[aria-selected="true"] .al-tab-count {
+    background: var(--teal-light);
+    color: var(--teal-dark);
+}
+
+/* A single list with nothing in it reserves no height. */
+.al-lists-compact {
+    flex: none;
+    min-height: 0;
+}
+
+.al-lists-head {
+    flex: none;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.al-lists-head .al-tab-count {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.al-list-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px 14px 12px;
+}
+
+.al-list-pane[hidden] {
+    display: none;
+}
+
+.al-pane-sub {
+    margin: 14px 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.al-table-scroll {
+    overflow-x: auto;
 }
 
 .al-mini-table {
@@ -421,203 +758,97 @@ body.drawer-open {
 }
 
 .al-mini-table th {
-    text-align: left;
-    padding: 6px 8px;
-    color: var(--text-muted);
-    font-weight: 600;
-    font-size: 12px;
+    padding: 9px 8px;
     border-bottom: 1px solid var(--border);
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
 }
 
 .al-mini-table td {
-    padding: 8px;
+    padding: 9px 8px;
     border-bottom: 1px solid var(--border);
     vertical-align: top;
 }
 
-.al-drawer-text {
-    margin: 0;
-    font-size: 14px;
-    white-space: pre-wrap;
-    word-break: break-word;
+.al-mini-table tbody tr:last-child td {
+    border-bottom: none;
 }
 
-.al-drawer-empty,
-.al-drawer-message {
+.al-cell {
+    min-width: 5.5em;
+    white-space: pre-line;
+    overflow-wrap: break-word;
+}
+
+/* Rich values (2026-12-07): chief complaint + vital signs, flagged readings
+   in amber / red. Built by valueNode() in assets/js/admin-list.js. */
+.al-rich {
+    white-space: normal;
+}
+
+.al-rich-line {
+    display: block;
+}
+
+.al-rich-line + .al-rich-line {
+    margin-top: 3px;
+}
+
+.al-rich-sep {
+    color: var(--text-muted);
+}
+
+.al-tone-warn {
+    color: var(--amber-text, #9b6207);
+    font-weight: 600;
+}
+
+.al-tone-bad {
+    color: var(--red-text, #c62828);
+    font-weight: 600;
+}
+
+.al-tone-muted {
+    color: var(--text-muted);
+}
+
+.al-rich-flag {
+    font-weight: 500;
+    font-size: 0.92em;
+}
+
+.al-panel-text {
     margin: 0;
+    padding: 12px 0;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.al-panel-empty,
+.al-panel-message {
+    margin: 0;
+    padding: 14px 0;
     font-size: 14px;
     color: var(--text-muted);
 }
 
-.al-drawer-message.al-error {
-    color: var(--red);
+.al-panel-message.al-error {
+    color: var(--red-text, #c62828);
 }
 
-.al-drawer-link {
-    margin-top: 4px;
-}
-
-/* ---------- 5b. Centered pop-up layout (2026-10-30) ----------
-   Opt-in per module (detail_layout => 'modal', used by Patient Records):
-   the detail opens as a large centered pop-up with a header avatar, an
-   info-card grid and tabs, instead of the right-hand drawer. Other modules
-   keep the drawer untouched. */
-.al-drawer-backdrop.al-modal {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-}
-
-.al-drawer-backdrop.al-modal[hidden] {
+.al-print-only {
     display: none;
 }
 
-.al-modal .al-drawer {
-    position: relative;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    width: min(1100px, 100%);
-    height: min(92vh, 860px);
-    border-radius: 18px;
-    overflow: hidden;
-    opacity: 0;
-    transform: translateY(14px) scale(0.98);
-    transition: transform 0.22s ease, opacity 0.22s ease;
-}
-
-.al-modal.active .al-drawer {
-    opacity: 1;
-    transform: none;
-}
-
-.al-modal .al-drawer-header {
-    align-items: center;
-    justify-content: flex-start;
-    gap: 16px;
-    padding: 20px 28px;
-}
-
-.al-modal .al-drawer-close {
-    margin-left: auto;
-}
-
-.al-avatar {
-    width: 58px;
-    height: 58px;
-    border-radius: 50%;
-    background: var(--teal-light);
-    color: var(--teal-dark);
-    display: grid;
-    place-items: center;
-    font-size: 21px;
-    font-weight: 800;
-    flex-shrink: 0;
-}
-
-.al-modal .al-drawer-title {
-    font-size: 24px;
-}
-
-.al-modal .al-drawer-sub {
-    font-size: 15px;
-}
-
-.al-modal .al-drawer-body {
-    padding: 22px 28px 28px;
-}
-
-.al-sec-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 14px;
-    margin-bottom: 20px;
-}
-
-.al-sec-grid .al-drawer-section {
-    margin: 0;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 14px 16px 8px;
-}
-
-.al-sec-grid .al-drawer-section.al-sec-warn {
-    background: var(--red-light);
-    border-color: var(--red);
-}
-
-.al-sec-warn .al-drawer-section-title {
-    color: var(--red);
-}
-
-.al-modal .al-drawer-section-title {
-    font-size: 13px;
-}
-
-.al-modal .al-info-row {
-    font-size: 16px;
-}
-
-.al-modal .al-mini-table {
-    font-size: 15px;
-}
-
-.al-modal .al-mini-table th {
-    font-size: 12.5px;
-}
-
-.al-modal .al-cell {
-    white-space: pre-line;
-}
-
-.al-tabs {
-    display: flex;
-    gap: 6px;
-    border-bottom: 2px solid var(--border);
-    margin: 4px 0 18px;
-    overflow-x: auto;
-}
-
-.al-tab {
-    border: 0;
-    background: none;
-    padding: 12px 18px;
-    font: inherit;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    cursor: pointer;
-    border-bottom: 3px solid transparent;
-    margin-bottom: -2px;
-    white-space: nowrap;
-}
-
-.al-tab[aria-selected="true"] {
-    color: var(--teal-dark);
-    border-bottom-color: var(--teal-dark);
-}
-
-.al-tab-count {
-    display: inline-block;
-    margin-left: 8px;
-    min-width: 22px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--bg);
-    color: var(--text-secondary);
-    font-size: 12.5px;
-    text-align: center;
-}
-
-.al-tab[aria-selected="true"] .al-tab-count {
-    background: var(--teal-light);
-    color: var(--teal-dark);
-}
-
-.al-tab-pane[hidden] {
-    display: none;
+@media (prefers-reduced-motion: reduce) {
+    .al-panel-backdrop,
+    .al-panel {
+        transition: none;
+    }
 }
 
 /* Full-size picture viewer (nested over the record pop-up) */
@@ -812,27 +1043,273 @@ body.drawer-open {
     text-align: center;
 }
 
-@media (min-width: 900px) {
-    .al-sec-grid .al-sec-wide {
-        grid-column: span 2;
+/* ---- Details panel: narrower windows ---- */
+@media (max-width: 900px) {
+    .al-fcards {
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    }
+
+    .al-fcard-wide {
+        grid-column: 1 / -1;
+    }
+
+    /* Link + Print move to their own row; x stays top-right. */
+    .al-panel-head {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+            "av   text  close"
+            "act  act   act";
+        column-gap: 14px;
+        row-gap: 12px;
+    }
+
+    .al-avatar { grid-area: av; }
+    .al-panel-headtext { grid-area: text; }
+    .al-panel-close { grid-area: close; }
+
+    .al-panel-actions {
+        grid-area: act;
+        justify-content: flex-start;
+    }
+
+    /* No link button: Print sits beside x instead of taking a row. */
+    .al-panel-head:has(#alPanelLink:empty) {
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        grid-template-areas: "av text act close";
     }
 }
 
-@media (max-width: 768px) {
-    .al-drawer-backdrop.al-modal {
+/* ---- Details panel: short windows - chips swipe instead of wrapping ---- */
+@media (max-height: 620px) {
+    .al-facts {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .al-fact {
+        flex: none;
+        max-width: none;
+    }
+
+    .al-fact b {
+        overflow: visible;
+    }
+}
+
+/* ---- Details panel: phones - full screen, one scroll ---- */
+@media (max-width: 600px) {
+    .al-panel-backdrop {
         padding: 0;
     }
 
-    .al-modal .al-drawer {
+    .al-panel,
+    .al-panel.al-panel-has-lists {
         width: 100%;
         height: 100%;
+        max-height: none;
+        display: block;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
         border-radius: 0;
     }
 
-    .al-modal .al-drawer-header,
-    .al-modal .al-drawer-body {
-        padding-left: 16px;
-        padding-right: 16px;
+    .al-panel-head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 12px 16px;
+        column-gap: 12px;
+        row-gap: 10px;
+    }
+
+    .al-avatar {
+        width: 40px;
+        height: 40px;
+        font-size: 15px;
+    }
+
+    .al-panel-title {
+        font-size: 18px;
+    }
+
+    /* Print becomes an icon button (aria-label="Print") to save room. */
+    .al-panel-btn[data-al-print] {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        justify-content: center;
+    }
+
+    .al-panel-btn[data-al-print] span {
+        display: none;
+    }
+
+    /* Chips swipe sideways, never squash. */
+    .al-facts {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .al-facts::-webkit-scrollbar {
+        display: none;
+    }
+
+    .al-fact {
+        flex: none;
+        max-width: none;
+    }
+
+    .al-fact b {
+        overflow: visible;
+    }
+
+    .al-panel-body {
+        display: block;
+        overflow: visible;
+        padding: 14px 16px 28px;
+    }
+
+    .al-fcards {
+        grid-template-columns: minmax(0, 1fr);
+        margin-bottom: 14px;
+    }
+
+    .al-fcard-wide {
+        grid-column: auto;
+    }
+
+    .al-fcard-wide .al-rows {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .al-fcard-wide .al-rows .al-info-row:last-child {
+        border-bottom: none;
+    }
+
+    .al-lists {
+        display: block;
+        min-height: 0;
+    }
+
+    .al-tab {
+        padding: 12px 12px;
+    }
+
+    /* No vertical scroll of its own: the panel is the one scroll. Wide
+       tables still swipe sideways inside .al-table-scroll. */
+    .al-list-pane {
+        overflow: visible;
+    }
+
+    .al-table-scroll {
+        overflow-y: hidden;
+    }
+
+    .al-fcard .al-id-item img,
+    .al-fcard .al-id-pdf {
+        height: 130px;
+    }
+}
+
+/* ---- Details panel: Print button prints only the record, every list open ---- */
+@media print {
+    body.al-panel-open > *:not(#alPanel) {
+        display: none !important;
+    }
+
+    body.al-panel-open {
+        overflow: visible;
+        background: #fff;
+    }
+
+    .al-panel-backdrop {
+        position: static;
+        display: block;
+        padding: 0;
+        background: none;
+        opacity: 1;
+    }
+
+    .al-panel,
+    .al-panel.al-panel-has-lists {
+        display: block;
+        width: auto;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+        border-radius: 0;
+        box-shadow: none;
+        transform: none;
+    }
+
+    .al-panel-head {
+        position: static;
+        display: flex;
+        padding: 0 0 12px;
+    }
+
+    .al-panel-actions,
+    .al-panel-close,
+    .al-tabs {
+        display: none !important;
+    }
+
+    .al-facts {
+        flex-wrap: wrap;
+    }
+
+    .al-panel-body {
+        display: block;
+        overflow: visible;
+        padding: 12px 0 0;
+    }
+
+    .al-fcards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-bottom: 12px;
+    }
+
+    .al-fcard-wide {
+        grid-column: 1 / -1;
+    }
+
+    .al-fcard,
+    .al-mini-table tr {
+        break-inside: avoid;
+    }
+
+    .al-lists {
+        display: block;
+        min-height: 0;
+        overflow: visible;
+        border: 0;
+    }
+
+    .al-lists-head {
+        padding: 10px 0 4px;
+        background: none;
+    }
+
+    .al-list-pane,
+    .al-list-pane[hidden] {
+        display: block !important;
+        overflow: visible;
+        padding: 0;
+    }
+
+    .al-table-scroll {
+        overflow: visible;
+    }
+
+    .al-print-only {
+        display: block;
     }
 }
 
@@ -1233,4 +1710,232 @@ body.drawer-open {
         flex-direction: column;
         align-items: stretch;
     }
+
+    /* 2026-12-07: a date cell that spanned 2+ columns on wider screens kept
+       align-items:center here, so its "All dates" select shrank and sat in
+       the middle of the cell on phones. Fill the cell like the others. */
+    .alg-date .al-range {
+        align-items: stretch;
+    }
+}
+/* ==========================================================================
+   Patient profile photo (2026-12-05)
+   The header avatar becomes a button with the photo (or initials + "+"),
+   opening the "Patient photo & ID" pop-up (admin-list.js openPhoto).
+   ========================================================================== */
+.al-avatar.al-avatar-ph {
+    width: 68px;
+    height: 68px;
+    background: none;
+    visibility: visible;
+}
+
+.al-photo-btn {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--teal);
+    background: var(--teal-light);
+    color: var(--teal-dark);
+    font: inherit;
+    font-size: 20px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+}
+
+.al-photo-btn img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.al-photo-btn:hover,
+.al-photo-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--teal);
+}
+
+.al-photo-btn.al-photo-none {
+    box-shadow: 0 0 0 2px var(--border);
+    border-style: dashed;
+}
+
+.al-photo-cam {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--teal);
+    color: #fff;
+    border: 2px solid var(--surface);
+    font-size: 12px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+}
+
+.al-photo-dim {
+    position: fixed;
+    inset: 0;
+    z-index: 2100; /* over the panel (2000), under the ID viewer (2200) */
+    background: rgba(10, 22, 26, .55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.al-photo-dim[hidden] {
+    display: none;
+}
+
+.al-photo-card {
+    width: min(720px, 100%); /* as tall as its content (no notes) */
+    max-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface);
+    border-radius: 18px;
+    box-shadow: var(--shadow-lg);
+}
+
+.al-photo-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.al-photo-title {
+    margin: 0;
+    font-size: 18px;
+}
+
+.al-photo-body {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start; /* photo level with the top of the cards */
+    gap: 20px;
+    padding: 20px;
+}
+
+.al-photo-big {
+    aspect-ratio: 1;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--teal-light);
+}
+
+.al-photo-big img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.al-photo-big-none {
+    border-style: dashed;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+    padding: 16px;
+}
+
+.al-photo-big-none b {
+    font-size: 42px;
+    color: var(--teal-text, #0e7d71);
+}
+
+.al-photo-right .al-fcard {
+    margin: 0 0 12px;
+}
+
+.al-photo-right .al-fcard:last-child {
+    margin-bottom: 0;
+}
+
+.al-photo-right .al-id-images {
+    margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+    .al-avatar.al-avatar-ph {
+        width: 52px;
+        height: 52px;
+    }
+
+    .al-photo-btn {
+        font-size: 16px;
+    }
+
+    .al-photo-cam {
+        width: 20px;
+        height: 20px;
+        font-size: 10px;
+    }
+
+    .al-photo-dim {
+        padding: 10px;
+    }
+
+    .al-photo-card {
+        border-radius: 16px;
+    }
+
+    .al-photo-body {
+        grid-template-columns: 1fr;
+        padding: 16px;
+    }
+
+    .al-photo-left {
+        max-width: 240px;
+        width: 100%;
+        margin: 0 auto;
+    }
+}
+
+@media print {
+    .al-photo-cam {
+        display: none;
+    }
+
+    .al-photo-btn {
+        box-shadow: none;
+    }
+}
+
+.al-photo-head .al-panel-close {
+    font-size: 24px;
+    line-height: 1;
+}
+
+/* Amber card (2026-12-08), e.g. User Management's "Incomplete profile". */
+.al-fcard-amber {
+    background: var(--amber-light, #fef3e0);
+    border-color: #f3d29c;
+}
+
+.al-fcard-amber .al-fcard-title {
+    color: var(--amber-text, #9b6207);
 }

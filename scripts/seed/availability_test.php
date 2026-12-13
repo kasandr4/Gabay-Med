@@ -35,7 +35,7 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 const AT_DOMAIN = '@availtest.local';
 const AT_PASSWORD = 'Test@1234';
-const AT_MAX_PATIENTS = 6; // small on purpose - see Tuesday below
+const AT_MAX_PATIENTS = 20; // the fixed daily limit (get_doctor_current_limit)
 
 $opts = getopt('', ['date:', 'undo', 'fresh', 'check', 'help']);
 if (isset($opts['help'])) {
@@ -92,7 +92,9 @@ function at_undo(mysqli $conn): void
             'follow_ups'                     => "original_appointment_id IN ($ain) OR doctor_id IN ($in) OR patient_id IN ($in)",
             'appointments'                   => "appointment_id IN ($ain)",
             'doctor_schedule_overrides'      => "doctor_id IN ($in)",
-            'doctor_weekly_schedules'        => "doctor_id IN ($in)",
+            'doctor_duty_days'               => "doctor_id IN ($in)",
+            'doctor_duty_months'             => "doctor_id IN ($in)",
+            'doctor_weekly_schedules'        => "doctor_id IN ($in)", // old data, if any
             'duty_schedule'                  => "doctor_id IN ($in)",
             'audit_log'                      => "user_id IN ($in) OR patient_id IN ($in)",
             'password_resets'                => "user_id IN ($in)",
@@ -304,15 +306,18 @@ try {
         'is_active' => 1,
     ]);
 
-    // Mon-Sat 8:00-5:00, max 6 patients a day.
+    // Duty dates (the duty calendar is the only schedule): every Mon-Sat
+    // from today until two weeks after the test week, 8:00-5:00.
     $stmt = $conn->prepare(
-        "INSERT INTO doctor_weekly_schedules (doctor_id, day_of_week, start_time, end_time, max_patients, effective_from, status)
-         VALUES (?, ?, '08:00:00', '17:00:00', ?, ?, 'active')"
+        "INSERT IGNORE INTO doctor_duty_days (doctor_id, duty_date, created_by) VALUES (?, ?, NULL)"
     );
-    $today = date('Y-m-d');
-    $max = AT_MAX_PATIENTS;
-    for ($d = 1; $d <= 6; $d++) {
-        $stmt->bind_param('iiis', $doctorId, $d, $max, $today);
+    $dutyEnd = $day(19);
+    for ($t = strtotime(date('Y-m-d')); date('Y-m-d', $t) <= $dutyEnd; $t = strtotime('+1 day', $t)) {
+        if ((int) date('N', $t) === 7) {
+            continue;
+        }
+        $dd = date('Y-m-d', $t);
+        $stmt->bind_param('is', $doctorId, $dd);
         $stmt->execute();
     }
     $stmt->close();
@@ -376,7 +381,7 @@ echo "Log in as  availtest.doctor  /  " . AT_PASSWORD . "\n";
 echo "Open My Schedule and click Next" . ($weeksAhead > 1 ? " {$weeksAhead} times" : '') . " to reach the week of " . $fmt($MON) . ".\n\n";
 echo "The week (doctor on duty Mon-Sat 8:00-5:00, max " . AT_MAX_PATIENTS . " patients a day):\n";
 echo "  " . $fmt($MON) . "  4 booked: 9:00, 10:30, 2:00, 3:30\n";
-echo "  " . $fmt($TUE) . "  5 booked: 8:00, 9:00, 9:30, 10:00, 1:00  (only 1 place left)\n";
+echo "  " . $fmt($TUE) . "  5 booked: 8:00, 9:00, 9:30, 10:00, 1:00 \n";
 echo "  " . $fmt($WED) . "  ALREADY UNAVAILABLE, 2 booked: 8:00, 1:00  (not handled yet)\n";
 echo "  " . $fmt($THU) . "  free\n";
 echo "  " . $fmt($FRI) . "  2 booked: 9:00, 3:00\n\n";
@@ -385,12 +390,12 @@ echo "TRY THIS, in this order - and what you should see:\n";
 echo " 1. Open the page   -> amber reminder: \"2 patients are still booked on days you're unavailable\" ({$fmt($WED)}).\n";
 echo "                       The Wednesday card says \"2 to move\".\n";
 echo " 2. {$fmt($MON)} > Update Availability > Emergency leave > Next\n";
-echo "                    -> step 1 says 4 patients. Step 2 suggests ONE patient on Tuesday (its last place) and\n";
-echo "                       the other 3 on " . $fmt($THU) . " near their old times - never Wednesday, never the same slot twice.\n";
-echo "                       Open a dropdown: Tuesday shows \"- full\", slots given to others say \"picked for another patient\".\n";
+echo "                    -> step 1 says 4 patients. Step 2 suggests new times near their old ones\n";
+echo "                       - never Wednesday, never the same slot twice.\n";
+echo "                       Open a dropdown: slots given to others say \"picked for another patient\".\n";
 echo "                       Set one patient to Cancel (a reason is required). Next, check the review, Confirm, Done.\n";
-echo " 3. Resolve now     -> step 2 lists the 2 Wednesday patients. Monday is now off and Tuesday is full,\n";
-echo "                       so both are suggested on " . $fmt($THU) . ". Next, Confirm, Done -> the reminder is gone.\n";
+echo " 3. Resolve now     -> step 2 lists the 2 Wednesday patients. Monday is now off, so never Monday.\n";
+echo "                       Next, Confirm, Done -> the reminder is gone.\n";
 echo " 4. {$fmt($FRI)} > Update Availability > Half day, in from 8:00 until 12:00\n";
 echo "                    -> step 1 says 1 patient (the 3:00 PM one); the 9:00 patient is still covered.\n";
 echo "                       Click \"Save leave, handle patients later\" -> the reminder comes back with 1 patient.\n";

@@ -107,7 +107,7 @@ body.ic-drawer-open {
 
 .ic-drawer-close:hover {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .ic-drawer-body {
@@ -282,7 +282,7 @@ body.ic-drawer-open {
     padding: 10px 12px;
     border-radius: var(--radius-sm);
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
     font-size: 13px;
 }
 
@@ -475,7 +475,7 @@ body.ic-drawer-open {
     padding: 4px 8px;
     border-radius: 999px;
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
@@ -483,7 +483,7 @@ body.ic-drawer-open {
 
 .ic-expiry-days.is-critical {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .ic-expiry-empty {
@@ -556,7 +556,7 @@ body.ic-drawer-open {
     background: var(--surface);
     color: var(--text-primary);
     font: inherit;
-    font-size: 13px;
+    font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
     font-weight: 400;
     text-transform: none;
     letter-spacing: 0;
@@ -708,12 +708,12 @@ body.ic-drawer-open {
 
 .ic-remark-short {
     background: var(--red-light);
-    color: var(--red);
+    color: var(--red-text, #c62828);
 }
 
 .ic-remark-over {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .ic-loading,
@@ -728,12 +728,12 @@ body.ic-drawer-open {
 
 .status-ic-pending {
     background: var(--amber-light);
-    color: var(--amber);
+    color: var(--amber-text, #9b6207);
 }
 
 .status-ic-submitted {
     background: var(--blue-light);
-    color: var(--blue);
+    color: var(--blue-text, #1c62eb);
 }
 
 .status-ic-confirmed {

@@ -21,8 +21,8 @@
 //
 // Used by: staff/restock-actions.php and pharmacist/purchase-request-
 // actions.php (PR-), includes/inventory_helpers.php create_restock_batch()
-// (RB-). capitol/purchase-order-actions.php (PO-) still has the old
-// formula - the Capitol portal is retired and nobody can reach it.
+// (RB-). (The retired Capitol portal's PO- numbers went with its folder,
+// deleted 2026-12-06.)
 
 const DOC_NUMBER_MAX_ATTEMPTS = 5;
 

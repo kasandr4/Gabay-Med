@@ -1,0 +1,726 @@
+/* assets/css/portal-sidebar.css
+   The portal sidebar (2026-12-13, approved design docs/bento-dashboards-draft.html,
+   dark style). Markup: includes/portal_sidebar.php. Script: assets/js/portal-sidebar.js.
+   Used by all six portals (admin, head pharmacist, doctor, staff, laboratory, patient).
+
+   Modes are classes on <html>, set before the sidebar paints by the head script in
+   includes/sidebar_collapse.php (so no media queries are repeated per portal family):
+     gms-desk   the sidebar sits beside the page (portals: wider than 768px,
+                patient: wider than 900px). Without it the sidebar is the phone
+                off-canvas menu, still positioned by doctor-dashboard.css /
+                dashboard.css (.sidebar.active / .sidebar.sidebar-open).
+     gms-rail   gms-desk + folded to the 76px icon rail (localStorage 'gm.sidebar').
+     gms-ready  set after the first paint, so widths only animate on a click. */
+
+.sidebar.gms {
+    --gms-bg: #16232b;
+    --gms-surf: #1d2e38;
+    --gms-line: #25333d;
+    --gms-txt: rgba(255, 255, 255, .72);
+    --gms-mut: rgba(255, 255, 255, .55);
+    --gms-hi: #fff;
+    --gms-hover: rgba(255, 255, 255, .07);
+    --gms-acc: #1798b5;
+    --gms-sub-on: rgba(23, 152, 181, .18);
+    --gms-lo: #f87171;
+    --gms-focus: #7dd3e6;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 16px 14px 14px;
+    background: var(--gms-bg);
+    border-right: 1px solid var(--gms-line);
+    color: var(--gms-hi);
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    overflow: visible;
+}
+
+/* Patient portal: its stylesheet's own dark colours. */
+.sidebar.gms.gms-patient {
+    --gms-bg: #16242A;
+    --gms-surf: #1e2f36;
+    --gms-line: #233238;
+    --gms-txt: #C7D6D6;
+    --gms-mut: rgba(199, 214, 214, .72);
+    --gms-hi: #F4FAFA;
+    --gms-acc: #0B8FAC;
+    --gms-sub-on: rgba(11, 143, 172, .2);
+    --gms-lo: #F0A8A8;
+}
+
+html.gms-desk .sidebar.gms {
+    position: sticky;
+    top: 0;
+    width: 264px;
+    height: 100vh;
+}
+
+html.gms-ready.gms-desk .sidebar.gms {
+    transition: width .3s cubic-bezier(.2, .8, .2, 1), padding .3s;
+}
+
+.gms *,
+.gms-fly *,
+.gms-fly {
+    box-sizing: border-box;
+}
+
+.gms a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.gms :focus-visible,
+.gms-fly :focus-visible {
+    outline: 2px solid var(--gms-focus, #7dd3e6);
+    outline-offset: 2px;
+}
+
+/* ---------- edge button (collapse / expand) ---------- */
+.gms-edge {
+    display: none;
+}
+
+html.gms-desk .gms-edge {
+    position: absolute;
+    top: 24px;
+    right: -12px;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+    border-radius: 99px;
+    border: 1px solid var(--gms-line);
+    background: var(--gms-bg);
+    color: var(--gms-txt);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+    cursor: pointer;
+    transition: transform .3s, color .15s;
+}
+
+.gms-edge:hover {
+    color: var(--gms-hi);
+}
+
+/* A bigger invisible hit area round the small circle. */
+.gms-edge::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+}
+
+html.gms-rail .gms-edge {
+    transform: rotate(180deg);
+}
+
+/* ---------- top: logo, portal name, bell ---------- */
+.gms-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 2px 4px 12px;
+}
+
+.gms-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    font-weight: 700;
+}
+
+.gms-brand img {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    max-width: none;
+}
+
+.gms-name {
+    font-size: 14.5px;
+    line-height: 1.15;
+    color: var(--gms-hi);
+    overflow-wrap: anywhere;
+}
+
+.sidebar.gms .gms-bell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--gms-surf);
+    color: var(--gms-txt);
+    cursor: pointer;
+}
+
+.sidebar.gms .gms-bell:hover {
+    color: var(--gms-hi);
+}
+
+.sidebar.gms .gms-bell svg {
+    width: 18px;
+    height: 18px;
+}
+
+.sidebar.gms .gms-bell .bell-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: auto;
+    height: auto;
+    min-width: 16px;
+    padding: 1px 5px;
+    border-radius: 99px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+}
+
+/* Phone menu: the top bar already has the bell. */
+html:not(.gms-desk) .sidebar.gms .gms-bell {
+    display: none;
+}
+
+/* ---------- nav (scrolls; fades show there is more) ---------- */
+.gms-nav {
+    --ft: 0px;
+    --fb: 0px;
+    flex: 1;
+    min-height: 0;
+    margin: 0 -4px;
+    padding: 0 4px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--gms-line) transparent;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+}
+
+.gms-nav::-webkit-scrollbar {
+    width: 6px;
+}
+
+.gms-nav::-webkit-scrollbar-thumb {
+    background: var(--gms-line);
+    border-radius: 9px;
+}
+
+.gms-nav::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.gms-cap {
+    display: block;
+    margin: 0;
+    padding: 10px 10px 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: var(--gms-mut);
+}
+
+.gms-capline {
+    display: none;
+}
+
+.gms-link,
+.gms-gh {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    height: 38px;
+    margin: 1px 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--gms-txt);
+    font: 500 13.5px/1 Inter, "Segoe UI", system-ui, sans-serif;
+    text-align: left;
+    cursor: pointer;
+}
+
+.gms-link:hover,
+.gms-gh:hover {
+    background: var(--gms-hover);
+    color: var(--gms-hi);
+}
+
+.gms-link.active {
+    background: var(--gms-acc);
+    color: #fff;
+}
+
+.gms-gh.has-active {
+    color: var(--gms-hi);
+}
+
+.gms-link svg,
+.gms-gh svg {
+    flex: none;
+}
+
+.gms-lbl {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.gms-chev {
+    display: grid;
+    margin-left: auto;
+    opacity: .7;
+    transition: transform .25s;
+}
+
+.gms-grp.open .gms-chev {
+    transform: rotate(180deg);
+}
+
+/* Count of waiting items (e.g. receipts to confirm). */
+.gms-badge {
+    flex: none;
+    min-width: 20px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #ef4444;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+
+.gms-gh .gms-badge {
+    margin-left: auto;
+}
+
+.gms-gh .gms-badge + .gms-chev {
+    margin-left: 0;
+}
+
+/* An open group shows the count on its own item instead. */
+.gms-grp.open > .gms-gh .gms-badge {
+    display: none;
+}
+
+.gms-grp.open > .gms-gh .gms-chev {
+    margin-left: auto;
+}
+
+/* ---------- sub-menu with the tree line ---------- */
+.gms-sub {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows .28s ease;
+}
+
+.gms-grp.open > .gms-sub {
+    grid-template-rows: 1fr;
+}
+
+.gms-sub > div {
+    min-height: 0;
+    margin-left: 19px;
+    padding-left: 10px;
+    overflow: hidden;
+    border-left: 1.5px solid var(--gms-line);
+    /* closed links can't be reached with Tab */
+    visibility: hidden;
+    transition: visibility 0s .28s;
+}
+
+.gms-grp.open > .gms-sub > div {
+    visibility: visible;
+    transition-delay: 0s;
+}
+
+.gms-sub a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    margin: 1px 0;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    color: var(--gms-txt);
+}
+
+.gms-sub a > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.gms-sub a::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -11.5px;
+    width: 9px;
+    height: 1.5px;
+    background: var(--gms-line);
+}
+
+.gms-sub a:hover {
+    background: var(--gms-hover);
+    color: var(--gms-hi);
+}
+
+.gms-sub a.active {
+    background: var(--gms-sub-on);
+    color: var(--gms-hi);
+    font-weight: 600;
+}
+
+.gms-sub a.active::after {
+    content: "";
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: -12px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--gms-acc);
+}
+
+/* ---------- user card ---------- */
+.gms-bottom {
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--gms-line);
+}
+
+.gms-uc {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--gms-surf);
+}
+
+.gms-me {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    border-radius: 9px;
+}
+
+a.gms-me:hover .gms-who b {
+    text-decoration: underline;
+}
+
+.gms-av {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 99px;
+    background: var(--gms-acc);
+    color: #fff;
+    font-style: normal;
+    font-weight: 700;
+}
+
+.gms-me.active .gms-av {
+    box-shadow: 0 0 0 2px #fff;
+}
+
+.gms-who {
+    flex: 1;
+    min-width: 0;
+}
+
+.gms-who b {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    color: var(--gms-hi);
+}
+
+.gms-who small {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+    color: var(--gms-mut);
+}
+
+.gms-lo {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--gms-line);
+    border-radius: 9px;
+    background: none;
+    color: var(--gms-lo);
+}
+
+.gms-lo:hover {
+    background: rgba(239, 68, 68, .15);
+}
+
+/* "Privacy Notice · Terms of Use" (includes/legal_links.php) */
+.gms .sb-legal {
+    display: block;
+    margin: 8px 0 0;
+    padding: 0;
+    font-size: 11px;
+    text-align: center;
+    color: var(--gms-mut);
+    opacity: 1;
+}
+
+html.gms-rail .gms .sb-legal {
+    display: none;
+}
+
+/* ---------- COLLAPSED RAIL ---------- */
+html.gms-rail .sidebar.gms {
+    width: 76px;
+    padding: 16px 10px 14px;
+}
+
+html.gms-rail .gms .gms-name,
+html.gms-rail .gms .gms-lbl,
+html.gms-rail .gms .gms-cap,
+html.gms-rail .gms .gms-chev,
+html.gms-rail .gms .gms-sub,
+html.gms-rail .gms .gms-who {
+    display: none;
+}
+
+html.gms-rail .gms .gms-top {
+    flex-direction: column;
+    padding-bottom: 10px;
+}
+
+html.gms-rail .gms .gms-brand {
+    flex: none;
+}
+
+html.gms-rail .gms .gms-capline {
+    display: block;
+    height: 1px;
+    margin: 8px 10px;
+    background: var(--gms-line);
+}
+
+html.gms-rail .gms .gms-capline:first-child {
+    display: none;
+}
+
+html.gms-rail .gms .gms-link,
+html.gms-rail .gms .gms-gh {
+    justify-content: center;
+    width: 44px;
+    height: 42px;
+    margin: 2px auto;
+    padding: 0;
+}
+
+html.gms-rail .gms .gms-gh.has-active {
+    background: var(--gms-sub-on);
+    box-shadow: inset 0 0 0 1.5px var(--gms-acc);
+}
+
+html.gms-rail .gms .gms-gh.is-flying {
+    background: var(--gms-hover);
+    color: var(--gms-hi);
+}
+
+/* Counts become a small badge on the icon. */
+html.gms-rail .gms .gms-badge,
+html.gms-rail .gms .gms-grp.open > .gms-gh .gms-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    display: block;
+    min-width: 16px;
+    height: 16px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 16px;
+}
+
+html.gms-rail .gms .gms-uc {
+    flex-direction: column;
+    gap: 8px;
+    padding: 0;
+    background: none;
+}
+
+html.gms-rail .gms .gms-me {
+    flex: none;
+}
+
+/* ---------- flyout (rail): the group's modules beside its icon ---------- */
+.gms-fly {
+    position: fixed;
+    z-index: 1200;
+    min-width: 200px;
+    max-width: 280px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid #E6ECEC;
+    border-radius: 14px;
+    background: #fff;
+    color: #122B33;
+    box-shadow: 0 16px 40px rgba(12, 63, 75, .22);
+    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    opacity: 0;
+    transform: translateX(-6px);
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity .15s, transform .15s, visibility 0s .15s;
+    --gms-focus: #0B8FAC;
+}
+
+.gms-fly.show {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    visibility: visible;
+    transition: opacity .15s, transform .15s;
+}
+
+.gms-fly .gms-ft {
+    padding: 6px 10px 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: #5E747B;
+}
+
+.gms-fly a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    color: #122B33;
+    text-decoration: none;
+}
+
+.gms-fly a:hover,
+.gms-fly a:focus-visible {
+    background: #F1F6F6;
+}
+
+.gms-fly a.active {
+    background: #EAF4F6;
+    color: #086E85;
+    font-weight: 600;
+}
+
+.gms-fly .gms-badge {
+    margin-left: auto;
+}
+
+/* ---------- tooltip for single links in the rail ---------- */
+.gms-tip {
+    position: fixed;
+    z-index: 1250;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: #0C3F4B;
+    color: #fff;
+    font: 600 12px/1.2 Inter, "Segoe UI", system-ui, sans-serif;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .12s;
+}
+
+.gms-tip.show {
+    opacity: 1;
+}
+
+/* ---------- phone / tablet off-canvas menu ---------- */
+html:not(.gms-desk) .sidebar.gms {
+    padding: 16px 14px 14px;
+}
+
+html:not(.gms-desk) .gms .gms-top {
+    padding-right: 4px;
+}
+
+/* The patient stylesheet hides its old logo block on phones; this one stays,
+   so the menu says whose portal it is. Tap targets stay at least 44px. */
+html:not(.gms-desk) .gms .gms-link,
+html:not(.gms-desk) .gms .gms-gh {
+    height: 44px;
+}
+
+html:not(.gms-desk) .gms .gms-sub a {
+    height: 44px;
+}
+
+html:not(.gms-desk) .gms .gms-lo {
+    width: 44px;
+    height: 44px;
+}
+
+@media print {
+    .sidebar.gms,
+    .gms-fly,
+    .gms-tip {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.gms-ready.gms-desk .sidebar.gms,
+    .gms-sub,
+    .gms-sub > div,
+    .gms-chev,
+    .gms-edge,
+    .gms-fly,
+    .gms-tip {
+        transition: none !important;
+    }
+}

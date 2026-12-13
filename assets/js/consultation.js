@@ -83,13 +83,25 @@ function initConsultationOutcome() {
     }
 
     // "+ 2 lab tests will be sent to the laboratory" beside each final button.
+    // 2026-12-10: referred-out tests are named with a "Referred out" badge and
+    // where they are done.
     function updateLabSummary() {
         var list = document.getElementById("labTestsList");
-        var n = list ? Array.prototype.filter.call(list.querySelectorAll('select[name="labTestName[]"]'), function (s) { return s.value !== ""; }).length : 0;
+        var names = list ? Array.prototype.map.call(list.querySelectorAll('select[name="labTestName[]"]'), function (s) { return s.value; }).filter(Boolean) : [];
+        var n = names.length;
+        var sum = window.GabayLabPicker && window.GabayLabPicker.summary ? window.GabayLabPicker.summary(names) : { referred: [] };
         var urgent = outcomeField.value === "admitted";
         document.querySelectorAll("[data-lab-summary]").forEach(function (p) {
             p.hidden = n === 0;
-            p.textContent = n ? "+ " + n + " laboratory test" + (n === 1 ? "" : "s") + " will be sent to the laboratory" + (urgent ? " as Urgent" : "") + ". Results will come back to you to review." : "";
+            if (!n) { p.textContent = ""; return; }
+            var html = escapeHtml("+ " + n + " laboratory test" + (n === 1 ? "" : "s") + " will be sent to the laboratory" + (urgent ? " as Urgent" : "") + ". Results will come back to you to review.");
+            if (sum.referred.length) {
+                html += '<span class="lab-summary-ref">' + escapeHtml(sum.referred.length === n ? "All of them are done outside OMCDH:" : sum.referred.length + " of them " + (sum.referred.length === 1 ? "is" : "are") + " done outside OMCDH:") + "</span>";
+                sum.referred.forEach(function (r) {
+                    html += '<span class="lab-summary-ref-item"><span class="lab-ref-tag">Referred out</span> ' + escapeHtml(r.name + " — " + r.where) + "</span>";
+                });
+            }
+            p.innerHTML = html;
         });
     }
     document.addEventListener("change", function (e) {
@@ -122,15 +134,16 @@ function initConsultationOutcome() {
         row.innerHTML =
             '<div>' +
             '<label>Medicine</label>' +
-            '<select name="medicine_id[]" required>' + optionsHtml + '</select>' +
+            '<select aria-label="Medicine" name="medicine_id[]" required>' + optionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Quantity</label>' +
-            '<input type="text" name="quantity[]" placeholder="e.g. 30 tablets">' +
+            // Same rule as consultation-process.php (blank, or a whole number 1-9999).
+            '<input aria-label="Quantity" type="text" name="quantity[]" placeholder="e.g. 30" pattern="\\s*[1-9][0-9]{0,3}\\s*" data-ff-msg="Each medicine&#39;s quantity must be a whole number from 1 to 9999.">' +
             '</div>' +
             '<div>' +
             '<label>Instructions</label>' +
-            '<input type="text" name="instructions[]" placeholder="e.g. Twice daily after meals">' +
+            '<input aria-label="Instructions" type="text" name="instructions[]" placeholder="e.g. Twice daily after meals">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove medicine">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -209,10 +222,18 @@ function initLabTests() {
         row.className = "medicine-row lab-test-row";
         row.setAttribute("data-row-id", labTestRowCount);
 
-        var optionsHtml = '<option value="">Select test</option>';
-        (window.labTestOptions || []).forEach(function (name) {
-            optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
-        });
+        // Label: name · price · test days · fasting (assets/js/lab-picker.js);
+        // the value stays the plain test name. In-house tests first, then the
+        // group "Referred out (done outside OMCDH)" (2026-12-10).
+        var optionsHtml;
+        if (window.GabayLabPicker && window.GabayLabPicker.optionsHtml) {
+            optionsHtml = window.GabayLabPicker.optionsHtml(window.labTestOptions || [], escapeHtml);
+        } else {
+            optionsHtml = '<option value="">Select test</option>';
+            (window.labTestOptions || []).forEach(function (name) {
+                optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
+            });
+        }
 
         // Section (lab rework Phase 4): "Auto" (value "") lets the server
         // route the test with the lab keyword map; picking a section is
@@ -227,15 +248,15 @@ function initLabTests() {
         row.innerHTML =
             '<div>' +
             '<label>Test</label>' +
-            '<select name="labTestName[]" required>' + optionsHtml + '</select>' +
+            '<select aria-label="Test" name="labTestName[]" required>' + optionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Section</label>' +
-            '<select name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
+            '<select aria-label="Section" name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Notes</label>' +
-            '<input type="text" name="labTestNotes[]" placeholder="e.g. Fasting required">' +
+            '<input aria-label="Notes" type="text" name="labTestNotes[]" placeholder="e.g. Repeat after 6 hours">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove lab test">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -259,4 +280,7 @@ function initLabTests() {
     }
 
     addLabTestBtn.addEventListener("click", addLabTestRow);
+
+    // Fasting / Non-fasting and the information-only total (OMCDH LF-001).
+    if (window.GabayLabPicker) window.GabayLabPicker.bind(labTestsList);
 }

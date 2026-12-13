@@ -120,7 +120,7 @@ unset($_SESSION['lab_flash']);
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="action" value="return">
                                 <input type="hidden" name="lab_order_id" value="<?php echo $orderId; ?>">
-                                <input type="text" name="reason" maxlength="255" placeholder="Reason (required to return)" required style="width:320px;">
+                                <input aria-label="Reason for returning" type="text" name="reason" maxlength="255" placeholder="Reason (required to return)" required style="width:320px;">
                                 <button type="submit" class="lab-btn warn">Return to <?php echo htmlspecialchars($order['entered_name'] ? explode(' ', $order['entered_name'])[0] : 'RMT'); ?></button>
                             </form>
                             <form method="POST" action="result-actions.php" style="margin:0;">
@@ -138,7 +138,11 @@ unset($_SESSION['lab_flash']);
             <?php if (in_array($order['status'], ['pending', 'accepted'], true)): ?>
                 <div class="lab-card" id="refer">
                     <h2>Refer out</h2>
-                    <p class="lab-hint">Send this test to another laboratory when it isn't done here. A referral slip prints with the same request number, and the outside lab's signed result is uploaded when it comes back.</p>
+                    <?php if ($order['status'] === 'pending' && ($order['performed_where'] ?? '') === 'referred'): ?>
+                        <p class="lab-hint"><span class="lab-ref-tag">Referred out</span> This test is done outside OMCDH (it is not on the request form LF-001), so no sample or results are entered here. Mark it as referred out, print the referral slip, and upload the outside lab's signed result when it comes back.</p>
+                    <?php else: ?>
+                        <p class="lab-hint">Send this test to another laboratory when it isn't done here. A referral slip prints with the same request number, and the outside lab's signed result is uploaded when it comes back.</p>
+                    <?php endif; ?>
                     <form method="POST" action="result-actions.php" class="lab-row" style="margin:0;">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="refer_out">
@@ -165,7 +169,7 @@ unset($_SESSION['lab_flash']);
                         <input type="hidden" name="action" value="upload_outside">
                         <input type="hidden" name="lab_order_id" value="<?php echo $orderId; ?>">
                         <div class="lab-two">
-                            <div class="lab-upload">The outside laboratory's <b>signed result</b> (PDF, JPG or PNG · up to 5 MB)<br><input type="file" name="attachment" accept="application/pdf,image/jpeg,image/png" required></div>
+                            <div class="lab-upload">The outside laboratory's <b>signed result</b> (PDF, JPG or PNG · up to 5 MB)<br><input aria-label="Outside laboratory's signed result (PDF, JPG or PNG)" type="file" name="attachment" accept="application/pdf,image/jpeg,image/png" required></div>
                             <label class="lab-field">Remarks (optional)<textarea name="remarks" rows="3" maxlength="2000" placeholder="e.g. Received Oct 15 from the RHU."></textarea></label>
                         </div>
                         <div class="lab-row end" style="margin-top:12px;"><button type="submit" class="lab-btn primary">Upload &amp; release</button></div>

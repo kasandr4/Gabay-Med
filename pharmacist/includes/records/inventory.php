@@ -48,6 +48,7 @@ require_once __DIR__ . '/../../../includes/medicine_strength.php';
 $def = require __DIR__ . '/../../../admin/includes/records/inventory.php';
 
 $def['page'] = 'inventory.php';
+$def['report_name'] = 'Medicine Stock'; // My Reports tab + "Medicine Stock as of ..." (2026-12-08)
 
 // ---- Columns: drop Generic, compute Strength --------------------------
 $def['columns'] = array_values(array_filter($def['columns'], fn($c) => $c['key'] !== 'generic'));

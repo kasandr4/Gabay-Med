@@ -86,6 +86,20 @@ function validate_medical_history(array $h): ?string
     return null;
 }
 
+/**
+ * Which box a validate_medical_history() message belongs to, so the page
+ * can mark that box red (assets/js/form-validate.js). Null = the whole
+ * question (the banner says it). (2026-12-12)
+ */
+function medical_history_error_field(string $msg): ?string
+{
+    return [
+        'Please describe the other past illness you checked.' => 'past_history_others',
+        'Please write the food allergy.' => 'allergy_food_text',
+        'Please write the drug allergy.' => 'allergy_drug_text',
+    ][$msg] ?? null;
+}
+
 /** Saved history for a person, or null if never saved (or the table is missing). */
 function load_medical_history(mysqli $conn, int $patient_id): ?array
 {

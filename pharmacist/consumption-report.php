@@ -26,6 +26,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/month_picker.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 // ---- What to show ------------------------------------------------------
 $view = in_array($_GET['view'] ?? '', ['year', 'month', 'day'], true) ? $_GET['view'] : 'month';
@@ -112,7 +113,7 @@ foreach ($raw as $r) {
     if (!isset($meds[$id])) {
         $meds[$id] = [
             'name' => $r['name'],
-            'unit' => $r['unit'],
+            'unit' => unit_label($r['unit']), // display label ('pcs'); screen + CSV only
             'total' => 0,
             'months' => array_fill(1, 12, 0),
             'days' => [],
@@ -149,7 +150,8 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Disposition: attachment; filename="consumption-' . $view . '-' . preg_replace('/[^0-9A-Za-z-]/', '-', $periodLabel) . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Medicine Consumption Report', $periodLabel, $source === 'all' ? 'All sources' : ucfirst($source)]);
+    // 2026-12-09: the title only (no source / filter cell).
+    fputcsv($out, ['Medicine Consumption Report — ' . ['year' => 'By Year', 'month' => 'By Month', 'day' => 'By Day'][$view] . ' as of ' . preg_replace('/^Year /', '', $periodLabel)]);
     if ($view === 'year') {
         fputcsv($out, array_merge(['Medicine', 'Unit'], $monthNames, ['Total', 'Average per day']));
         foreach ($meds as $m) {
@@ -186,15 +188,13 @@ if (($_GET['export'] ?? '') === 'csv') {
 // can be saved as a PDF. (?export=csv above still works for old links.)
 if (($_GET['export'] ?? '') === 'report') {
     require_once '../includes/report_sheet.php';
-    $sourceLabel = ['all' => 'All dispensing', 'prescription' => 'Prescriptions only', 'discharge' => 'Discharge medicines only'][$source];
     $rTitle = 'Medicine Consumption Report — ' . ['year' => 'By Year', 'month' => 'By Month', 'day' => 'By Day'][$view];
     $me = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'] ?? ''));
     // (No "Period:" here since 2026-12-05 - the title says "as of <period>".)
-    $facts = 'Source: <strong>' . rs_h($sourceLabel) . '</strong>'
-        . ' &middot; Units dispensed: <strong>' . number_format($totalUnits) . '</strong>'
-        . ' &middot; Medicines: <strong>' . number_format(count($meds)) . '</strong>'
-        . ' &middot; Dispenses: <strong>' . number_format($totalDispenses) . '</strong>';
-    rs_open($rTitle, $periodLabel, $facts, $me !== '' ? $me . ', Pharmacist' : 'Pharmacist');
+    // 2026-12-09: no "Source / Units dispensed / Medicines / Dispenses" line and
+    // no "Average per day is over N days" note - only the title. The source
+    // filter still decides what is counted.
+    rs_open($rTitle, $periodLabel, '', $me !== '' ? $me . ', Head Pharmacist' : 'Head Pharmacist');
     echo '<h2>Medicines dispensed</h2>';
     if (!$meds) {
         echo '<p class="empty">No medicines were dispensed in this period.</p>';
@@ -223,9 +223,6 @@ if (($_GET['export'] ?? '') === 'report') {
             echo '</tr>';
         }
         echo '</tbody></table>';
-        if ($view !== 'day') {
-            echo '<p class="note">Average per day is over ' . $elapsedDays . ' day' . ($elapsedDays === 1 ? '' : 's') . ($view === 'year' ? ' of the year' : ' of the month') . ' so far.</p>';
-        }
     }
     rs_close($rTitle, $periodLabel, !empty($_GET['autoprint']));
     exit;
@@ -373,7 +370,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table td.zero {
-            color: #c3cccc;
+            color: #667878;
         }
 
         .cr-table td.total {
@@ -386,7 +383,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table th a:hover {
-            color: var(--teal);
+            color: var(--teal-text, #0e7d71);
         }
 
         .cr-name {
@@ -568,7 +565,7 @@ $current_page = 'consumption-report';
                     <div class="cr-empty">No medicines were dispensed in this period.</div>
                 <?php else: ?>
                     <div class="list-search">
-                        <input type="search" data-list-search="#crTable" placeholder="Search medicine..." aria-label="Search medicine">
+                        <input type="text" data-search-box data-list-search="#crTable" placeholder="Search medicine..." aria-label="Search medicine">
                     </div>
                     <div class="cr-table-wrap">
                         <table class="cr-table" id="crTable">

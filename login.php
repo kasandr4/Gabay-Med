@@ -40,6 +40,7 @@ $lockout_duration_seconds = get_setting_int($conn, 'login_lockout_seconds', 30);
 $device_key = login_device_key();
 
 $errors = [];
+$field_errors = []; // which box an error belongs to (2026-12-12, form-validate.js)
 
 $login_success = null;
 if (!empty($_SESSION['login_flash'])) {
@@ -69,10 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     if ($login_id === '') {
-        $errors[] = "Enter your username or email.";
+        $errors[] = $field_errors['login_id'] = "Enter your username or email.";
     }
     if ($password === '') {
-        $errors[] = "Password is required.";
+        $errors[] = $field_errors['password'] = "Password is required.";
     }
 
     if (empty($errors) && $device_wait > 0) {
@@ -97,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $lockout_seconds_remaining = $device['locked'];
                 $errors[] = "Too many failed attempts. Please try again in " . $device['locked'] . " seconds.";
             } else {
-                $errors[] = "No account found with that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
+                $errors[] = $field_errors['login_id'] = "No account found with that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
             }
         } elseif ($user['account_status'] === 'guest') {
             // Guest accounts (created by staff for a walk-in patient) have no
@@ -108,6 +109,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // hash to it and gives the person a message that actually
             // explains their situation.
             $errors[] = "This account hasn't been set up for online access yet. You can create one at any time on the registration page, using the mobile number you gave the hospital.";
+        } elseif (!empty($user['archived_at'])) {
+            // Archived (2026-12-06): by an admin, or a patient's approved
+            // "Close my account" request (includes/account_closure.php). The
+            // records are kept; only the sign-in is closed. Before this the
+            // archive did not stop sign-in at all.
+            $errors[] = "This account has been closed. Your records are kept by the hospital. Please contact the hospital if you need it opened again.";
         } elseif (!$user['is_active']) {
             $errors[] = "This account has been deactivated. Please contact the hospital administrator.";
         } elseif ($user['lockout_until'] !== null && strtotime($user['lockout_until']) > time()) {
@@ -148,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
 
                 $remaining = min($max_failed_attempts - $new_attempts, $device['remaining']);
-                $errors[] = "Incorrect password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before lockout.";
+                $errors[] = $field_errors['password'] = "Incorrect password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before lockout.";
             }
         } elseif ($user['role'] === 'staff' && !in_array($user['staff_type'], ['front_desk', 'inventory', 'storage_inspector'], true)) {
             // Right password, but the staff account has no (known) account
@@ -186,6 +193,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // (see includes/audit_log.php). Best-effort and non-blocking,
             // same as every other write_audit_log call in the app.
             write_audit_log($conn, $user['user_id'], $user['role'], 'login', 'auth', 'Signed in.');
+
+            // Temporary password from an admin (Add User / Reset Password,
+            // 2026-12-05): set a new one before anything else. auth_guard's
+            // require_password_changed() keeps every other page closed
+            // until change-password.php clears this.
+            if (!empty($user['must_change_password'])) {
+                $_SESSION['must_change_password'] = true;
+                header("Location: change-password.php");
+                exit;
+            }
+            unset($_SESSION['must_change_password']);
 
             // Redirect based on role to the correct dashboard
             switch ($user['role']) {
@@ -440,9 +458,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </script>
 
     <!-- Red outline on empty / invalid fields (2026-09-30). -->
-    <script src="assets/js/form-validate.js" defer></script>
+    <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
+    <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->
+    <?php require_once __DIR__ . '/includes/public_footer.php'; render_public_footer(); ?>
 </body>
 
 </html>

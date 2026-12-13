@@ -62,15 +62,15 @@
 .sd-due-card.is-late { border-color: #F3C4C0; background: #FFF6F5; }
 .sd-due-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: #FFF1D6; color: #B7791F; }
 .sd-due-card.is-late .sd-due-icon { background: #FDECEC; color: #D64545; }
-.sd-due-body { flex: 1; min-width: 0; font-size: 13.5px; color: #3d4d4d; }
+.sd-due-body { flex: 1; min-width: 0; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ color: #3d4d4d; }
 .sd-due-body strong { display: block; font-size: 14.5px; color: #1f2d2d; margin-bottom: 4px; }
 .sd-due-body ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sd-due-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 .sd-due-late { background: #FDECEC; color: #A32A21; }
 .sd-due-today { background: #FFF1E6; color: #9A3412; }
 .sd-due-soon { background: #FFF7DD; color: #8A5A00; }
-.sd-due-hint { color: #7a8a8a; margin-left: 4px; }
-.sd-due-link { flex: none; align-self: center; font-weight: 700; font-size: 13.5px; color: #0B8FAC; text-decoration: none; white-space: nowrap; }
+.sd-due-hint { color: #697878; margin-left: 4px; }
+.sd-due-link { flex: none; align-self: center; font-weight: 700; font-size: 13.5px; color: #09758D; text-decoration: none; white-space: nowrap; }
 @media (max-width: 640px) {
     .sd-due-card { flex-wrap: wrap; }
     .sd-due-link { flex-basis: 100%; }

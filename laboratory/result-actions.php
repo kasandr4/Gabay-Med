@@ -28,6 +28,7 @@ require_once '../includes/csrf.php';
 require_once '../includes/audit_log.php';
 require_once '../includes/lab_review.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_request_slip.php';
 
 $staffId = (int) $_SESSION['user_id'];
 $action = $_POST['action'] ?? '';
@@ -114,8 +115,13 @@ switch ($action) {
             $specimen = mb_substr(trim((string) ($_POST['specimen'] ?? '')), 0, 60);
             $remarks = mb_substr(trim((string) ($_POST['remarks'] ?? '')), 0, 2000);
             $collectedRaw = trim((string) ($_POST['collected_at'] ?? ''));
-            $keepOld = function () use ($orderId, $values, $specimen, $remarks, $collectedRaw) {
-                $_SESSION['lab_form_old'][$orderId] = ['values' => $values, 'specimen' => $specimen, 'remarks' => $remarks, 'collected_at' => $collectedRaw];
+            // 2026-12-08 OMCDH sheets: method line and the CBC's "Time analyzed" (only when the form sends them).
+            $hasMethod = array_key_exists('result_method', $_POST);
+            $method = mb_substr(trim((string) ($_POST['result_method'] ?? '')), 0, 80);
+            $analyzedRaw = trim((string) ($_POST['analyzed_at'] ?? ''));
+            $keepOld = function () use ($orderId, $values, $specimen, $remarks, $collectedRaw, $method, $hasMethod, $analyzedRaw) {
+                $_SESSION['lab_form_old'][$orderId] = ['values' => $values, 'specimen' => $specimen, 'remarks' => $remarks, 'collected_at' => $collectedRaw]
+                    + ($hasMethod ? ['result_method' => $method] : []) + ($analyzedRaw !== '' ? ['analyzed_at' => $analyzedRaw] : []);
             };
 
             $errors = $test ? lab_validate_values($test, $values, $submit) : [];
@@ -128,6 +134,17 @@ switch ($action) {
                     $errors[] = 'The collection time cannot be in the future.';
                 } else {
                     $collectedAt = date('Y-m-d H:i:s', $ts);
+                }
+            }
+            $analyzedAt = null;
+            if ($analyzedRaw !== '') {
+                $ts = strtotime($analyzedRaw);
+                if (!$ts) {
+                    $errors[] = 'Please enter a valid time analyzed.';
+                } elseif ($ts > time() + 300) {
+                    $errors[] = 'The time analyzed cannot be in the future.';
+                } else {
+                    $analyzedAt = date('Y-m-d H:i:s', $ts);
                 }
             }
             [$filePath, $fileName, $fileError] = lab_store_attachment($_FILES['attachment'] ?? ['error' => UPLOAD_ERR_NO_FILE]);
@@ -165,6 +182,14 @@ switch ($action) {
                 $stmt->bind_param('sssssii', $specimenValue, $collectedAt, $remarksValue, $filePath, $fileName, $staffId, $orderId);
                 $stmt->execute();
                 $stmt->close();
+                if ($hasMethod || $analyzedAt !== null) {
+                    $methodValue = $method === '' ? null : $method;
+                    $setMethod = $hasMethod ? 1 : 0;
+                    $stmt = $conn->prepare("UPDATE lab_orders SET result_method = IF(? = 1, ?, result_method), analyzed_at = COALESCE(?, analyzed_at) WHERE lab_order_id = ? AND status = 'accepted'");
+                    $stmt->bind_param('issi', $setMethod, $methodValue, $analyzedAt, $orderId);
+                    $stmt->execute();
+                    $stmt->close();
+                }
 
                 $released = false;
                 if ($submit && $needsVerification) {
@@ -249,6 +274,8 @@ switch ($action) {
             $stmt->bind_param('sii', $to, $staffId, $orderId);
             $stmt->execute();
             $stmt->close();
+            // LF-001: referring a test out also counts as receiving the request.
+            lab_mark_request_received($conn, $order['lab_request_id'] !== null ? (int) $order['lab_request_id'] : null, $staffId);
             write_audit_log($conn, $staffId, 'laboratory', 'lab_referred_out', 'laboratory', "Referred {$label} to {$to}.", (int) $order['patient_id']);
             back('success', "{$label} marked as referred to {$to}. Print the referral slip from the test's page.", $viewUrl);
         }

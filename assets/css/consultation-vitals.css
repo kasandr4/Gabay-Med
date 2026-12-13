@@ -1,0 +1,281 @@
+/* assets/css/consultation-vitals.css
+   Chief Complaint & Vital Signs card on doctor/consultation.php (2026-12-07).
+   Behaviour: assets/js/consultation-vitals.js. Ranges: includes/vital_ranges.php. */
+
+.vitals-card .card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.vitals-card .vitals-sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.vitals-card .form-label small {
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+.vitals-label {
+    display: block;
+    margin-top: 16px;
+}
+
+.cc-from {
+    display: block;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.cc-from b {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.cc-reset {
+    background: none;
+    border: 0;
+    padding: 0;
+    margin-left: 4px;
+    color: var(--teal-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+/* Patient Information ends with the info grid now (Reason for Visit moved
+   into this card, 2026-12-07) - no gap left under it. */
+.patient-info-card .patient-info-grid {
+    margin-bottom: 0;
+}
+
+/* Patient's own words / "Anything else the doctor should know", under the
+   Chief Complaint (2026-10-12; moved here from Patient Information). */
+.reason-own-words {
+    background: #f4f8f9;
+    border-left: 3px solid #14b8a6;
+    border-radius: 6px;
+    padding: 8px 11px;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    line-height: 1.5;
+}
+
+.reason-own-words span {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #0f766e;
+    margin-bottom: 2px;
+}
+
+.vgrid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.vbox {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 14px 12px;
+    background: var(--surface);
+    min-width: 0;
+    transition: border-color .15s, background .15s;
+}
+
+.vbox.is-ok { border-color: #bfe6d2; }
+.vbox.is-warn { border-color: #f3c98b; background: #fffaf2; }
+.vbox.is-bad { border-color: #f0a8a8; background: #fff6f6; }
+.vbox.has-error { border-color: var(--red); }
+
+.vbox-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+}
+
+.vbox-head label,
+.vbox-head .vbox-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.vbox-head abbr {
+    font-size: 12px;
+    color: var(--text-muted);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.vrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.vin {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--surface);
+    font-variant-numeric: tabular-nums;
+}
+
+.vin::placeholder {
+    font-weight: 400;
+    font-size: 14px;
+    color: #a3adb8;
+}
+
+.vin:focus {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.15);
+}
+
+.vin:disabled {
+    background: #f2f4f6;
+    color: var(--text-muted);
+}
+
+.vunit {
+    font-size: 13px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.vslash {
+    font-size: 18px;
+    color: var(--text-muted);
+}
+
+.vflag {
+    display: inline-block;
+    margin-top: 8px;
+    min-height: 20px;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.vflag:empty { display: none; }
+.vflag.ok { background: #e3f6eb; color: var(--green-text); }
+.vflag.warn { background: var(--amber-light); color: var(--amber-text); }
+.vflag.bad { background: var(--red-light); color: var(--red-text); }
+.vflag.none { background: transparent; color: var(--text-muted); font-weight: 400; padding-left: 0; }
+
+.vrange {
+    display: block;
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.vnt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.vnt input { margin: 0; }
+
+.vnt-why {
+    display: grid;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.vnt-why[hidden] { display: none; }
+
+.vnt-why select,
+.vnt-why input {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 8px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text-primary);
+    background: var(--surface);
+}
+
+.vnt-why input[hidden] { display: none; }
+
+.verr {
+    display: block;
+    margin-top: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--red-text);
+}
+
+.verr:empty { display: none; }
+
+.vbox.vbmi {
+    background: #f7f9fa;
+    border-style: dashed;
+}
+
+.vbmi-value {
+    margin-top: 10px;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.vitals-alert {
+    margin-top: 16px;
+    border-radius: 12px;
+    padding: 12px 16px;
+    background: var(--red-light);
+    color: #8f2424;
+    font-size: 13.5px;
+}
+
+.vitals-alert[hidden] { display: none; }
+
+.vitals-prev {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+
+.vitals-prev b {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+@media (max-width: 1100px) {
+    .vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 480px) {
+    .vgrid { grid-template-columns: 1fr; }
+}

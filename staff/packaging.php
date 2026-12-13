@@ -41,7 +41,8 @@ $current_page = 'packaging';
             padding: 14px 20px;
         }
 
-        .rx-class-bar input[type=search] {
+        .rx-class-bar input[type=search],
+        .rx-class-bar input[data-search-box] {
             flex: 1 1 240px;
             max-width: 360px;
             height: 38px;
@@ -103,7 +104,7 @@ $current_page = 'packaging';
         }
 
         #packTable td.pk-means {
-            font-size: 12.5px;
+            font-size: 14px; /* was 12.5px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
             min-width: 170px;
         }
@@ -149,7 +150,7 @@ $current_page = 'packaging';
                     </div>
                 </div>
                 <div class="rx-class-bar">
-                    <input type="search" id="packSearch" placeholder="Search medicine..." aria-label="Search medicine">
+                    <input type="text" data-search-box id="packSearch" placeholder="Search medicine..." aria-label="Search medicine">
                     <div class="rx-class-filter" role="group" aria-label="Show">
                         <button type="button" class="active" data-show="all">All (<?php echo count($packMedicines); ?>)</button>
                         <button type="button" data-show="none">No box size yet (<span id="packNoneCount"><?php echo $packNone; ?></span>)</button>
@@ -211,7 +212,7 @@ $current_page = 'packaging';
                         tr.hidden = !(ok && tr.cells[0].textContent.toLowerCase().includes(q));
                     });
                 }
-                // Box size is PCS per box; empty = pieces only.
+                // Box size is pcs per box; empty = pieces only.
                 function means(tr) {
                     const box = parseInt(tr.querySelector('.pk-box').value, 10) || 0;
                     const bl = tr.querySelector('.pk-box-label').value,

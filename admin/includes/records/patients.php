@@ -14,6 +14,10 @@
 //     definition as the dashboard's Total Patients card and User
 //     Management's Patients tab. Archived accounts are excluded, matching
 //     um_fetch_users().
+//     EXCEPT (2026-12-06): a patient whose login was closed through an
+//     approved "Close my account" request (includes/account_closure.php) is
+//     archived but still listed here - only the login is closed, the medical
+//     records are kept (DOH retention). Status "Account closed".
 //
 //   * "Currently confined" = confinements.discharge_date IS NULL. Same
 //     condition the generated active_lock column enforces and the one
@@ -33,7 +37,7 @@ return [
     // No joins: every filter below is an EXISTS subquery, so one users row
     // stays one result row and counts need no DISTINCT.
     'from'       => 'users u',
-    'base_where' => ["u.role = 'patient'", 'u.archived_at IS NULL'],
+    'base_where' => ["u.role = 'patient'", "(u.archived_at IS NULL OR EXISTS (SELECT 1 FROM account_closure_requests acr WHERE acr.user_id = u.user_id AND acr.status = 'approved'))"],
     'id_column'  => 'u.user_id',
 
     'date_column' => 'u.created_at',
@@ -49,6 +53,9 @@ return [
             // A child is found by the parent's number too (2026-10-12).
             '(SELECT g.phone_number FROM users g WHERE g.user_id = u.guardian_id)',
         ],
+        // PhilHealth numbers are saved as 12 digits (2026-12-08): a search
+        // typed with dashes (12-3456...) is also tried without them.
+        'digits_cols' => ['u.philhealth_id'],
         'id_column'   => 'u.user_id',
         'placeholder' => 'Search name, phone, email, PhilHealth or patient ID...',
     ],
@@ -68,9 +75,11 @@ return [
                 'confined'    => 'Confined',
                 'deceased'    => 'Deceased',
                 'deactivated' => 'Deactivated',
+                'closed'      => 'Account closed',
             ],
             'where' => fn($v) => [
-                "CASE WHEN u.is_active = 0 THEN 'deactivated'
+                "CASE WHEN u.archived_at IS NOT NULL THEN 'closed'
+                  WHEN u.is_active = 0 THEN 'deactivated'
                       WHEN u.status <> 'active' THEN u.status
                       WHEN u.guardian_id IS NOT NULL AND u.password IS NULL THEN 'family'
                       WHEN u.account_status = 'guest' THEN 'guest'
@@ -106,7 +115,7 @@ return [
             'all_label' => 'All Classifications',
             'type'      => 'select',
             'options'   => [
-                'any'     => 'Any priority (Senior/PWD/IP)',
+                'any'     => 'Any special classification (Senior/PWD/IP)',
                 'senior'  => 'Senior Citizen',
                 'pwd'     => 'PWD',
                 'ip'      => 'Indigenous Person',
@@ -122,13 +131,23 @@ return [
         // range" cell. Age is whole years today; a patient with no birthdate
         // never matches.
         'age_from' => [
-            'label' => 'Age from', 'group' => 'age', 'group_label' => 'Age range', 'placeholder' => 'From', 'hint' => 'age',
-            'type' => 'number', 'min' => 0, 'max' => 120,
+            'label' => 'Age from',
+            'group' => 'age',
+            'group_label' => 'Age range',
+            'placeholder' => 'From',
+            'hint' => 'age',
+            'type' => 'number',
+            'min' => 0,
+            'max' => 120,
             'where' => fn($v) => ['u.birthdate IS NOT NULL AND TIMESTAMPDIFF(YEAR, u.birthdate, CURDATE()) >= ?', 'i', [(int) $v]],
         ],
         'age_to' => [
-            'label' => 'Age to', 'group' => 'age', 'placeholder' => 'To',
-            'type' => 'number', 'min' => 0, 'max' => 120,
+            'label' => 'Age to',
+            'group' => 'age',
+            'placeholder' => 'To',
+            'type' => 'number',
+            'min' => 0,
+            'max' => 120,
             'where' => fn($v) => ['u.birthdate IS NOT NULL AND TIMESTAMPDIFF(YEAR, u.birthdate, CURDATE()) <= ?', 'i', [(int) $v]],
         ],
 
@@ -199,7 +218,8 @@ return [
             'key' => 'status',
             'label' => 'Status',
             'sql' =>
-            "CASE WHEN u.is_active = 0 THEN 'deactivated'
+            "CASE WHEN u.archived_at IS NOT NULL THEN 'closed'
+                  WHEN u.is_active = 0 THEN 'deactivated'
                   WHEN u.status <> 'active' THEN u.status
                   WHEN u.guardian_id IS NOT NULL AND u.password IS NULL THEN 'family'
                   WHEN u.account_status = 'guest' THEN 'guest'
@@ -213,6 +233,7 @@ return [
                 'confined'    => ['Confined', 'blue'],
                 'deceased'    => ['Deceased', 'gray'],
                 'deactivated' => ['Deactivated', 'gray'],
+                'closed'      => ['Account closed', 'gray'],
             ]
         ],
         ['key' => 'registered', 'label' => 'Registered', 'sql' => 'u.created_at', 'type' => 'date'],
@@ -230,7 +251,7 @@ return [
     'metrics' => [
         ['key' => 'total',    'label' => 'Total Patients',   'preset' => [], 'accent' => 'teal',   'icon' => 'users'],
         ['key' => 'confined', 'label' => 'Confined Patients', 'preset' => ['confinement' => 'current'], 'accent' => 'green', 'icon' => 'bed'],
-        ['key' => 'priority', 'label' => 'Priority Patients', 'preset' => ['priority' => 'any'], 'accent' => 'purple', 'icon' => 'user'],
+        ['key' => 'priority', 'label' => 'Special Classification', 'preset' => ['priority' => 'any'], 'accent' => 'purple', 'icon' => 'user'],
         ['key' => 'blocked',  'label' => 'Blocked Accounts',  'preset' => ['status' => 'blocked'], 'accent' => 'red',   'icon' => 'alert'],
         // ("Minors (under 18)" removed 2026-12-05 - the Age range filter covers it.)
         [
@@ -261,28 +282,26 @@ return [
     // Detail panel. Same data the Hospital Census record modal shows
     // (admin/patient-record-ajax.php), reshaped for the shared drawer.
     // ------------------------------------------------------------------
-    // Opens as a centered pop-up with tabs instead of the side drawer (2026-10-30).
-    'detail_layout' => 'modal',
-
     // $opts (optional, set only by the doctor-portal wrappers - the engine
     // itself calls detail($conn, $id)):
     //   'hide_doctors' => true  drop the "Attending Doctors" section (admin only)
     //   'for_doctor'   => int   Appointment History lists only this doctor's visits
-    //   'show_id'      => true  add the "Valid ID" card (sign-up ID scan; doctor portal only)
+    //   'show_id'      => true  doctor portal: the photo pop-up shows the sign-up ID scan
+    //                           thumbnails and the photo is view-only (2026-12-05)
     'detail' => function (mysqli $conn, int $id, array $opts = []): ?array {
         $hideDoctors = !empty($opts['hide_doctors']);
         $forDoctor   = (int) ($opts['for_doctor'] ?? 0);
 
         $stmt = $conn->prepare(
             "SELECT u.user_id, u.first_name, u.middle_name, u.last_name, u.sex, u.birthdate, u.phone_number,
-                    u.email, u.address, u.philhealth_id, u.status, u.account_status, u.is_active,
+                    u.email, u.address, u.philhealth_id, u.philhealth_status, u.status, u.account_status, u.is_active, u.archived_at,
                     u.priority_type, u.priority_status, u.no_show_count, u.created_at,
                     u.guardian_id, u.guardian_relationship, u.password IS NULL AS no_login,
                     pp.blood_type, pp.civil_status, pp.emergency_contact_name,
                     pp.emergency_contact_number, pp.allergies, pp.current_medications
              FROM users u
              LEFT JOIN patient_profiles pp ON pp.patient_id = u.user_id
-             WHERE u.user_id = ? AND u.role = 'patient' AND u.archived_at IS NULL
+             WHERE u.user_id = ? AND u.role = 'patient' AND (u.archived_at IS NULL OR EXISTS (SELECT 1 FROM account_closure_requests acr WHERE acr.user_id = u.user_id AND acr.status = 'approved'))
              LIMIT 1"
         );
         $stmt->bind_param('i', $id);
@@ -292,6 +311,11 @@ return [
         if (!$p) return null;
 
         $fmtDate = fn($d) => $d ? date('M j, Y', strtotime($d)) : null;
+        // PhilHealth (2026-12-08, includes/philhealth.php): 12-345678901-2 with
+        // its status; a "PhilHealth verified" pill in the header once checked.
+        require_once __DIR__ . '/../../../includes/philhealth.php';
+        $phShown = trim((string) $p['philhealth_id']) === '' ? null
+            : ph_format($p['philhealth_id']) . ' · ' . PH_STATUS_LABELS[$p['philhealth_status'] ?? 'not_verified'];
         require_once __DIR__ . '/../../../includes/family.php';
         $age = $p['birthdate'] ? family_age_label($p['birthdate']) : null;
         $isChild = !empty($p['guardian_id']) && (int) $p['no_login'] === 1;
@@ -334,7 +358,8 @@ return [
         // thing this page exists to surface. So users.status wins over
         // guest here, and the Status column, the Account Status filter and
         // this badge all use the identical CASE.
-        if (!(int) $p['is_active'])               $status = ['Deactivated', 'gray'];
+        if (!empty($p['archived_at']))            $status = ['Account closed', 'gray']; // 2026-12-06
+        elseif (!(int) $p['is_active'])           $status = ['Deactivated', 'gray'];
         elseif ($p['status'] === 'blocked')       $status = ['Blocked', 'red'];
         elseif ($p['status'] === 'confined')      $status = ['Confined', 'blue'];
         elseif ($p['status'] === 'deceased')      $status = ['Deceased', 'gray'];
@@ -354,9 +379,11 @@ return [
         $apptRows = [];
         $consultIds = [];
         $stmt = $conn->prepare(
-            "SELECT a.slot_start, a.status, dep.department_name,
+            "SELECT a.appointment_id, a.slot_start, a.status, dep.department_name,
                     CONCAT('Dr. ', d.first_name, ' ', d.last_name) AS doctor,
-                    c.consultation_id, c.findings
+                    c.consultation_id, c.findings,
+                    c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
+                    c.weight_kg, c.height_cm, c.o2_sat, c.vitals_not_taken, c.vitals_recorded_at
              FROM appointments a
              JOIN departments dep ON dep.department_id = a.department_id
              JOIN users d ON d.user_id = a.doctor_id
@@ -377,6 +404,15 @@ return [
         $stmt->execute();
         $apptRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        // "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
+        require_once __DIR__ . '/../../../includes/doctor_emergency.php';
+        $covering = de_covering_for($conn, array_column($apptRows, 'appointment_id'));
+        foreach ($apptRows as &$r) {
+            if (isset($covering[(int) $r['appointment_id']])) {
+                $r['doctor'] .= ' (covering for ' . $covering[(int) $r['appointment_id']]['name'] . ')';
+            }
+        }
+        unset($r);
         foreach ($apptRows as $r) {
             if ($r['consultation_id'] !== null) $consultIds[(int) $r['consultation_id']] = true;
         }
@@ -405,6 +441,9 @@ return [
             $stmt->close();
         }
 
+        // Chief complaint + compact vital signs per visit (2026-12-07), flagged
+        // readings amber / red - graded for the patient's age on that date.
+        require_once __DIR__ . '/../../../includes/vital_ranges.php';
         $appts = [];
         foreach ($apptRows as $r) {
             $cid = $r['consultation_id'] !== null ? (int) $r['consultation_id'] : 0;
@@ -413,6 +452,7 @@ return [
                 $r['department_name'],
                 $r['doctor'],
                 $r['status'] === 'no_show' ? 'Missed (No Show)' : ucwords(str_replace('_', ' ', $r['status'])),
+                $cid ? vital_drawer_value($r, vital_age_on($p['birthdate'], $r['slot_start'])) : null,
                 $r['findings'],
                 isset($rxByConsult[$cid]) ? implode("\n", $rxByConsult[$cid]) : null,
                 isset($lrByConsult[$cid]) ? implode(', ', $lrByConsult[$cid]) : null,
@@ -525,59 +565,92 @@ return [
 
         $hasAllergy = trim((string) $p['allergies']) !== '';
 
-        // "Valid ID" card - doctor portal only ('show_id'). The scan from the
-        // patient's online sign-up lives in uploads/valid_ids (blocked from the
-        // web) and is served by doctor/patient-id-file.php. The front desk
-        // deletes it REG_KEEP_ID_DAYS after approval, and walk-in accounts
-        // never had one, so the card says which case applies.
-        $idSection = null;
-        if (!empty($opts['show_id'])) {
-            require_once __DIR__ . '/../../../includes/registration.php';
-            $stmt = $conn->prepare(
-                "SELECT id_type, reviewed_at, id_front_path, id_back_path, id_front_mime, id_back_mime, id_files_deleted_at
-                 FROM registration_requests
-                 WHERE user_id = ? AND status = 'approved'
-                 ORDER BY request_id DESC LIMIT 1"
-            );
-            $stmt->bind_param('i', $id);
-            $stmt->execute();
-            $req = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
+        // Profile photo + sign-up ID (2026-12-05, sql/profile_photos_2026-12-05.sql).
+        // The photo replaces the initials avatar in the panel header and
+        // opens the "Patient photo & ID" pop-up (assets/js/admin-list.js).
+        // It is kept with the account (users.profile_photo_*), unlike the ID
+        // scans, which the front desk deletes REG_KEEP_ID_DAYS after approval.
+        //   * photo  - served by <portal>/patient-photo.php (admin or doctor);
+        //              VIEW ONLY for both. Only the front desk (in person,
+        //              staff/walk-in.php) or the patient (request + front desk
+        //              approval) can change it - includes/profile_photos.php.
+        //   * id_info - ID type / number / who verified it; the scan
+        //              thumbnails only in the doctor portal ('show_id'), from
+        //              doctor/patient-id-file.php. Replaces the old "Valid ID" card.
+        require_once __DIR__ . '/../../../includes/registration.php';
+        $isDoctorPortal = !empty($opts['show_id']);
 
-            $idSection = ['title' => 'Valid ID', 'rows' => []];
-            if (!$req) {
-                $idSection['rows'][] = ['Sign-up ID', 'Not on file'];
-                $idSection['text'] = 'This account was not created through online sign-up, so there is no ID scan.';
-            } elseif ($req['id_files_deleted_at']) {
-                $idSection['rows'][] = ['ID type', reg_id_label($req['id_type'])];
-                $idSection['rows'][] = ['ID files', 'Deleted ' . $fmtDate($req['id_files_deleted_at'])];
-                $idSection['text'] = 'ID scans are kept ' . REG_KEEP_ID_DAYS . ' days after approval (Data Privacy Act).';
+        $pp = pp_patient($conn, $id);
+        $ppMeta = $pp ? pp_photo_meta($pp) : ['set_at' => null, 'set_by' => null, 'source' => null];
+        $photo = [
+            'src'      => ($pp && $pp['profile_photo_path'])
+                ? 'patient-photo.php?' . http_build_query(['patient_id' => $id, 'v' => strtotime((string) $pp['profile_photo_set_at'])])
+                : null,
+            'set_at'   => $ppMeta['set_at'],
+            'set_by'   => $ppMeta['set_by'],
+            'source'   => $ppMeta['source'],
+            'patient_id' => $id,
+            'note'     => ($isDoctorPortal ? 'Doctors' : 'Admins') . ' can view the photo only. The front desk changes it, with the patient present or on the patient\'s request.',
+        ];
+
+        $stmt = $conn->prepare(
+            "SELECT r.id_type, r.id_number, r.reviewed_at, r.id_front_path, r.id_back_path, r.id_front_mime, r.id_back_mime,
+                    r.id_files_deleted_at, rv.first_name AS rv_first, rv.last_name AS rv_last
+             FROM registration_requests r LEFT JOIN users rv ON rv.user_id = r.reviewed_by
+             WHERE r.user_id = ? AND r.status = 'approved'
+             ORDER BY r.request_id DESC LIMIT 1"
+        );
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $req = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$req) {
+            $idInfo = [
+                'status' => 'none',
+                'note'   => 'This account was not created through online sign-up, so there is no sign-up ID on file.',
+            ];
+        } else {
+            $verifiedBy = trim(($req['rv_first'] ?? '') . ' ' . ($req['rv_last'] ?? ''));
+            $idInfo = [
+                'status'   => $req['id_files_deleted_at'] ? 'deleted' : 'kept',
+                'type'     => reg_id_label($req['id_type']),
+                'number'   => $req['id_number'],
+                'verified' => $req['reviewed_at'] ? $fmtDate($req['reviewed_at']) . ($verifiedBy !== '' ? ' by ' . $verifiedBy : '') : null,
+            ];
+            if ($req['id_files_deleted_at']) {
+                $idInfo['note'] = 'ID scan deleted ' . $fmtDate($req['id_files_deleted_at']) . ', ' . REG_KEEP_ID_DAYS
+                    . ' days after approval (Data Privacy Act). The details above and the profile photo stay.';
             } else {
-                $idSection['rows'][] = ['ID type', reg_id_label($req['id_type'])];
-                $idSection['rows'][] = ['Verified', $req['reviewed_at'] ? $fmtDate($req['reviewed_at']) : null];
-                $images = [];
-                foreach (['front' => 'Front', 'back' => 'Back'] as $side => $label) {
-                    $file = $req['id_' . $side . '_path'];
-                    $mime = $req['id_' . $side . '_mime'];
-                    if (!$file || !is_file(REG_ID_DIR . '/' . basename($file))) {
-                        continue;
+                $deleteOn = $req['reviewed_at'] ? $fmtDate(date('Y-m-d H:i:s', strtotime($req['reviewed_at'] . ' +' . REG_KEEP_ID_DAYS . ' days'))) : null;
+                $idInfo['note'] = 'ID scan kept' . ($deleteOn ? ' until ' . $deleteOn : '') . ' (' . REG_KEEP_ID_DAYS
+                    . ' days after approval), then deleted. The profile photo stays.';
+                if ($isDoctorPortal) {
+                    $images = [];
+                    foreach (['front' => 'Front', 'back' => 'Back'] as $side => $label) {
+                        $file = $req['id_' . $side . '_path'];
+                        $mime = $req['id_' . $side . '_mime'];
+                        if (!$file || !is_file(REG_ID_DIR . '/' . basename($file))) {
+                            continue;
+                        }
+                        $images[] = [
+                            'label' => $label,
+                            'type'  => $mime === 'application/pdf' ? 'pdf' : 'image',
+                            'src'   => 'patient-id-file.php?' . http_build_query(['patient_id' => $id, 'side' => $side]),
+                        ];
                     }
-                    $images[] = [
-                        'label' => $label,
-                        'type'  => $mime === 'application/pdf' ? 'pdf' : 'image',
-                        'src'   => 'patient-id-file.php?' . http_build_query(['patient_id' => $id, 'side' => $side]),
-                    ];
-                }
-                if ($images) {
-                    $idSection['images'] = $images;
-                    $idSection['wide'] = true;
-                    // Shown in the full-size viewer (admin-list.js openViewer).
-                    $idSection['viewer'] = [
-                        'subtitle' => reg_id_label($req['id_type']),
-                        'note'     => 'Confidential. For identifying the patient only. Scans are deleted ' . REG_KEEP_ID_DAYS . ' days after approval.',
-                    ];
+                    if ($images) {
+                        $idInfo['images'] = $images;
+                        // Shown in the full-size viewer (admin-list.js openViewer).
+                        $idInfo['viewer'] = [
+                            'subtitle' => reg_id_label($req['id_type']),
+                            'note'     => 'Confidential. For identifying the patient only. Scans are deleted ' . REG_KEEP_ID_DAYS . ' days after approval.',
+                        ];
+                    } else {
+                        $idInfo['note'] = 'The ID file could not be found on the server.';
+                    }
                 } else {
-                    $idSection['text'] = 'The ID file could not be found on the server.';
+                    $idInfo['note'] .= ' The scan itself is shown to doctors only.';
                 }
             }
         }
@@ -586,6 +659,21 @@ return [
             'title'    => trim(preg_replace('/\s+/', ' ', $p['first_name'] . ' ' . ($p['middle_name'] ?? '') . ' ' . $p['last_name'])),
             'subtitle' => 'Patient #' . $p['user_id'],
             'badge'    => ['label' => $status[0], 'tone' => $status[1]],
+            // "PhilHealth verified" next to the status (2026-12-08; admin-list.js d.badges).
+            'badges'   => ($p['philhealth_status'] ?? '') === 'verified'
+                ? [['label' => '✓ PhilHealth verified', 'tone' => 'green', 'title' => 'PhilHealth number checked against the card or MDR']]
+                : [],
+            // Key facts shown as chips under the title (floating panel, 2026-12-05).
+            'facts'    => [
+                ['Age', $age],
+                ['Sex', $p['sex'] ? ucfirst($p['sex']) : null],
+                ['Classification', $priority],
+                ['PhilHealth', $phShown],
+                ['Phone', $p['phone_number']],
+            ],
+            // Profile photo in the header + the "Patient photo & ID" pop-up (2026-12-05).
+            'photo'    => $photo,
+            'id_info'  => $idInfo,
             // array_filter: the Parent / Guardian and Children sections
             // only appear when they apply.
             'sections' => array_values(array_filter([
@@ -595,8 +683,8 @@ return [
                     ['Birthdate', $fmtDate($p['birthdate'])],
                     ['Civil Status', $p['civil_status']],
                     ['Blood Type', $p['blood_type']],
-                    ['Priority', $priority],
-                    ['PhilHealth ID', $p['philhealth_id']],
+                    ['Classification', $priority],
+                    ['PhilHealth ID', $phShown],
                 ]],
                 $guardianSection,
                 ['title' => 'Contact', 'rows' => [
@@ -610,7 +698,6 @@ return [
                     ['Allergies', $p['allergies']],
                     ['Current Medications', $p['current_medications']],
                 ]],
-                $idSection,
                 $childRows ? [
                     'title' => 'Children (My Family)',
                     'table' => ['headers' => ['Patient ID', 'Name', 'Relationship', 'Age'], 'rows' => $childRows],
@@ -627,7 +714,7 @@ return [
                     'count' => count($appts),
                     'sections' => [[
                         'empty' => $forDoctor > 0 ? 'No appointments with you on record.' : 'No appointments on record.',
-                        'table' => ['headers' => ['Date', 'Department', 'Doctor', 'Status', 'Findings', 'Prescription', 'Lab Request'], 'rows' => $appts]
+                        'table' => ['headers' => ['Date', 'Department', 'Doctor', 'Status', 'Complaint & Vitals', 'Findings', 'Prescription', 'Lab Request'], 'rows' => $appts]
                     ]],
                 ],
                 [

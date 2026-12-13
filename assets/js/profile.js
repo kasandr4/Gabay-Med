@@ -24,12 +24,9 @@
         document.getElementById('middle_name'),
         document.getElementById('last_name'),
         document.getElementById('birthdate'),
-        // Email is locked (2026-10-16): shown, never edited here. The
-        // optional backup email is editable instead.
-        document.getElementById('backup_email'),
+        // Email is locked (2026-10-16): shown, never edited here.
         document.getElementById('phone_number'),
         document.getElementById('sex'),
-        document.getElementById('philhealth_id'),
         document.getElementById('address'),
         document.getElementById('blood_type'),
         document.getElementById('civil_status'),
@@ -45,18 +42,21 @@
     const addressDisplayText = document.getElementById('addressDisplayText');
     const addressEditor = document.getElementById('addressEditor');
     let addressTouched = false;
+    let unrequired = []; // picker boxes Save stopped requiring (see below)
+    function touchAddress() {
+        addressTouched = true;
+        // Editing the address after a Save: its boxes are required again.
+        unrequired.forEach(function (el) { el.required = true; });
+        unrequired = [];
+    }
     if (addressEditor) {
         ['input', 'change'].forEach(function (evt) {
             // The picker fills itself in without firing events, so any
             // input/change here is the patient's own edit.
-            addressEditor.addEventListener(evt, function () {
-                addressTouched = true;
-            });
+            addressEditor.addEventListener(evt, touchAddress);
         });
         // Filled from the patient's location / a search (location-finder.js).
-        addressEditor.addEventListener('gabay:address-filled', function () {
-            addressTouched = true;
-        });
+        addressEditor.addEventListener('gabay:address-filled', touchAddress);
     }
 
     // Snapshot of original values, used to restore on Cancel
@@ -126,7 +126,8 @@
     }
 
     function updateHeaderDisplay(data) {
-        if (profileAvatar)     profileAvatar.textContent = data.initials || '';
+        // Not over the profile photo (2026-12-05): only the initials avatar changes.
+        if (profileAvatar && !profileAvatar.querySelector('img')) profileAvatar.textContent = data.initials || '';
         if (profileFullName)   profileFullName.textContent = data.full_name || '';
         if (profileHeaderAddr) {
             const addr = (data.address || '').trim();
@@ -152,6 +153,24 @@
         }
         restoreValues(originalValues);
         exitEditMode();
+    });
+
+    // ─── Untouched address: don't let the picker block Save (2026-12-09) ──
+    // An address typed before the picker existed has no region / city /
+    // barangay parts, so the picker's required boxes are empty and the
+    // browser refused to submit at all - the patient couldn't save ANY
+    // change. An untouched address isn't sent (see the submit handler) and
+    // the server keeps the one on file, so its boxes needn't be filled.
+    // Click runs before the browser's check (Enter in a field "clicks" Save
+    // too). Once the patient edits the address it is checked as usual; an
+    // account with no address at all still has to fill it in.
+    const hasSavedAddress = !!(addressDisplayText && !addressDisplayText.querySelector('.empty') && addressDisplayText.textContent.trim() !== '');
+    saveBtn.addEventListener('click', function () {
+        if (!addressEditor || addressTouched || !hasSavedAddress) return;
+        document.querySelectorAll('#addressEditor [required]').forEach(function (el) {
+            el.required = false;
+            unrequired.push(el);
+        });
     });
 
     // ─── Event: Save Changes (AJAX submit) ─────────────────────────────────
@@ -196,6 +215,10 @@
                     exitEditMode();
                 } else {
                     showToast(result.message || 'Unable to save changes. Please check your input.', true);
+                    // Mark each field the server rejected (form-validate.js, 2026-12-12).
+                    if (window.FormValidate && FormValidate.showErrors && result.field_errors) {
+                        FormValidate.showErrors(result.field_errors);
+                    }
                 }
             })
             .catch(err => {

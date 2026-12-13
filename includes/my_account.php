@@ -12,9 +12,9 @@
 // password (current password first, same rules as sign-up). EMAIL LOCKED
 // (2026-10-16, panel revision): it signs in and receives password-reset
 // links, so only the admin changes it (User Management); it's shown here,
-// but not editable, and anything posted for it is ignored. Instead there is
-// an optional BACKUP EMAIL (062_backup_email.sql) people add or change
-// themselves - contact only: no sign-in, no password-reset links. Name,
+// but not editable, and anything posted for it is ignored. The optional
+// backup email (062_backup_email.sql) was removed on 2026-12-09: one email
+// per account. users.backup_email is left in the database, unused. Name,
 // role, account type, department, lab section and PRC / PTR stay with the
 // admin (User Management). Every change goes to the audit trail, which is
 // also where "Recent account activity" comes from.
@@ -26,7 +26,7 @@ require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/input_rules.php';
 require_once __DIR__ . '/password_reset.php';
 
-const MA_ROLE_LABEL = ['doctor' => 'Doctor', 'staff' => 'Hospital Staff', 'admin' => 'Administrator', 'pharmacist' => 'Pharmacist', 'laboratory' => 'Laboratory', 'patient' => 'Patient'];
+const MA_ROLE_LABEL = ['doctor' => 'Doctor', 'staff' => 'Hospital Staff', 'admin' => 'Administrator', 'pharmacist' => 'Head Pharmacist', 'laboratory' => 'Laboratory', 'patient' => 'Patient'];
 const MA_STAFF_TYPE = ['front_desk' => 'Front Desk', 'inventory' => 'Pharmacy Staff', 'storage_inspector' => 'Storage Inspector'];
 const MA_ACTIVITY = [
     'login' => ['Signed in', 'in'],
@@ -103,14 +103,8 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
 
     if ($action === 'update_contact' && $allowContact) {
         $phoneRaw = trim((string) ($_POST['phone_number'] ?? ''));
-        $backupEmail = mb_substr(trim((string) ($_POST['backup_email'] ?? '')), 0, 150);
         $errs = [];
         $phone = phone_normalize($phoneRaw);
-        if ($backupEmail !== '' && !filter_var($backupEmail, FILTER_VALIDATE_EMAIL)) {
-            $errs['backup_email'] = 'Enter a valid email address, or leave it blank.';
-        } elseif ($backupEmail !== '' && strcasecmp($backupEmail, (string) $u['email']) === 0) {
-            $errs['backup_email'] = 'This is already your main email. Use a different one, or leave it blank.';
-        }
         if ($pe = phone_error($phoneRaw)) {
             $errs['phone_number'] = $pe;
             $phone = null;
@@ -125,21 +119,17 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
             $st->close();
         }
         if ($errs) {
-            $back('error', reset($errs), $errs, ['phone_number' => $phoneRaw, 'backup_email' => $backupEmail, 'edit' => 1]);
+            $back('error', reset($errs), $errs, ['phone_number' => $phoneRaw, 'edit' => 1]);
         }
         $changed = [];
         if ((string) $u['phone_number'] !== (string) $phone) {
             $changed[] = 'mobile number';
         }
-        if (strcasecmp((string) ($u['backup_email'] ?? ''), $backupEmail) !== 0) {
-            $changed[] = 'backup email';
-        }
-        $backupValue = $backupEmail !== '' ? $backupEmail : null;
         if (!$changed) {
             $back('ok', 'Nothing changed.');
         }
-        $st = $conn->prepare("UPDATE users SET phone_number = ?, backup_email = ? WHERE user_id = ?");
-        $st->bind_param('ssi', $phone, $backupValue, $userId);
+        $st = $conn->prepare("UPDATE users SET phone_number = ? WHERE user_id = ?");
+        $st->bind_param('si', $phone, $userId);
         $st->execute();
         $st->close();
         write_audit_log($conn, $userId, (string) $u['role'], 'contact_updated', 'account', 'Changed own ' . implode(' and ', $changed) . '.');
@@ -151,16 +141,20 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
         $new = (string) ($_POST['new_password'] ?? '');
         $confirm = (string) ($_POST['confirm_password'] ?? '');
         if ($current === '' || !$u['password'] || !password_verify($current, $u['password'])) {
-            $back('error', 'Your current password is not correct.', ['current_password' => 'Not correct.']);
+            $m = 'Your current password is not correct.';
+            $back('error', $m, ['current_password' => $m]);
         }
         if ($issues = password_rule_issues($new)) {
-            $back('error', 'The new password needs ' . implode(', ', $issues) . '.', ['new_password' => 'Doesn\'t meet the rules.']);
+            $m = 'The new password needs ' . implode(', ', $issues) . '.';
+            $back('error', $m, ['new_password' => $m]);
         }
         if ($new !== $confirm) {
-            $back('error', "The new passwords don't match.", ['confirm_password' => "Doesn't match."]);
+            $m = "The new passwords don't match.";
+            $back('error', $m, ['confirm_password' => $m]);
         }
         if (password_verify($new, $u['password'])) {
-            $back('error', 'The new password is the same as your current one.', ['new_password' => 'Same as current.']);
+            $m = 'The new password is the same as your current one.';
+            $back('error', $m, ['new_password' => $m]);
         }
         $hash = password_hash($new, PASSWORD_DEFAULT);
         $st = $conn->prepare("UPDATE users SET password = ?, failed_attempts = 0, lockout_until = NULL WHERE user_id = ?");
@@ -174,12 +168,31 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
     $back('error', 'That action could not be done.');
 }
 
+/**
+ * Hands this page's field errors to assets/js/form-validate.js (red field,
+ * message under it, one shake). Printed once per page. "Re-enter new
+ * password" is left out: input-guard.js already checks that box live and
+ * would leave it stuck red. (2026-12-12)
+ */
+function my_account_field_errors_script(): void
+{
+    static $done = false;
+    $fe = $GLOBALS['ma_flash']['fields'] ?? [];
+    unset($fe['confirm_password']);
+    if ($done || !$fe) {
+        return;
+    }
+    $done = true;
+    echo '<script>window.formFieldErrors = Object.assign(window.formFieldErrors || {}, ' . json_encode($fe, JSON_HEX_TAG | JSON_HEX_AMP) . ');</script>';
+}
+
 /** The "Change password" card (also used on the patient's My Profile). */
 function my_account_password_card(): void
 {
     $flash = $GLOBALS['ma_flash'] ?? null;
     $fe = $flash['fields'] ?? [];
     $err = fn($k) => isset($fe[$k]) ? ' is-invalid' : '';
+    my_account_field_errors_script();
 ?>
     <section class="card ma-card" id="ma-password">
         <div class="ma-ch">
@@ -189,7 +202,7 @@ function my_account_password_card(): void
             <?= csrf_field() ?>
             <input type="hidden" name="ma_action" value="change_password">
             <label class="ma-f">Current password<input type="password" name="current_password" class="<?= $err('current_password') ?>" autocomplete="new-password" readonly data-ma-noautofill required></label>
-            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill class="<?= $err('new_password') ?>" autocomplete="new-password" required></label>
+            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill data-ff-rule="password" class="<?= $err('new_password') ?>" autocomplete="new-password" required></label>
             <ul class="ma-rules" id="maRules">
                 <li data-rule="len">8 or more characters</li>
                 <li data-rule="upper">An uppercase letter</li>
@@ -278,6 +291,7 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
         $isDoctor && $u['ptr_no'] ? 'PTR ' . $u['ptr_no'] : null,
         $u['username'] ? '@' . $u['username'] : null,
     ]);
+    my_account_field_errors_script();
     $locked = $isDoctor ? 'Your name, role, department, PRC and PTR' : ($isLab ? 'Your name, position, laboratory section and PRC' : ($role === 'staff' ? 'Your name, role and account type' : 'Your name and role'));
 ?>
     <header class="page-header">
@@ -325,10 +339,6 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
                         <dd><?= $u['email'] ? $h($u['email']) : '<span class="ma-muted">Not set</span>' ?></dd>
                     </div>
                     <div>
-                        <dt>Backup email</dt>
-                        <dd><?= !empty($u['backup_email']) ? $h($u['backup_email']) : '<span class="ma-muted">Not set</span>' ?><small>Optional &middot; for contact only, not for signing in</small></dd>
-                    </div>
-                    <div>
                         <dt>Username</dt>
                         <dd><?= $h($u['username'] ?: '—') ?><small>Sign in with this or your email</small></dd>
                     </div>
@@ -342,16 +352,11 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
                     <input type="hidden" name="ma_action" value="update_contact">
                     <div class="ma-g2">
                         <label class="ma-f">Mobile number
-                            <input type="tel" name="phone_number" required class="<?= isset($fe['phone_number']) ? 'is-invalid' : '' ?>" value="<?= $h(phone_local($old['phone_number'] ?? $u['phone_number'])) ?: $h($old['phone_number'] ?? '') ?>">
-                            <?php if (isset($fe['phone_number'])): ?><span class="ma-ferr"><?= $h($fe['phone_number']) ?></span><?php endif; ?>
+                            <input type="tel" name="phone_number" required data-ff-rule="mobile" class="<?= isset($fe['phone_number']) ? 'is-invalid' : '' ?>" value="<?= $h(phone_local($old['phone_number'] ?? $u['phone_number'])) ?: $h($old['phone_number'] ?? '') ?>">
                         </label>
                         <label class="ma-f">Email
                             <input type="email" value="<?= $h($u['email']) ?>" readonly disabled title="Signs you in and receives password-reset links. Ask the administrator to change it.">
                             <span class="ma-lock">Locked &middot; ask the administrator to change it</span>
-                        </label>
-                        <label class="ma-f">Backup email <em>(optional)</em>
-                            <input type="email" name="backup_email" maxlength="150" placeholder="e.g. juan.backup@example.com" class="<?= isset($fe['backup_email']) ? 'is-invalid' : '' ?>" value="<?= $h($old['backup_email'] ?? ($u['backup_email'] ?? '')) ?>">
-                            <?php if (isset($fe['backup_email'])): ?><span class="ma-ferr"><?= $h($fe['backup_email']) ?></span><?php else: ?><span class="ma-hint">For contact only &mdash; not for signing in</span><?php endif; ?>
                         </label>
                     </div>
                     <div class="ma-acts">

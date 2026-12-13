@@ -132,7 +132,7 @@ function initPatientRecordModal() {
             return '<div class="empty-state"><p>No appointment history on file.</p></div>';
         }
 
-        var thead = "<thead><tr><th>Date</th><th>Department</th><th>Doctor</th><th>Status</th><th>Diagnosis</th></tr></thead>";
+        var thead = "<thead><tr><th>Date</th><th>Department</th><th>Doctor</th><th>Status</th><th>Complaint &amp; Vitals</th><th>Diagnosis</th></tr></thead>";
 
         var tbody = "<tbody>" + rows.map(function (row) {
             var info = appointmentStatusInfo(row.status);
@@ -142,12 +142,32 @@ function initPatientRecordModal() {
                 "<td>" + escapeHtml(row.department) + "</td>" +
                 "<td>" + escapeHtml(row.doctor) + "</td>" +
                 '<td><span class="status-pill ' + info[0] + '">' + escapeHtml(info[1]) + "</span></td>" +
+                "<td>" + complaintVitals(row.complaint_vitals) + "</td>" +
                 "<td>" + valueOrPlaceholder(row.diagnosis) + "</td>" +
                 "</tr>"
             );
         }).join("") + "</tbody>";
 
         return '<div class="table-wrap"><table class="records-table">' + thead + tbody + '</table></div>';
+    }
+
+    // Chief complaint + compact vital signs for one visit (2026-12-07).
+    // Flagged readings amber / red (tone from includes/vital_ranges.php).
+    function complaintVitals(cv) {
+        if (!cv) return '<span class="not-on-file">—</span>';
+        if (!cv.recorded) return '<span class="not-on-file">Not recorded</span>';
+        var colors = { warn: "#9b6207", bad: "#c62828" };
+        var html = cv.cc ? '<div><strong>CC:</strong> ' + escapeHtml(cv.cc) + "</div>" : "";
+        var parts = (cv.parts || []).map(function (p) {
+            var text = escapeHtml(p.t);
+            if (p.tone && colors[p.tone]) {
+                return '<span style="color:' + colors[p.tone] + ';font-weight:600" title="' + escapeHtml(p.title || "") + '">' +
+                    text + (p.title ? " (" + escapeHtml(p.title) + ")" : "") + "</span>";
+            }
+            return "<span>" + text + "</span>";
+        });
+        html += '<div style="margin-top:2px">' + (parts.length ? parts.join(" · ") : '<span class="not-on-file">No vital signs entered</span>') + "</div>";
+        return html;
     }
 
     // Confinement history reuses the dashboard's existing .activity-timeline

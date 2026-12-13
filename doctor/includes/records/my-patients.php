@@ -119,7 +119,7 @@ $def['metrics'] = [
     ['key' => 'upcoming', 'label' => 'With Upcoming Appointment', 'preset' => ['upcoming' => 'yes'], 'accent' => 'blue', 'icon' => 'calendar'],
     ['key' => 'month',    'label' => 'Seen This Month', 'preset' => ['range' => 'month', 'month' => date('Y-m')], 'accent' => 'green', 'icon' => 'check'],
     ['key' => 'confined', 'label' => 'Currently Confined', 'preset' => ['confinement' => 'current'], 'accent' => 'purple', 'icon' => 'bed'],
-    ['key' => 'priority', 'label' => 'Priority Patients', 'preset' => ['priority' => 'any'], 'accent' => 'amber', 'icon' => 'user'],
+    ['key' => 'priority', 'label' => 'Special Classification', 'preset' => ['priority' => 'any'], 'accent' => 'amber', 'icon' => 'user'],
 ];
 
 // ---- Pop-up: only my patients, only my visits -----------------------------

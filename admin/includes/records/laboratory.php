@@ -350,6 +350,12 @@ return [
                 'label' => $labStatusPills[$o['status']][0] ?? $o['status'],
                 'tone'  => $labStatusPills[$o['status']][1] ?? 'gray'
             ],
+            'facts'    => [
+                ['Patient', $o['patient_name']],
+                ['Ordered by', $o['doctor_name']],
+                ['Ordered', $dt($o['created_at'])],
+                ['Category', $o['category']],
+            ],
             'sections' => [
                 ['title' => 'Request', 'rows' => [
                     ['Test', $o['test_name']],

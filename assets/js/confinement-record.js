@@ -48,10 +48,18 @@ function initLabTestRows() {
         row.className = "medicine-row lab-test-row";
         row.setAttribute("data-row-id", labTestRowCount);
 
-        var optionsHtml = '<option value="">Select test</option>';
-        (window.labTestOptions || []).forEach(function (name) {
-            optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
-        });
+        // Label: name · price · test days · fasting (assets/js/lab-picker.js);
+        // the value stays the plain test name. In-house tests first, then the
+        // group "Referred out (done outside OMCDH)" (2026-12-10).
+        var optionsHtml;
+        if (window.GabayLabPicker && window.GabayLabPicker.optionsHtml) {
+            optionsHtml = window.GabayLabPicker.optionsHtml(window.labTestOptions || [], escapeHtml);
+        } else {
+            optionsHtml = '<option value="">Select test</option>';
+            (window.labTestOptions || []).forEach(function (name) {
+                optionsHtml += '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + "</option>";
+            });
+        }
 
         // Section (lab rework Phase 4): "Auto" (value "") lets the server
         // route the test with the lab keyword map; picking a section is
@@ -66,15 +74,15 @@ function initLabTestRows() {
         row.innerHTML =
             '<div>' +
             '<label>Test</label>' +
-            '<select name="labTestName[]" required>' + optionsHtml + '</select>' +
+            '<select aria-label="Test" name="labTestName[]" required>' + optionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Section</label>' +
-            '<select name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
+            '<select aria-label="Section" name="labTestSection[]">' + sectionOptionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Notes</label>' +
-            '<input type="text" name="labTestNotes[]" placeholder="e.g. Fasting required">' +
+            '<input aria-label="Notes" type="text" name="labTestNotes[]" placeholder="e.g. Repeat after 6 hours">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove lab test">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
@@ -102,6 +110,9 @@ function initLabTestRows() {
     // Lab Test" first, so an empty list here would look broken.
     addLabTestRow();
     addLabTestBtn.addEventListener("click", addLabTestRow);
+
+    // Fasting / Non-fasting and the information-only total (OMCDH LF-001).
+    if (window.GabayLabPicker) window.GabayLabPicker.bind(labTestsList);
 }
 
 /**
@@ -146,15 +157,16 @@ function initDischargeMedicineRows() {
         row.innerHTML =
             '<div>' +
             '<label>Medicine</label>' +
-            '<select name="medicine_id[]" required>' + optionsHtml + '</select>' +
+            '<select aria-label="Medicine" name="medicine_id[]" required>' + optionsHtml + '</select>' +
             '</div>' +
             '<div>' +
             '<label>Quantity</label>' +
-            '<input type="text" name="quantity[]" placeholder="e.g. 20">' +
+            // Same rule as confinement-discharge-process.php (blank, or a whole number 1-9999).
+            '<input aria-label="Quantity" type="text" name="quantity[]" placeholder="e.g. 20" pattern="\\s*[1-9][0-9]{0,3}\\s*" data-ff-msg="Each take-home medicine&#39;s quantity must be a whole number from 1 to 9999.">' +
             '</div>' +
             '<div>' +
             '<label>Instructions</label>' +
-            '<input type="text" name="instructions[]" placeholder="e.g. Twice daily after meals">' +
+            '<input aria-label="Instructions" type="text" name="instructions[]" placeholder="e.g. Twice daily after meals">' +
             '</div>' +
             '<button type="button" class="medicine-remove-btn" aria-label="Remove medicine">' +
             '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +

@@ -17,6 +17,7 @@ require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/patient_classification.php';
 require_once '../includes/status_labels.php';
+require_once '../includes/vital_ranges.php';
 
 header('Content-Type: application/json');
 
@@ -73,7 +74,9 @@ if (!empty($patient['birthdate'])) {
 // under the consultation they came from. ---------------------------------
 $visits = [];
 $stmt = $conn->prepare(
-    "SELECT consultation_id, findings, clinical_notes, outcome, created_at
+    "SELECT consultation_id, findings, clinical_notes, outcome, created_at,
+            chief_complaint, temp_c, pulse_rate, resp_rate, bp_systolic, bp_diastolic,
+            weight_kg, height_cm, o2_sat, vitals_not_taken, vitals_recorded_at
      FROM consultations
      WHERE doctor_id = ? AND patient_id = ?
      ORDER BY created_at DESC"
@@ -132,6 +135,13 @@ foreach ($consultRows as $c) {
         "diagnosis" => $c['findings'],
         "clinical_notes" => $c['clinical_notes'],
         "outcome" => ucfirst(str_replace('_', ' ', $c['outcome'])),
+        // Chief complaint + compact vitals (2026-12-07); recorded false =
+        // older consultation ("Not recorded"). tone warn / bad = flagged.
+        "complaint_vitals" => [
+            "recorded" => vital_has_record($c),
+            "cc" => $c['chief_complaint'],
+            "parts" => vital_has_record($c) ? vital_compact_parts($c, vital_age_on($patient['birthdate'], $c['created_at'])) : [],
+        ],
         "prescriptions" => $prescriptions,
         "lab_orders" => $labOrders,
     ];

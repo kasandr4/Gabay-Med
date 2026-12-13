@@ -84,6 +84,7 @@ if ($patient_status === 'confined') {
 }
 
 $errors = [];
+$field_errors = []; // same messages, per field (form-validate.js marks them, 2026-12-12)
 $cancelled = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -236,10 +237,16 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
         $errors[] = $match['error'];
     } elseif ($textError = validate_symptom_texts($match, $submitted_symptom_details, $submitted_patient_notes)) {
         $errors[] = $textError;
+        if (str_starts_with($textError, 'Please describe your concern')) {
+            $field_errors['symptom_details'] = $textError;
+        }
     }
 
     if (!$errors && ($history_error = validate_medical_history($medical_history))) {
         $errors[] = $history_error;
+        if ($hk = medical_history_error_field($history_error)) {
+            $field_errors[$hk] = $history_error;
+        }
     }
 
     $department_id = null;
@@ -482,6 +489,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
 
 <body data-patient-name="<?= htmlspecialchars($booking_person['name'] ?? ($_SESSION['first_name'] . ' ' . $_SESSION['last_name'])) ?>">
     <div class="app-layout">
+        <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass(), JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
         <?php include 'includes/sidebar.php'; ?>
 
         <main class="main-content booking-wide">
@@ -885,6 +893,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
     $bookAppointmentJsPath = __DIR__ . '/../assets/js/book-appointment.js';
     $bookAppointmentJsVersion = file_exists($bookAppointmentJsPath) ? filemtime($bookAppointmentJsPath) : time();
     ?>
+    <?= lunch_js() /* window.GM_LUNCH: the lunch break label (includes/slot_grid.php) */ ?>
     <script src="../assets/js/book-appointment.js?v=<?= $bookAppointmentJsVersion ?>"></script>
     <?php $symptomPickerJsPath = __DIR__ . '/../assets/js/symptom-picker.js'; ?>
     <script src="../assets/js/symptom-picker.js?v=<?= file_exists($symptomPickerJsPath) ? filemtime($symptomPickerJsPath) : time() ?>"></script>

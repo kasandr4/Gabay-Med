@@ -2,19 +2,44 @@
 // includes/registration.php
 //
 // Sign-up verification (2026-10-14, 058_signup_verification.sql) - shared by
-// register.php (the form), register-verify.php (email code + waiting
+// register.php (the form), register-verify.php (SMS / email code + waiting
 // screen), login.php (why a pending sign-up can't sign in yet) and the front
 // desk's staff/id-verification*.php + staff/id-file.php.
 //
 // Create Account saves a SIGN-UP REQUEST, not an account:
-//   email_pending -> the 6-digit email code was sent, not entered yet
-//   id_pending    -> email verified; waiting for the front desk to check the ID
+//   email_pending -> the 6-digit code was sent, not entered yet (by SMS when
+//                    the admin's SMS switch is on, by email when it's off -
+//                    2026-12-08, otp_channel() in includes/sms.php)
+//   id_pending    -> code verified; waiting for the front desk to check the ID
 //   approved      -> the account was created (user_id) or a walk-in record linked
 //   rejected      -> the front desk said why (reject_reason, emailed)
 // A request that never verifies its email is deleted after 24 hours; the ID
 // files of approved / rejected ones are deleted after 30 days.
+//
+// Profile photo (2026-12-05, sql/profile_photos_2026-12-05.sql): the sign-up
+// also has a selfie (selfie_path, in uploads/profile_photos/). On approval it
+// is COPIED to the account's profile photo (includes/profile_photos.php).
+// The 30-day cleanup does NOT delete the selfie of an approved sign-up - only
+// its ID scans. A rejected sign-up's selfie is deleted with its ID scans (the
+// face of someone who never became a patient isn't kept), and an unverified
+// one's with its row.
+//
+// Privacy Notice + Terms of Use (2026-12-06, sql/terms_consent_2026-12-06.sql):
+// register.php saves when the box was ticked (terms_accepted_at); on approval
+// it is copied to users.terms_accepted_at - for a linked walk-in record too,
+// since the person agreed when they signed up online.
 
 require_once __DIR__ . '/mailer.php';
+require_once __DIR__ . '/profile_photos.php';
+require_once __DIR__ . '/sms.php';
+// PhilHealth (2026-12-08, sql/philhealth_verification_2026-12-08.sql,
+// includes/philhealth.php): its own required item, NOT a Valid ID type
+// ("PhilHealth ID" left REG_ID_TYPES; old sign-ups that used it still show
+// its label). The sign-up keeps the PIN (12 digits), the document type
+// (card = front + back, mdr = one page) and the files, in uploads/valid_ids/
+// with the ID scans and deleted with them 30 days after the decision.
+// Approving copies the PIN to the account as "verified" (by, at).
+require_once __DIR__ . '/philhealth.php';
 
 const REG_CODE_MINUTES = 10;
 const REG_CODE_MAX_WRONG = 5;
@@ -34,7 +59,6 @@ const REG_ID_TYPES = [
     'umid'       => ['UMID', null],
     'sss'        => ['SSS ID', null],
     'gsis'       => ['GSIS e-Card', null],
-    'philhealth' => ['PhilHealth ID', null],
     'prc'        => ['PRC ID', null],
     'postal'     => ['Postal ID', null],
     'voters'     => ["Voter's ID / Voter's Certification", null],
@@ -50,8 +74,15 @@ const REG_REJECT_REASONS = [
     'expired'  => 'ID is expired',
     'notid'    => 'Not an accepted government ID',
     'partial'  => "The whole ID isn't shown (cut off or covered)",
+    'photo'    => 'Photo does not match the ID',
+    'philhealth' => "PhilHealth document unclear / number doesn't match",
     'other'    => 'Other reason',
 ];
+
+// Valid ID number (2026-12-08): 4-30 letters, digits or dashes.
+const REG_ID_NUMBER_PATTERN = '/^[A-Za-z0-9-]{4,30}$/';
+// Types no longer offered, still shown for old sign-ups.
+const REG_ID_LEGACY_LABELS = ['philhealth' => 'PhilHealth ID'];
 
 const REG_STATUS = [
     'email_pending' => ['Email not verified', 'gray'],
@@ -62,14 +93,13 @@ const REG_STATUS = [
 
 function reg_id_label(?string $type): string
 {
-    return REG_ID_TYPES[$type ?? ''][0] ?? (string) $type;
+    return REG_ID_TYPES[$type ?? ''][0] ?? REG_ID_LEGACY_LABELS[$type ?? ''] ?? (string) $type;
 }
 
 /** "juan@gmail.com" -> "ju•••@gmail.com" for screens shown before sign-in. */
 function reg_mask_email(string $email): string
 {
-    [$user, $domain] = array_pad(explode('@', $email, 2), 2, '');
-    return mb_substr($user, 0, 2) . '•••@' . $domain;
+    return otp_mask_email($email);
 }
 
 /** The site's own address, for links in emails (http://localhost/GabayMed/). */
@@ -94,26 +124,37 @@ function reg_base_url(): string
 function reg_cleanup(mysqli $conn): void
 {
     $res = $conn->query(
-        "SELECT request_id, id_front_path, id_back_path FROM registration_requests
+        "SELECT request_id, id_front_path, id_back_path, philhealth_front_path, philhealth_back_path, selfie_path FROM registration_requests
          WHERE status = 'email_pending' AND created_at < NOW() - INTERVAL " . REG_UNVERIFIED_HOURS . " HOUR"
     );
     while ($res && ($r = $res->fetch_assoc())) {
         reg_delete_files($r);
+        pp_delete_file($r['selfie_path']);
         $conn->query("DELETE FROM registration_requests WHERE request_id = " . (int) $r['request_id']);
     }
     $res = $conn->query(
-        "SELECT request_id, id_front_path, id_back_path FROM registration_requests
+        "SELECT request_id, status, id_front_path, id_back_path, philhealth_front_path, philhealth_back_path, selfie_path FROM registration_requests
          WHERE status IN ('approved','rejected') AND id_files_deleted_at IS NULL AND reviewed_at < NOW() - INTERVAL " . REG_KEEP_ID_DAYS . " DAY"
     );
     while ($res && ($r = $res->fetch_assoc())) {
         reg_delete_files($r);
-        $conn->query("UPDATE registration_requests SET id_front_path = NULL, id_back_path = NULL, id_files_deleted_at = NOW() WHERE request_id = " . (int) $r['request_id']);
+        // The selfie stays for an approved sign-up (it is the profile photo's
+        // source); a rejected one's is deleted with the ID scans.
+        $selfieSql = '';
+        if ($r['status'] === 'rejected') {
+            pp_delete_file($r['selfie_path']);
+            $selfieSql = ', selfie_path = NULL';
+        }
+        $conn->query("UPDATE registration_requests SET id_front_path = NULL, id_back_path = NULL, philhealth_front_path = NULL, philhealth_back_path = NULL{$selfieSql}, id_files_deleted_at = NOW() WHERE request_id = " . (int) $r['request_id']);
     }
+    // PhilHealth documents sent from My Profile: same 30 days after the decision.
+    ph_cleanup_user_files($conn, REG_ID_DIR, REG_KEEP_ID_DAYS);
 }
 
+/** Deletes the ID scans and PhilHealth documents named in $r (missing keys are skipped). */
 function reg_delete_files(array $r): void
 {
-    foreach (['id_front_path', 'id_back_path'] as $k) {
+    foreach (['id_front_path', 'id_back_path', 'philhealth_front_path', 'philhealth_back_path'] as $k) {
         if (!empty($r[$k])) {
             $path = REG_ID_DIR . '/' . basename($r[$k]);
             if (is_file($path)) {
@@ -127,32 +168,35 @@ function reg_delete_files(array $r): void
  * Checks and stores one uploaded ID file. Returns [stored name, mime] or a
  * string error. The type is read from the file's content (not its name):
  * only JPG, PNG and PDF are kept.
+ * $doc (2026-12-08): what the file is of, for the messages - "your ID",
+ * "your PhilHealth ID card", "your MDR". PhilHealth documents use the same
+ * checks and folder.
  */
-function reg_store_id_file(?array $file, bool $required, string $which)
+function reg_store_id_file(?array $file, bool $required, string $which, string $doc = 'your ID')
 {
     if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-        return $required ? "Upload a photo or scan of the {$which} of your ID." : null;
+        return $required ? "Upload a photo or scan of the {$which} of {$doc}." : null;
     }
     if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE || $file['size'] > REG_ID_MAX_BYTES) {
-        return "The {$which} of your ID is too large - up to 5 MB.";
+        return "The {$which} of {$doc} is too large - up to 5 MB.";
     }
     if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
-        return "The {$which} of your ID couldn't be uploaded. Please try again.";
+        return "The {$which} of {$doc} couldn't be uploaded. Please try again.";
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf'][$mime] ?? null;
     if ($ext === null) {
-        return "The {$which} of your ID must be a JPG, PNG or PDF file.";
+        return "The {$which} of {$doc} must be a JPG, PNG or PDF file.";
     }
     if ($ext !== 'pdf' && @getimagesize($file['tmp_name']) === false) {
-        return "The {$which} of your ID isn't a readable picture.";
+        return "The {$which} of {$doc} isn't a readable picture.";
     }
     if (!is_dir(REG_ID_DIR)) {
         @mkdir(REG_ID_DIR, 0775, true);
     }
     $name = bin2hex(random_bytes(16)) . '.' . $ext;
     if (!move_uploaded_file($file['tmp_name'], REG_ID_DIR . '/' . $name)) {
-        return "The {$which} of your ID couldn't be saved. Please try again.";
+        return "The {$which} of {$doc} couldn't be saved. Please try again.";
     }
     return [$name, $mime];
 }
@@ -186,18 +230,27 @@ function reg_load(mysqli $conn, int $requestId): ?array
 }
 
 /**
- * Makes a new code, saves its hash and emails it. Returns ['ok' => bool,
- * 'error' => string, 'dev_code' => string] - dev_code only when sending
- * failed and APP_DEBUG_SHOW_CODE=true (same dev mode as Forgot Password).
+ * Makes a new code, saves its hash and sends it by ONE channel (2026-12-08):
+ * $channel ?? otp_channel() - SMS when the admin's SMS switch is on, email
+ * when it's off. Returns:
+ *   ['status' => 'sent' | 'failed' | 'refused', 'channel' => 'sms' | 'email',
+ *    'to' => masked destination, 'error' => message, 'dev_code' => string]
+ * 'refused' = nothing was sent (too many codes / wait for the cooldown).
+ * $skipCooldown: "Send the code by email instead" right after a failed SMS
+ * (the failed text didn't reach anyone, so no need to wait a minute).
+ * The email_code_* columns hold the code whichever channel carried it.
  */
-function reg_send_code(mysqli $conn, array $req): array
+function reg_send_code(mysqli $conn, array $req, ?string $channel = null, bool $skipCooldown = false): array
 {
+    $channel = $channel ?? otp_channel($conn);
+    $to = ['phone' => (string) $req['phone_number'], 'email' => (string) $req['email'], 'name' => (string) $req['first_name']];
+    $refused = fn(string $msg) => ['status' => 'refused', 'channel' => $channel, 'to' => otp_mask($channel, $to), 'error' => $msg, 'dev_code' => ''];
     if ((int) $req['email_codes_sent'] >= REG_CODE_MAX_SENDS) {
-        return ['ok' => false, 'error' => 'Too many codes were sent for this sign-up. Please sign up again.', 'dev_code' => ''];
+        return $refused('Too many codes were sent for this sign-up. Please sign up again.');
     }
-    if ($req['email_code_sent_at'] && strtotime($req['email_code_sent_at']) > time() - REG_CODE_RESEND_SECONDS) {
+    if (!$skipCooldown && $req['email_code_sent_at'] && strtotime($req['email_code_sent_at']) > time() - REG_CODE_RESEND_SECONDS) {
         $wait = REG_CODE_RESEND_SECONDS - (time() - strtotime($req['email_code_sent_at']));
-        return ['ok' => false, 'error' => "Please wait {$wait} seconds before asking for another code.", 'dev_code' => ''];
+        return $refused("Please wait {$wait} seconds before asking for another code.");
     }
     $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     $hash = password_hash($code, PASSWORD_BCRYPT);
@@ -214,17 +267,19 @@ function reg_send_code(mysqli $conn, array $req): array
 
     $name = htmlspecialchars($req['first_name']);
     $body = "<p>Hi {$name},</p>"
-        . "<p>Your code to verify your email for your GabayMed account is:</p>"
+        . "<p>Your code to verify your GabayMed sign-up is:</p>"
         . "<p style=\"font-size:30px;font-weight:bold;letter-spacing:6px;font-family:monospace;\">{$code}</p>"
         . "<p>It expires in {$minutes} minutes. After this, the OMCDH front desk will check the ID you uploaded, and we'll email you when your account is ready.</p>"
         . "<p>If you didn't sign up for GabayMed, you can ignore this email.</p>"
         . "<p>- GabayMed, Oriental Mindoro Central District Hospital</p>";
-    $ok = send_email($req['email'], $req['first_name'], 'Your GabayMed sign-up code', $body);
-    $dev = '';
-    if (!$ok && getenv('APP_DEBUG_SHOW_CODE') === 'true') {
-        $dev = $code;
-    }
-    return ['ok' => true, 'error' => $ok ? '' : 'mail_failed', 'dev_code' => $dev];
+
+    return otp_deliver($conn, $channel, $to, $code, [
+        'purpose' => 'signup',
+        'what'    => 'sign-up',
+        'minutes' => $minutes,
+        'subject' => 'Your GabayMed sign-up code',
+        'html'    => $body,
+    ]);
 }
 
 /**
@@ -317,6 +372,18 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
         }
         $lane = $verifyPriority ? (REG_ID_TYPES[$r['id_type']][1] ?? null) : null;
 
+        // PhilHealth (2026-12-08): saved as 12 digits; "verified" when the
+        // sign-up had its card / MDR (the front desk ticked "PhilHealth number
+        // matches" to get here). Checked again: another record may have the
+        // number by now (never says whose).
+        if (ph_valid($r['philhealth_id'])) {
+            $r['philhealth_id'] = ph_digits($r['philhealth_id']);
+            if (ph_taken($conn, $r['philhealth_id'], $except, $requestId)) {
+                throw new RuntimeException('This PhilHealth number is now on another patient record. Check the card / MDR; use "Correct number" if it was mistyped, or reject ("PhilHealth document unclear / number doesn\'t match").');
+            }
+        }
+        $phVerified = ph_valid($r['philhealth_id']) && !empty($r['philhealth_doc_type']);
+
         if ($guestId !== null) {
             // Linked: the walk-in record keeps its name as the front desk
             // entered it; only empty fields are filled from the sign-up.
@@ -327,11 +394,11 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
                         address_street = COALESCE(address_street, ?), address_barangay = COALESCE(address_barangay, ?),
                         address_city = COALESCE(address_city, ?), address_province = COALESCE(address_province, ?),
                         address_region = COALESCE(address_region, ?), address_postal_code = COALESCE(address_postal_code, ?),
-                        address_psgc_code = COALESCE(address_psgc_code, ?), account_status = 'active'
+                        address_psgc_code = COALESCE(address_psgc_code, ?), terms_accepted_at = ?, account_status = 'active'
                  WHERE user_id = ? AND account_status = 'guest'"
             );
             $stmt->bind_param(
-                'sssssssssssssssi',
+                'ssssssssssssssssi',
                 $r['password_hash'],
                 $r['username'],
                 $r['middle_name'],
@@ -347,6 +414,7 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
                 $r['address_region'],
                 $r['address_postal_code'],
                 $r['address_psgc_code'],
+                $r['terms_accepted_at'],
                 $guestId
             );
             $stmt->execute();
@@ -358,11 +426,11 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
         } else {
             $stmt = $conn->prepare(
                 "INSERT INTO users (role, username, phone_number, password, email, first_name, middle_name, last_name, birthdate, philhealth_id, sex, address,
-                                    address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code, priority_type)
-                 VALUES ('patient', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular')"
+                                    address_street, address_barangay, address_city, address_province, address_region, address_postal_code, address_psgc_code, terms_accepted_at, priority_type)
+                 VALUES ('patient', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular')"
             );
             $stmt->bind_param(
-                'ssssssssssssssssss',
+                'sssssssssssssssssss',
                 $r['username'],
                 $r['phone_number'],
                 $r['password_hash'],
@@ -380,10 +448,25 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
                 $r['address_province'],
                 $r['address_region'],
                 $r['address_postal_code'],
-                $r['address_psgc_code']
+                $r['address_psgc_code'],
+                $r['terms_accepted_at']
             );
             $stmt->execute();
             $userId = (int) $stmt->insert_id;
+            $stmt->close();
+        }
+        if ($phVerified) {
+            // Also over a walk-in record's older number: this one was just
+            // checked against the document.
+            $stmt = $conn->prepare(
+                "UPDATE users SET philhealth_id = ?, philhealth_status = 'verified', philhealth_verified_by = ?, philhealth_verified_at = NOW() WHERE user_id = ?"
+            );
+            $stmt->bind_param('sii', $r['philhealth_id'], $staffId, $userId);
+            $stmt->execute();
+            $stmt->close();
+            $stmt = $conn->prepare("UPDATE registration_requests SET philhealth_id = ?, philhealth_status = 'verified', philhealth_verified_by = ?, philhealth_verified_at = NOW() WHERE request_id = ?");
+            $stmt->bind_param('sii', $r['philhealth_id'], $staffId, $requestId);
+            $stmt->execute();
             $stmt->close();
         }
         if ($lane !== null) {
@@ -411,17 +494,27 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
         return ['ok' => false, 'error' => $msg, 'linked' => false, 'user_id' => 0];
     }
 
+    // Profile photo (2026-12-05): the selfie the front desk just compared
+    // with the ID becomes the account's photo. A copy, so the account keeps
+    // its own file whatever happens to the sign-up request.
+    if (!empty($r['selfie_path'])) {
+        $copy = pp_copy_file($r['selfie_path']);
+        if ($copy !== null) {
+            pp_set_photo($conn, $userId, $copy, $staffId, 'signup');
+        }
+    }
+
     $name = htmlspecialchars($r['first_name']);
     $login = htmlspecialchars(reg_base_url() . 'login.php');
     $body = "<p>Hi {$name},</p>"
         . "<p>The OMCDH front desk has checked your ID - your GabayMed patient account is ready.</p>"
         . "<p>Sign in with your username <b>" . htmlspecialchars($r['username']) . "</b> or this email address.</p>"
         . ($guestId !== null ? "<p>We found your existing hospital record (same mobile number) and connected it to your online account.</p>" : '')
-        . ($lane !== null ? "<p>Your " . ($lane === 'senior' ? 'Senior Citizen' : 'PWD') . " priority lane was verified from your ID too.</p>" : '')
+        . ($lane !== null ? "<p>Your " . ($lane === 'senior' ? 'Senior Citizen' : 'PWD') . " classification was verified from your ID too.</p>" : '')
         . "<p><a href=\"{$login}\" style=\"display:inline-block;background:#14b8a6;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;\">Sign in to GabayMed</a></p>"
         . "<p>- GabayMed, Oriental Mindoro Central District Hospital</p>";
     send_email($r['email'], $r['first_name'], 'Your GabayMed account is ready', $body);
-    return ['ok' => true, 'error' => '', 'linked' => $guestId !== null, 'user_id' => $userId, 'request' => $r];
+    return ['ok' => true, 'error' => '', 'linked' => $guestId !== null, 'user_id' => $userId, 'request' => $r, 'philhealth_verified' => $phVerified];
 }
 
 /** The front desk rejects with a reason (emailed). */

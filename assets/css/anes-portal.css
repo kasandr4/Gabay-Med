@@ -1,0 +1,148 @@
+/* assets/css/anes-portal.css
+   Anesthesiologist pages of the doctor portal (2026-12-08):
+   doctor/anes-home.php, my-surgeries.php, duty-calendar.php and the empty
+   Patient Records card. Loaded after doctor-dashboard.css. */
+
+.anes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.anes-grid .card,
+.anes-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.anes-grid h2,
+.anes-empty h2 {
+    margin: 0 0 4px;
+    font-size: 16px;
+}
+
+.anes-empty p {
+    margin: 0;
+    color: var(--text-secondary, #5b6b76);
+    font-size: 14px;
+}
+
+.anes-muted {
+    margin: 0;
+    color: var(--text-secondary, #5b6b76);
+    font-size: 13.5px;
+}
+
+.anes-status {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.anes-status.on { color: var(--teal-dark, #0f766e); }
+.anes-status.leave { color: var(--amber-text, #9b6207); }
+.anes-status.off { color: var(--text-secondary, #5b6b76); }
+
+.anes-days {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.anes-days li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid #eef1f4;
+    font-size: 14px;
+}
+
+.anes-days li:last-child { border-bottom: 0; }
+.anes-days span { color: var(--text-secondary, #5b6b76); }
+
+.anes-link {
+    margin-top: auto;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--teal-dark, #0f766e);
+    text-decoration: none;
+}
+
+.anes-link:hover { text-decoration: underline; }
+
+/* Read-only month calendar */
+.anes-cal-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.anes-cal-head h2 {
+    margin: 0;
+    font-size: 18px;
+    min-width: 150px;
+    text-align: center;
+}
+
+.anes-cal-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid #dde3e8;
+    color: inherit;
+    text-decoration: none;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.anes-cal-nav:hover { background: #f3f6f8; }
+.anes-cal-count { margin-left: auto; }
+
+.anes-cal {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.anes-cal-wd {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-secondary, #5b6b76);
+    text-align: center;
+    padding: 4px 0;
+}
+
+.anes-cal-day {
+    min-height: 74px;
+    border: 1px solid #e6ebef;
+    border-radius: 8px;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    background: #fff;
+}
+
+.anes-cal-day.blank { border: 0; background: transparent; }
+.anes-cal-num { font-weight: 700; font-size: 13px; }
+.anes-cal-day.on { background: #e8f7f4; border-color: #9fdccf; }
+.anes-cal-day.half { background: #eef5ff; border-color: #b8d3fb; }
+.anes-cal-day.leave { background: var(--amber-light, #fef3e0); border-color: #f3d29c; }
+.anes-cal-day.today { box-shadow: inset 0 0 0 2px var(--teal, #14b8a6); }
+.anes-cal-tag { font-weight: 600; }
+.anes-cal-time { color: var(--text-secondary, #5b6b76); }
+
+@media (max-width: 640px) {
+    .anes-cal-day { min-height: 52px; padding: 4px; }
+    .anes-cal-time { display: none; }
+}

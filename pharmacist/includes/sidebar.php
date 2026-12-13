@@ -15,14 +15,15 @@
 //
 // COLLAPSIBLE (2026-09): on desktop widths the sidebar collapses to a slim
 // icon rail with the panel button at its top (choice remembered per
-// browser), and its menu scrollbar is hidden. The behaviour, CSS and JS are
-// shared by every portal: see includes/sidebar_collapse.php.
+// browser). Since 2026-12-13 the markup, CSS and JS are shared by every
+// portal: includes/portal_sidebar.php (folding groups, scrolling menu, flyout).
 //
 // Usage: Set $current_page before including this file
 // Example: $current_page = 'dashboard'; include 'includes/sidebar.php';
 
 require_once __DIR__ . '/../../includes/notifications.php';
 require_once __DIR__ . '/../../includes/sidebar_collapse.php';
+require_once __DIR__ . '/../../includes/portal_sidebar.php';
 
 // $conn is expected to already be available (every page including this
 // sidebar also includes config/db.php first).
@@ -39,11 +40,11 @@ if (isset($conn) && isset($_SESSION['user_id'])) {
     $unread_count = get_unread_notification_count($conn, $_SESSION['user_id']);
 }
 
-$pharmacistFirstName = $_SESSION['first_name'] ?? 'Pharmacist';
+$pharmacistFirstName = $_SESSION['first_name'] ?? 'Head Pharmacist';
 $pharmacistLastName  = $_SESSION['last_name'] ?? 'User';
 $pharmacistFullName  = trim($pharmacistFirstName . ' ' . $pharmacistLastName);
 $pharmacistInitial   = strtoupper(substr($pharmacistFirstName, 0, 1));
-$pharmacistRoleLabel = $_SESSION['role_label'] ?? 'Pharmacist';
+$pharmacistRoleLabel = $_SESSION['role_label'] ?? 'Head Pharmacist';
 
 // Navigation grouped into titled sections, mirroring the Admin Portal
 // sidebar's Main / Operations / Reports / Management layout — grouped here
@@ -76,11 +77,12 @@ $navigation = [
     [
         'title' => 'Main',
         'items' => [
-            ['key' => 'dashboard', 'label' => 'Home', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
+            ['key' => 'dashboard', 'label' => 'Dashboard', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
         ],
     ],
     [
         'title' => 'Stock Movement',
+        'icon' => 'download',
         'items' => [
             // Inspected deliveries/donations waiting for confirmation (2026-10-07).
             ['key' => 'receipts-to-confirm', 'label' => 'Incoming Stock', 'href' => 'receipts-to-confirm.php', 'icon' => 'package', 'badge' => $receiptsWaiting],
@@ -90,6 +92,7 @@ $navigation = [
     ],
     [
         'title' => 'Inventory',
+        'icon' => 'box',
         'items' => [
             ['key' => 'inventory', 'label' => 'Inventory View', 'href' => 'inventory.php', 'icon' => 'box'],
             ['key' => 'expiry-tracking', 'label' => 'Expiry Tracking', 'href' => 'expiry-tracking.php', 'icon' => 'calendar'],
@@ -108,6 +111,7 @@ $navigation = [
     ],
     [
         'title' => 'Inventory Count',
+        'icon' => 'check-square',
         'items' => [
             ['key' => 'inventory-count', 'label' => 'Inventory Count', 'href' => 'inventory-count.php', 'icon' => 'check-square'],
             ['key' => 'inventory-count-history', 'label' => 'Assignment History', 'href' => 'inventory-count-history.php', 'icon' => 'history'],
@@ -115,8 +119,9 @@ $navigation = [
     ],
     [
         'title' => 'Reports',
+        'icon' => 'chart',
         'items' => [
-            ['key' => 'reports', 'label' => 'Reports', 'href' => 'reports.php', 'icon' => 'file-text'],
+            ['key' => 'reports', 'label' => 'My Reports', 'href' => 'reports.php', 'icon' => 'file-text'],
             ['key' => 'consumption-report', 'label' => 'Consumption Report', 'href' => 'consumption-report.php', 'icon' => 'trending-up'],
             ['key' => 'audit-trail', 'label' => 'Audit Trail', 'href' => 'audit-trail.php', 'icon' => 'history'],
             // Backup & Archive was removed (2026-10-16, panel revisions):
@@ -130,6 +135,9 @@ $navigation = [
 // portal's sidebar, so icons look consistent even though 'pill', 'scan'
 // and 'truck' are new to this portal).
 $icons = [
+    // Group icons for the folding menu (2026-12-13).
+    'download'     => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="M7 10l5 5 5-5"></path><path d="M12 15V3"></path>',
+    'chart'        => '<path d="M3 3v18h18"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path>',
     'archive' => '<rect x="2" y="3" width="20" height="5" rx="1"></rect><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"></path><line x1="10" y1="12" x2="14" y2="12"></line>',
     'dashboard'    => '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
     'scan'         => '<path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><line x1="7" y1="12" x2="17" y2="12"></line>',
@@ -147,110 +155,24 @@ $icons = [
 <?php
 // Current module for the highlight (also what stays visible when the sidebar is collapsed).
 $sbActive = sidebar_active_key(sidebar_nav_keys($navigation), $current_page ?? '', ['dispense-log' => 'inventory', 'purchase-orders' => 'purchase-requests', 'record-stock-batch' => 'receipts-to-confirm', 'po-receiving' => 'receipts-to-confirm']);
-sidebar_collapse_head('portal'); ?>
-<!-- Mobile top navigation bar (hidden on desktop; shows hamburger + brand + notifications) -->
-<header class="mobile-topbar" id="mobileTopbar">
-    <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="3" y1="6" x2="21" y2="6"></line>
-            <line x1="3" y1="12" x2="21" y2="12"></line>
-            <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
-    </button>
-
-    <div class="mobile-topbar-brand">
-        <img src="../logo-icon.png" alt="GabayMed logo" class="mobile-topbar-logo">
-        <span class="mobile-topbar-title">Pharmacist Portal</span>
-    </div>
-
-    <button class="bell-btn" onclick="toggleNotifications()" aria-label="Notifications">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
-            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-        </svg>
-        <?php if ($unread_count > 0): ?>
-            <span class="bell-badge"><?= $unread_count > 9 ? '9+' : $unread_count ?></span>
-        <?php endif; ?>
-    </button>
-</header>
-
-<!-- Overlay shown behind the sidebar on mobile -->
-<div class="sidebar-overlay" id="sidebarOverlay"></div>
-
-<!-- Sidebar -->
-<aside class="sidebar" id="sidebar">
-    <?php sidebar_collapse_toggle(); ?>
-
-    <div class="sidebar-top">
-        <div class="brand">
-            <img src="../logo-icon.png" alt="GabayMed logo" class="brand-logo">
-            <span class="brand-name">Pharmacist Portal</span>
-        </div>
-        <button class="bell-btn bell-btn-desktop" onclick="toggleNotifications()" aria-label="Notifications">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-            </svg>
-            <?php if ($unread_count > 0): ?>
-                <span class="bell-badge"><?= $unread_count > 9 ? '9+' : $unread_count ?></span>
-            <?php endif; ?>
-        </button>
-    </div>
-
-    <nav class="sidebar-nav">
-        <?php foreach ($navigation as $section) : ?>
-            <div class="nav-section-group">
-                <span class="nav-section-title"><?php echo htmlspecialchars(strtoupper($section['title'])); ?></span>
-                <ul class="nav-section-list">
-                    <?php foreach ($section['items'] as $item) : ?>
-                        <?php $isActive = ($sbActive !== '' && $sbActive === $item['key']) ? 'active' : ''; ?>
-                        <li>
-                            <a href="<?php echo htmlspecialchars($item['href']); ?>" class="nav-link <?php echo $isActive; ?>" <?php echo $isActive ? ' aria-current="page"' : ''; ?> title="<?php echo htmlspecialchars($item['label']); ?>" aria-label="<?php echo htmlspecialchars($item['label']); ?>">
-                                <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <?php echo $icons[$item['icon']] ?? ''; ?>
-                                </svg>
-                                <span class="nav-label"><?php echo htmlspecialchars($item['label']); ?></span>
-                                <?php if (!empty($item['badge'])): ?>
-                                    <span class="nav-badge"><?php echo $item['badge'] > 9 ? '9+' : (int) $item['badge']; ?></span>
-                                <?php endif; ?>
-                            </a>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-            </div>
-        <?php endforeach; ?>
-    </nav>
-
-    <!-- User card + standalone Log Out button, matching the Admin/Doctor
-         Portal's static sidebar-bottom pattern (no dropdown). -->
-    <div class="sidebar-bottom">
-        <a href="profile.php" class="user-card<?php echo ($current_page ?? '') === 'profile' ? ' active' : ''; ?>" title="<?php echo htmlspecialchars($pharmacistFullName); ?>" aria-label="<?php echo htmlspecialchars($pharmacistFullName . ' - profile'); ?>">
-            <div class="user-avatar"><?php echo htmlspecialchars($pharmacistInitial); ?></div>
-            <div class="user-info">
-                <span class="user-name"><?php echo htmlspecialchars($pharmacistFullName); ?></span>
-                <span class="user-role"><?php echo htmlspecialchars($pharmacistRoleLabel); ?></span>
-            </div>
-        </a>
-
-        <a href="../logout.php" class="logout-btn" title="Log Out" aria-label="Log Out">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                <polyline points="16 17 21 12 16 7"></polyline>
-                <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span class="logout-label">Log Out</span>
-        </a>
-    </div>
-</aside>
-
-<?php
-// Notification bell panel (2026-10-18 redesign) - shared by every portal:
-// includes/notification_panel.php + assets/css/notifications.css.
-require_once __DIR__ . '/../../includes/notification_panel.php';
-render_notification_panel();
+// The sidebar itself: one shared renderer for every portal (2026-12-13,
+// includes/portal_sidebar.php). This file only holds the menu data.
+render_portal_sidebar([
+    'family'       => 'portal',
+    'portal_name'  => 'Head Pharmacist Portal',
+    'navigation'   => $navigation,
+    'icons'        => $icons,
+    'active'       => $sbActive,
+    'unread'       => $unread_count,
+    'user'         => [
+        'name'           => $pharmacistFullName,
+        'initial'        => $pharmacistInitial,
+        'role'           => $pharmacistRoleLabel,
+        'profile_href'   => 'profile.php',
+        'profile_active' => ($current_page ?? '') === 'profile',
+    ],
+]);
 ?>
-
-<?php sidebar_collapse_script(); ?>
 
 
 <?php
@@ -263,6 +185,8 @@ render_notification_panel();
 ?>
 
 <!-- Red outline on empty / invalid fields in every form (2026-09-30). -->
-<script src="../assets/js/form-validate.js" defer></script>
+<script src="../assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message / summary bar (2026-12-12) -->
+<script src="../assets/js/search-clear.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/search-clear.js') ?>" defer></script><!-- search box X + dissolve (2026-12-13) -->
+<script src="../assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/form-validate.js') ?>" defer></script>
 <!-- Phone / tablet layout fixes: wide tables scroll inside their card, no zoom-in on inputs (2026-10-18). -->
 <script src="../assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/responsive-fixes.js') ?>" defer></script>

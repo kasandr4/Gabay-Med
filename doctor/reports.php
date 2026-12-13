@@ -70,8 +70,10 @@ if ($tab === 'appointments' && !isset($get['range'])) {
     $get['month'] = date('Y-m');
 }
 // An age range typed backwards (from 40 to 20) is read as 20 to 40.
-if ($tab === 'patients' && ctype_digit((string) ($get['age_from'] ?? '')) && ctype_digit((string) ($get['age_to'] ?? ''))
-    && (int) $get['age_from'] > (int) $get['age_to']) {
+if (
+    $tab === 'patients' && ctype_digit((string) ($get['age_from'] ?? '')) && ctype_digit((string) ($get['age_to'] ?? ''))
+    && (int) $get['age_from'] > (int) $get['age_to']
+) {
     [$get['age_from'], $get['age_to']] = [$get['age_to'], $get['age_from']];
 }
 $state = al_state($conn, $module, $get);

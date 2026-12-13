@@ -33,16 +33,20 @@
 // now, not phone_number. There is still no login-history table, so that
 // field from the old mock data stays gone rather than faked.
 
-$roleLabels = [
+// Constants (2026-12-05): this file is also loaded from inside a function
+// (the records engine loads admin/includes/user-management-module.php with
+// require), where plain top-level variables would not be global. The
+// $roleLabels / $statusLabels variables below stay for the pages that use them.
+const UM_ROLE_LABELS = [
     'patient'    => 'Patient',
     'doctor'     => 'Doctor',
-    'pharmacist' => 'Pharmacist',
+    'pharmacist' => 'Head Pharmacist',
     'admin'      => 'Administrator',
     'staff'      => 'Hospital Staff',
     'laboratory' => 'Laboratory',
 ];
 
-$statusLabels = [
+const UM_STATUS_LABELS = [
     'active'      => 'Active',
     'pending'     => 'Pending',
     'blocked'     => 'Blocked',
@@ -51,6 +55,8 @@ $statusLabels = [
     'deactivated' => 'Deactivated',
     'archived'    => 'Archived',
 ];
+$roleLabels = UM_ROLE_LABELS;
+$statusLabels = UM_STATUS_LABELS;
 
 /**
  * Collapses archived_at + is_active + account_status + status into the
@@ -79,12 +85,10 @@ function um_resolve_status(array $row): string
  */
 function um_decorate_user(array $row): array
 {
-    global $roleLabels, $statusLabels;
-
     // Full name includes the optional middle name (043_middle_name.sql).
     $row['full_name'] = trim(preg_replace('/\s+/', ' ', $row['first_name'] . ' ' . ($row['middle_name'] ?? '') . ' ' . $row['last_name']));
     $row['initials'] = strtoupper(substr($row['first_name'], 0, 1) . substr($row['last_name'], 0, 1));
-    $row['role_label'] = $roleLabels[$row['role']] ?? ucfirst($row['role']);
+    $row['role_label'] = UM_ROLE_LABELS[$row['role']] ?? ucfirst($row['role']);
     // Staff is one role but two unrelated jobs (013_staff_subtype.sql) -
     // fold the distinction into role_label itself so every existing
     // display call site (table, drawer, print profile) picks it up for
@@ -103,20 +107,44 @@ function um_decorate_user(array $row): array
         $row['role_label'] .= ' · ' . ($row['lab_section_name'] ?: 'All Sections');
     }
     $row['department_name'] = $row['department_name'] ?: 'No Department';
+    $row['missing_fields'] = um_missing_profile_fields($row);
 
     $statusKey = um_resolve_status($row);
     $row['status_key'] = $statusKey;
-    $row['status_label'] = $statusLabels[$statusKey] ?? ucfirst($statusKey);
+    $row['status_label'] = UM_STATUS_LABELS[$statusKey] ?? ucfirst($statusKey);
 
     return $row;
+}
+
+/**
+ * "Incomplete profile" (2026-12-08): what a DOCTOR account is still
+ * missing of the details the Add User form requires (accounts made by
+ * scripts/import-hospital-doctors.php start without them). Labels in form
+ * order; [] when complete or not a doctor.
+ *
+ * @return string[]
+ */
+function um_missing_profile_fields(array $u): array
+{
+    if (($u['role'] ?? '') !== 'doctor') {
+        return [];
+    }
+    $checks = [
+        'Email'           => $u['email'] ?? '',
+        'Mobile number'   => $u['phone'] ?? ($u['phone_number'] ?? ''),
+        'Sex'             => $u['sex'] ?? '',
+        'Address'         => $u['address'] ?? '',
+        'PRC License No.' => $u['prc_license_no'] ?? '',
+    ];
+    return array_keys(array_filter($checks, fn($v) => trim((string) $v) === ''));
 }
 
 const UM_USER_SELECT_FIELDS = "u.user_id AS id, u.username, u.first_name, u.middle_name, u.last_name, u.email,
         u.phone_number AS phone, u.role, u.staff_type, u.lab_section_id, u.lab_position, ls.name AS lab_section_name,
         u.prc_license_no, u.ptr_no,
-        u.department_id, d.department_name,
+        u.department_id, d.department_name, u.short_code, d.is_active AS department_bookable,
         u.status, u.account_status, u.is_active, u.archived_at, u.sex, u.birthdate, u.address,
-        u.created_at AS date_registered,
+        u.created_at AS date_registered, u.must_change_password,
         (SELECT COUNT(*) FROM users ch WHERE ch.guardian_id = u.user_id AND ch.password IS NULL AND ch.archived_at IS NULL) AS children_count";
 
 /**
@@ -168,4 +196,70 @@ function um_fetch_user(mysqli $conn, int $userId): ?array
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     return $row ? um_decorate_user($row) : null;
+}
+
+/**
+ * Several users by id, decorated, in the order of $ids (2026-12-05: the
+ * list page gets one page of ids from the records engine, then the full rows
+ * from here so the table, the Edit form and the confirm pop-ups share one shape).
+ */
+function um_fetch_users_by_ids(mysqli $conn, array $ids): array
+{
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if (!$ids) {
+        return [];
+    }
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $conn->prepare(
+        "SELECT " . UM_USER_SELECT_FIELDS . "
+         FROM users u
+         LEFT JOIN departments d ON d.department_id = u.department_id
+         LEFT JOIN lab_sections ls ON ls.section_id = u.lab_section_id
+         WHERE u.user_id IN ($marks)"
+    );
+    $stmt->bind_param(str_repeat('i', count($ids)), ...$ids);
+    $stmt->execute();
+    $byId = [];
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+        $byId[(int) $row['id']] = um_decorate_user($row);
+    }
+    $stmt->close();
+    $out = [];
+    foreach ($ids as $id) {
+        if (isset($byId[$id])) {
+            $out[$id] = $byId[$id];
+        }
+    }
+    return $out;
+}
+
+/**
+ * Archives one account - THE archive step (2026-12-06: moved here from
+ * user-management-actions.php's archive_user so an approved account-closure
+ * request (includes/account_closure.php) archives exactly the same way).
+ * NOT a DELETE: sets users.archived_at, so the account leaves the active
+ * roster and can't sign in, while every record that points at it
+ * (appointments, prescriptions, lab results, confinements ...) stays.
+ * Writes the audit log. Returns null on success or the error to show.
+ */
+function um_archive_user(mysqli $conn, int $userId, int $adminId, string $why = ''): ?string
+{
+    require_once __DIR__ . '/../../includes/audit_log.php';
+    $existing = um_fetch_user($conn, $userId);
+    if (!$existing) {
+        return 'User not found.';
+    }
+    if ($userId === $adminId) {
+        return "You can't archive your own account.";
+    }
+    if (!empty($existing['archived_at'])) {
+        return 'This user is already archived.';
+    }
+    $stmt = $conn->prepare("UPDATE users SET archived_at = NOW() WHERE user_id = ? AND archived_at IS NULL");
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $stmt->close();
+
+    write_audit_log($conn, $adminId, 'admin', 'user_archived', 'accounts', "Archived {$existing['username']} (" . $existing['full_name'] . ')' . ($why !== '' ? ' - ' . $why : '') . '.', $existing['role'] === 'patient' ? $userId : null);
+    return null;
 }

@@ -150,7 +150,7 @@ $settingUsedIn = [
     'reorder_safety_stock_percent'     => 'Reorder Insights · critical stock pop-up · restock quantities',
     'booking_window_days'              => 'Book Appointment (how far ahead slots show)',
     'reschedule_lookahead_days'        => 'Doctor leave → automatic rescheduling',
-    'price_update_months'              => 'Pharmacist → Medicine Price Update',
+    'price_update_months'              => 'Head Pharmacist → Medicine Price Update',
 ];
 function settings_unit(string $key): string
 {
@@ -168,11 +168,30 @@ foreach ($conn->query("SELECT DISTINCT s.updated_by, CONCAT(COALESCE(u.first_nam
 }
 // Tabs follow $categoryLabels' order (No-Show first), not the table's.
 $groups = array_merge(array_intersect_key(array_flip(array_keys($categoryLabels)), $groups), $groups);
+
+// SMS TAB (2026-12-06, sql/sms_settings_2026-12-06.sql): its own pane, not the
+// generic number form - the switch, the encrypted token, credits, a test
+// message and the last 10 messages. Saved by system-settings-sms-actions.php.
+require_once '../includes/sms.php';
+$categoryLabels['sms'] = 'SMS (iProg SMS)';
+$categoryIcons['sms'] = 'sms';
+$categoryBlurbs['sms'] = 'Choose how sign-up and Forgot Password codes are sent: by SMS (iProg credits) or by email (free). Appointment reminders always go by email.';
+$groups['sms'] = [];
+$smsStatus = sms_status($conn);
+$smsSwitch = sms_switch_on($conn);
+$smsHasStored = sms_setting_raw($conn, 'sms_api_token_enc') !== '';
+$smsUnreadable = sms_saved_token_unreadable($conn);
+$smsTokenSource = sms_token_source($conn);
+$smsAppKeyMissing = sms_crypto_key() === '';
+$smsForced = sms_env_flag('SMS_TEST_MODE');
+
 $tab = (string) ($_GET['tab'] ?? '');
 if (!isset($groups[$tab])) {
     $tab = (string) array_key_first($groups);
 }
 require_once '../includes/stat_icons.php';
+// Icons for the tabs: STAT_ICONS plus a chat bubble for SMS.
+$navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><line x1="8" y1="9" x2="16" y2="9"></line><line x1="8" y1="13" x2="13" y2="13"></line>'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -219,7 +238,7 @@ require_once '../includes/stat_icons.php';
 
         .settings-field .settings-bounds {
             font-size: 11px;
-            color: #9aa0a8;
+            color: #6e7580;
         }
 
         .settings-field.settings-field-months {
@@ -308,7 +327,7 @@ require_once '../includes/stat_icons.php';
 
         .settings-current-empty {
             font-size: 13px;
-            color: #9aa0a8;
+            color: #6e7580;
             font-style: italic;
         }
 
@@ -429,7 +448,7 @@ require_once '../includes/stat_icons.php';
 
         .st-pane-head p {
             margin: 0;
-            font-size: 13.5px;
+            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
         }
 
@@ -464,7 +483,7 @@ require_once '../includes/stat_icons.php';
 
         .st-row-info p {
             margin: 4px 0 6px;
-            font-size: 13px;
+            font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */
             color: var(--text-secondary);
             line-height: 1.5;
             max-width: 620px;
@@ -480,7 +499,7 @@ require_once '../includes/stat_icons.php';
         .st-changed {
             display: block;
             font-size: 11.5px;
-            color: #9aa0a8;
+            color: #6e7580;
             margin-top: 2px;
         }
 
@@ -523,7 +542,7 @@ require_once '../includes/stat_icons.php';
         .st-range {
             display: block;
             font-size: 11.5px;
-            color: #9aa0a8;
+            color: #6e7580;
             margin-top: 6px;
         }
 
@@ -623,6 +642,307 @@ require_once '../includes/stat_icons.php';
         .settings-toast.settings-toast-warning {
             border-left-color: #C98A00;
         }
+
+        /* SMS tab (2026-12-06) */
+        .sms-pane {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            min-width: 0;
+        }
+
+        .sms-top {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 280px;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .sms-side {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .sms-card {
+            padding: 18px 20px;
+        }
+
+        .sms-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .sms-card-head h3 {
+            margin: 0;
+            font-size: 15px;
+        }
+
+        .sms-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .sms-pill::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .sms-pill.is-on {
+            background: #e3f6ec;
+            color: #157d3c;
+        }
+
+        .sms-pill.is-off {
+            background: #eef0f2;
+            color: #656c79;
+        }
+
+        .sms-credits b {
+            font-size: 30px;
+            line-height: 1.1;
+        }
+
+        .sms-credits span {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .sms-low {
+            margin-top: 8px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: #fff7e6;
+            color: #92400e;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+
+        .sms-muted {
+            margin: 8px 0 10px;
+            font-size: 12.5px;
+            color: var(--text-secondary);
+        }
+
+        .sms-empty {
+            padding: 6px 24px 18px;
+        }
+
+        .sms-alert {
+            margin: 14px 24px 0;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: #fff7e6;
+            border: 1px solid #f5d9a3;
+            color: #92400e;
+            font-size: 13px;
+            line-height: 1.45;
+        }
+
+        .sms-input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 12px;
+            border: 1px solid #d9dde3;
+            border-radius: 10px;
+            font: inherit;
+            font-size: 14px;
+            background: #fff;
+        }
+
+        .sms-input:focus {
+            outline: none;
+            border-color: var(--teal);
+            box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+        }
+
+        .sms-input:disabled {
+            background: #f3f4f6;
+            cursor: not-allowed;
+        }
+
+        .sms-check {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .sms-check input {
+            accent-color: var(--red, #ef4444);
+        }
+
+        .sms-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .sms-switch input {
+            position: absolute;
+            opacity: 0;
+            width: 1px;
+            height: 1px;
+        }
+
+        .sms-switch-track {
+            position: relative;
+            width: 46px;
+            height: 26px;
+            border-radius: 999px;
+            background: #cfd4da;
+            transition: background .15s;
+        }
+
+        .sms-switch-track::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+            transition: transform .15s;
+        }
+
+        .sms-switch input:checked+.sms-switch-track {
+            background: var(--teal);
+        }
+
+        .sms-switch input:checked+.sms-switch-track::after {
+            transform: translateX(20px);
+        }
+
+        .sms-switch input:focus-visible+.sms-switch-track {
+            box-shadow: 0 0 0 3px rgba(20, 184, 166, .25);
+        }
+
+        .sms-switch-txt {
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        .sms-state {
+            margin-right: auto;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .sms-test {
+            display: flex;
+            gap: 8px;
+        }
+
+        .sms-test .btn {
+            flex-shrink: 0;
+        }
+
+        .sms-card .btn:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+        }
+
+        .sms-test-ok {
+            color: #15803d;
+        }
+
+        .sms-test-err {
+            color: #b91c1c;
+        }
+
+        .sms-table-wrap {
+            overflow-x: auto;
+            padding: 0 24px 16px;
+        }
+
+        .sms-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13.5px;
+        }
+
+        .sms-table th {
+            text-align: left;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--text-secondary);
+            padding: 12px 10px 8px 0;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .sms-table td {
+            padding: 10px 10px 10px 0;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .sms-table tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .sms-st {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .sms-st-sent {
+            background: #e3f6ec;
+            color: #157d3c;
+        }
+
+        .sms-st-failed {
+            background: #fde8e8;
+            color: #b91c1c;
+            cursor: help;
+        }
+
+        .sms-st-test {
+            background: #eef0f2;
+            color: #656c79;
+        }
+
+        @media (max-width: 1200px) {
+            .sms-top {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .sms-side {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            }
+        }
+
+        @media (max-width: 480px) {
+            .sms-test {
+                flex-direction: column;
+            }
+
+            .st-foot {
+                flex-wrap: wrap;
+            }
+        }
     </style>
 </head>
 
@@ -655,14 +975,148 @@ require_once '../includes/stat_icons.php';
 
             <div class="st-layout">
                 <nav class="st-nav" aria-label="Setting categories">
-                    <?php foreach ($groups as $category => $settings): $icon = STAT_ICONS[$categoryIcons[$category] ?? 'list'] ?? ''; ?>
+                    <?php foreach ($groups as $category => $settings): $icon = $navIcons[$categoryIcons[$category] ?? 'list'] ?? ''; ?>
                         <a class="st-nav-item<?php echo $tab === $category ? ' is-on' : ''; ?>" href="?tab=<?php echo urlencode($category); ?>" data-tab-link<?php echo $tab === $category ? ' aria-current="page"' : ''; ?>>
                             <span class="st-nav-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><?php echo $icon; ?></svg></span>
-                            <span class="st-nav-txt"><b><?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?></b><small><?php echo count($settings); ?> setting<?php echo count($settings) === 1 ? '' : 's'; ?></small></span>
+                            <span class="st-nav-txt"><b><?php echo htmlspecialchars($categoryLabels[$category] ?? ucfirst($category)); ?></b><small><?php if ($category === 'sms'): echo $smsStatus['on'] ? 'On' : 'Off'; else: echo count($settings); ?> setting<?php echo count($settings) === 1 ? '' : 's'; endif; ?></small></span>
                         </a>
                     <?php endforeach; ?>
                 </nav>
 
+                <?php if ($tab === 'sms'):
+                    $smsRecent = sms_recent($conn, 10);
+                    $smsStateLabel = [
+                        'on'         => 'Codes are sent by SMS (not by email).',
+                        'off'        => 'Codes are sent by email. No credits are used.',
+                        'no_token'   => 'The switch is on, but there is no API token - codes are sent by email.',
+                        'forced_off' => 'SMS_TEST_MODE in .env is forcing SMS off - codes are sent by email.',
+                    ][$smsStatus['reason']];
+                ?>
+                <div class="sms-pane" id="cat-sms">
+                    <div class="sms-top">
+                        <section class="card st-pane">
+                            <form method="POST" action="system-settings-sms-actions.php" id="smsForm" autocomplete="off">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="save">
+                                <div class="st-pane-head">
+                                    <h2>SMS (iProg SMS)</h2>
+                                    <p><?php echo htmlspecialchars($categoryBlurbs['sms']); ?></p>
+                                </div>
+
+                                <?php if ($smsForced): ?>
+                                    <div class="sms-alert">SMS_TEST_MODE is set in the .env file, so SMS stays off whatever this switch says. Remove it from .env to send real messages.</div>
+                                <?php elseif ($smsSwitch && $smsStatus['reason'] === 'no_token'): ?>
+                                    <div class="sms-alert">SMS is switched on, but no API token is saved - codes are going by email. Paste your iProg API token below.</div>
+                                <?php endif; ?>
+                                <?php if ($smsUnreadable): ?>
+                                    <div class="sms-alert">The saved token can't be read - APP_KEY in .env is missing or was changed. Paste the token again (or remove it).</div>
+                                <?php elseif ($smsAppKeyMissing): ?>
+                                    <div class="sms-alert">APP_KEY is not set in the .env file. Add it before saving a token here (it is used to store the token encrypted).</div>
+                                <?php endif; ?>
+
+                                <div class="st-rows">
+                                    <div class="st-row">
+                                        <div class="st-row-info">
+                                            <label for="smsEnabled"><b>Send verification codes by SMS</b></label>
+                                            <p>On: codes go by SMS (uses iProg credits). Off: codes go by email (free).</p>
+                                            <span class="st-used">Used in: Sign-up · Forgot Password</span>
+                                        </div>
+                                        <div class="st-row-input">
+                                            <input type="hidden" name="sms_enabled" value="0">
+                                            <label class="sms-switch">
+                                                <input type="checkbox" id="smsEnabled" name="sms_enabled" value="1" <?php echo $smsSwitch ? 'checked' : ''; ?>>
+                                                <span class="sms-switch-track" aria-hidden="true"></span>
+                                                <span class="sms-switch-txt" data-on="On" data-off="Off"><?php echo $smsSwitch ? 'On' : 'Off'; ?></span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <div class="st-row">
+                                        <div class="st-row-info">
+                                            <label for="smsToken"><b>API token</b></label>
+                                            <p>From your iProg SMS account (API page). It is saved encrypted and is never shown again.
+                                                <?php if ($smsTokenSource === 'env'): ?>No token is saved here, so the one in .env (IPROG_SMS_API_TOKEN) is used.<?php endif; ?></p>
+                                        </div>
+                                        <div class="st-row-input">
+                                            <input type="password" class="sms-input" id="smsToken" name="api_token" maxlength="200" spellcheck="false"
+                                                autocomplete="new-password"
+                                                placeholder="<?php echo ($smsHasStored && !$smsUnreadable) ? 'Saved; leave blank to keep it' : 'Paste the API token'; ?>">
+                                            <?php if ($smsHasStored): ?>
+                                                <label class="sms-check"><input type="checkbox" name="remove_token" value="1"> Remove the saved token</label>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="st-foot">
+                                    <span class="sms-state"><?php echo htmlspecialchars($smsStateLabel); ?></span>
+                                    <button type="submit" class="btn btn-primary">Save SMS Settings</button>
+                                </div>
+                            </form>
+                        </section>
+
+                        <aside class="sms-side">
+                            <section class="card sms-card" id="smsCredits">
+                                <div class="sms-card-head">
+                                    <h3>Credits</h3>
+                                    <span class="sms-pill <?php echo $smsStatus['on'] ? 'is-on' : 'is-off'; ?>"><?php echo $smsStatus['on'] ? 'On' : 'Off'; ?></span>
+                                </div>
+                                <?php if ($smsTokenSource === ''): ?>
+                                    <p class="sms-muted">Save an API token to see your credits.</p>
+                                <?php else: ?>
+                                    <div class="sms-credits"><b id="smsCreditNum">…</b> <span>credits left</span></div>
+                                    <div class="sms-low" id="smsLow" hidden>Low credits (<?php echo SMS_LOW_CREDITS; ?> or fewer) - top up your iProg SMS account, or turn SMS off so codes go by email.</div>
+                                    <p class="sms-muted" id="smsCreditNote">Checking…</p>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="smsRefresh">Refresh</button>
+                                <?php endif; ?>
+                            </section>
+
+                            <section class="card sms-card">
+                                <div class="sms-card-head">
+                                    <h3>Send a test SMS</h3>
+                                </div>
+                                <form id="smsTestForm" class="sms-test">
+                                    <input aria-label="Mobile number for the test SMS" type="tel" class="sms-input" id="smsTestPhone" placeholder="0917 123 4567" maxlength="20" <?php echo $smsStatus['on'] ? '' : 'disabled'; ?>>
+                                    <button type="submit" class="btn btn-primary btn-sm" id="smsTestBtn" <?php echo $smsStatus['on'] ? '' : 'disabled'; ?>>Send test</button>
+                                </form>
+                                <p class="sms-muted" id="smsTestNote"><?php echo $smsStatus['on'] ? 'Uses 1 credit.' : 'Turn SMS on (with an API token) to send a test.'; ?></p>
+                            </section>
+                        </aside>
+                    </div>
+
+                    <section class="card st-pane">
+                        <div class="st-pane-head">
+                            <h2>Recent SMS</h2>
+                            <p>The last 10 messages. "Failed" shows the reason when you point at it. "Test" means SMS was off - nothing was sent and no credit was used.</p>
+                        </div>
+                        <?php if (!$smsRecent): ?>
+                            <p class="sms-muted sms-empty">No messages yet.</p>
+                        <?php else: ?>
+                            <div class="sms-table-wrap">
+                                <table class="sms-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Purpose</th>
+                                            <th>Number</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($smsRecent as $m): ?>
+                                            <tr>
+                                                <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($m['created_at']))); ?></td>
+                                                <td><?php echo htmlspecialchars(SMS_PURPOSE_LABELS[$m['purpose']] ?? ucfirst($m['purpose'])); ?></td>
+                                                <td><?php echo htmlspecialchars(sms_mask_tail((string) $m['phone_tail'])); ?></td>
+                                                <td><span class="sms-st sms-st-<?php echo htmlspecialchars($m['status']); ?>" <?php echo ($m['status'] === 'failed' && $m['error']) ? 'title="' . htmlspecialchars($m['error']) . '"' : ''; ?>><?php echo ['sent' => 'Sent', 'failed' => 'Failed', 'test' => 'Test'][$m['status']] ?? htmlspecialchars($m['status']); ?></span></td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    </section>
+                </div>
+                <?php else: ?>
                 <?php $settings = $groups[$tab] ?? [];
                 $category = $tab; ?>
                 <section class="card st-pane" id="cat-<?php echo htmlspecialchars($category); ?>">
@@ -737,6 +1191,7 @@ require_once '../includes/stat_icons.php';
                         </div>
                     </form>
                 </section>
+                <?php endif; ?>
             </div>
 
         </main>
@@ -783,6 +1238,95 @@ require_once '../includes/stat_icons.php';
                         e.preventDefault();
                         e.returnValue = '';
                     }
+                });
+            }
+
+            /* ---- SMS tab (2026-12-06) ---- */
+            var smsForm = document.getElementById('smsForm');
+            if (smsForm) {
+                var csrf = smsForm.querySelector('input[name=csrf_token]').value;
+                var smsPost = function(data) {
+                    var fd = new FormData();
+                    fd.append('csrf_token', csrf);
+                    Object.keys(data).forEach(function(k) {
+                        fd.append(k, data[k]);
+                    });
+                    return fetch('system-settings-sms-actions.php', {
+                        method: 'POST',
+                        body: fd,
+                        credentials: 'same-origin'
+                    }).then(function(r) {
+                        return r.json();
+                    });
+                };
+
+                // Switch label follows the checkbox.
+                var sw = document.getElementById('smsEnabled'),
+                    swTxt = smsForm.querySelector('.sms-switch-txt');
+                sw.addEventListener('change', function() {
+                    swTxt.textContent = sw.checked ? swTxt.dataset.on : swTxt.dataset.off;
+                });
+
+                // Credits: asked once when the page opens (5-minute cache on the
+                // server) and again only on Refresh.
+                var num = document.getElementById('smsCreditNum');
+                if (num) {
+                    var note = document.getElementById('smsCreditNote'),
+                        low = document.getElementById('smsLow'),
+                        refresh = document.getElementById('smsRefresh');
+                    var loadCredits = function(force) {
+                        refresh.disabled = true;
+                        note.textContent = 'Checking…';
+                        smsPost({
+                            action: 'credits',
+                            force: force ? '1' : '0'
+                        }).then(function(res) {
+                            if (res.success) {
+                                num.textContent = res.credits;
+                                low.hidden = !res.low;
+                                note.textContent = 'Checked ' + res.checked_at + (res.cached ? ' (saved copy)' : '');
+                            } else {
+                                num.textContent = '—';
+                                low.hidden = true;
+                                note.textContent = res.error || 'Could not read the credits.';
+                            }
+                        }).catch(function() {
+                            num.textContent = '—';
+                            note.textContent = 'Could not read the credits.';
+                        }).finally(function() {
+                            refresh.disabled = false;
+                        });
+                    };
+                    refresh.addEventListener('click', function() {
+                        loadCredits(true);
+                    });
+                    loadCredits(false);
+                }
+
+                // Test SMS.
+                var testForm = document.getElementById('smsTestForm'),
+                    testBtn = document.getElementById('smsTestBtn'),
+                    testNote = document.getElementById('smsTestNote');
+                testForm.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    var phone = document.getElementById('smsTestPhone').value.trim();
+                    if (testBtn.disabled || phone === '') return;
+                    if (!window.confirm('This uses 1 SMS credit. Send?')) return;
+                    testBtn.disabled = true;
+                    testNote.className = 'sms-muted';
+                    testNote.textContent = 'Sending…';
+                    smsPost({
+                        action: 'test',
+                        phone: phone
+                    }).then(function(res) {
+                        testNote.className = 'sms-muted ' + (res.success ? 'sms-test-ok' : 'sms-test-err');
+                        testNote.textContent = res.success ? res.message : (res.error || 'The test message was not sent.');
+                    }).catch(function() {
+                        testNote.className = 'sms-muted sms-test-err';
+                        testNote.textContent = 'The test message was not sent.';
+                    }).finally(function() {
+                        testBtn.disabled = false;
+                    });
                 });
             }
 

@@ -227,7 +227,7 @@ $total_by_source = max($appts_by_source['patient'] + $appts_by_source['walk_in']
                             <circle cx="9" cy="7" r="4"></circle>
                         </svg></span>
                     <h2>Patient Reports</h2>
-                    <p>Registration trends, priority-type breakdown, and no-show patterns.</p>
+                    <p>Registration trends, classification breakdown, and no-show patterns.</p>
                     <a class="btn btn-secondary" href="#patient-reports">View Below</a>
                 </article>
                 <article class="report-category-card">
@@ -277,7 +277,7 @@ $total_by_source = max($appts_by_source['patient'] + $appts_by_source['walk_in']
 
                 <article class="card report-chart-card">
                     <div class="card-header">
-                        <h2>Patients by Priority Type</h2><span class="card-subtitle">Active patients</span>
+                        <h2>Patients by Classification</h2><span class="card-subtitle">Active patients</span>
                     </div>
                     <?php if (empty($priority_breakdown)): ?>
                         <p class="reports-empty-note">No active patients on file.</p>

@@ -27,7 +27,7 @@
 }
 .aw-alert-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .aw-alert-text strong { font-size: 14.5px; color: var(--text-primary, #1c2733); }
-.aw-alert-text span { font-size: 13px; color: #7a5600; }
+.aw-alert-text span { font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ color: #7a5600; }
 .aw-alert .btn { margin-left: auto; flex-shrink: 0; }
 
 /* ---------- Day cards ---------- */
@@ -88,7 +88,7 @@
     background: #fafcfc;
     border-bottom: 1px solid var(--border, #e7eaee);
 }
-.aw-steps li { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary, #6b7785); }
+.aw-steps li { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ color: var(--text-secondary, #6b7785); }
 .aw-steps li i {
     font-style: normal;
     width: 24px;
@@ -134,7 +134,7 @@
 .aw-field input,
 .aw-field textarea {
     font: inherit;
-    font-size: 13.5px;
+    font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
     padding: 9px 10px;
     border: 1px solid #cfd6dc;
     border-radius: 9px;
@@ -228,7 +228,7 @@
 .aw-list-muted { color: #41545a; }
 .aw-new { color: #0f766e; }
 .aw-done-title { font-size: 15px; font-weight: 700; margin: 0 0 10px; }
-.aw-done p { font-size: 13.5px; margin: 8px 0 4px; }
+.aw-done p { font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ margin: 8px 0 4px; }
 
 .aw-foot {
     padding: 14px 22px;

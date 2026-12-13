@@ -26,10 +26,25 @@
 //   search => [cols[], placeholder, id_column?]
 //   filters => [key => [label, type(select|text), options|options_fn,
 //                       where(fn($value): [sql, types, params])]]
-//   columns => [[key, label, sql, type?(text|date|datetime|pill|number),
-//                pill_map?]]
+//   columns => [[key, label, sql, type?(text|date|datetime|pill|number|links),
+//                pill_map?, links?]]
+//                'links' (2026-12-08): screen-only buttons built from the
+//                column's value (a record id), e.g. a saved count report's
+//                Excel / Word / PDF exports; links => [[label, url with
+//                {v}, new tab?]]. Left out of printed reports.
+//   report_name (optional)                the report's own name for the
+//                                         Reports page ("Medicine Stock"):
+//                                         report-print.php?named=1 titles it
+//                                         "<report_name> as of <period>"
 //   default_sort                          ORDER BY expression
 //   sorts (optional) => [key => [label, sql]]
+//   default_sort_label (optional)         Sort menu's first option (default 'Default order')
+//   search raw (optional) => string[]     extra search conditions, each with
+//                                         '?' placeholders bound to the LIKE
+//                                         pattern (e.g. an EXISTS on a child table)
+//   per_page (optional)                   rows per page (default AL_PER_PAGE)
+//   empty_text (optional)                 empty-state line when nothing matches
+//   no_detail (optional)                  no View button / detail panel (no endpoint)
 //   metrics => [[key, label, preset[], accent, icon]]
 //   summary_groups (optional) => [[label, sql, labels?[]]]
 //   detail => fn(mysqli $conn, int $id): ?array   (drawer payload)
@@ -63,8 +78,13 @@ function al_registry(string $portal = 'admin'): array
         'stock-batches',
         'stock-issued',
         'restock-requests',
+        'users',          // User Management (2026-12-05) - admin/includes/user-management-module.php
+        'users-archived', // its Archived view
+        'user-closures',  // its Closure requests view (2026-12-06, includes/account_closure.php)
         'my-patients', // doctor portal only (doctor/includes/records/my-patients.php) - no admin file
         'expired-medicines', // pharmacist portal only (pharmacist/includes/records/expired-medicines.php)
+        'submitted-inventory', // staff portal only (staff/includes/records/submitted-inventory.php, 2026-12-07)
+        'inventory-counts', // pharmacist portal only (pharmacist/includes/records/inventory-counts.php, 2026-12-08)
     ];
     $out = [];
     foreach ($known as $key) {
@@ -322,6 +342,11 @@ function al_state_params(array $state, bool $withPage = false): array
     if ($state['range']['mode'] !== 'all') {
         $p['range'] = $state['range']['mode'];
         $p += $state['range']['params'];
+    } elseif (!empty($state['keep_all'])) {
+        // A page whose period defaults to something else (My Reports > Stock
+        // Issued opens on the current month) sets 'keep_all', so "All dates"
+        // survives paging, chips and the report buttons (2026-12-08).
+        $p['range'] = 'all';
     }
     if ($state['sort'] !== '') $p['sort'] = $state['sort'];
     if ($withPage && $state['page'] > 1) $p['page'] = $state['page'];
@@ -376,7 +401,7 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
     $params = [];
 
     // Search
-    if ($state['q'] !== '' && !empty($module['search']['cols'])) {
+    if ($state['q'] !== '' && (!empty($module['search']['cols']) || !empty($module['search']['raw']))) {
         $or = [];
         // Mobile numbers are saved as +639... (2026-10-15, 059_phone_plus63.sql);
         // a search typed the old way (0917...) looks for that too.
@@ -390,6 +415,25 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
                 $or[] = "$col LIKE ?";
                 $types .= 's';
                 $params[] = '%' . al_like_escape($phoneAlt) . '%';
+            }
+        }
+        // Digits-only columns (2026-12-08, e.g. PhilHealth numbers saved as 12
+        // digits): "12-3456 789" is also searched as "123456789", against the
+        // column with any old dashes / spaces removed.
+        $qDigits = preg_replace('/[\s-]/', '', $state['q']);
+        if (!empty($module['search']['digits_cols']) && $qDigits !== $state['q'] && ctype_digit($qDigits) && strlen($qDigits) >= 4) {
+            foreach ($module['search']['digits_cols'] as $col) {
+                $or[] = "REPLACE(REPLACE($col, '-', ''), ' ', '') LIKE ?";
+                $types .= 's';
+                $params[] = '%' . $qDigits . '%';
+            }
+        }
+        // Raw conditions (2026-12-07): each '?' gets the same LIKE pattern.
+        foreach (($module['search']['raw'] ?? []) as $rawSql) {
+            $or[] = "($rawSql)";
+            for ($i = substr_count($rawSql, '?'); $i > 0; $i--) {
+                $types .= 's';
+                $params[] = '%' . al_like_escape($state['q']) . '%';
             }
         }
         $idCol = $module['search']['id_column'] ?? null;
@@ -431,6 +475,13 @@ function al_where(mysqli $conn, array $module, array $state, array $extraFilters
 
     $sql = $clauses ? 'WHERE ' . implode(' AND ', $clauses) : '';
     return [$sql, $types, $params];
+}
+
+/** Rows per page for a module ($module['per_page'], else AL_PER_PAGE). */
+function al_per_page(array $module): int
+{
+    $n = (int) ($module['per_page'] ?? AL_PER_PAGE);
+    return $n > 0 ? $n : AL_PER_PAGE;
 }
 
 function al_like_escape(string $s): string
@@ -577,6 +628,7 @@ function al_period_metrics(mysqli $conn, array $module, array $state): array
 function al_cell_text(array $col, array $row): string
 {
     $v = $row[$col['key']] ?? null;
+    if (($col['type'] ?? '') === 'links') return ''; // screen-only buttons
     if ($v === null || $v === '') return '—';
     switch ($col['type'] ?? 'text') {
         case 'date':
@@ -588,7 +640,7 @@ function al_cell_text(array $col, array $row): string
         case 'pill':
             return $col['pill_map'][$v][0] ?? ucwords(str_replace('_', ' ', (string) $v));
         case 'pack':
-            // "432 (4 boxes + 32 PCS)" - see al_pack_parts().
+            // "432 (4 boxes + 32 pcs)" - see al_pack_parts().
             [$pieces, $breakdown] = al_pack_parts((string) $v);
             return number_format($pieces) . ($breakdown !== '' ? ' (' . $breakdown . ')' : '');
         default:
@@ -599,7 +651,7 @@ function al_cell_text(array $col, array $row): string
 /**
  * 'pack' columns (2026-10-06, boxes + pieces; strips removed 2026-12-03): the
  * column's SQL gives "pieces|per box|box label|unit"; returns
- * [pieces, "4 boxes + 32 PCS"] - the breakdown is '' when the
+ * [pieces, "4 boxes + 32 pcs"] - the breakdown is '' when the
  * medicine has no box size (it then reads in pieces only, as before).
  */
 function al_pack_parts(string $packed): array
@@ -622,6 +674,18 @@ function al_cell_html(array $col, array $row): string
         return number_format($pieces) . ($breakdown !== ''
             ? '<span class="al-pack" style="display:block;font-size:11.5px;color:var(--text-muted,#8a9a9a);white-space:nowrap;">' . htmlspecialchars($breakdown) . '</span>'
             : '');
+    }
+    if (($col['type'] ?? '') === 'links') {
+        // Screen-only buttons (2026-12-08); the value is a record id.
+        $id = (int) ($row[$col['key']] ?? 0);
+        if ($id <= 0) return '—';
+        $h = '<span class="al-links">';
+        foreach (($col['links'] ?? []) as $l) {
+            $h .= '<a class="btn btn-secondary al-link-btn" href="' . htmlspecialchars(str_replace('{v}', (string) $id, $l[1])) . '"'
+                . (!empty($l[2]) ? ' target="_blank" rel="noopener"' : '')
+                . (!empty($l[3]) ? ' title="' . htmlspecialchars($l[3]) . '"' : '') . '>' . htmlspecialchars($l[0]) . '</a>';
+        }
+        return $h . '</span>';
     }
     $text = htmlspecialchars(al_cell_text($col, $row));
     if (($col['type'] ?? '') === 'pill' && ($row[$col['key']] ?? null) !== null) {

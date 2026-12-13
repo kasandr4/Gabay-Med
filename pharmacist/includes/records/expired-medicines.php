@@ -1,5 +1,6 @@
 <?php
 // pharmacist/includes/records/expired-medicines.php
+require_once __DIR__ . '/../../../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 // Expired Medicines module for the PHARMACIST portal (2026-09-27, panel
 // revision: expired medicine moves to its own module, out of stock).
 //
@@ -20,6 +21,7 @@ $def['key'] = 'expired-medicines';
 $def['title'] = 'Expired Batches';
 $def['singular'] = 'Expired Batch';
 $def['page'] = 'expired-medicines.php';
+$def['report_name'] = 'Expired Medicines'; // My Reports tab + "Expired Medicines as of ..." (2026-12-08)
 
 $def['base_where'] = ['b.expired_units > 0'];
 $def['date_column'] = 'b.expiry_date';
@@ -48,7 +50,7 @@ $def['columns'] = [
             'count_adjustment' => ['Adjustment', 'gray'],
         ]
     ],
-    ['key' => 'expired_qty',  'label' => 'Qty Expired', 'sql' => "CONCAT(FORMAT(b.expired_units, 0), ' ', im.unit, IF(im.unit = 'PCS' OR b.expired_units = 1, '', 's'))"],
+    ['key' => 'expired_qty',  'label' => 'Qty Expired', 'sql' => "CONCAT(FORMAT(b.expired_units, 0), ' ', IF(im.unit = 'PCS', 'pcs', im.unit), IF(im.unit = 'PCS' OR b.expired_units = 1, '', 's'))"],
     ['key' => 'expiry',       'label' => 'Expiry Date', 'sql' => 'b.expiry_date', 'type' => 'date'],
     ['key' => 'days_ago',     'label' => 'Expired', 'sql' => "CASE WHEN {$daysAgo} <= 0 THEN 'Today'
                                                                WHEN {$daysAgo} = 1 THEN '1 day ago'
@@ -95,13 +97,18 @@ $def['detail'] = function (mysqli $conn, int $id) use ($adminDetail): ?array {
         return null;
     }
     $detail['subtitle'] = 'STK-' . str_pad((string) $id, 5, '0', STR_PAD_LEFT) . ' · Expired';
+    // Chips under the title lead with what expired (floating panel, 2026-12-05).
+    $detail['facts'] = array_merge(
+        [['Quantity expired', number_format((int) $expired['expired_units']) . ' ' . unit_label($expired['unit'])]],
+        array_values(array_filter($detail['facts'] ?? [], fn($f) => $f[0] !== 'Remaining'))
+    );
     foreach ($detail['sections'] as &$section) {
         if (isset($section['rows'])) {
             $section['rows'] = array_values(array_filter($section['rows'], fn($row) => $row[0] !== 'Batch number'));
             if (($section['title'] ?? '') === 'Batch') {
                 array_unshift(
                     $section['rows'],
-                    ['Quantity expired', $expired['expired_units'] . ' ' . $expired['unit'] . ((strcasecmp((string) $expired['unit'], 'PCS') === 0 || (int) $expired['expired_units'] === 1) ? '' : 's')],
+                    ['Quantity expired', $expired['expired_units'] . ' ' . unit_label($expired['unit']) . ((strcasecmp((string) $expired['unit'], 'PCS') === 0 || (int) $expired['expired_units'] === 1) ? '' : 's')],
                     ['Removed from stock', $expired['expired_at'] ? date('M j, Y g:i A', strtotime($expired['expired_at'])) : '—']
                 );
             }

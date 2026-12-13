@@ -28,6 +28,7 @@
 
 require_once __DIR__ . '/audit_log.php';
 require_once __DIR__ . '/notifications.php';
+require_once __DIR__ . '/unit_label.php'; // 'PCS' written as 'pcs' in the messages (2026-12-06)
 
 /** Returns how many batches were moved out of stock by this call. */
 function run_expiry_sweep(mysqli $conn): int
@@ -114,7 +115,7 @@ function run_expiry_sweep(mysqli $conn): int
                 $userRole,
                 'batch_expired',
                 'inventory',
-                "{$ref}: {$r['units_remaining']} {$r['unit']} of {$r['name']} expired on "
+                "{$ref}: {$r['units_remaining']} " . unit_label($r['unit']) . " of {$r['name']} expired on "
                     . date('M j, Y', strtotime($r['expiry_date'])) . " and were removed from stock."
             );
         }
@@ -122,7 +123,7 @@ function run_expiry_sweep(mysqli $conn): int
 
     $count = count($moved);
     $message = $count === 1
-        ? "{$moved[0]['name']} ({$totalUnits} {$moved[0]['unit']}) expired and was removed from stock."
+        ? "{$moved[0]['name']} ({$totalUnits} " . unit_label($moved[0]['unit']) . ") expired and was removed from stock."
         : "{$count} expired batches (" . number_format($totalUnits) . " units) were removed from stock.";
     foreach (all_pharmacist_ids($conn) as $pharmacistId) {
         create_notification($conn, $pharmacistId, $message . ' See Expired Medicines.', '../pharmacist/expired-medicines.php', 'warning');

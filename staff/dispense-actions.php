@@ -62,6 +62,7 @@ require_once '../includes/csrf.php';
 require_once '../includes/notifications.php';
 require_once '../includes/reorder_point.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once '../includes/reference_number.php';
 require_once '../includes/expiry_sweep.php';
 
@@ -116,7 +117,7 @@ switch ($action) {
                 respond(['success' => false, 'error' => 'Missing visit information. Please look it up again.'], 422);
             }
             if (!is_array($items) || count($items) === 0) {
-                respond(['success' => false, 'error' => 'Enter the number of PCS for at least one medicine before dispensing.'], 422);
+                respond(['success' => false, 'error' => 'Enter the number of pcs for at least one medicine before dispensing.'], 422);
             }
             if (count($items) > 50) {
                 respond(['success' => false, 'error' => 'Too many items in one dispense.'], 422);
@@ -188,7 +189,7 @@ switch ($action) {
                 $rxId = (int) ($item['prescription_id'] ?? 0);
                 $pieces = (int) ($item['pieces'] ?? 0);
                 if ($rxId <= 0 || $pieces <= 0) {
-                    respond(['success' => false, 'error' => 'Every medicine needs a valid number of PCS.'], 422);
+                    respond(['success' => false, 'error' => 'Every medicine needs a valid number of pcs.'], 422);
                 }
                 if (!isset($pendingByRxId[$rxId])) {
                     respond(['success' => false, 'error' => 'This prescription has changed since it was loaded. Please refresh and try again.'], 409);
@@ -400,7 +401,7 @@ switch ($action) {
                 $reorderPoint = $reorder['reorder_point'];
 
                 if ($beforeStock > $reorderPoint && $afterStock <= $reorderPoint) {
-                    $unitText = $item['unit'] . (strcasecmp($item['unit'], 'PCS') === 0 ? '' : '(s)');
+                    $unitText = unit_label($item['unit']) . (strcasecmp($item['unit'], 'PCS') === 0 ? '' : '(s)');
                     $message = "Critical stock: {$item['medicine_name']} is down to {$afterStock} {$unitText} (reorder point: {$reorderPoint}).";
                     if (strlen($message) > 255) {
                         $message = substr($message, 0, 252) . '...';
@@ -411,14 +412,17 @@ switch ($action) {
                     foreach ($pharmacistIds as $pharmacistId) {
                         create_notification($conn, $pharmacistId, $message, '../pharmacist/reorder-insights.php?rec=reorder_now', 'warning');
                     }
+                    // Pharmacy Staff count stock blind (2026-12-06): their copy
+                    // carries no stock or reorder-point number.
+                    $staffMessage = mb_substr("Critical stock: {$item['medicine_name']} is running low. See Restock Management.", 0, 255);
                     foreach ($inventoryIds as $inventoryId) {
-                        create_notification($conn, $inventoryId, $message, 'restock-management.php', 'warning');
+                        create_notification($conn, $inventoryId, $staffMessage, 'restock-management.php?view=new&from=warning', 'warning');
                     }
                 }
             }
 
             $dispenseDetails = array_map(static function (array $item): string {
-                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . $item['unit']
+                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . unit_label($item['unit'])
                     . ' (stock ' . $item['stock_before'] . ' → ' . $item['new_stock'] . ')';
             }, $dispensed);
             write_audit_log($conn, $staffId, 'staff', 'prescription_dispensed', 'dispensing', "Consultation #{$consultationId}: " . implode('; ', $dispenseDetails), (int) $pendingRows[0]['patient_id']);
@@ -432,7 +436,9 @@ switch ($action) {
             respond([
                 'success'    => true,
                 'message'    => 'Prescription dispensed.',
-                'items'      => $dispensed,
+                // Blind counts (2026-12-06): no stock_before / new_stock in the
+                // response - Pharmacy Staff could read them in the browser.
+                'items'      => array_map(static fn(array $it): array => array_diff_key($it, ['stock_before' => 1, 'new_stock' => 1]), $dispensed),
                 'staff_name' => $staffName,
                 'time'       => date('M j, g:i A'),
             ]);
@@ -555,7 +561,7 @@ switch ($action) {
                 respond(['success' => false, 'error' => 'Missing confinement information. Please look it up again.'], 422);
             }
             if (!is_array($items) || count($items) === 0) {
-                respond(['success' => false, 'error' => 'Enter the number of PCS for at least one medicine before dispensing.'], 422);
+                respond(['success' => false, 'error' => 'Enter the number of pcs for at least one medicine before dispensing.'], 422);
             }
             if (count($items) > 50) {
                 respond(['success' => false, 'error' => 'Too many items in one dispense.'], 422);
@@ -601,7 +607,7 @@ switch ($action) {
                 $dmId = (int) ($item['discharge_medication_id'] ?? 0);
                 $pieces = (int) ($item['pieces'] ?? 0);
                 if ($dmId <= 0 || $pieces <= 0) {
-                    respond(['success' => false, 'error' => 'Every medicine needs a valid number of PCS.'], 422);
+                    respond(['success' => false, 'error' => 'Every medicine needs a valid number of pcs.'], 422);
                 }
                 if (!isset($pendingByMedId[$dmId])) {
                     respond(['success' => false, 'error' => 'This medication list has changed since it was loaded. Please refresh and try again.'], 409);
@@ -783,7 +789,7 @@ switch ($action) {
                 $reorderPoint = $reorder['reorder_point'];
 
                 if ($beforeStock > $reorderPoint && $afterStock <= $reorderPoint) {
-                    $unitText = $item['unit'] . (strcasecmp($item['unit'], 'PCS') === 0 ? '' : '(s)');
+                    $unitText = unit_label($item['unit']) . (strcasecmp($item['unit'], 'PCS') === 0 ? '' : '(s)');
                     $message = "Critical stock: {$item['medicine_name']} is down to {$afterStock} {$unitText} (reorder point: {$reorderPoint}).";
                     if (strlen($message) > 255) {
                         $message = substr($message, 0, 252) . '...';
@@ -794,14 +800,17 @@ switch ($action) {
                     foreach ($pharmacistIds as $pharmacistId) {
                         create_notification($conn, $pharmacistId, $message, '../pharmacist/reorder-insights.php?rec=reorder_now', 'warning');
                     }
+                    // Pharmacy Staff count stock blind (2026-12-06): their copy
+                    // carries no stock or reorder-point number.
+                    $staffMessage = mb_substr("Critical stock: {$item['medicine_name']} is running low. See Restock Management.", 0, 255);
                     foreach ($inventoryIds as $inventoryId) {
-                        create_notification($conn, $inventoryId, $message, 'restock-management.php', 'warning');
+                        create_notification($conn, $inventoryId, $staffMessage, 'restock-management.php?view=new&from=warning', 'warning');
                     }
                 }
             }
 
             $dispenseDetails = array_map(static function (array $item): string {
-                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . $item['unit']
+                return $item['medicine_name'] . ': ' . $item['pieces'] . ' ' . unit_label($item['unit'])
                     . ' (stock ' . $item['stock_before'] . ' → ' . $item['new_stock'] . ')';
             }, $dispensed);
             write_audit_log($conn, $staffId, 'staff', 'confinement_medication_dispensed', 'dispensing', "Confinement #{$confinementId}: " . implode('; ', $dispenseDetails), (int) $confinement['patient_id']);
@@ -815,7 +824,9 @@ switch ($action) {
             respond([
                 'success'    => true,
                 'message'    => 'Discharge medications dispensed.',
-                'items'      => $dispensed,
+                // Blind counts (2026-12-06): no stock_before / new_stock in the
+                // response - Pharmacy Staff could read them in the browser.
+                'items'      => array_map(static fn(array $it): array => array_diff_key($it, ['stock_before' => 1, 'new_stock' => 1]), $dispensed),
                 'staff_name' => $staffName,
                 'time'       => date('M j, g:i A'),
             ]);

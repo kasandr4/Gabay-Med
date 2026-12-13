@@ -13,6 +13,8 @@ require_once '../includes/auth_guard.php';
 require_role('doctor');
 require_once '../config/db.php';
 require_once '../includes/reference_number.php';
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
+require_once '../includes/vital_ranges.php';
 
 $doctorId = (int) $_SESSION['user_id'];
 $consultationId = isset($_GET['consultation_id']) ? (int) $_GET['consultation_id'] : 0;
@@ -32,6 +34,8 @@ if ($consultationId <= 0) {
 // ever violated - missing fields just render as "Not on file" instead.
 $stmt = $conn->prepare(
     "SELECT c.consultation_id, c.findings, c.clinical_notes, c.outcome, c.created_at AS consultation_created_at,
+            c.chief_complaint, c.temp_c, c.pulse_rate, c.resp_rate, c.bp_systolic, c.bp_diastolic,
+            c.weight_kg, c.height_cm, c.o2_sat, c.vitals_not_taken, c.vitals_recorded_at,
             a.appointment_id, a.created_at AS appointment_created_at, a.slot_start,
             pat.first_name AS patient_first, pat.last_name AS patient_last, pat.birthdate, pat.sex,
             pat.phone_number AS patient_phone,
@@ -57,6 +61,10 @@ $stmt->execute();
 $record = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 
+// "Covering for Dr. A" under the attending physician (emergency hand-over, 2026-12-12).
+require_once '../includes/doctor_emergency.php';
+$cover = $record ? (de_covering_for($conn, [(int) $record['appointment_id']])[(int) $record['appointment_id']] ?? null) : null;
+
 if (!$record) {
     http_response_code(404);
     exit('Consultation not found, or does not belong to you.');
@@ -76,6 +84,11 @@ $patientName = trim(($record['patient_first'] ?? '') . ' ' . ($record['patient_l
 if ($patientName === '') {
     $patientName = 'Patient record unavailable';
 }
+
+// Chief Complaint & Vital Signs (2026-12-07): plain values like the paper
+// form, "Not taken (reason)" where ticked; older consultations "Not recorded".
+$hasVitals = vital_has_record($record);
+$vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birthdate'] ?? null, $record['slot_start']), false) : [];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -98,24 +111,11 @@ if ($patientName === '') {
             line-height: 1.5;
         }
 
-        header.doc-header {
-            border-bottom: 2px solid #1a1a1a;
-            padding-bottom: 16px;
-            margin-bottom: 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-        }
+        /* Letterhead: includes/report_header.php (2026-12-08) */
+        <?php echo report_letterhead_css(); ?>
 
-        header.doc-header h1 {
-            margin: 0;
-            font-size: 22px;
-        }
-
-        header.doc-header .ref {
-            font-family: 'Courier New', monospace;
-            font-size: 13px;
-            text-align: right;
+        .rh-letterhead {
+            margin-bottom: 10px;
         }
 
         .meta-grid {
@@ -146,6 +146,35 @@ if ($patientName === '') {
             margin-bottom: 10px;
         }
 
+        .vitals-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0 32px;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+
+        .vitals-grid div {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px dotted #bbb;
+            padding: 4px 0;
+        }
+
+        .vitals-grid .label {
+            color: #555;
+        }
+
+        .vitals-grid .value {
+            text-align: right;
+            font-weight: bold;
+        }
+
+        .muted {
+            color: #767676;
+        }
+
         .rx-table {
             width: 100%;
             border-collapse: collapse;
@@ -170,7 +199,7 @@ if ($patientName === '') {
             padding-top: 16px;
             border-top: 1px solid #ccc;
             font-size: 12px;
-            color: #777;
+            color: #767676;
         }
 
         @media print {
@@ -183,16 +212,7 @@ if ($patientName === '') {
 
 <body>
 
-    <header class="doc-header">
-        <div>
-            <h1>OMCDH</h1>
-            <div style="font-size: 13px; color: #555;">Visit Summary</div>
-        </div>
-        <div class="ref">
-            Ref: <?php echo htmlspecialchars($referenceNumber); ?><br>
-            <?php echo htmlspecialchars(date("M j, Y", strtotime($record['slot_start']))); ?>
-        </div>
-    </header>
+    <?php echo report_letterhead_html('Visit Summary', 'Ref: <strong>' . htmlspecialchars($referenceNumber) . '</strong> &middot; ' . htmlspecialchars(date("M j, Y", strtotime($record['slot_start']))), '../' . REPORT_SEAL, true); ?>
 
     <div class="meta-grid">
         <div>
@@ -207,7 +227,9 @@ if ($patientName === '') {
         <div>
             <div class="label">Attending Physician</div>
             Dr. <?php echo htmlspecialchars(trim(($record['doctor_first'] ?? '') . ' ' . ($record['doctor_last'] ?? ''))); ?>
-            <?php if (!empty($record['doctor_prc'])): ?><br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo htmlspecialchars((string) $record['doctor_prc']); ?></span><?php endif; ?>
+            <?php // PRC: a blank line to fill in by hand while not on file (2026-12-08). ?>
+            <?php if ($cover): ?><br><span style="font-size: 12px; color: #555;">Covering for <?php echo htmlspecialchars($cover['full']); ?></span><?php endif; ?>
+            <br><span style="font-size: 12px; color: #555;">PRC Lic. No. <?php echo !empty($record['doctor_prc']) ? htmlspecialchars((string) $record['doctor_prc']) : '________'; ?></span>
         </div>
         <div>
             <div class="label">Department</div>
@@ -229,6 +251,23 @@ if ($patientName === '') {
             </div>
         <?php endif; ?>
     </div>
+
+    <section>
+        <h2>Chief Complaint &amp; Vital Signs</h2>
+        <?php if (!$hasVitals): ?>
+            <p class="muted">Not recorded</p>
+        <?php else: ?>
+            <p style="margin: 0;"><strong>Chief Complaint (CC):</strong> <?php echo htmlspecialchars($record['chief_complaint'] ?? ''); ?></p>
+            <div class="vitals-grid">
+                <?php foreach ($vitalRows as $vr): ?>
+                    <div>
+                        <span class="label"><?php echo htmlspecialchars($vr['label'] . ' (' . $vr['abbr'] . ')'); ?></span>
+                        <span class="value"><?php echo $vr['text'] !== '' ? htmlspecialchars($vr['text']) : '<span class="muted">—</span>'; ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
 
     <section>
         <h2>Findings</h2>

@@ -9,6 +9,7 @@ require_role('staff');
 require_staff_type('storage_inspector');
 require_once '../config/db.php';
 require_once '../includes/inspection_reports.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 require_once '../includes/stat_icons.php';
 
 $f = insp_filters();
@@ -59,7 +60,7 @@ $panelLink = fn(string $q) => 'inspection-reports.php?' . insp_query(array_merge
             <section class="card">
                 <form id="inspFilters" method="GET" class="insp-filters">
                     <input type="hidden" name="quick" value="<?php echo htmlspecialchars($f['quick']); ?>">
-                    <label>Search<input type="search" name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO, supplier, medicine, lot or problem..."></label>
+                    <label>Search<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO, supplier, medicine, lot or problem..."></label>
                     <label>From<input type="date" name="from" value="<?php echo htmlspecialchars($f['from']); ?>"></label>
                     <label>To<input type="date" name="to" value="<?php echo htmlspecialchars($f['to']); ?>"></label>
                     <label>Type<select name="type">
@@ -160,7 +161,7 @@ $panelLink = fn(string $q) => 'inspection-reports.php?' . insp_query(array_merge
                                         <td><?php echo htmlspecialchars($p['medicine']); ?></td>
                                         <td><?php echo htmlspecialchars($p['lot_no'] ?: '—'); ?></td>
                                         <td><?php echo htmlspecialchars($p['problem_label']); ?><?php if ($p['problem_note'] && !$p['is_po']): ?><small><?php echo htmlspecialchars($p['problem_note']); ?></small><?php endif; ?></td>
-                                        <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars($p['unit']); ?></td>
+                                        <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars(unit_label($p['unit'])); ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

@@ -114,13 +114,13 @@ if ($visit) {
                 <form method="GET" action="lookup-visit.php" class="consultation-form">
                     <div class="form-group">
                         <label class="form-label">Reference Number</label>
-                        <input type="text" name="reference_number" class="form-input"
+                        <input aria-label="Reference Number" type="text" name="reference_number" class="form-input"
                             placeholder="e.g. GM-2026-000047-A3F9" maxlength="25" autocomplete="off"
                             value="<?php echo htmlspecialchars($reference); ?>" required>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Last Name</label>
-                        <input type="text" name="last_name" class="form-input" maxlength="50"
+                        <input aria-label="Last Name" type="text" name="last_name" class="form-input" maxlength="50"
                             value="<?php echo htmlspecialchars($last_name_input); ?>" required>
                     </div>
                     <button type="submit" class="btn btn-primary">Look Up</button>

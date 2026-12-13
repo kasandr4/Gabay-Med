@@ -19,6 +19,8 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 
 $reportId = filter_var($_GET['report_id'] ?? null, FILTER_VALIDATE_INT);
 $format = strtolower(trim($_GET['format'] ?? ''));
@@ -56,7 +58,7 @@ foreach ($lines as $line) {
     $rows[] = [
         (string) ($line['item_number'] ?? ''),
         (string) ($line['medicine'] ?? ''),
-        (string) ($line['unit'] ?? ''),
+        unit_label((string) ($line['unit'] ?? '')),
         (string) (int) ($line['system_count'] ?? 0),
         (string) (int) ($line['staff_count'] ?? 0),
         (string) (int) ($line['final_count'] ?? 0),
@@ -73,15 +75,22 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
 {
     $html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' . $escape((string) $report['report_name']) . '</title><style>'
         . 'body{font-family:Arial,sans-serif;color:#1c2733;padding:24px}h1{font-size:20px;color:#0f9c8d}'
-        . 'p{font-size:12px;color:#6b7785}table{width:100%;border-collapse:collapse;font-size:11px}'
+        . 'p{font-size:12px;color:#6b7785}.closing{margin-top:18px;color:#3d4650}table{width:100%;border-collapse:collapse;font-size:11px}'
         . 'th,td{text-align:left;padding:7px;border:1px solid #dfe5ea}th{background:#e6fbf8;color:#0f766e}'
         . '.bar{margin-bottom:14px}.bar button{padding:8px 14px;font-size:13px;cursor:pointer}'
         . '@media print{.bar{display:none}body{padding:0}thead{display:table-header-group}tr{page-break-inside:avoid}}'
+        // Shared letterhead (includes/report_header.php, 2026-12-08): the full
+        // one with the seal on the PDF; text rows (name, address, email) in
+        // Excel / Word, where an image path would not travel with the file.
+        . ($forPrint ? report_letterhead_css() . '.rh-letterhead{margin-bottom:12px}' : '')
         . '</style></head><body>'
         . ($forPrint ? '<div class="bar"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>' : '')
-        . '<h1>' . $escape((string) $report['report_name']) . '</h1>'
-        . '<p>Saved ' . $escape((string) $report['saved_at']) . ' by ' . $escape((string) $report['saved_by'])
-        . ' | Total items: ' . (int) $report['total_items'] . ' | Total count: ' . (int) $report['total_count'] . '</p><table><thead><tr>';
+        . ($forPrint
+            ? report_letterhead_html((string) $report['report_name'], '', '../' . REPORT_SEAL, true)
+            : report_letterhead_text_html() . '<h1>' . $escape((string) $report['report_name']) . '</h1>')
+        // 2026-12-09: no "Saved … | Total items | Total count" line under the
+        // title - only the title; who saved it and when print after the table.
+        . '<table><thead><tr>';
     foreach ($headers as $header) $html .= '<th>' . $escape($header) . '</th>';
     $html .= '</tr></thead><tbody>';
     foreach ($rows as $row) {
@@ -90,6 +99,8 @@ function reportHtml(array $report, array $headers, array $rows, callable $escape
         $html .= '</tr>';
     }
     $html .= '</tbody></table>';
+    $html .= '<p class="closing">Prepared by: <strong>' . $escape((string) $report['saved_by']) . '</strong> &nbsp;&middot;&nbsp; Saved <strong>'
+        . $escape(date('F j, Y g:i A', strtotime((string) $report['saved_at']))) . '</strong></p>';
     if ($forPrint) {
         $html .= '<script>window.addEventListener("load",function(){window.print();});</script>';
     }

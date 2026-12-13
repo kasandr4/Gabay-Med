@@ -205,7 +205,7 @@ $labOrders = array_values($labOrderGroups);
                 <?php else: ?>
                     <div class="table-wrap">
                         <div class="list-search">
-                            <input type="search" data-list-search="#labOrdersTable" placeholder="Search test, request no., doctor or status..." aria-label="Search test, request no., doctor or status">
+                            <input type="text" data-search-box data-list-search="#labOrdersTable" placeholder="Search test, request no., doctor or status..." aria-label="Search test, request no., doctor or status">
                         </div>
                         <table class="rx-table" id="labOrdersTable">
                             <thead>

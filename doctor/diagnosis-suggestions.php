@@ -21,7 +21,7 @@ $current_page = 'diagnosis-suggestions';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Diagnosis Suggestions - GabayMed</title>
+    <title>Diagnosis - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
 
 </head>

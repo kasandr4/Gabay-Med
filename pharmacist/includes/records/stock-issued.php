@@ -14,6 +14,7 @@
 $def = require __DIR__ . '/../../../admin/includes/records/stock-issued.php';
 
 $def['page'] = 'dispense-log.php';
+$def['report_name'] = 'Stock Issued'; // My Reports tab + "Stock Issued as of ..." (2026-12-08)
 
 $def['columns'][] = [
     'key' => 'batch_number',

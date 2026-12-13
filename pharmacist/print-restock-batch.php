@@ -10,6 +10,8 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
+require_once '../includes/report_header.php'; // shared letterhead (2026-12-08)
 
 $restockBatchId = (int) ($_GET['restock_batch_id'] ?? 0);
 if ($restockBatchId <= 0) {
@@ -62,8 +64,8 @@ foreach ($items as $item) {
     <style>
         * { box-sizing: border-box; }
         body { font-family: 'Times New Roman', Times, serif; color: #000; max-width: 800px; margin: 0 auto; padding: 36px 32px; font-size: 13px; line-height: 1.4; }
-        .doc-header { text-align: center; margin-bottom: 18px; }
-        .doc-header h1 { font-size: 18px; margin: 0 0 4px; }
+        /* Letterhead: includes/report_header.php (2026-12-08) */
+        <?php echo report_letterhead_css(); ?>
         .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
         .meta-table td { padding: 4px 0; }
         .meta-table td.label { font-weight: bold; width: 160px; }
@@ -82,10 +84,8 @@ foreach ($items as $item) {
 <body>
     <div class="print-btn"><button onclick="window.print()">Print</button></div>
 
-    <div class="doc-header">
-        <h1>Restock Batch Report</h1>
-        <div><?php echo htmlspecialchars($batch['restock_no']); ?></div>
-    </div>
+    <?php // 2026-12-09: the batch number is part of the title; nothing else in the title band.
+    echo report_letterhead_html('Restock Batch Report — ' . $batch['restock_no'], '', '../' . REPORT_SEAL, true); ?>
 
     <table class="meta-table">
         <tr>
@@ -121,7 +121,7 @@ foreach ($items as $item) {
                     <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $item['source']))); ?></td>
                     <td><?php echo htmlspecialchars($item['batch_no'] ?: '—'); ?></td>
                     <td><?php echo $item['expiry_date'] ? htmlspecialchars(date('M j, Y', strtotime($item['expiry_date']))) : '—'; ?></td>
-                    <td class="num"><?php echo (int) $item['units_received']; ?> <?php echo htmlspecialchars($item['unit']); ?></td>
+                    <td class="num"><?php echo (int) $item['units_received']; ?> <?php echo htmlspecialchars(unit_label($item['unit'])); ?></td>
                 </tr>
             <?php endforeach; ?>
             <tr class="totals-row">

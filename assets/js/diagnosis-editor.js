@@ -182,23 +182,23 @@
             '<table class="dxe-meds"><thead><tr><th>Medicine</th><th>Role</th><th>For</th><th>Note for the doctor</th><th></th></tr></thead><tbody>' +
             d.meds.map(function (m, i) {
                 return '<tr data-i="' + i + '"><td>' + esc(medName[m.id] || ('#' + m.id)) + '</td>' +
-                    '<td><select data-k="role">' + opts(ROLES, m.role) + '</select></td>' +
-                    '<td><select data-k="for">' + opts(FOR, m.for) + '</select></td>' +
-                    '<td><input type="text" data-k="note" maxlength="150" value="' + esc(m.note) + '" placeholder="e.g. Only if wheezing"></td>' +
+                    '<td><select aria-label="Role of this medicine" data-k="role">' + opts(ROLES, m.role) + '</select></td>' +
+                    '<td><select aria-label="Who it is for" data-k="for">' + opts(FOR, m.for) + '</select></td>' +
+                    '<td><input aria-label="Note for this medicine" type="text" data-k="note" maxlength="150" value="' + esc(m.note) + '" placeholder="e.g. Only if wheezing"></td>' +
                     '<td><button type="button" class="dxe-rm" aria-label="Remove">&times;</button></td></tr>';
             }).join('') + (d.meds.length ? '' : '<tr><td colspan="5" style="color:#8a9a9a;font-weight:400">No medicines yet - add one below.</td></tr>') +
             '</tbody></table>' +
-            '<div class="dxe-addmed"><input type="text" id="dxeMedPick" list="dxeMedList" placeholder="Type a medicine name, then press Add..."><button type="button" class="btn btn-secondary" id="dxeMedAdd">+ Add</button></div>' +
+            '<div class="dxe-addmed"><input aria-label="Medicine to add" type="text" id="dxeMedPick" list="dxeMedList" placeholder="Type a medicine name, then press Add..."><button type="button" class="btn btn-secondary" id="dxeMedAdd">+ Add</button></div>' +
             '<datalist id="dxeMedList">' + MEDS.map(function (m) { return '<option value="' + esc(m.name) + '">'; }).join('') + '</datalist>' +
             '<h3 class="dxe-section">Laboratory tests</h3>' +
             '<table class="dxe-meds dxe-labs"><thead><tr><th>Test</th><th>When / note for the doctor</th><th></th></tr></thead><tbody>' +
             d.labs.map(function (l, i) {
                 return '<tr data-l="' + i + '"><td>' + esc(testName[l.id] || ('#' + l.id)) + '</td>' +
-                    '<td><input type="text" data-lk="note" maxlength="150" value="' + esc(l.note) + '" placeholder="e.g. If fever lasts more than 3 days"></td>' +
+                    '<td><input aria-label="Note for this test" type="text" data-lk="note" maxlength="150" value="' + esc(l.note) + '" placeholder="e.g. If fever lasts more than 3 days"></td>' +
                     '<td><button type="button" class="dxe-rm dxe-rm-lab" aria-label="Remove">&times;</button></td></tr>';
             }).join('') + (d.labs.length ? '' : '<tr><td colspan="3" style="color:#8a9a9a;font-weight:400">No tests suggested.</td></tr>') +
             '</tbody></table>' +
-            '<div class="dxe-addmed"><select id="dxeTestPick"><option value="">Choose a laboratory test...</option>' +
+            '<div class="dxe-addmed"><select aria-label="Laboratory test to add" id="dxeTestPick"><option value="">Choose a laboratory test...</option>' +
             TESTS.map(function (t) { return '<option value="' + t.id + '">' + esc(t.name) + '</option>'; }).join('') + '</select><button type="button" class="btn btn-secondary" id="dxeTestAdd">+ Add test</button></div>' +
             '<div class="dxe-actions"><button type="button" class="btn btn-secondary" id="dxeSave">Save</button><button type="button" class="btn btn-primary" id="dxeSaveReview">Save &amp; mark reviewed</button></div>' +
             (msg ? '<div class="dxe-msg ' + (ok ? 'ok' : 'err') + '">' + esc(msg) + '</div>' : '');

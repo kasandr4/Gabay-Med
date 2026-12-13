@@ -272,13 +272,21 @@ return [
         $a = $stmt->get_result()->fetch_assoc();
         $stmt->close();
         if (!$a) return null;
+        // "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
+        require_once __DIR__ . '/../../../includes/doctor_emergency.php';
+        $cover = de_covering_for($conn, [(int) $a['appointment_id']])[(int) $a['appointment_id']] ?? null;
+        if ($cover) {
+            $a['doctor_name'] .= ' (covering for ' . $cover['name'] . ')';
+        }
 
         $dt = fn($v) => $v ? date('M j, Y g:i A', strtotime($v)) : null;
         $priorityLabels = ['regular' => 'Regular', 'senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'Indigenous Person'];
 
         // Consultation written off the back of this appointment, if any.
         $stmt = $conn->prepare(
-            "SELECT consultation_id, findings, clinical_notes, outcome, created_at
+            "SELECT consultation_id, findings, clinical_notes, outcome, created_at,
+                    chief_complaint, temp_c, pulse_rate, resp_rate, bp_systolic, bp_diastolic,
+                    weight_kg, height_cm, o2_sat, vitals_not_taken, vitals_recorded_at
              FROM consultations WHERE appointment_id = ?
              ORDER BY created_at DESC, consultation_id DESC LIMIT 1"
         );
@@ -361,6 +369,31 @@ return [
             $visitRows[] = ['Cancellation reason', $a['cancellation_reason']];
         }
 
+        // Chief Complaint & Vital Signs (2026-12-07): one row per vital,
+        // flagged readings amber / red for the patient's age on the visit
+        // date; older consultations show "Not recorded".
+        $vitalsSection = null;
+        if ($cons) {
+            require_once __DIR__ . '/../../../includes/vital_ranges.php';
+            if (!vital_has_record($cons)) {
+                $vitalsSection = ['title' => 'Chief Complaint & Vital Signs', 'text' => '', 'empty' => 'Not recorded'];
+            } else {
+                $vRows = [['Chief complaint', $cons['chief_complaint']]];
+                foreach (vital_display_rows($cons, vital_age_on($a['patient_birthdate'], $a['slot_start']), true) as $vr) {
+                    if ($vr['text'] === '') {
+                        $vRows[] = [$vr['label'], null];
+                        continue;
+                    }
+                    $tone = in_array($vr['tone'], ['warn', 'bad'], true) ? $vr['tone'] : null;
+                    $vRows[] = [$vr['label'], ['lines' => [[[
+                        't' => $vr['text'] . ($vr['flag'] !== '' ? ' — ' . $vr['flag'] : ''),
+                        'tone' => $tone,
+                    ]]]]];
+                }
+                $vitalsSection = ['title' => 'Chief Complaint & Vital Signs', 'rows' => $vRows];
+            }
+        }
+
         $consultationSection = $cons
             ? ['title' => 'Consultation', 'rows' => [
                 ['Recorded', $dt($cons['created_at'])],
@@ -381,7 +414,15 @@ return [
                 'label' => $statusPills[$a['status']][0] ?? $a['status'],
                 'tone'  => $statusPills[$a['status']][1] ?? 'gray'
             ],
-            'sections' => [
+            'facts'    => [
+                ['Scheduled', $dt($a['slot_start'])],
+                ['Doctor', $a['doctor_name']],
+                ['Visit type', (int) $a['is_follow_up'] ? 'Follow-up' : 'New visit'],
+                ['Booked by', $a['booking_source'] === 'walk_in' ? 'Walk-in' : 'Online'],
+            ],
+            // array_filter: the vital-signs section only exists when a
+            // consultation was recorded.
+            'sections' => array_values(array_filter([
                 ['title' => 'Visit', 'rows' => $visitRows],
                 ['title' => 'Patient', 'rows' => array_values(array_filter([
                     ['Name', $a['patient_name']],
@@ -391,7 +432,7 @@ return [
                     $a['guardian_name'] ? ['Age', family_age_label($a['patient_birthdate']) . (family_is_minor($a['patient_birthdate']) ? ' (minor)' : '')] : null,
                     $a['guardian_name'] ? ['Parent / guardian', $a['guardian_name'] . ' (' . family_guardian_label($a['guardian_relationship'], $a['guardian_sex']) . ')'] : null,
                     ['Phone', $a['patient_phone'] ?? ($a['guardian_phone'] ? $a['guardian_phone'] . ' (parent)' : null)],
-                    ['Priority', $priorityLabels[$a['priority_type']] ?? $a['priority_type']],
+                    ['Classification', $priorityLabels[$a['priority_type']] ?? $a['priority_type']],
                 ]))],
                 [
                     'title' => 'Reported Symptoms',
@@ -400,6 +441,7 @@ return [
                         . (!empty($a['patient_notes']) ? "\n\nAnything else: " . $a['patient_notes'] : ''),
                     'empty' => 'No symptoms recorded.'
                 ],
+                $vitalsSection,
                 $consultationSection,
                 [
                     'title' => 'Laboratory Orders',
@@ -416,7 +458,7 @@ return [
                     'empty' => 'Never rescheduled.',
                     'table' => ['headers' => ['Changed', 'From', 'To', 'Reason'], 'rows' => $history]
                 ],
-            ],
+            ])),
         ];
     },
 ];

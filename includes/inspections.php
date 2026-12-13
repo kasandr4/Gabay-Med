@@ -5,9 +5,10 @@
 // for the inspector's pages, the pharmacist's "Receipts to confirm" and the
 // sidebar badge.
 //
-// Flow: inventory staff create the PR -> pharmacist approves -> Capitol
-// issues the PO -> the inspector inspects the delivery (or a donation) ->
-// the pharmacist confirms -> stock goes in.
+// Flow: inventory staff create the PR -> pharmacist approves -> the
+// inspector inspects the delivery against the approved PR (or a donation) ->
+// the pharmacist confirms -> stock goes in. (The Capitol PO step was removed
+// on 2026-10-18; its leftover capitol/ folder was deleted on 2026-12-06.)
 //
 // 2026-10-09 (053_inspection_variance_conditions.sql): PO deliveries are
 // checked as Requested / Received / Variance with a Condition per line
@@ -22,6 +23,11 @@
 //   inspection_items.mfr_lot_no = the manufacturer's lot no. (from the box)
 // On confirm both go onto the stock batch (medicine_batches.batch_no / lot_no)
 // with where the expiry came from (expiry_source).
+// 2026-12-07 (sql/donation_new_medicine_2026-12-07.sql): a donation line can be
+// a NEW medicine not in the catalog yet (medicine_id NULL + the typed name,
+// includes/new_medicine.php). inspection_load() returns it with its typed
+// name; inspection_confirm() refuses while one isn't added or matched, and
+// saves each donation line's product code to its medicine on confirm.
 
 const INSPECTION_STATUS = [
     'draft'     => ['Draft', 'gray'],
@@ -158,13 +164,24 @@ function inspection_load(mysqli $conn, int $inspectionId): ?array
     }
     $stmt = $conn->prepare(
         "SELECT ii.*, im.name AS medicine_name, im.unit AS med_unit FROM inspection_items ii
-         JOIN inventory_medicines im ON im.medicine_id = ii.medicine_id
+         LEFT JOIN inventory_medicines im ON im.medicine_id = ii.medicine_id
          WHERE ii.inspection_id = ? ORDER BY ii.item_id ASC"
     );
     $stmt->bind_param('i', $inspectionId);
     $stmt->execute();
     $ins['items'] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
+    // A new medicine (not in the catalog yet) shows what the inspector typed.
+    require_once __DIR__ . '/new_medicine.php';
+    foreach ($ins['items'] as &$it) {
+        $it['is_new'] = trim((string) ($it['new_medicine_name'] ?? '')) !== '';
+        $it['unresolved'] = inspection_item_unresolved($it);
+        if ($it['medicine_name'] === null) {
+            $it['medicine_name'] = inspection_item_name($it);
+            $it['med_unit'] = $it['new_unit'] ?? '';
+        }
+    }
+    unset($it);
     return $ins;
 }
 
@@ -272,6 +289,12 @@ function inspection_confirm(mysqli $conn, int $inspectionId, int $pharmacistId):
         $donorNotes = $isPo ? null : trim(($ins['donor_name'] ?? '') . ($ins['donation_ref'] ? ' · ' . $ins['donation_ref'] : '') . ' · ' . $ins['iar_no']);
 
         $items = $conn->query("SELECT * FROM inspection_items WHERE inspection_id = " . (int) $inspectionId . " ORDER BY item_id")->fetch_all(MYSQLI_ASSOC);
+        // 2026-12-07: every new medicine must be added to the catalog or matched first.
+        foreach ($items as $it) {
+            if ($it['medicine_id'] === null) {
+                throw new RuntimeException('Add every "New medicine" line to the catalog (or match it to an existing medicine) before confirming.');
+            }
+        }
         $setBatch = $conn->prepare("UPDATE inspection_items SET batch_id = ? WHERE item_id = ?");
         // PO deliveries have no lot no. typed (2026-10-09): each line becomes
         // its own batch named from the PR and the delivery number.
@@ -391,6 +414,15 @@ function inspection_confirm(mysqli $conn, int $inspectionId, int $pharmacistId):
             }
             $credited++;
         }
+        // Donations (2026-12-07): the product code the inspector linked to a
+        // medicine is written to the catalog now, once the pharmacist has
+        // confirmed (only if the medicine has none and no other medicine uses it).
+        if (!$isPo) {
+            require_once __DIR__ . '/expiry_scan.php';
+            foreach ($items as $it) {
+                expiry_learn_gtin($conn, (int) $it['medicine_id'], $it['gtin']);
+            }
+        }
         $setBatch->close();
         $setLot->close();
         $priUpdate->close();
@@ -438,7 +470,7 @@ function inspection_confirm(mysqli $conn, int $inspectionId, int $pharmacistId):
         'inspection',
         "{$ins['iar_no']} confirmed - {$credited} item(s) added to stock" . ($poClosed ? '; the purchase request is fully received.' : '.')
     );
-    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was confirmed by the pharmacist - the stock is in.", 'inspection-history.php', 'success');
+    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was confirmed by the Head Pharmacist - the stock is in.", 'inspection-history.php', 'success');
     return ['ok' => true, 'error' => '', 'iar_no' => $ins['iar_no'], 'po_closed' => $poClosed];
 }
 
@@ -463,6 +495,6 @@ function inspection_return(mysqli $conn, int $inspectionId, int $pharmacistId, s
     require_once __DIR__ . '/audit_log.php';
     require_once __DIR__ . '/notifications.php';
     write_audit_log($conn, $pharmacistId, 'pharmacist', 'receipt_returned', 'inspection', "{$ins['iar_no']} returned to the inspector: {$note}");
-    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was returned by the pharmacist: \"{$note}\"", 'inspector-dashboard.php', 'warning');
+    create_notification($conn, (int) $ins['inspected_by'], "{$ins['iar_no']} was returned by the Head Pharmacist: \"{$note}\"", 'inspector-dashboard.php', 'warning');
     return ['ok' => true, 'error' => '', 'iar_no' => $ins['iar_no']];
 }

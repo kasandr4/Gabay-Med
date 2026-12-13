@@ -215,7 +215,7 @@ $due = fn(?string $d) => $d ? (date('Y-m-d', strtotime($d)) === date('Y-m-d') ? 
                 <?= $panel('prescription-queue.php', 'amber', 'clock', count($waiting), 'Waiting to dispense', $waiting ? 'oldest: ' . sd_waited($waiting[0]['since']) : 'all caught up') ?>
                 <?= $panel('prescription-queue.php?show=blocked', 'red', 'alert', $blocked, "Can't release yet", $blocked ? 'out of stock / not in catalog' : 'none') ?>
                 <?= $panel('inventory-count.php?status=pending', 'blue', 'clipboard', count($toCount), 'Counts to do', $toCount ? count($toCount) . ' not submitted' . ($nextDue ? ' · due ' . $due($nextDue) : '') : 'nothing assigned') ?>
-                <?= $panel('restock-management.php', 'teal', 'trending', count($critical), 'Medicines to restock', $outOfStock ? $outOfStock . ' out of stock' : ($critical ? 'running low' : 'stock is fine')) ?>
+                <?= $panel('restock-management.php?view=new', 'teal', 'trending', count($critical), 'Medicines to restock', $outOfStock ? $outOfStock . ' out of stock' : ($critical ? 'running low' : 'stock is fine')) ?>
             </section>
 
             <div class="sd-cols">
@@ -296,7 +296,7 @@ $due = fn(?string $d) => $d ? (date('Y-m-d', strtotime($d)) === date('Y-m-d') ? 
                             <div>
                                 <h2>Needs restocking</h2><small>Flagged by the reorder rule</small>
                             </div>
-                            <a href="restock-management.php">Restock Management →</a>
+                            <a href="restock-management.php?view=new">Restock Management →</a>
                         </div>
                         <?php if (!$critical): ?>
                             <div class="sd-empty">No medicine needs restocking right now.</div>
@@ -305,7 +305,7 @@ $due = fn(?string $d) => $d ? (date('Y-m-d', strtotime($d)) === date('Y-m-d') ? 
                                 <div class="sd-med"><span><?= $h($c['name']) ?></span><span class="insp-pill <?= $c['current_stock'] <= 0 ? 'bad' : 'warn' ?>"><?= $c['current_stock'] <= 0 ? 'Out of stock' : 'Running low' ?></span></div>
                             <?php endforeach; ?>
                             <div class="sd-foot"><span><?= count($critical) > 5 ? 'and ' . (count($critical) - 5) . ' more' : '' ?></span>
-                                <a class="btn btn-primary" href="restock-management.php">＋ Make a purchase request</a>
+                                <a class="btn btn-primary" href="restock-management.php?view=new">＋ Make a purchase request</a>
                             </div>
                         <?php endif; ?>
                     </section>

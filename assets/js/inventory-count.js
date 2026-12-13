@@ -234,13 +234,13 @@
     function remarksCellHtml(itemId, existingRemarks) {
         const parts = splitRemarks(existingRemarks);
         let html = '<div class="ic-remarks-cell" data-item="' + itemId + '">';
-        html += '<select class="ic-remarks-reason">';
+        html += '<select aria-label="Remarks reason" class="ic-remarks-reason">';
         html += '<option value="">Select a reason (optional)</option>';
         REMARK_REASONS.forEach(function (reason) {
             html += '<option value="' + escapeHtml(reason) + '"' + (parts.reason === reason ? ' selected' : '') + '>' + escapeHtml(reason) + '</option>';
         });
         html += '</select>';
-        html += '<input class="ic-count-input ic-remarks-detail" type="text" maxlength="200" placeholder="Add details (optional)" value="' + escapeHtml(parts.detail) + '">';
+        html += '<input aria-label="Remarks details" class="ic-count-input ic-remarks-detail" type="text" maxlength="200" placeholder="Add details (optional)" value="' + escapeHtml(parts.detail) + '">';
         html += '<input type="hidden" class="ic-remarks-hidden" name="remarks[' + itemId + ']" value="' + escapeHtml(existingRemarks || '') + '">';
         html += '</div>';
         return html;
@@ -277,11 +277,11 @@
         let html = '<div class="ic-drawer-section">';
         html += '<div class="ic-drawer-section-title"><h4>Count Comparison</h4></div>';
         html += '<div class="ic-review-filters">';
-        html += '<label class="ic-review-filter-field"><span>Search</span><input type="search" id="reviewSearch" placeholder="Medicine or item number"></label>';
+        html += '<label class="ic-review-filter-field"><span>Search</span><input type="text" data-search-box id="reviewSearch" placeholder="Medicine or item number"></label>';
         html += '<label class="ic-review-filter-field"><span>Unit</span><select id="reviewUnit"><option value="">All units</option>';
         const units = Array.from(new Set(items.map(function (item) { return item.unit || ''; }).filter(Boolean))).sort();
         units.forEach(function (unit) {
-            html += '<option value="' + escapeHtml(unit.toLowerCase()) + '">' + escapeHtml(unit) + '</option>';
+            html += '<option value="' + escapeHtml(unit.toLowerCase()) + '">' + escapeHtml(gmUnitLabel(unit)) + '</option>';
         });
         html += '</select></label></div>';
         html += '<div class="ic-review-table-wrap"><table class="ic-review-table">';
@@ -309,12 +309,12 @@
             const initialReason = splitRemarks(item.remarks || '').reason;
             html += '<tr data-item-id="' + itemId + '" data-recount="' + (initialReason === RECOUNT_REASON ? '1' : '0') + '" data-review-name="' + escapeHtml((medicineName + ' ' + itemNumber).toLowerCase()) + '" data-review-unit="' + escapeHtml(String(item.unit || '').toLowerCase()) + '">';
             html += '<td>' + (index + 1) + '</td>';
-            html += '<td>' + escapeHtml(medicineName) + '<span class="ic-count-row-meta">Item #' + escapeHtml(itemNumber) + ' | ' + escapeHtml(item.unit || '—') + '</span></td>';
+            html += '<td>' + escapeHtml(medicineName) + '<span class="ic-count-row-meta">Item #' + escapeHtml(itemNumber) + ' | ' + escapeHtml(gmUnitLabel(item.unit) || '—') + '</span></td>';
             html += '<td>' + formatDate(item.earliest_expiry) + '</td>';
             html += '<td>' + staffCount + '</td>';
             html += '<td>' + systemCount + '</td>';
             if (editable) {
-                html += '<td><input class="ic-count-input" type="number" min="0" step="1" name="final_count[' + itemId + ']" value="' + finalCount + '" required></td>';
+                html += '<td><input aria-label="Final count" class="ic-count-input" type="number" min="0" step="1" name="final_count[' + itemId + ']" value="' + finalCount + '" required></td>';
             } else {
                 html += '<td>' + finalCount + '</td>';
             }
@@ -630,3 +630,10 @@
         if (drawerBackdrop?.classList.contains('active')) closeDrawer();
     });
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

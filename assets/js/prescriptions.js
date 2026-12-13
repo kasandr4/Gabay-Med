@@ -92,7 +92,7 @@
                 span.textContent = line.blocked_reason;
                 stockCell.appendChild(span);
             } else {
-                stockCell.textContent = line.current_stock + " " + line.unit + "(s)";
+                stockCell.textContent = line.current_stock + " " + gmUnitLabel(line.unit) + (gmUnitLabel(line.unit) === 'pcs' ? '' : "(s)");
             }
             row.appendChild(stockCell);
 
@@ -117,6 +117,7 @@
                 var disabledInput = document.createElement("input");
                 disabledInput.type = "number";
                 disabledInput.disabled = true;
+                disabledInput.setAttribute("aria-label", "Pieces to dispense for " + line.medicine_name + " (none available)");
                 disabledInput.style.width = "80px";
                 actionCell.appendChild(disabledInput);
             } else {
@@ -127,6 +128,7 @@
                 input.step = "1";
                 input.style.width = "80px";
                 input.className = "pq-pieces-input";
+                input.setAttribute("aria-label", "Pieces to dispense for " + line.medicine_name);
                 input.dataset.prescriptionId = line.prescription_id || "";
                 input.dataset.dischargeMedicationId = line.discharge_medication_id || "";
                 input.dataset.medicineId = line.medicine_id;
@@ -208,7 +210,7 @@
         });
 
         if (invalid || items.length === 0) {
-            errorEl.textContent = "Enter a valid number of PCS for every medicine before dispensing.";
+            errorEl.textContent = "Enter a valid number of pcs for every medicine before dispensing.";
             errorEl.hidden = false;
             return;
         }
@@ -319,3 +321,10 @@
         });
     });
 })();
+
+// 'PCS' is SHOWN as 'pcs' (2026-12-06; PHP twin: includes/unit_label.php).
+// Display only - values sent back to the server are never passed through it.
+function gmUnitLabel(u) {
+    var s = String(u == null ? '' : u).trim();
+    return /^(pcs|piece)$/i.test(s) ? 'pcs' : s;
+}

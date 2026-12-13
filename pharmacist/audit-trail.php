@@ -45,6 +45,7 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 $allowedModules = [
     'inventory' => 'Inventory',
@@ -92,14 +93,15 @@ function audit_details_display(string $action, string $details): string
     // Readable wording for older entries (2026-10-16, pharmacy portal fixes):
     //   "to staff user 36"  -> "to Juan Rogers" (the count batch log only kept the id)
     //   "6 line(s)", "1 item(s)", "2 unit(s)" -> "6 lines", "1 item", "2 units"
-    //   "12 Piece"          -> "12 PCS" (the pharmacy's unit word)
+    //   "12 Piece" / "12 PCS" -> "12 pcs" (the pharmacy's unit word, shown lower case since 2026-12-06)
     $details = preg_replace_callback('/\bstaff user (\d+)\b/', function ($m) {
         return audit_user_name((int) $m[1]) ?? 'a staff account that was since removed (#' . $m[1] . ')';
     }, $details);
     $details = preg_replace_callback('/\b(\d[\d,]*) (\w+)\(s\)/', function ($m) {
         return $m[1] . ' ' . ($m[1] === '1' ? $m[2] : $m[2] . 's');
     }, $details);
-    $details = preg_replace('/\b(\d[\d,]*) Pieces?\b/', '$1 PCS', $details);
+    $details = preg_replace('/\b(\d[\d,]*) Pieces?\b/', '$1 pcs', $details);
+    $details = unit_label_text($details);
     return $details;
 }
 /** "Juan Rogers" for a user id, cached per request; null if not found. */
@@ -364,7 +366,7 @@ function auditTrailUrl($overrides = [])
         }
 
         .rp-tab.is-active {
-            color: var(--teal);
+            color: var(--teal-text, #0e7d71);
             border-bottom-color: var(--teal);
         }
     </style>
@@ -391,7 +393,7 @@ function auditTrailUrl($overrides = [])
             <section class="card">
                 <form method="get" class="toolbar-filters audit-toolbar">
                     <input type="hidden" name="tab" value="<?php echo htmlspecialchars($tab); ?>">
-                    <input class="filter-select" type="search" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
+                    <input aria-label="Search" class="filter-select" type="text" data-search-box name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-muted);">
                         From
                         <input class="filter-select" type="date" name="from" value="<?php echo htmlspecialchars($fromDate); ?>" aria-label="From date">
@@ -523,7 +525,7 @@ function auditTrailUrl($overrides = [])
                                             <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['scanned_at']))); ?></td>
                                             <td><?php echo htmlspecialchars($row['medicine']); ?></td>
                                             <td><?php echo $row['stock_before'] !== null ? number_format((int) $row['stock_before']) : '—'; ?></td>
-                                            <td>&minus;<?php echo (int) $row['quantity']; ?> <?php echo htmlspecialchars($row['unit']); ?><?php echo ((int) $row['quantity'] === 1 || strcasecmp((string) $row['unit'], 'PCS') === 0) ? '' : 's'; ?></td>
+                                            <td>&minus;<?php echo (int) $row['quantity']; ?> <?php echo htmlspecialchars(unit_label($row['unit'])); ?><?php echo ((int) $row['quantity'] === 1 || strcasecmp((string) $row['unit'], 'PCS') === 0) ? '' : 's'; ?></td>
                                             <td><?php echo $row['stock_after'] !== null ? '<strong>' . number_format((int) $row['stock_after']) . '</strong>' : '—'; ?></td>
                                             <td><?php echo $patientName !== '' ? htmlspecialchars($patientName) : '—'; ?></td>
                                             <td><?php echo htmlspecialchars($row['staff_name']); ?></td>
@@ -572,7 +574,7 @@ function auditTrailUrl($overrides = [])
                                     <?php foreach ($rows as $row): ?>
                                         <tr>
                                             <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['logged_at']))); ?></td>
-                                            <td><?php echo htmlspecialchars($row['user_name'] ?: ('User #' . $row['user_id'])); ?><small><?php echo htmlspecialchars(ucfirst($row['user_role'])); ?></small></td>
+                                            <td><?php echo htmlspecialchars($row['user_name'] ?: ('User #' . $row['user_id'])); ?><small><?php echo htmlspecialchars($row['user_role'] === 'pharmacist' ? 'Head Pharmacist' : ucfirst($row['user_role'])); ?></small></td>
                                             <td><?php echo htmlspecialchars(audit_action_label($row['action'])); ?></td>
                                             <?php if ($tab === 'all'): ?>
                                                 <td><span class="audit-module-pill"><?php echo htmlspecialchars($allowedModules[$row['module']] ?? $row['module']); ?></span></td>

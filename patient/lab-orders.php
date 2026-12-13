@@ -32,6 +32,7 @@
 require_once '../includes/auth_guard.php';
 require_role('patient');
 require_once '../config/db.php';
+require_once '../includes/lab_catalog.php';
 require_once '../includes/slot_grid.php';
 require_once '../includes/status_labels.php';
 require_active_patient($conn);
@@ -65,8 +66,8 @@ function formatLabDate($datetime)
 // so it's resolved through the doctor below, same as before.
 $sql = "SELECT
             lo.lab_order_id, lo.lab_request_id, lo.consultation_id, lo.confinement_id, lo.patient_id,
-            lo.test_name, lo.notes, lo.status, lo.created_at AS order_created_at,
-            lr.request_no, lr.created_at AS request_created_at,
+            lo.test_name, lo.notes, lo.status, lo.created_at AS order_created_at, lo.price,
+            lr.request_no, lr.created_at AS request_created_at, lr.fasting,
             ls.name AS section_name,
             c.created_at AS consultation_date,
             dep.department_name AS visit_department,
@@ -149,6 +150,7 @@ foreach ($rows as $row) {
             "patient_id"  => (int) $row['patient_id'],
             "first_order" => (int) $row['lab_order_id'],
             "request_no"  => $row['request_no'],
+            "fasting"     => lab_fasting_label($row['fasting']), // OMCDH LF-001
             "type"        => $isInpatient ? 'Inpatient Stay' : 'Outpatient Visit',
             "sort_at"     => $sortAt,
             "date"        => formatLabDate($sortAt),
@@ -168,6 +170,7 @@ foreach ($rows as $row) {
         "notes"   => $row['notes'],
         "status"  => $row['status'],
         "section" => $row['section_name'],
+        "price"   => $row['price'] !== null ? lab_peso($row['price']) : '', // information only
     ];
 }
 
@@ -260,6 +263,7 @@ $show_titles = ['' => 'All lab requests', 'waiting' => 'Waiting for results', 'p
                                         <span><?= pp_icon('user', 13) ?><?= htmlspecialchars($lo['doctor_name']) ?></span>
                                         <?php if ($lo['department']): ?><span><?= pp_icon('building', 13) ?><?= htmlspecialchars($lo['department']) ?></span><?php endif; ?>
                                         <span><?= pp_icon('flask', 13) ?><?= $done ?> of <?= count($lo['tests']) ?> test<?= count($lo['tests']) === 1 ? '' : 's' ?> released</span>
+                                        <?php if ($lo['fasting']): ?><span><?= pp_icon('info', 13) ?><?= htmlspecialchars($lo['fasting']) ?></span><?php endif; ?>
                                     </div>
                                 </div>
                                 <div class="pp-side">
@@ -272,7 +276,7 @@ $show_titles = ['' => 'All lab requests', 'waiting' => 'Waiting for results', 'p
                                         <span class="pp-line-ic"><?= pp_icon('flask', 15) ?></span>
                                         <div class="pp-line-main">
                                             <b><?= htmlspecialchars($t['name']) ?></b>
-                                            <?php if ($t['section'] || $t['notes']): ?><small><?= htmlspecialchars(implode(' · ', array_filter([$t['section'], $t['notes']]))) ?></small><?php endif; ?>
+                                            <?php if ($t['section'] || $t['notes'] || $t['price']): ?><small><?= htmlspecialchars(implode(' · ', array_filter([$t['section'], $t['price'], $t['notes']]))) ?></small><?php endif; ?>
                                         </div>
                                         <span class="pp-pill is-sm <?= $lab_pill[$t['status']] ?? '' ?>"><?= htmlspecialchars($lab_labels[$t['status']] ?? ucfirst($t['status'])) ?></span>
                                     </div>
@@ -280,7 +284,7 @@ $show_titles = ['' => 'All lab requests', 'waiting' => 'Waiting for results', 'p
                             </div>
                             <div class="pp-foot">
                                 <?php if ($b === 'waiting'): ?>
-                                    <span class="pp-foot-note is-amber"><?= pp_icon('info', 14) ?> Bring the printed lab request to the Laboratory. Results show here once released.</span>
+                                    <span class="pp-foot-note is-amber"><?= pp_icon('info', 14) ?> Bring the printed lab request to the Laboratory.<?= $lo['fasting'] === 'Fasting' ? ' ' . htmlspecialchars(LAB_FASTING_NOTE) . '.' : '' ?> Results show here once released.</span>
                                 <?php elseif ($b === 'partial'): ?>
                                     <span class="pp-foot-note"><?= pp_icon('info', 14) ?> The other tests are still being processed.</span>
                                 <?php else: ?>

@@ -30,6 +30,18 @@
 // Uses $_SESSION['walkin'] for the steps (re-checked against the database
 // at every step). Every successful POST redirects to ?step=N, so a refresh
 // never submits twice. Nothing changed in the database.
+//
+// PROFILE PHOTO (2026-12-05, sql/profile_photos_2026-12-05.sql,
+// includes/profile_photos.php): once a patient is picked, the "This walk-in"
+// summary shows their photo. If they have NONE, the front desk can take one
+// with the webcam (the shared camera pop-up, assets/js/photo-capture.js;
+// getUserMedia needs localhost or HTTPS) or upload a file,
+// with the patient's consent; it is saved straight to the account (source
+// walk_in) because staff take it in person. If the patient HAS a photo, the
+// front desk can take a NEW one with the patient present (camera only, no
+// file upload, source staff); the old file is deleted when the new one is
+// saved. Nobody can remove a photo without replacing it, and admins /
+// doctors can only view it (2026-12-05 revision).
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
@@ -45,6 +57,15 @@ require_once '../includes/reference_number.php';
 require_once '../includes/no_show_policy.php';
 require_once '../includes/address.php';
 require_once '../includes/input_rules.php';
+require_once '../includes/profile_photos.php';
+require_once '../includes/audit_log.php';
+
+// Walk-ins only go to departments that take outpatient bookings - the same
+// rule as patient booking (bookable_departments() / is_outpatient_bookable*(),
+// includes/slot_grid.php: departments.is_active = 1). Surgery doesn't: it is
+// scheduled by the doctor (Doctor > Surgery Schedule). 2026-12-07.
+const WI_NOT_BOOKABLE = "Surgery is scheduled by the doctor and can't be booked as a walk-in. Book the patient with a department doctor first.";
+const WI_NEEDS_REFERRAL = "This needs a doctor's referral for surgery. Book the patient with a department doctor first.";
 
 const WI_PRIORITY = ['regular' => 'Regular', 'senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'Indigenous Peoples (IP)'];
 const WI_LEAVE = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
@@ -323,13 +344,41 @@ $current_page = 'walk-in';
 
 // Fresh start: no step in the URL and not a POST.
 if (!isset($_GET['step']) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
-    unset($_SESSION['walkin'], $_SESSION['walkin_done']);
+    unset($_SESSION['walkin'], $_SESSION['walkin_done'], $_SESSION['walkin_prefer']);
 }
 if (!isset($_SESSION['walkin'])) {
     $_SESSION['walkin'] = [];
 }
 $walkin = &$_SESSION['walkin'];
 $errors = [];
+
+// walk-in.php?doctor_id=N[&date=Y-m-d] - from Doctor Availability's View day
+// panel (2026-12-07). A doctor whose department takes no walk-ins (a surgeon)
+// gets the message instead of a booking. A bookable doctor, for today, is
+// remembered (walkin_prefer) and picked in step 3 once the patient and the
+// reason are in - if that doctor's department fits the patient. Walk-ins are
+// booked for the same day, so another date only gets a note.
+if (ctype_digit((string) ($_GET['doctor_id'] ?? ''))) {
+    $urlDoctorId = (int) $_GET['doctor_id'];
+    $urlDeptId = get_doctor_department_id($conn, $urlDoctorId);
+    if ($urlDeptId !== null && !is_outpatient_bookable($conn, $urlDeptId)) {
+        $errors[] = WI_NOT_BOOKABLE;
+    } elseif ($urlDeptId !== null && is_outpatient_bookable_doctor($conn, $urlDoctorId)) {
+        $urlDate = (string) ($_GET['date'] ?? date('Y-m-d'));
+        $pst = $conn->prepare("SELECT u.first_name, u.last_name, d.department_name FROM users u JOIN departments d ON d.department_id = u.department_id WHERE u.user_id = ?");
+        $pst->bind_param('i', $urlDoctorId);
+        $pst->execute();
+        $pdoc = $pst->get_result()->fetch_assoc();
+        $pst->close();
+        $pname = 'Dr. ' . trim($pdoc['first_name'] . ' ' . $pdoc['last_name']);
+        if ($urlDate === date('Y-m-d')) {
+            $_SESSION['walkin_prefer'] = ['doctor_id' => $urlDoctorId, 'name' => $pname, 'dept' => $pdoc['department_name']];
+            $_SESSION['walkin_note'] = ['ok', "Booking a walk-in with {$pname} ({$pdoc['department_name']}) today. Pick the patient first."];
+        } else {
+            $_SESSION['walkin_note'] = ['bad', 'Walk-ins are booked for today only. For another day the patient books online, or come back on that day.'];
+        }
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf('walk-in.php');
@@ -401,7 +450,13 @@ if ($action === 'register_walkin_patient') {
     $new_form = $is_minor ? 'child' : 'adult';
     $guardian_phone = (string) (phone_normalize($_POST['guardian_phone'] ?? '') ?? trim($_POST['guardian_phone'] ?? ''));
     $guardian_relationship = trim($_POST['guardian_relationship'] ?? '');
-    $nameProblem = name_error($first_name, 'First name') ?? name_error($middle_name, 'Middle name', false) ?? name_error($last_name, 'Last name');
+    // Per field too, so each name box can show its own message (2026-12-12).
+    $nameErrs = array_filter([
+        'first_name' => name_error($first_name, 'First name'),
+        'middle_name' => name_error($middle_name, 'Middle name', false),
+        'last_name' => name_error($last_name, 'Last name'),
+    ]);
+    $nameProblem = $nameErrs ? reset($nameErrs) : null;
 
     if ($is_minor) {
         $guardian = null;
@@ -416,17 +471,17 @@ if ($action === 'register_walkin_patient') {
 
         if ($nameProblem) {
             $errors[] = $nameProblem;
+            $walkin_field_errors += $nameErrs;
         } elseif (!in_array($sex, ['male', 'female'], true)) {
-            $errors[] = "Please select the child's sex.";
+            $errors[] = $walkin_field_errors['sex'] = "Please select the child's sex.";
         } elseif ($childBirthError) {
-            $errors[] = $childBirthError;
+            $errors[] = $walkin_field_errors['birthdate'] = $childBirthError;
         } elseif (!in_array($guardian_relationship, FAMILY_RELATIONSHIPS, true)) {
-            $errors[] = "Please select how the child is related to the parent / guardian.";
+            $errors[] = $walkin_field_errors['guardian_relationship'] = "Please select how the child is related to the parent / guardian.";
         } elseif (!$guardian) {
-            $errors[] = "No adult patient has that mobile number. Register the parent or guardian first (New patient → Adult), then add the child.";
-            $walkin_field_errors['guardian_phone'] = 'Not found.';
+            $errors[] = $walkin_field_errors['guardian_phone'] = "No adult patient has that mobile number. Register the parent or guardian first (New patient → Adult), then add the child.";
         } elseif (family_is_minor($guardian['birthdate'])) {
-            $errors[] = "The parent / guardian must be 18 or older.";
+            $errors[] = $walkin_field_errors['guardian_phone'] = "The parent / guardian must be 18 or older.";
         } else {
             // Same child already on file under this parent? Use that record.
             $dup = $conn->prepare("SELECT user_id FROM users WHERE guardian_id = ? AND first_name = ? AND last_name = ? AND birthdate = ? LIMIT 1");
@@ -477,19 +532,24 @@ if ($action === 'register_walkin_patient') {
         }
     } elseif ($first_name === '' || $last_name === '' || $phone_number === '') {
         $errors[] = "First name, last name, and mobile number are required.";
+        $walkin_field_errors += array_filter([
+            'first_name' => $first_name === '' ? 'First name is required.' : null,
+            'last_name' => $last_name === '' ? 'Last name is required.' : null,
+            'phone_number' => $phone_number === '' ? 'Mobile number is required.' : null,
+        ]);
     } elseif ($nameProblem) {
         $errors[] = $nameProblem;
+        $walkin_field_errors += $nameErrs;
     } elseif (!in_array($sex, ['male', 'female'], true)) {
-        $errors[] = "Please select the patient's sex.";
+        $errors[] = $walkin_field_errors['sex'] = "Please select the patient's sex.";
     } elseif ($adultBirthError = validate_adult_birthdate($birthdate, 'walkin')) {
-        $errors[] = $adultBirthError;
+        $errors[] = $walkin_field_errors['birthdate'] = $adultBirthError;
     } elseif (phone_normalize($phone_number) === null) {
         // Saved as +639XXXXXXXXX so it matches when the patient signs up later.
         $errors[] = phone_error($phone_number);
         $walkin_field_errors['phone_number'] = phone_error($phone_number);
     } elseif ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = "Enter the patient's email address (e.g. juan@example.com).";
-        $walkin_field_errors['email'] = 'Enter a valid email address.';
+        $errors[] = $walkin_field_errors['email'] = "Enter the patient's email address (e.g. juan@example.com).";
     } else {
         $phone_number = phone_normalize($phone_number);
         // phone_number is UNIQUE: a number that already belongs to a patient
@@ -508,8 +568,7 @@ if ($action === 'register_walkin_patient') {
         $emailTaken = $emailOwnerId > 0 && (!$existing || $emailOwnerId !== (int) $existing['user_id']);
 
         if ($existing && $existing['role'] !== 'patient') {
-            $errors[] = "This mobile number belongs to a staff account. Please check the number and try again.";
-            $walkin_field_errors['phone_number'] = 'Belongs to a staff account.';
+            $errors[] = $walkin_field_errors['phone_number'] = "This mobile number belongs to a staff account. Please check the number and try again.";
         } elseif ($existing) {
             if ($act = walkin_active_appointment($conn, (int) $existing['user_id'])) {
                 $errors[] = walkin_active_text($act, trim($existing['first_name'] . ' ' . $existing['last_name'])) . " Admit them for that one in Patient Admission, or cancel it first.";
@@ -537,8 +596,7 @@ if ($action === 'register_walkin_patient') {
                 walkin_go('2');
             }
         } elseif ($emailTaken) {
-            $errors[] = "That email address is already used by another account.";
-            $walkin_field_errors['email'] = 'Already used by another account.';
+            $errors[] = $walkin_field_errors['email'] = "That email address is already used by another account.";
         } elseif ($walkinAddressErrors) {
             foreach ($walkinAddressErrors as $field => $message) {
                 if ($field === 'summary') {
@@ -608,21 +666,19 @@ if ($patient_identified) {
                 $sets[] = 'sex = ?';
                 $vals[] = $newSex;
             } else {
-                $errors[] = "Please select the patient's sex.";
+                $errors[] = $walkin_field_errors['sex'] = "Please select the patient's sex.";
             }
         }
         if ($walkin_missing['email']) {
             $newEmail = mb_substr(trim($_POST['email'] ?? ''), 0, 150);
             if ($newEmail === '' || !filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = "Enter the patient's email address (e.g. juan@example.com).";
-                $walkin_field_errors['email'] = 'Enter a valid email address.';
+                $errors[] = $walkin_field_errors['email'] = "Enter the patient's email address (e.g. juan@example.com).";
             } else {
                 $dup = $conn->prepare("SELECT 1 FROM users WHERE email = ? AND user_id <> ? LIMIT 1");
                 $dup->bind_param('si', $newEmail, $walkin['patient_id']);
                 $dup->execute();
                 if ($dup->get_result()->fetch_row()) {
-                    $errors[] = "That email address is already used by another account.";
-                    $walkin_field_errors['email'] = 'Already used by another account.';
+                    $errors[] = $walkin_field_errors['email'] = "That email address is already used by another account.";
                 } else {
                     $sets[] = 'email = ?';
                     $vals[] = $newEmail;
@@ -681,9 +737,42 @@ if ($step !== 'done') {
     }
 }
 
-$all_departments = $conn->query("SELECT department_id, department_name FROM departments WHERE is_active = 1 ORDER BY department_name")->fetch_all(MYSQLI_ASSOC);
+$all_departments = bookable_departments($conn); // bookable only - never Surgery (same rule as patient booking)
 $allowed_departments = walkin_allowed_departments($all_departments, $patient);
 $allowed_names = array_column($allowed_departments, 'department_name');
+
+// ============================================================
+// Profile photo (2026-12-05): add one, or take a new one with the patient here
+// ============================================================
+if ($action === 'walkin_add_photo') {
+    $back = in_array($_POST['back_step'] ?? '', ['1', '2', '3', '4'], true) ? $_POST['back_step'] : '2';
+    $photoPatient = (int) ($walkin['patient_id'] ?? 0);
+    $current = $photoPatient > 0 ? pp_patient($conn, $photoPatient) : null;
+    if (!$current) {
+        $_SESSION['wi_photo_flash'] = ['type' => 'error', 'message' => 'Pick the patient first.'];
+    } elseif ($current['profile_photo_path'] && empty($_POST['photo_present'])) {
+        $_SESSION['wi_photo_flash'] = ['type' => 'error', 'message' => 'A new photo can only be taken with the patient here at the desk - tick that they are.'];
+    } elseif (empty($_POST['photo_consent'])) {
+        $_SESSION['wi_photo_flash'] = ['type' => 'error', 'message' => 'Ask the patient (or parent) first and tick that they agreed.'];
+    } else {
+        // A replacement is camera-only (the camera pop-up / phone camera
+        // fill photo_camera); a first photo may also be a file.
+        $replacing = (bool) $current['profile_photo_path'];
+        $file = $replacing ? null : ($_FILES['photo'] ?? null);
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE && isset($_FILES['photo_camera'])) {
+            $file = $_FILES['photo_camera'];
+        }
+        $name = pp_store_upload($file, true, "the patient's");
+        if (is_string($name) && preg_match('/^[a-f0-9]{32}\.jpg$/', $name) && pp_set_photo($conn, $photoPatient, $name, (int) $_SESSION['user_id'], $replacing ? 'staff' : 'walk_in')) {
+            write_audit_log($conn, (int) $_SESSION['user_id'], 'staff', $replacing ? 'profile_photo_replaced' : 'profile_photo_added', 'accounts',
+                ($replacing ? 'Took a new' : 'Took') . ' profile photo of ' . trim($current['first_name'] . ' ' . $current['last_name']) . ' at the walk-in desk' . ($replacing ? ', replacing the old one.' : '.'), $photoPatient);
+            $_SESSION['wi_photo_flash'] = ['type' => 'success', 'message' => $replacing ? 'New photo saved; the old one was replaced.' : 'Photo saved to the patient\'s record.'];
+        } else {
+            $_SESSION['wi_photo_flash'] = ['type' => 'error', 'message' => is_string($name) && !preg_match('/^[a-f0-9]{32}\.jpg$/', $name) ? $name : 'Could not save the photo. Please try again.'];
+        }
+    }
+    walkin_go($back);
+}
 
 // ============================================================
 // STEP 2: reason for visit (symptoms)
@@ -706,6 +795,9 @@ if ($patient_identified && $action === 'submit_symptoms') {
         $step = '2';
     } elseif ($textError) {
         $errors[] = str_replace('your concern', "the patient's concern", $textError);
+        if (str_starts_with($textError, 'Please describe your concern')) {
+            $walkin_field_errors['symptom_details'] = end($errors);
+        }
         $step = '2';
     } else {
         $changed = ($walkin['recommended_department'] ?? null) !== $match['department'];
@@ -716,8 +808,15 @@ if ($patient_identified && $action === 'submit_symptoms') {
                 ? "\"None of these fit / not sure\" goes to Pediatrics for a patient under 18 - the doctor can refer if needed."
                 : "\"None of these fit / not sure\" goes to the general doctor (Internal Medicine), who can refer if needed.")
             : 'Matched from the symptoms picked.';
+        // Symptoms that point to a department taking no walk-ins (Surgery):
+        // don't offer it - say why and let staff pick another department.
+        $matchBookable = in_array($match['department'], array_column($all_departments, 'department_name'), true);
+        if (!$matchBookable) {
+            $_SESSION['walkin_note'] = ['bad', WI_NEEDS_REFERRAL];
+            $changed = true;
+        }
         if ($changed || !isset($walkin['confirmed_department'])) {
-            $walkin['confirmed_department'] = in_array($match['department'], $allowed_names, true) ? $match['department'] : ($allowed_names[0] ?? $match['department']);
+            $walkin['confirmed_department'] = in_array($match['department'], $allowed_names, true) ? $match['department'] : ($allowed_names[0] ?? '');
             $walkin['department_override'] = $walkin['confirmed_department'] !== $match['department'];
             unset($walkin['doctor_id'], $walkin['doctor_name'], $walkin['slot_start'], $walkin['slot_end']);
         }
@@ -764,8 +863,20 @@ if ($patient_identified && $action === 'select_slot') {
         }
     }
     $slotFree = $doc && $doc['bookable'] && in_array(['t' => $slot, 'free' => true], $doc['slots'], true);
+    // A real department that takes no walk-ins, or a doctor who belongs only
+    // to one (a surgeon), even if the form was changed by hand.
+    $pickedDeptId = get_doctor_department_id($conn, $doctorId);
+    $deptStmt = $conn->prepare("SELECT department_id FROM departments WHERE department_name = ?");
+    $deptStmt->bind_param('s', $deptName);
+    $deptStmt->execute();
+    $postedDept = $deptStmt->get_result()->fetch_assoc();
+    $deptStmt->close();
+    $notBookable = ($postedDept && !is_outpatient_bookable($conn, (int) $postedDept['department_id']))
+        || ($pickedDeptId !== null && !is_outpatient_bookable($conn, $pickedDeptId));
 
-    if (!in_array($deptName, $allowed_names, true)) {
+    if ($notBookable) {
+        $errors[] = WI_NOT_BOOKABLE;
+    } elseif (!in_array($deptName, $allowed_names, true)) {
         $errors[] = $deptName === 'OB-GYN' ? "OB-GYN is for female patients only." : "That department isn't available for this patient.";
     } elseif (!$doc) {
         $errors[] = "Please pick a doctor.";
@@ -817,6 +928,8 @@ if ($patient_identified && $action === 'confirm_booking' && isset($walkin['slot_
             unset($walkin['slot_start'], $walkin['slot_end']);
             $_SESSION['walkin_note'] = ['bad', "That time was just taken or has passed - the next free time is picked below."];
             walkin_go('3');
+        } elseif (!is_outpatient_bookable_doctor($conn, (int) $walkin['doctor_id'])) {
+            $errors[] = WI_NOT_BOOKABLE;
         } elseif (!$deptId || !in_array($walkin['confirmed_department'], $allowed_names, true)) {
             $errors[] = "That department isn't available for this patient - please pick the doctor again.";
         } else {
@@ -858,6 +971,7 @@ if ($patient_identified && $action === 'confirm_booking' && isset($walkin['slot_
                     " on " . date('M j, Y \a\t g:i A', strtotime($walkin['slot_start'])) . ".", "todays-queue.php");
 
                 $_SESSION['walkin_done'] = $newId;
+                unset($_SESSION['walkin_prefer']);
                 $_SESSION['walkin'] = [];
                 walkin_go('done');
             } catch (mysqli_sql_exception $e) {
@@ -945,7 +1059,11 @@ $view_dep = null;
 $chosen = null;
 $chosen_slot = null;
 if ($step === '3') {
-    $view_dep = $_GET['dep'] ?? ($walkin['confirmed_department'] ?? null);
+    // From View day's "Book walk-in": that doctor's department first (while
+    // no doctor has been picked yet and it fits the patient).
+    $prefer = $_SESSION['walkin_prefer'] ?? null;
+    $preferDep = ($prefer && empty($walkin['doctor_id']) && in_array($prefer['dept'], $allowed_names, true)) ? $prefer['dept'] : null;
+    $view_dep = $_GET['dep'] ?? ($preferDep ?? ($walkin['confirmed_department'] ?? null));
     if (!in_array($view_dep, $allowed_names, true)) {
         $view_dep = in_array($walkin['confirmed_department'] ?? '', $allowed_names, true) ? $walkin['confirmed_department'] : ($allowed_names[0] ?? null);
     }
@@ -961,7 +1079,7 @@ if ($step === '3') {
             $doctors = $list;
         }
     }
-    $wantDoc = (int) ($_GET['doc'] ?? ($walkin['doctor_id'] ?? 0));
+    $wantDoc = (int) ($_GET['doc'] ?? ($walkin['doctor_id'] ?? ($prefer['doctor_id'] ?? 0)));
     foreach ($doctors as $d) {
         if ($d['bookable'] && $d['id'] === $wantDoc) {
             $chosen = $d;
@@ -1040,6 +1158,10 @@ $today_label = date('D, M j');
 $h = fn($v) => htmlspecialchars((string) $v);
 $old = fn(string $k) => htmlspecialchars((string) ($_POST[$k] ?? ''));
 $lane = $patient['priority_type'] ?? 'regular';
+// Profile photo of the picked patient (2026-12-05).
+$wiPhoto = !empty($walkin['patient_id']) ? pp_patient($conn, (int) $walkin['patient_id']) : null;
+$wiPhotoFlash = $_SESSION['wi_photo_flash'] ?? null;
+unset($_SESSION['wi_photo_flash']);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -1052,6 +1174,7 @@ $lane = $patient['priority_type'] ?? 'regular';
     <link rel="stylesheet" href="../assets/css/address-picker.css">
     <link rel="stylesheet" href="../assets/css/symptom-picker.css?v=<?= @filemtime(__DIR__ . '/../assets/css/symptom-picker.css') ?>">
     <link rel="stylesheet" href="../assets/css/walk-in.css?v=<?= @filemtime(__DIR__ . '/../assets/css/walk-in.css') ?>">
+    <link rel="stylesheet" href="../assets/css/photo-capture.css?v=<?= @filemtime(__DIR__ . '/../assets/css/photo-capture.css') ?>">
 </head>
 
 <body>
@@ -1141,14 +1264,14 @@ $lane = $patient['priority_type'] ?? 'regular';
                                 <a href="walk-in.php?step=1&amp;new=adult" class="<?= $new_form === 'adult' ? 'on' : '' ?>">Adult</a>
                                 <a href="walk-in.php?step=1&amp;new=child" class="<?= $new_form === 'child' ? 'on' : '' ?>">Child (under 18)</a>
                             </div>
-                            <form method="POST" action="walk-in.php?step=1&amp;new=<?= $new_form ?>" id="wi-new-form">
+                            <form method="POST" action="walk-in.php?step=1&amp;new=<?= $new_form ?>" id="wi-new-form" data-ff>
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="register_walkin_patient">
                                 <?php if ($new_form === 'child'): ?><input type="hidden" name="is_minor" value="1"><?php endif; ?>
                                 <div class="wi-g3">
-                                    <label class="wi-f">First name<input type="text" name="first_name" maxlength="50" value="<?= $old('first_name') ?>" required></label>
-                                    <label class="wi-f"><span>Middle name <em>(optional)</em></span><input type="text" name="middle_name" maxlength="50" value="<?= $old('middle_name') ?>"></label>
-                                    <label class="wi-f">Last name<input type="text" name="last_name" maxlength="50" value="<?= $old('last_name') ?>" required></label>
+                                    <label class="wi-f">First name<input type="text" name="first_name" maxlength="50" value="<?= $old('first_name') ?>" required data-ff-rule="name" data-ff-label="First name"></label>
+                                    <label class="wi-f"><span>Middle name <em>(optional)</em></span><input type="text" name="middle_name" maxlength="50" value="<?= $old('middle_name') ?>" data-ff-rule="name" data-ff-label="Middle name"></label>
+                                    <label class="wi-f">Last name<input type="text" name="last_name" maxlength="50" value="<?= $old('last_name') ?>" required data-ff-rule="name" data-ff-label="Last name"></label>
                                 </div>
                                 <div class="wi-g3">
                                     <label class="wi-f">Sex
@@ -1159,7 +1282,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                                         </select>
                                     </label>
                                     <label class="wi-f">Birthdate
-                                        <input type="date" name="birthdate" id="wi-birthdate" value="<?= $old('birthdate') ?>" required
+                                        <input type="date" name="birthdate" id="wi-birthdate" value="<?= $old('birthdate') ?>" required<?= $new_form === 'child' ? '' : ' data-ff-rule="adult" data-ff-who="walkin"' ?>
                                             <?= $new_form === 'child'
                                                 ? 'min="' . family_child_min_birthdate() . '" max="' . family_child_max_birthdate() . '"'
                                                 : 'max="' . family_adult_max_birthdate() . '"' ?>>
@@ -1188,7 +1311,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                                     <div class="wi-sec">Contact</div>
                                     <div class="wi-g2">
                                         <label class="wi-f">Mobile number
-                                            <input type="tel" name="phone_number" id="wi-phone" data-for="adult" value="<?= $h(phone_local($_POST['phone_number'] ?? '')) ?>" class="<?= isset($walkin_field_errors['phone_number']) ? 'input-error' : '' ?>" required>
+                                            <input type="tel" name="phone_number" id="wi-phone" data-for="adult" data-ff-rule="mobile" value="<?= $h(phone_local($_POST['phone_number'] ?? '')) ?>" class="<?= isset($walkin_field_errors['phone_number']) ? 'input-error' : '' ?>" required>
                                         </label>
                                         <label class="wi-f">Email
                                             <input type="email" name="email" maxlength="150" placeholder="juan@example.com" value="<?= $old('email') ?>" class="<?= isset($walkin_field_errors['email']) ? 'input-error' : '' ?>" required>
@@ -1205,7 +1328,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                                         'postal_code' => $_POST['address_postal_code'] ?? '',
                                         'psgc_code' => $_POST['address_psgc_code'] ?? '',
                                     ], ['required' => true, 'finder' => 'search']); ?>
-                                    <div class="wi-sec">Priority lane <em>(check their Senior Citizen / PWD card or IP certification first)</em></div>
+                                    <div class="wi-sec">Classification <em>(check their Senior Citizen / PWD card or IP certification first)</em></div>
                                     <div class="wi-lanes">
                                         <?php foreach (WI_PRIORITY as $k => $label): ?>
                                             <label><input type="radio" name="priority_type" value="<?= $k ?>" <?= ($_POST['priority_type'] ?? 'regular') === $k ? 'checked' : '' ?>><?= $h($label) ?></label>
@@ -1236,7 +1359,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                             <?php endif; ?>
                             <form method="GET" action="walk-in.php" class="wi-search" role="search">
                                 <input type="hidden" name="step" value="1">
-                                <input type="search" name="q" value="<?= $h($q) ?>" placeholder="Name or mobile number" aria-label="Search patients" autofocus>
+                                <input type="text" data-search-box name="q" value="<?= $h($q) ?>" placeholder="Name or mobile number" aria-label="Search patients" autofocus>
                                 <button type="submit" class="wi-btn p">Search</button>
                             </form>
 
@@ -1399,7 +1522,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                                         <input type="hidden" name="department" value="<?= $h($view_dep) ?>">
                                         <input type="hidden" name="doctor_id" value="<?= $chosen['id'] ?>">
                                         <h4>Free times with Dr. <?= $h($chosen['name']) ?></h4>
-                                        <p>Taken times can't be picked. Lunch 11:00 AM – 1:00 PM is skipped.</p>
+                                        <p>Taken times can't be picked. Lunch <?= $h(lunch_label()) ?> is skipped.</p>
                                         <div class="wi-sl" role="radiogroup" aria-label="Time">
                                             <?php foreach ($chosen['slots'] as $s): ?>
                                                 <label class="<?= $s['free'] ? '' : 'taken' ?>">
@@ -1425,7 +1548,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                                     <h4>Patient <a href="walk-in.php?step=1">Change</a></h4>
                                     <div class="wi-big"><?= $h($patient['name']) ?></div>
                                     <p><?= $h(implode(' · ', array_filter([ucfirst((string) $patient['sex']), $age !== null ? $age . ' yrs' : null, $patient['is_child'] ? ($patient['g_phone'] ? phone_display($patient['g_phone']) : null) : ($patient['phone_number'] ? phone_display($patient['phone_number']) : null)]))) ?></p>
-                                    <p><?= $patient['guardian_name'] ? 'Child of ' . $h($patient['guardian_name']) : $h(($patient['account_status'] === 'active' ? 'Online account' : 'Walk-in record') . ' · ' . (WI_PRIORITY[$lane] ?? 'Regular') . ' lane') ?></p>
+                                    <p><?= $patient['guardian_name'] ? 'Child of ' . $h($patient['guardian_name']) : $h(($patient['account_status'] === 'active' ? 'Online account' : 'Walk-in record') . ' · ' . (WI_PRIORITY[$lane] ?? 'Regular')) ?></p>
                                 </div>
                                 <div class="wi-box">
                                     <h4>Reason for visit <a href="walk-in.php?step=2">Change</a></h4>
@@ -1450,7 +1573,7 @@ $lane = $patient['priority_type'] ?? 'regular';
                                 <label class="wi-check">
                                     <input type="checkbox" name="confirm_read" value="1" required>
                                     <span><b>Details were read back to the patient<?= $lane !== 'regular' ? ' and their ' . $h(WI_PRIORITY[$lane]) . ' ID was seen' : '' ?>.</b><br>
-                                        <span><?= $lane !== 'regular' ? 'Priority lanes go first in the doctor\'s queue.' : 'Senior Citizen / PWD / IP patients also show their ID.' ?></span></span>
+                                        <span><?= $lane !== 'regular' ? 'Senior Citizen / PWD / IP patients are served first by classification.' : 'Senior Citizen / PWD / IP patients also show their ID.' ?></span></span>
                                 </label>
                                 <div class="wi-actions">
                                     <a class="wi-btn" href="walk-in.php?step=3">← Back</a>
@@ -1477,11 +1600,11 @@ $lane = $patient['priority_type'] ?? 'regular';
                                         <span>Patient</span><b><?= $h(trim($done['first_name'] . ' ' . $done['last_name'])) ?></b>
                                         <span>Doctor</span><b>Dr. <?= $h(trim($done['doc_first'] . ' ' . $done['doc_last'])) ?> · <?= $h($done['department_name']) ?></b>
                                         <span>Time</span><b><?= $h(date('M j, Y · g:i A', strtotime($done['slot_start']))) ?></b>
-                                        <span>Lane</span><b><?= $h(WI_PRIORITY[$done['priority_type']] ?? 'Regular') ?></b>
+                                        <span>Classification</span><b><?= $h(WI_PRIORITY[$done['priority_type']] ?? 'Regular') ?></b>
                                     </div>
                                 </div>
                                 <?php if ($done['queue']): ?>
-                                    <div class="wi-qno" title="Place in the doctor's queue now - priority lanes go first"><small>Queue</small><b>#<?= (int) $done['queue'] ?></b></div>
+                                    <div class="wi-qno" title="Place in the doctor's queue now - served first by classification"><small>Queue</small><b>#<?= (int) $done['queue'] ?></b></div>
                                 <?php endif; ?>
                             </div>
                             <div class="wi-done-acts">
@@ -1496,6 +1619,26 @@ $lane = $patient['priority_type'] ?? 'regular';
                 <?php if ($step !== 'done'): ?>
                     <aside class="wi-card wi-rail" aria-label="This walk-in">
                         <h3>This walk-in</h3>
+                        <?php if ($wiPhoto): // Profile photo (2026-12-05) ?>
+                            <div class="wi-photo" id="photo">
+                                <?php if ($wiPhoto['profile_photo_path']): ?>
+                                    <div class="wi-photo-face"><img src="patient-photo.php?patient_id=<?= (int) $wiPhoto['user_id'] ?>&amp;v=<?= (int) strtotime((string) $wiPhoto['profile_photo_set_at']) ?>" alt="Photo of <?= $h($wiPhoto['first_name'] . ' ' . $wiPhoto['last_name']) ?>"></div>
+                                    <div>
+                                        <p>Check that this is the person at the desk.</p>
+                                        <button type="button" class="wi-btn sm" id="wiPhotoOpen">Take new photo</button>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="wi-photo-face none" aria-hidden="true"><?= $h(mb_strtoupper(mb_substr($wiPhoto['first_name'], 0, 1) . mb_substr($wiPhoto['last_name'], 0, 1))) ?></div>
+                                    <div>
+                                        <p>No photo on file yet.</p>
+                                        <button type="button" class="wi-btn sm p" id="wiPhotoOpen">Take photo</button>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <?php if ($wiPhotoFlash): ?>
+                                <p class="wi-photo-flash <?= $wiPhotoFlash['type'] === 'error' ? 'bad' : '' ?>" role="status"><?= $h($wiPhotoFlash['message']) ?></p>
+                            <?php endif; ?>
+                        <?php endif; ?>
                         <?php foreach ($sum as $i => [$label, $value, $sub, $href]): ?>
                             <div class="wi-r">
                                 <div><small><?= $h($label) ?></small>
@@ -1516,6 +1659,50 @@ $lane = $patient['priority_type'] ?? 'regular';
                     </aside>
                 <?php endif; ?>
             </div>
+
+            <?php if ($wiPhoto): $wiReplacing = (bool) $wiPhoto['profile_photo_path']; ?>
+                <!-- Take photo (2026-12-05): the shared camera pop-up
+                     (assets/js/photo-capture.js) opens on top of this dialog;
+                     without a camera API it falls back to the phone camera.
+                     A NEW photo for a patient who has one: camera only, and
+                     staff confirm the patient is at the desk. -->
+                <dialog class="wi-photo-dlg" id="wiPhotoDlg" aria-labelledby="wiPhotoTitle">
+                    <form method="POST" action="walk-in.php?step=<?= $h($step) ?>" enctype="multipart/form-data" id="wiPhotoForm">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="walkin_add_photo">
+                        <input type="hidden" name="back_step" value="<?= $h($step) ?>">
+                        <div class="wi-photo-dlg-head">
+                            <h3 id="wiPhotoTitle"><?= $wiReplacing ? 'New photo of ' : 'Photo of ' ?><?= $h($wiPhoto['first_name'] . ' ' . $wiPhoto['last_name']) ?></h3>
+                            <button type="button" class="wi-btn sm" data-wi-photo-close aria-label="Close">&times;</button>
+                        </div>
+                        <div class="wi-photo-stage">
+                            <img id="wiPhotoPreview" alt="The photo to save" hidden>
+                            <p id="wiPhotoEmpty"><?= $wiReplacing ? 'Take a new photo of the patient with the webcam. It replaces the current one.' : 'Take a photo with the webcam, or upload one.' ?></p>
+                        </div>
+                        <p class="wi-photo-err" id="wiPhotoErr" role="alert" hidden></p>
+                        <div class="wi-photo-tools">
+                            <button type="button" class="wi-btn p" id="wiPhotoTake">Take photo</button>
+                            <?php if (!$wiReplacing): ?>
+                                <input type="file" id="wiPhotoFile" name="photo" class="wi-photo-input" accept="image/jpeg,image/png">
+                                <label for="wiPhotoFile" class="wi-btn">Upload a file</label>
+                            <?php endif; ?>
+                            <!-- Fallback when the browser has no camera API: opens the phone camera. -->
+                            <input type="file" id="wiPhotoCamera" name="photo_camera" class="wi-photo-input" accept="image/jpeg,image/png" capture="user" tabindex="-1" aria-hidden="true">
+                        </div>
+                        <ul class="wi-photo-rules">
+                            <?php foreach (PP_RULES as $rule): ?><li><?= $h($rule) ?></li><?php endforeach; ?>
+                        </ul>
+                        <?php if ($wiReplacing): ?>
+                            <label class="wi-photo-consent"><input type="checkbox" name="photo_present" value="1" required> <span>The patient is here at the desk, and this photo is of them.</span></label>
+                        <?php endif; ?>
+                        <label class="wi-photo-consent"><input type="checkbox" name="photo_consent" value="1" required> <span>The patient (or parent) agreed. <?= $h(PP_CONSENT_TEXT) ?></span></label>
+                        <div class="wi-photo-foot">
+                            <button type="button" class="wi-btn" data-wi-photo-close>Cancel</button>
+                            <button type="submit" class="wi-btn p" id="wiPhotoSave" disabled><?= $wiReplacing ? 'Save new photo' : 'Save photo' ?></button>
+                        </div>
+                    </form>
+                </dialog>
+            <?php endif; ?>
 
             <footer class="page-footer">
                 <p>&copy; <?= date("Y") ?> GabayMed Hospital Management System</p>
@@ -1651,6 +1838,122 @@ $lane = $patient['priority_type'] ?? 'regular';
             look();
         })();
     </script>
+    <?php if ($wiPhoto): ?>
+        <script src="../assets/js/photo-capture.js?v=<?= @filemtime(__DIR__ . '/../assets/js/photo-capture.js') ?>"></script>
+        <script>
+            // Take photo (2026-12-05). The camera pop-up (photo-capture.js)
+            // puts its JPEG into the file input, so the form posts a normal
+            // upload; the server checks the type and crops it to a square.
+            // Every photo is quality-checked (PhotoCapture.checkFile: too
+            // small / too dark / too bright / blurry); a rejected one is shown
+            // with its reason, is NOT saved, and the button reads "Retake
+            // photo". The server checks again (pp_store_upload).
+            (function() {
+                const dlg = document.getElementById('wiPhotoDlg');
+                const openBtn = document.getElementById('wiPhotoOpen');
+                if (!dlg || !openBtn) return;
+                const preview = document.getElementById('wiPhotoPreview');
+                const empty = document.getElementById('wiPhotoEmpty');
+                const err = document.getElementById('wiPhotoErr');
+                const take = document.getElementById('wiPhotoTake');
+                const cam = document.getElementById('wiPhotoCamera');
+                // No file input when taking a NEW photo (camera only): the
+                // camera pop-up then fills the camera input itself.
+                const file = document.getElementById('wiPhotoFile');
+                const target = file || cam;
+                const save = document.getElementById('wiPhotoSave');
+                let url = null;
+                let seq = 0;
+
+                function say(text) {
+                    err.textContent = text || '';
+                    err.hidden = !text;
+                }
+
+                // state: none | checking | ok | bad
+                function render(state, message) {
+                    say(state === 'bad' ? message : '');
+                    preview.hidden = !url;
+                    empty.hidden = !!url;
+                    if (state === 'checking') {
+                        empty.hidden = true;
+                    }
+                    preview.classList.toggle('wi-photo-bad', state === 'bad');
+                    save.disabled = state !== 'ok';
+                    take.textContent = state === 'none' ? 'Take photo' : 'Retake photo';
+                }
+
+                function showFile(f) {
+                    const my = ++seq;
+                    if (url) URL.revokeObjectURL(url);
+                    url = null;
+                    if (!f) return render('none');
+                    let problem = '';
+                    if (['image/jpeg', 'image/png'].indexOf(f.type) === -1) problem = 'The photo must be a JPG or PNG picture.';
+                    else if (f.size > <?= PP_MAX_BYTES ?>) problem = 'The photo is too large - up to 5 MB.';
+                    if (problem) {
+                        cam.value = '';
+                        if (file) file.value = '';
+                        return render('bad', problem);
+                    }
+                    url = URL.createObjectURL(f);
+                    preview.src = url;
+                    render('checking');
+                    window.PhotoCapture.checkFile(f).then(function(res) {
+                        if (my !== seq) return; // a newer photo came in
+                        if (res.ok) return render('ok');
+                        // Shown with its reason, but not saved.
+                        cam.value = '';
+                        if (file) file.value = '';
+                        render('bad', res.message);
+                    });
+                }
+
+                openBtn.addEventListener('click', function() {
+                    dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
+                });
+                take.addEventListener('click', function() {
+                    window.PhotoCapture.open({
+                        title: 'Photo of the patient',
+                        onUse: function(photo) {
+                            if (!window.PhotoCapture.putInInput(target, photo)) cam.click();
+                            take.focus();
+                        },
+                        onError: function(message) {
+                            say(message);
+                            take.focus();
+                        },
+                        onFallback: function() {
+                            cam.click();
+                        }
+                    });
+                });
+                cam.addEventListener('change', function() {
+                    if (cam.files.length && file) file.value = '';
+                    showFile(cam.files[0] || null);
+                });
+                if (file) {
+                    file.addEventListener('change', function() {
+                        if (file.files.length) cam.value = '';
+                        showFile(file.files[0] || null);
+                    });
+                }
+                dlg.querySelectorAll('[data-wi-photo-close]').forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        dlg.close ? dlg.close() : dlg.removeAttribute('open');
+                    });
+                });
+                dlg.addEventListener('close', function() {
+                    window.PhotoCapture.close();
+                    openBtn.focus();
+                });
+                document.getElementById('wiPhotoForm').addEventListener('submit', function() {
+                    save.disabled = true;
+                    save.textContent = 'Saving…';
+                });
+            })();
+        </script>
+    <?php endif; ?>
 </body>
 
 </html>

@@ -240,7 +240,7 @@ $current_page = 'follow-up';
                 <section class="fu-flash <?= $flash['type'] === 'error' ? 'is-error' : '' ?>">
                     <p><?= $h($flash['message']) ?></p>
                     <?php if (!empty($flash['has_lab_order']) && !empty($flash['consultation_id'])): ?>
-                        <a href="print-lab-order.php?consultation_id=<?= (int) $flash['consultation_id'] ?>" target="_blank" class="btn btn-secondary">Print Lab Order</a>
+                        <a href="print-lab-order.php?consultation_id=<?= (int) $flash['consultation_id'] ?>" target="_blank" class="btn btn-secondary">Print request slip</a>
                     <?php endif; ?>
                 </section>
             <?php endif; ?>
@@ -291,7 +291,7 @@ $current_page = 'follow-up';
                                 <?php if (!$pre['patient'] || ($mode === 'book' && !$pre['appointment_id'])): ?><button type="button" class="fu-link" id="fuPtChange">Change</button><?php endif; ?>
                             </div>
                             <div class="fu-find" id="fuFindBox" <?= $pre['patient'] ? ' hidden' : '' ?>>
-                                <input type="search" id="fuFind" placeholder="Patient name or mobile no." autocomplete="off" aria-label="Find the patient">
+                                <input type="text" data-search-box id="fuFind" placeholder="Patient name or mobile no." autocomplete="off" aria-label="Find the patient">
                                 <div class="fu-drop" id="fuDrop" hidden></div>
                             </div>
                             <p class="fu-warn" id="fuActive" hidden></p>
@@ -324,7 +324,7 @@ $current_page = 'follow-up';
                                         <button type="button" class="<?= $lab ? 'is-lab' : '' ?>" data-reason="<?= $h($text) ?>"><?= $h($text) ?></button>
                                     <?php endforeach; ?>
                                 </div>
-                                <textarea name="reason" id="fuReason" class="fu-ta" maxlength="255" required placeholder="e.g. Review lab results"><?= $h($pre['reason']) ?></textarea>
+                                <textarea aria-label="Reason for the follow-up" name="reason" id="fuReason" class="fu-ta" maxlength="255" required placeholder="e.g. Review lab results"><?= $h($pre['reason']) ?></textarea>
                                 <small class="fu-hint">The patient sees this on their Home page.</small>
                             </div>
                             <div class="fu-sum">
@@ -344,10 +344,10 @@ $current_page = 'follow-up';
                             <circle cx="11" cy="11" r="8"></circle>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
-                        <input type="text" id="followUpSearchInput" placeholder="Search patient name...">
+                        <input aria-label="Search patient name" type="text" id="followUpSearchInput" data-search-box placeholder="Search patient name...">
                     </div>
                     <div class="toolbar-filters">
-                        <select class="filter-select" id="followUpStatusFilter">
+                        <select aria-label="Filter by status" class="filter-select" id="followUpStatusFilter">
                             <option value="all">All Statuses</option>
                             <?php foreach ($statusLabel as $k => $v): ?><option value="<?= $k ?>"><?= $v ?></option><?php endforeach; ?>
                         </select>
@@ -439,6 +439,7 @@ $current_page = 'follow-up';
     </script>
     <script src="../assets/js/doctor-dashboard.js"></script>
     <script src="../assets/js/panel-filters.js"></script>
+    <?= lunch_js() /* window.GM_LUNCH (includes/slot_grid.php) */ ?>
     <script src="../assets/js/follow-up.js?v=<?= @filemtime(__DIR__ . '/../assets/js/follow-up.js') ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {

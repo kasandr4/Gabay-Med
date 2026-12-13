@@ -263,11 +263,15 @@ $current_page = 'reports';
                 });
             });
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape') dds.forEach(function(d) { d.open = false; });
+                if (e.key === 'Escape') dds.forEach(function(d) {
+                    d.open = false;
+                });
             });
             dds.forEach(function(d) {
                 d.addEventListener('toggle', function() {
-                    if (d.open) dds.forEach(function(o) { if (o !== d) o.open = false; });
+                    if (d.open) dds.forEach(function(o) {
+                        if (o !== d) o.open = false;
+                    });
                 });
             });
         })();

@@ -25,6 +25,7 @@ require_role('laboratory');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
 require_once '../includes/lab_results.php';
+require_once '../includes/lab_request_slip.php';
 
 header('Content-Type: application/json');
 
@@ -53,7 +54,7 @@ if ($labOrderId <= 0) {
     respond(['success' => false, 'error' => 'Please select a valid lab order.'], 422);
 }
 
-$stmt = $conn->prepare("SELECT section_id, lab_test_id FROM lab_orders WHERE lab_order_id = ? LIMIT 1");
+$stmt = $conn->prepare("SELECT section_id, lab_test_id, lab_request_id FROM lab_orders WHERE lab_order_id = ? LIMIT 1");
 $stmt->bind_param("i", $labOrderId);
 $stmt->execute();
 $target = $stmt->get_result()->fetch_assoc();
@@ -73,7 +74,23 @@ switch ($action) {
     // "Sample collected": the lab has the specimen and is working on it.
     // The test's usual specimen is filled in so the result form starts
     // with it (the tech can change it there).
+    // LF-001 (2026-12-08): the request's first one is also "Request
+    // received", and gives the request its Sample ID (includes/lab_request_slip.php).
     case 'accept_lab_order': {
+            // 2026-12-10: tests done outside OMCDH (lab_tests.performed_where =
+            // 'referred') skip the sample here - they are referred out instead.
+            if ($target['lab_test_id'] !== null) {
+                $stmt = $conn->prepare("SELECT performed_where FROM lab_tests WHERE lab_test_id = ?");
+                $tid = (int) $target['lab_test_id'];
+                $stmt->bind_param("i", $tid);
+                $stmt->execute();
+                $where = $stmt->get_result()->fetch_column();
+                $stmt->close();
+                if ($where === 'referred') {
+                    respond(['success' => false, 'error' => 'This test is done outside OMCDH. Use "Refer out" instead.'], 409);
+                }
+            }
+            $conn->begin_transaction();
             $stmt = $conn->prepare(
                 "UPDATE lab_orders lo
                  LEFT JOIN lab_tests t ON t.lab_test_id = lo.lab_test_id
@@ -87,10 +104,18 @@ switch ($action) {
             $applied = $stmt->affected_rows > 0;
             $stmt->close();
 
+            $sampleId = null;
+            if ($applied) {
+                $requestId = $target['lab_request_id'] !== null ? (int) $target['lab_request_id'] : null;
+                lab_mark_request_received($conn, $requestId, $staff_id);
+                $sampleId = lab_assign_sample_id($conn, $requestId);
+            }
+            $conn->commit();
+
             if (!$applied) {
                 respond(['success' => false, 'error' => 'This test was already picked up by someone else. Please refresh the page.'], 409);
             }
-            respond(['success' => true]);
+            respond(['success' => true, 'sample_id' => $sampleId]);
         }
 
     default:

@@ -244,7 +244,7 @@ function notification_category(string $message, ?string $link): array
         ['stock',        '/expir|out of stock|low stock|\bstock\b|reorder|critical/'],
         ['appointment',  '/appointment|visit|queue|check-in|checked in|resched|cancel|no-show|missed|follow-up|consultation|admitted for (your|the)|\bslot\b/'],
         ['confinement',  '/confine|inpatient|discharg|\broom\b|progress note/'],
-        ['account',      '/account|verif|registration|signed up|password|priority|valid id/'],
+        ['account',      '/account|verif|registration|signed up|password|priority|classification|valid id/'],
         ['schedule',     '/schedule|unavailable|not available/'],
     ];
     foreach ($byMessage as [$key, $re]) {

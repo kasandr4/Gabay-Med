@@ -113,7 +113,7 @@ $current_page = 'inspect-deliveries';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inspect Deliveries - Storage Inspector - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
-    <link rel="stylesheet" href="../assets/css/inspector.css">
+    <link rel="stylesheet" href="../assets/css/inspector.css?v=<?= @filemtime(__DIR__ . '/../assets/css/inspector.css') ?>">
 </head>
 
 <body>
@@ -161,18 +161,19 @@ $current_page = 'inspect-deliveries';
                                     <path d="M7 8v8M10 8v8M13 8v8M16 8v8" />
                                 </svg></span>
                             <div class="exp-scan-main">
-                                <b>Scan a box</b><small>Click the box below and scan the square 2D code on the medicine box with the USB scanner. The lot no. and expiry fill in by themselves. No 2D code? Pick the month and year printed on the box.</small>
-                                <div class="exp-scan-row"><input type="text" id="scanIn" autocomplete="off" spellcheck="false" placeholder="Scan here…" aria-label="Scan a box"><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></div>
+                                <b>Scan a box</b><small>Click the box below and scan the barcode or the square 2D code on the medicine box with the USB scanner (or <b>Use camera</b>). A 2D code fills the lot no. and expiry by itself; for a plain barcode, pick the month and year printed on the box.</small>
+                                <!-- 2026-12-09: a form, so Enter, a phone keyboard's Go / Done and the Add button all submit it (expiry-scan.js). -->
+                                <form class="exp-scan-row" id="scanForm" method="post" action="#" novalidate data-no-validate autocomplete="off" role="search" aria-label="Scan or type a barcode"><input type="text" id="scanIn" name="scan" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan here… or type the number under the barcode" aria-label="Scan a box, or type the number under the barcode"><button type="submit" class="btn btn-primary" id="scanAdd">Add</button><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></form>
                             </div>
                         </div>
-                        <div id="scanMsg" class="exp-toast" hidden></div>
+                        <div id="scanMsg" class="exp-toast" hidden aria-live="polite"></div>
                         <div class="insp-items-wrap">
                             <table class="insp-table insp-items">
                                 <thead>
                                     <tr>
                                         <th>Medicine</th>
                                         <th class="insp-cmp first">Requested</th>
-                                        <th class="insp-cmp">Received</th>
+                                        <th class="insp-cmp">Quantity received <span class="req">*</span></th>
                                         <th class="insp-cmp last">Variance</th>
                                         <th>Lot no. <small class="th-sub">(manufacturer)</small></th>
                                         <th>Expiry <span class="req">*</span></th>
@@ -189,7 +190,7 @@ $current_page = 'inspect-deliveries';
                                         // starts at the requested quantity too.
                                         $counted = $p && ((int) $p['qty_delivered'] > 0 || !empty($p['expiry_date']));
                                         $receivedStart = $counted ? (int) $p['qty_delivered'] : (int) $it['outstanding'];
-                                        $gtinKey = (string) expiry_clean_gtin($it['barcode']);
+                                        $gtinKey = (string) expiry_gtin14($it['barcode']); // GTIN-14, as ExpiryScan.gtinKey()
                                         $initial = ['expiry' => $p['expiry_date'] ?? null, 'source' => $p['expiry_source'] ?? null, 'lot' => $p['mfr_lot_no'] ?? null, 'gtin' => $p['gtin'] ?? null]; ?>
                                         <tr class="insp-item" data-poi="<?php echo (int) $it['pri_id']; ?>" data-out="<?php echo (int) $it['outstanding']; ?>" data-unit="<?php echo htmlspecialchars($pk['unit']); ?>"
                                             data-per-box="<?php echo (int) $pk['box']; ?>" data-box-label="<?php echo htmlspecialchars($pk['box_label']); ?>"
@@ -199,8 +200,8 @@ $current_page = 'inspect-deliveries';
                                             <td class="insp-cmp first"><strong class="insp-req"><?php echo number_format($it['outstanding']); ?> <?php echo htmlspecialchars(pack_unit_word($it['outstanding'], $pk['unit'])); ?></strong>
                                                 <?php if ($pk['box']): ?><small><?php echo htmlspecialchars(pack_breakdown($it['outstanding'], $pk)); ?></small><?php endif; ?>
                                                 <?php if ((int) $it['already_accepted'] > 0): ?><small><?php echo number_format((int) $it['qty_ordered']); ?> requested, <?php echo number_format((int) $it['already_accepted']); ?> already received</small><?php endif; ?></td>
-                                            <td class="insp-cmp ii-received-cell"><input type="number" class="ii-received" min="0" step="1" placeholder="count" value="<?php echo (int) $receivedStart; ?>" aria-label="Received">
-                                                <div class="ii-pack"></div>
+                                            <td class="insp-cmp ii-received-cell"><div class="ii-qty"><input type="number" class="ii-received" min="0" step="1" inputmode="numeric" placeholder="Qty" value="<?php echo (int) $receivedStart; ?>" aria-label="Quantity received (<?php echo htmlspecialchars(pack_unit_word(2, $pk['unit'])); ?>)">
+                                                    <span class="ii-unit"><?php echo htmlspecialchars(pack_unit_word((int) $receivedStart, $pk['unit'])); ?></span></div>
                                             </td>
                                             <td class="insp-cmp last"><span class="insp-var none">—</span></td>
                                             <td class="ii-lot-cell"></td>
@@ -308,9 +309,11 @@ $current_page = 'inspect-deliveries';
     </div>
 
     <?php if ($form && $form['items']): ?>
-        <script src="../assets/js/pack-qty.js"></script>
         <script src="../assets/js/html5-qrcode.min.js"></script>
+        <script src="../assets/js/zbar-wasm.min.js"></script>
         <script src="../assets/js/expiry-scan.js?v=<?= @filemtime(__DIR__ . '/../assets/js/expiry-scan.js') ?>"></script>
+        <!-- "Read expiry from label" on lines with no expiry (2026-12-09) -->
+        <script src="../assets/js/label-ocr.js?v=<?= @filemtime(__DIR__ . '/../assets/js/label-ocr.js') ?>"></script>
         <script>
             (function() {
                 'use strict';
@@ -323,29 +326,28 @@ $current_page = 'inspect-deliveries';
                     return Math.max(0, parseInt(v, 10) || 0);
                 };
                 const ES = window.ExpiryScan;
+                // Same as pack_unit_word(): "pcs" for PCS, otherwise plural unless 1.
+                const unitWord = function(k, unit) {
+                    unit = String(unit || '').trim();
+                    const label = /^(pcs|piece)$/i.test(unit) ? 'pcs' : unit;
+                    return (/^pcs$/i.test(unit) || k === 1) ? label : unit + 's';
+                };
 
                 const ADDS = <?php echo json_encode(array_keys(array_filter(INSPECTION_CONDITIONS, fn($c) => $c[1]))); ?>;
                 let ready = false;
 
                 rows.forEach(function(tr) {
-                    // Received in boxes + loose pieces = total, all on one
-                    // line inside the Received cell (2026-10-10). The pieces field is
-                    // still what gets saved; it is filled from the boxes and hidden.
-                    const pack = window.GabayPack ? window.GabayPack.fromData(tr) : {
-                        box: 0
-                    };
-                    const holder = tr.querySelector('.ii-pack');
+                    // Quantity received: one plain count with its unit (2026-12-08;
+                    // was boxes + loose pieces = total). Whole numbers only; saved as before.
                     const received = tr.querySelector('.ii-received');
-                    if (pack.box && window.GabayPack) {
-                        window.GabayPack.breakdown(holder, received, pack, {
-                            into: holder,
-                            totalOnly: true
-                        });
-                        received.classList.add('pq-hidden-pieces');
-                        tr.querySelector('.ii-received-cell').classList.add('has-pack');
-                    } else {
-                        holder.remove();
-                    }
+                    const unitEl = tr.querySelector('.ii-unit');
+                    received.addEventListener('keydown', function(e) {
+                        if (['.', ',', 'e', 'E', '-', '+'].indexOf(e.key) !== -1) e.preventDefault();
+                    });
+                    received.addEventListener('input', function() {
+                        if (received.value !== '' && !/^\d+$/.test(received.value)) received.value = String(n(received.value));
+                        unitEl.textContent = unitWord(n(received.value), tr.dataset.unit);
+                    });
                     // Lot no. / Expiry / Source (2026-10-14): scanned or picked, never typed.
                     // A new expiry picks the condition: past -> Expired / Near expiry,
                     // under 12 months -> Short expiry, back to Good otherwise.
@@ -452,21 +454,63 @@ $current_page = 'inspect-deliveries';
                         (replaced ? ' (Replaced the earlier scan, lot ' + ES.esc(before.lot_no) + '.)' : ''));
                 }
 
-                function handleCode(code) {
-                    const g = ES.parse(code);
-                    if (!g) {
-                        say('err', 'Couldn\'t read that code. Scan the square 2D code on the box, or pick the month / year.');
-                        return;
+                // 2026-12-09: an ordinary barcode (EAN-13 / UPC-A / EAN-8) gives the
+                // product code only: the line keeps the code and its expiry stays
+                // "Not set" for the Month / Year pickers (or "Read expiry from
+                // label"). A line that already has an expiry is left as it is.
+                // Returns true when the focus went to the line (not back to Scan).
+                // 2026-12-09: g (optional) - after a camera read, the same frame
+                // is read in the background for EXP / LOT text (a suggestion only).
+                function product(tr, g) {
+                    const before = tr.expLine.value();
+                    if (before.expiry_date) {
+                        say('ok', '&#10003; Barcode found: <b>' + ES.esc(tr.dataset.name) + '</b>. Its line already has an expiry (' + ES.esc(ES.fmt(before.expiry_date)) + ', ' + (before.expiry_source === 'scanned' ? 'scanned' : 'picked from the label') + '), so nothing was changed. This barcode has no expiry in it.');
+                        return false;
                     }
-                    if (!g.expiry) {
-                        say('err', 'That is an ordinary barcode (product code only) &mdash; it has no expiry in it. Scan the square <b>2D</b> code, or pick the month / year from the label.');
-                        return;
+                    tr.expLine.setProduct(ES.gtinKey(tr.dataset.gtin));
+                    if (g && g.frame && g.oneD) tr.expLine.autoReadLabel(g.frame);
+                    say('ok', '&#10003; Barcode found: <b>' + ES.esc(tr.dataset.name) + '</b>. This barcode has no expiry. Pick the month and year printed on the box.');
+                    const rec = tr.querySelector('.ii-received');
+                    const toMonth = function() {
+                        const m = tr.expLine.monthSelect();
+                        if (m) m.focus();
+                    };
+                    if (!rec.dataset.toMonth) {
+                        rec.dataset.toMonth = '1';
+                        rec.addEventListener('keydown', function(e) {
+                            if (e.key === 'Enter' && rec.value && !tr.expLine.value().expiry_date) {
+                                e.preventDefault();
+                                toMonth();
+                            }
+                        });
+                    }
+                    setTimeout(function() {
+                        rec.focus();
+                        rec.select();
+                    }, 0);
+                    return true;
+                }
+
+                function handleCode(code, via, info) {
+                    const g = ES.parse(code);
+                    if (g && via === 'camera' && info && info.frame) g.frame = info.frame; // for the label read (product())
+                    if (!g) {
+                        if (!/\bask\b/.test(toast.className)) toast.hidden = true; // the red line under the Scan box says why; an open question / form stays
+                        return false;
                     }
                     const key = ES.gtinKey(g.gtin);
+                    if (!g.expiry && !key) {
+                        if (!/\bask\b/.test(toast.className)) toast.hidden = true; // the red line under the Scan box says why; an open question / form stays
+                        return false;
+                    }
                     const hit = rows.filter(function(tr) {
                         return key && tr.dataset.gtin === key;
                     });
                     if (hit.length) {
+                        if (!g.expiry) {
+                            product(hit[0], g); // read either way (a line with an expiry is left as it is)
+                            return true;
+                        }
                         fill(hit[0], g);
                         return;
                     }
@@ -475,7 +519,10 @@ $current_page = 'inspect-deliveries';
                         return !tr.dataset.gtin;
                     });
                     const list = choices.length ? choices : rows;
-                    say('ask', 'Product code <b>' + ES.esc(g.gtin || '?') + '</b> (lot ' + ES.esc(g.lot || '—') + ', expiry ' + ES.esc(ES.fmt(g.expiry)) + ') isn\'t linked to a medicine on this delivery yet. Which one is this box?' +
+                    say('ask', (g.expiry ?
+                            'Product code <b>' + ES.esc(g.gtin || '?') + '</b> (lot ' + ES.esc(g.lot || '—') + ', expiry ' + ES.esc(ES.fmt(g.expiry)) + ')' :
+                            'Barcode <b>' + ES.esc(g.code || g.gtin || '?') + '</b> (no expiry in it: you pick the month and year from the box)') +
+                        ' isn\'t linked to a medicine on this delivery yet. Which one is this box?' +
                         '<div class="exp-link-row">' + list.map(function(tr) {
                             return '<button type="button" data-row="' + rows.indexOf(tr) + '">' + ES.esc(tr.dataset.name) + '</button>';
                         }).join('') + '</div>' +
@@ -484,20 +531,35 @@ $current_page = 'inspect-deliveries';
                         b.addEventListener('click', function() {
                             const tr = rows[+b.dataset.row];
                             if (!tr.dataset.gtin) tr.dataset.gtin = key;
+                            if (!g.expiry) {
+                                if (!product(tr, g)) scanIn.focus();
+                                return;
+                            }
                             fill(tr, g);
                             scanIn.focus();
                         });
                     });
                 }
-                ES.scanBar(scanIn, function(code) {
-                    handleCode(code);
-                    scanIn.focus();
+                // 2026-12-09: the Scan box (Enter, or a scanner-speed burst of
+                // digits), with a Read / Couldn't read line, beep and Last scans
+                // under it; focus returns to it unless a scan moved it to a line.
+                // Short expiry = under EXPIRY_SHORT_MONTHS (the server's rule), for
+                // the Expired / Expires in N days / OK badge on each line.
+                ES.setRules({
+                    shortMonths: <?= (int) EXPIRY_SHORT_MONTHS ?>
+                });
+                const bar = ES.scanBar(scanIn, handleCode, {
+                    result: toast,
+                    failHint: 'pick the month and year on its line',
+                    // Camera reads of a code not linked yet are checked first.
+                    isKnown: function(key) {
+                        return rows.some(function(tr) {
+                            return tr.dataset.gtin === key;
+                        });
+                    }
                 });
                 document.getElementById('camBtn').addEventListener('click', function() {
-                    ES.camera(function(code) {
-                        handleCode(code);
-                        scanIn.focus();
-                    });
+                    bar.camera();
                 });
 
                 function payload(mode) {
@@ -538,6 +600,7 @@ $current_page = 'inspect-deliveries';
                         const data = await res.json();
                         if (!data.success) {
                             if (data.blocked) showBlock(data.blocked);
+                            if (data.fields && window.FormValidate && FormValidate.showErrors) FormValidate.showErrors(data.fields);
                             throw new Error(data.blocked ? 'Can\'t send yet — see the list above the buttons.' : (data.error || 'Could not save.'));
                         }
                         window.location.href = data.redirect || 'inspect-deliveries.php';

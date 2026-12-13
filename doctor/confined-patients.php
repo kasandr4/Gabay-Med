@@ -243,7 +243,7 @@ if ($admitMode) {
                     <?php if (!empty($flash['has_lab_order']) && !empty($flash['consultation_id'])): ?>
                         <a href="print-lab-order.php?consultation_id=<?php echo (int) $flash['consultation_id']; ?>"
                             target="_blank" class="btn btn-secondary" style="white-space: nowrap;">
-                            Print Lab Order
+                            Print request slip
                         </a>
                     <?php endif; ?>
                 </section>
@@ -379,16 +379,16 @@ if ($admitMode) {
 
                     <div class="toolbar">
                         <div class="toolbar-search">
-                            <input type="text" id="confinedSearchInput" placeholder="Search by patient name...">
+                            <input aria-label="Search by patient name" type="text" id="confinedSearchInput" data-search-box placeholder="Search by patient name...">
                         </div>
                         <div class="toolbar-filters">
-                            <select id="locationFilter" class="filter-select">
+                            <select aria-label="Filter by location" id="locationFilter" class="filter-select">
                                 <option value="all">All Locations</option>
                                 <?php foreach ($locations as $loc): ?>
                                     <option value="<?php echo htmlspecialchars($loc); ?>"><?php echo htmlspecialchars($loc); ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <select id="statusFilter" class="filter-select">
+                            <select aria-label="Filter by status" id="statusFilter" class="filter-select">
                                 <option value="all">All Statuses</option>
                                 <option value="stable">Stable</option>
                                 <option value="improving">Improving</option>

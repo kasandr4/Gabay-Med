@@ -16,6 +16,7 @@ require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/excel_helper.php';
 require_once '../includes/reorder_point.php';
+require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
 // Identical header to PR_TEMPLATE_HEADER in purchase-request-actions.php
 // -- this is what makes the file round-trip through PR's existing
@@ -156,7 +157,7 @@ foreach ($medicines as $m) {
         $genericName,
         '', // Brand -- not tracked at the generic/reorder level
         $strength,
-        $m['unit'],
+        unit_label($m['unit']), // re-import stores the catalog spelling (purchase-request-actions.php)
         $m['units_per_box'],
         $suggestedQty,
         $unitPrice !== null ? $unitPrice : '',

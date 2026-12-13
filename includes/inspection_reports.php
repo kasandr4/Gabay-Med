@@ -49,9 +49,10 @@ function insp_find(mysqli $conn, array $f, string $scope = 'history', array $ign
         $like = '%' . $f['q'] . '%';
         $where[] = "(i.iar_no LIKE ? OR COALESCE(i.po_no, po.po_no) LIKE ? OR i.donation_ref LIKE ? OR i.supplier_name LIKE ? OR i.donor_name LIKE ? OR i.dr_no LIKE ?
                      OR i.return_note LIKE ? OR EXISTS (SELECT 1 FROM inspection_items s JOIN inventory_medicines sm ON sm.medicine_id = s.medicine_id
-                     WHERE s.inspection_id = i.inspection_id AND (sm.name LIKE ? OR s.lot_no LIKE ? OR s.problem_note LIKE ?)))";
-        $types .= str_repeat('s', 10);
-        array_push($args, ...array_fill(0, 10, $like));
+                     WHERE s.inspection_id = i.inspection_id AND (sm.name LIKE ? OR s.lot_no LIKE ? OR s.problem_note LIKE ?))
+                     OR EXISTS (SELECT 1 FROM inspection_items s WHERE s.inspection_id = i.inspection_id AND s.new_medicine_name LIKE ?))";
+        $types .= str_repeat('s', 11);
+        array_push($args, ...array_fill(0, 11, $like));
     }
     if ($use('type')) {
         $where[] = 'i.type = ?';
@@ -139,12 +140,14 @@ function insp_problems(mysqli $conn, array $rows, array $f): array
         return [];
     }
     $sql = "SELECT i.iar_no, i.type, COALESCE(DATE(i.inspected_at), i.delivered_date) AS day, COALESCE(i.po_no, po.po_no) AS po_no, i.donation_ref,
-                   COALESCE(i.supplier_name, i.donor_name) AS who, m.name AS medicine, m.unit, ii.lot_no, ii.problem_type, ii.problem_note,
+                   COALESCE(i.supplier_name, i.donor_name) AS who,
+                   COALESCE(m.name, CONCAT(ii.new_medicine_name, ' ', COALESCE(ii.new_strength, ''), ' (', COALESCE(ii.new_form, ''), ')')) AS medicine,
+                   COALESCE(m.unit, ii.new_unit) AS unit, ii.lot_no, ii.problem_type, ii.problem_note,
                    ii.item_condition, ii.qty_ordered, ii.qty_delivered,
                    ii.qty_rejected, GREATEST(ii.qty_ordered - ii.qty_delivered, 0) AS short_qty, i.type = 'po' AS is_po
             FROM inspection_items ii
             JOIN inspections i ON i.inspection_id = ii.inspection_id
-            JOIN inventory_medicines m ON m.medicine_id = ii.medicine_id
+            LEFT JOIN inventory_medicines m ON m.medicine_id = ii.medicine_id -- NULL: a new donated medicine (2026-12-07)
             LEFT JOIN purchase_orders po ON po.po_id = i.po_id
             WHERE ii.inspection_id IN (" . implode(',', $ids) . ") AND (ii.problem_type IS NOT NULL OR ii.qty_rejected > 0 OR (i.type = 'po' AND ii.qty_delivered <> ii.qty_ordered))
             ORDER BY day DESC, i.iar_no DESC, ii.item_id";

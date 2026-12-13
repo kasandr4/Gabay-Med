@@ -1,0 +1,182 @@
+/* assets/css/public-footer.css
+   The shared public footer (includes/public_footer.php), 2026-12-06.
+   Colours are the landing page's (assets/css/style.css :root), written out
+   here so the footer looks the same on login / register / forgot-password,
+   which use auth.css instead. Everything is scoped to .pf. */
+
+.pf {
+    --pf-ink: #122B33;
+    --pf-ink-soft: #4D6873;
+    --pf-primary: #0B8FAC;
+    --pf-primary-dark: #086E85;
+    --pf-line: #DDE7E6;
+    --pf-bg: #F1F8F7;
+
+    border-top: 1px solid var(--pf-line);
+    background: var(--pf-bg);
+    padding: 44px 0 26px;
+    color: var(--pf-ink-soft);
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    text-align: left;
+}
+
+.pf *,
+.pf *::before,
+.pf *::after {
+    box-sizing: border-box;
+}
+
+.pf-wrap {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 32px;
+}
+
+.pf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 28px 36px;
+    padding-bottom: 28px;
+}
+
+.pf-col {
+    min-width: 0;
+}
+
+.pf .pf-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--pf-ink);
+    text-decoration: none;
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 700;
+    font-size: 19px;
+}
+
+.pf-brand img {
+    width: 28px;
+    height: 28px;
+}
+
+.pf-name {
+    margin: 12px 0 6px;
+    color: var(--pf-ink);
+    font-weight: 600;
+}
+
+.pf-h,
+.pf .footer-col h5 {
+    margin: 0 0 12px;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    font-family: inherit;
+    letter-spacing: .03em;
+    color: var(--pf-ink);
+}
+
+.pf-line {
+    margin: 0 0 8px;
+    overflow-wrap: anywhere;
+}
+
+.pf-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--pf-ink-soft);
+    opacity: .85;
+}
+
+.pf a {
+    color: var(--pf-primary-dark);
+    text-decoration: none;
+}
+
+.pf a:not(.pf-brand):hover {
+    color: var(--pf-primary);
+    text-decoration: underline;
+}
+
+.pf-link {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+}
+
+.pf-tbc {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: #fff3c4;
+    color: #7a5200;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.pf-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--pf-line);
+    font-size: 13px;
+}
+
+.pf-row-links {
+    display: inline-flex;
+    gap: 8px;
+}
+
+/* The landing page's own columns (quick links, departments) inside .pf */
+.pf .footer-col a,
+.pf .footer-col p {
+    display: block;
+    margin: 0 0 8px;
+    color: var(--pf-ink-soft);
+}
+
+.pf .footer-col a:hover {
+    color: var(--pf-primary);
+}
+
+@media (max-width: 640px) {
+    .pf {
+        padding: 32px 0 22px;
+    }
+
+    .pf-wrap {
+        padding: 0 20px;
+    }
+
+    .pf-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 22px 20px;
+    }
+
+    .pf-hospital,
+    .pf-contact {
+        grid-column: 1 / -1;
+    }
+
+    .pf-row {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+
+@media (max-width: 380px) {
+    .pf-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    .pf {
+        display: none;
+    }
+}

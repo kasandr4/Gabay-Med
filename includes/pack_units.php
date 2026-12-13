@@ -4,13 +4,17 @@
 // Boxes and pieces (2026-10-06, 051_packaging_boxes_strips.sql; strips
 // removed 2026-12-03).
 // Stock is always SAVED in pieces (the medicine's unit); these helpers only
-// turn a pieces number into words like "4 boxes + 32 PCS" and give the
+// turn a pieces number into words like "4 boxes + 32 pcs" and give the
 // packaging to the page (assets/js/pack-qty.js does the typing side).
 // A medicine with no box size simply reads in pieces, as before.
 // STRIPS ARE GONE: units_per_strip / strip_label stay in the database for
 // now but are ignored here. pack_of() still returns 'strip' => 0 and a
 // 'strip_label' so pages not yet cleaned up keep working; they can be
 // dropped from callers (and later from the table).
+// Display (2026-12-06): the piece unit is SHOWN as "pcs" (includes/unit_label.php);
+// pack_of()['unit'] carries that display label - it is never saved.
+
+require_once __DIR__ . '/unit_label.php';
 
 /** Packaging of one medicine row (needs units_per_box, box_label, unit). */
 function pack_of(array $m): array
@@ -24,7 +28,7 @@ function pack_of(array $m): array
         'strip' => 0, // strips removed 2026-12-03 - always 0
         'box_label' => trim((string) ($m['box_label'] ?? '')) ?: 'Box',
         'strip_label' => 'Strip', // unused
-        'unit' => trim((string) ($m['unit'] ?? '')) ?: 'PCS',
+        'unit' => unit_label(trim((string) ($m['unit'] ?? '')) ?: 'PCS'), // display label: 'pcs'
     ];
 }
 
@@ -39,10 +43,10 @@ function pack_word(int $n, string $label): string
 
 function pack_unit_word(int $n, string $unit): string
 {
-    return (strcasecmp($unit, 'PCS') === 0 || $n === 1) ? $unit : $unit . 's';
+    return (strcasecmp($unit, 'PCS') === 0 || $n === 1) ? unit_label($unit) : $unit . 's';
 }
 
-/** 432 (100 per box) -> "4 boxes + 32 PCS"; no packaging -> "432 PCS". */
+/** 432 (100 per box) -> "4 boxes + 32 pcs"; no packaging -> "432 pcs". */
 function pack_breakdown(int $pieces, array $pack): string
 {
     $parts = [];
@@ -60,7 +64,7 @@ function pack_breakdown(int $pieces, array $pack): string
     return implode(' + ', $parts);
 }
 
-/** "1 box = 100 PCS" (or '' when no box size). */
+/** "1 box = 100 pcs" (or '' when no box size). */
 function pack_description(array $pack): string
 {
     if (!$pack['box']) {

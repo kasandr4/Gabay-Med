@@ -77,7 +77,7 @@ if ($result) {
                 <?php else: ?>
                     <div class="table-wrap">
                         <div class="list-search">
-                            <input type="search" data-list-search="#rescheduleTable" placeholder="Search doctor, patient, date or reason..." aria-label="Search doctor, patient, date or reason">
+                            <input type="text" data-search-box data-list-search="#rescheduleTable" placeholder="Search doctor, patient, date or reason..." aria-label="Search doctor, patient, date or reason">
                         </div>
                         <table class="records-table" id="rescheduleTable">
                             <thead>

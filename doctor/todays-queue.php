@@ -27,6 +27,8 @@ redirect_surgeon_to_surgery_schedule($conn); // surgeons: Surgery Schedule inste
 require_once '../includes/no_show_policy.php';
 require_once '../includes/stat_icons.php';
 require_once '../includes/reference_number.php';
+require_once '../includes/csrf.php';
+require_once '../includes/doctor_emergency.php';
 
 // See doctor/dashboard.php for why this runs here too.
 run_no_show_sweep($conn);
@@ -68,6 +70,11 @@ function tq_reason(string $desc): string
     return implode(', ', $parts);
 }
 
+// Emergency hand-over (2026-12-12): patients another doctor handed to me
+// today get a purple "Covering for Dr. A" tag.
+$covering = de_covering_for($conn, array_column($rows, 'appointment_id'));
+$canReport = de_can_report($conn, $doctorId);
+
 $now = time();
 $groups = ['waiting' => [], 'expected' => [], 'seen' => [], 'no_show' => []];
 foreach ($rows as $r) {
@@ -89,6 +96,7 @@ foreach ($rows as $r) {
         'ref'       => format_appointment_reference($r['appointment_id'], $r['created_at']),
         'consult'   => $r['consultation_id'] ? (int) $r['consultation_id'] : null,
         'done_at'   => strtotime($r['updated_at']),
+        'cover'     => $covering[(int) $r['appointment_id']] ?? null,
     ];
     if ($r['status'] === 'completed') {
         $groups['seen'][] = $p;
@@ -119,7 +127,7 @@ $panel = fn(string $k) => '?' . ($show === $k ? '' : 'show=' . $k);
 $next = $groups['waiting'][0] ?? null;
 
 $sections = [
-    'waiting'  => ['Waiting for you', 'Admitted by the front desk. Priority patients first, then whoever arrived first.'],
+    'waiting'  => ['Waiting for you', 'Admitted by the front desk. Senior Citizen / PWD / IP patients first by classification, then whoever arrived first.'],
     'expected' => ['Not arrived yet', 'Booked for today. They show up under Waiting once the front desk admits them.'],
     'seen'     => ['Seen today', 'Consultation finished.'],
     'no_show'  => ['No-show', 'Not admitted within the grace period.'],
@@ -143,6 +151,7 @@ $current_page = 'todays-queue';
     <title>Appointments - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/todays-patients.css?v=<?= @filemtime(__DIR__ . '/../assets/css/todays-patients.css') ?>">
+    <link rel="stylesheet" href="../assets/css/emergency-handover.css?v=<?= @filemtime(__DIR__ . '/../assets/css/emergency-handover.css') ?>">
 </head>
 
 <body>
@@ -155,6 +164,11 @@ $current_page = 'todays-queue';
                     <h1>Appointments</h1>
                     <p class="page-subtitle"><?php echo htmlspecialchars($today); ?> · start a consultation once the front desk has admitted the patient.</p>
                 </div>
+                <?php if ($canReport): ?>
+                    <div class="header-actions">
+                        <button type="button" class="btn btn-secondary eh-open-btn" data-emergency data-endpoint="emergency-actions.php" data-csrf="<?php echo htmlspecialchars(csrf_token()); ?>">I can't attend today</button>
+                    </div>
+                <?php endif; ?>
             </header>
 
             <?php if ($flash): ?>
@@ -180,6 +194,7 @@ $current_page = 'todays-queue';
                                 <h2><?php echo htmlspecialchars($next['name']); ?>
                                     <?php if ($next['priority'] !== 'regular'): ?><span class="priority-badge priority-<?php echo htmlspecialchars($next['priority']); ?>"><?php echo TQ_PRIORITY[$next['priority']]; ?></span><?php endif; ?>
                                     <span class="tq-tag"><?php echo $next['type']; ?></span>
+                                    <?php echo de_covering_pill($next['cover']); ?>
                                 </h2>
                                 <div class="tq-meta">
                                     <?php if ($next['age'] !== null): ?><span><?php echo $next['age']; ?> yrs<?php echo $next['sex'] ? ' · ' . htmlspecialchars($next['sex']) : ''; ?></span><?php endif; ?>
@@ -215,7 +230,7 @@ $current_page = 'todays-queue';
                 <div class="tq-list-head">
                     <h2><?php echo $show === '' ? 'All of today' : $sections[$show][0]; ?></h2>
                     <?php if ($show !== ''): ?><a class="tq-clear" href="todays-queue.php">Show everyone</a><?php endif; ?>
-                    <input type="search" id="tqSearch" class="tq-search" placeholder="Search patient or reason…" aria-label="Search patient or reason">
+                    <input type="text" data-search-box id="tqSearch" class="tq-search" placeholder="Search patient or reason…" aria-label="Search patient or reason">
                 </div>
 
                 <?php if (!$rows): ?>
@@ -240,6 +255,7 @@ $current_page = 'todays-queue';
                                     <div class="tq-name"><?php echo htmlspecialchars($p['name']); ?>
                                         <?php if ($p['priority'] !== 'regular'): ?><span class="priority-badge priority-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo TQ_PRIORITY[$p['priority']]; ?></span><?php endif; ?>
                                         <?php if ($p['type'] !== 'Consultation'): ?><span class="tq-tag"><?php echo $p['type']; ?></span><?php endif; ?>
+                                        <?php echo de_covering_pill($p['cover']); ?>
                                     </div>
                                     <div class="tq-meta">
                                         <?php if ($p['age'] !== null): ?><span><?php echo $p['age']; ?> yrs<?php echo $p['sex'] ? ' · ' . htmlspecialchars($p['sex']) : ''; ?></span><?php endif; ?>
@@ -275,6 +291,7 @@ $current_page = 'todays-queue';
     </div>
 
     <script src="../assets/js/doctor-dashboard.js"></script>
+    <script src="../assets/js/emergency-handover.js?v=<?= @filemtime(__DIR__ . '/../assets/js/emergency-handover.js') ?>"></script>
     <script>
         // Search across every group on the page (2026-10-16).
         (function() {

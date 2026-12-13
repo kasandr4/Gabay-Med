@@ -225,13 +225,16 @@ if ($dischargeStatus !== 'deceased') {
     );
 }
 
-// Surgeries still scheduled for this stay (2026-09-23, migrations/038):
-// discharge is deliberately NOT blocked by them (the doctor was warned on
-// the form), and they're NOT auto-cancelled either - whether the surgery
-// still happens (e.g. as a planned return) is the surgeon's and attending
-// doctor's call. The surgeon is told so it doesn't sit unnoticed.
+// Surgeries still open for this stay (requested / scheduled / cleared /
+// on hold - 2026-12-08 workflow, includes/surgery.php): discharge is
+// deliberately NOT blocked by them (the doctor was warned on the form), and
+// they're NOT auto-cancelled either - whether the surgery still happens
+// (e.g. as a planned return) is the surgeon's and attending doctor's call.
+// The surgeon (and the anesthesiologist, if one is assigned) is told so it
+// doesn't sit unnoticed.
+$openList = "'" . implode("','", SURGERY_OPEN_STATUSES) . "'";
 $stmt = $conn->prepare(
-    "SELECT surgery_id FROM surgery_schedules WHERE confinement_id = ? AND status = 'scheduled'"
+    "SELECT surgery_id FROM surgery_schedules WHERE confinement_id = ? AND status IN ({$openList})"
 );
 $stmt->bind_param("i", $confinementId);
 $stmt->execute();
@@ -239,20 +242,21 @@ $openSurgeryIds = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'su
 $stmt->close();
 foreach ($openSurgeryIds as $openSurgeryId) {
     $openSurgery = get_surgery($conn, (int) $openSurgeryId);
-    if ($openSurgery && (int) $openSurgery['surgeon_id'] !== $doctorId) {
-        create_notification(
-            $conn,
-            (int) $openSurgery['surgeon_id'],
-            "{$openSurgery['patient_name']} was discharged, but {$openSurgery['procedure_name']} ("
-                . format_surgery_slot($openSurgery['scheduled_start'], (int) $openSurgery['duration_minutes'])
-                . ") is still scheduled. Please review it with {$openSurgery['requested_by_name']}.",
-            'surgery-schedule.php',
-            'warning'
-        );
+    if (!$openSurgery) {
+        continue;
+    }
+    $openSlot = format_surgery_slot($openSurgery['scheduled_start'], (int) $openSurgery['duration_minutes']);
+    $openMsg = "{$openSurgery['patient_name']} was discharged, but " . surgery_ref($openSurgery)
+        . ($openSlot !== '' ? " ({$openSlot})" : '') . ' is still ' . strtolower(SURGERY_STATUS_LABELS[$openSurgery['status']])
+        . ". Please review it with {$openSurgery['requested_by_name']}.";
+    foreach ([(int) $openSurgery['surgeon_id'] => 'surgery-schedule.php', (int) ($openSurgery['anesthesiologist_id'] ?? 0) => 'my-surgeries.php'] as $rid => $rlink) {
+        if ($rid > 0 && $rid !== $doctorId) {
+            surgery_notify($conn, $rid, $openMsg, $rlink, 'warning');
+        }
     }
 }
 
 $dischargedMessage = count($openSurgeryIds) > 0
-    ? "Patient discharged. The surgeon has been notified about the surgery still scheduled."
+    ? "Patient discharged. The surgeon has been notified about the surgery still open."
     : "Patient discharged.";
 backToRecord($confinementId, "success", $dischargedMessage);

@@ -1,9 +1,10 @@
 <?php
 // doctor/my-schedule.php
-// Weekly view of the logged-in doctor's on-duty days, sourced from
-// duty_schedule / doctor_weekly_schedules + doctor_schedule_overrides
-// (the same tables patient/book-appointment.php and staff/walk-in.php
-// read from). Originally read-only; now also lets the doctor:
+// Weekly view of the logged-in doctor's on-duty days, from
+// resolve_effective_schedule() (includes/schedule_resolver.php): the
+// doctor's own overrides > the admin's published duty calendar
+// (doctor_duty_days, 2026-12-08; no date = off duty) - the same
+// answer patient/book-appointment.php and staff/walk-in.php get. Originally read-only; now also lets the doctor:
 //   - set a same-day/future override on themselves (an emergency, a
 //     meeting, etc.) via doctor/my-schedule-actions.php
 //   - decide, in the same guided 3-step window, what happens to every
@@ -67,11 +68,11 @@ $weekStart = date('Y-m-d', strtotime($mondayThisWeek . ' ' . ($weekOffset >= 0 ?
 $weekEnd = date('Y-m-d', strtotime($weekStart . ' +6 days'));
 
 // --- Pull on-duty days for this week -----------------------------------
-// Source of truth is now the Admin > Doctor Schedules module:
-// doctor_weekly_schedules (recurring pattern) combined with any
+// Source of truth is the Admin > Doctor Schedules duty calendar:
+// doctor_duty_days (the dates the doctor is on duty) combined with any
 // doctor_schedule_overrides (one-off exceptions) for a specific date,
 // via includes/schedule_resolver.php - the same resolver the Monthly
-// Schedule read-only calendar and patient booking both use, so this
+// Calendar and patient booking both use, so this
 // view, the admin calendar, and what patients can book always agree.
 require_once '../includes/schedule_resolver.php';
 

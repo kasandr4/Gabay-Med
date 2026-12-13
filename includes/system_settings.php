@@ -106,7 +106,9 @@ function settings_parse_months($raw): array
  */
 function get_all_settings_grouped(mysqli $conn): array
 {
-    $result = $conn->query("SELECT * FROM system_settings ORDER BY category, label");
+    // SMS rows (category 'sms') have their own tab and actions file
+    // (admin/system-settings-sms-actions.php) - never the generic number form.
+    $result = $conn->query("SELECT * FROM system_settings WHERE category <> 'sms' ORDER BY category, label");
     $grouped = [];
     while ($row = $result->fetch_assoc()) {
         $grouped[$row['category']][] = $row;
@@ -139,7 +141,9 @@ function update_settings(mysqli $conn, array $values, int $adminId): array
     $rejected = [];
 
     $stmt = $conn->prepare(
-        "SELECT setting_key, value_type, min_value, max_value FROM system_settings WHERE setting_key = ?"
+        // Never the SMS rows (encrypted token etc.) - those are saved only by
+        // admin/system-settings-sms-actions.php.
+        "SELECT setting_key, value_type, min_value, max_value FROM system_settings WHERE setting_key = ? AND category <> 'sms'"
     );
     $updateStmt = $conn->prepare(
         "UPDATE system_settings

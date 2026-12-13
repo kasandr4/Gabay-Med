@@ -201,7 +201,7 @@ function seed_accounts(array &$ctx, int $patientCount): void
             'first_name' => $first,
             'last_name' => $last,
             'birthdate' => $birthdate,
-            'philhealth_id' => chance(0.6) ? sprintf('%02d-%09d-%d', rnd(1, 19), rnd(100000000, 999999999), rnd(0, 9)) : null,
+            'philhealth_id' => chance(0.6) ? sprintf('%02d%09d%d', rnd(1, 19), rnd(100000000, 999999999), rnd(0, 9)) : null,
             'sex' => $sex,
             'priority_type' => $priority,
             'priority_status' => $priorityStatus,

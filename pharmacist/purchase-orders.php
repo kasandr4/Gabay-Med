@@ -84,7 +84,7 @@ $current_page = 'purchase-orders';
                 <?php else: ?>
                     <div class="table-wrap">
                         <div class="list-search">
-                            <input type="search" data-list-search="#approvedPrTable" placeholder="Search PR number, requester or date..." aria-label="Search PR number, requester or date">
+                            <input type="text" data-search-box data-list-search="#approvedPrTable" placeholder="Search PR number, requester or date..." aria-label="Search PR number, requester or date">
                         </div>
                         <table class="data-table" id="approvedPrTable">
                             <thead>
