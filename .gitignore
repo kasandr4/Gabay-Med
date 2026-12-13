@@ -3,11 +3,21 @@
 *.log
 anthropic.claude-code-2.1.274-win32-x64.vsix
 
-# Patient files (ID scans, photos, lab results) - never in git
+# Patient files (ID scans, photos, lab results) - never in git.
+# Only the folders' .htaccess files (Require all denied) are kept.
 /uploads/*
+!/uploads/lab_results/
+!/uploads/valid_ids/
+/uploads/lab_results/*
+/uploads/valid_ids/*
+!/uploads/lab_results/.htaccess
+!/uploads/valid_ids/.htaccess
 # Exports with names / phone numbers
 /scripts/*.csv
 # Debug page that prints the session - not part of the app
 /check-session.php
 # Editor settings
 /.vscode/
+
+# Design drafts and reference forms - kept locally, never in git
+/docs/
