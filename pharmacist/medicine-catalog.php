@@ -394,7 +394,8 @@ $current_page = 'medicine-catalog';
             padding: 14px 20px;
         }
 
-        .rx-class-bar input[type=search] {
+        .rx-class-bar input[type=search],
+        .rx-class-bar input[data-search-box] {
             flex: 1 1 240px;
             max-width: 360px;
             height: 38px;
@@ -686,7 +687,7 @@ $current_page = 'medicine-catalog';
                              used to print all <?php echo count($batches); ?> batches on one page. -->
                         <span class="card-subtitle" id="mcInfo"><?php echo count($batches); ?> batch<?php echo count($batches) === 1 ? '' : 'es'; ?></span>
                     </div>
-                    <input aria-label="Search medicine, brand, or ID" class="mc-search" id="medicineCatalogSearch" type="search" placeholder="Search medicine, brand, or ID">
+                    <input aria-label="Search medicine, brand, or ID" class="mc-search" id="medicineCatalogSearch" type="text" data-search-box placeholder="Search medicine, brand, or ID">
                 </div>
                 <div class="mc-legend" id="medicineCatalogSourceFilter">
                     <button type="button" class="mc-legend-item mc-legend-item-all active" data-source="all">All Sources</button>
@@ -743,7 +744,7 @@ $current_page = 'medicine-catalog';
                     </div>
                 </div>
                 <div class="rx-class-bar">
-                    <input type="search" id="rxClassSearch" placeholder="Search medicine..." aria-label="Search medicine">
+                    <input type="text" data-search-box id="rxClassSearch" placeholder="Search medicine..." aria-label="Search medicine">
                     <div class="rx-class-filter" role="group" aria-label="Show">
                         <button type="button" class="active" data-show="all">All (<?php echo count($rxMedicines); ?>)</button>
                         <button type="button" data-show="confirm">To confirm (<span id="rxConfirmCount"><?php echo $rxCounts['confirm']; ?></span>)</button>
@@ -792,7 +793,7 @@ $current_page = 'medicine-catalog';
                     </div>
                 </div>
                 <div class="rx-class-bar">
-                    <input type="search" id="shelfSearch" placeholder="Search medicine or product code..." aria-label="Search medicine">
+                    <input type="text" data-search-box id="shelfSearch" placeholder="Search medicine or product code..." aria-label="Search medicine">
                     <div class="rx-class-filter" role="group" aria-label="Show">
                         <button type="button" class="active" data-show="all">All (<?php echo count($shelfMedicines); ?>)</button>
                         <button type="button" data-show="nocode">No product code (<span id="shelfNoCode"><?php echo $noCode; ?></span>)</button>
@@ -893,7 +894,9 @@ $current_page = 'medicine-catalog';
                 });
                 const result = await response.json();
                 if (!response.ok || !result.success) {
-                    throw new Error(result.error || 'Could not update the catalog.');
+                    const err = new Error(result.error || 'Could not update the catalog.');
+                    err.field = result.field || null;
+                    throw err;
                 }
                 window.location.reload();
             }
@@ -902,6 +905,13 @@ $current_page = 'medicine-catalog';
                 referenceForm.addEventListener('submit', function(event) {
                     event.preventDefault();
                     postCatalogAction(new FormData(referenceForm)).catch(function(requestError) {
+                        // The server named the box: red + message under it (form-validate.js, 2026-12-12).
+                        const box = requestError.field && referenceForm.querySelector('[name="' + requestError.field + '"]');
+                        if (box && box.name && window.FormValidate && FormValidate.showErrors) {
+                            const f = {};
+                            f[box.name] = requestError.message;
+                            if (FormValidate.showErrors(f)) return;
+                        }
                         alert(requestError.message || 'Could not update the catalog.');
                     });
                 });
@@ -1014,13 +1024,19 @@ $current_page = 'medicine-catalog';
                     body.append('barcode', tr.querySelector('.shelf-code').value);
                     state.className = 'shelf-state';
                     state.textContent = 'Saving…';
+                    // Red box + shake on the one the server named (2026-12-12).
+                    const boxes = { months: tr.querySelector('.shelf-months'), code: tr.querySelector('.shelf-code') };
+                    Object.keys(boxes).forEach(function(k) {
+                        boxes[k].classList.remove('is-invalid');
+                        boxes[k].removeAttribute('aria-invalid');
+                    });
                     try {
                         const res = await fetch('medicine-catalog-action.php', {
                             method: 'POST',
                             body: body
                         });
                         const data = await res.json();
-                        if (!data.success) throw new Error(data.error || 'Could not save.');
+                        if (!data.success) throw Object.assign(new Error(data.error || 'Could not save.'), { field: data.field || null });
                         tr.querySelector('.shelf-code').value = data.barcode || '';
                         tr.dataset.code = data.barcode ? '1' : '0';
                         document.getElementById('shelfNoCode').textContent = table.querySelectorAll('tbody tr[data-code="0"]').length;
@@ -1029,6 +1045,12 @@ $current_page = 'medicine-catalog';
                     } catch (err) {
                         state.className = 'shelf-state bad';
                         state.textContent = err.message;
+                        const bad = boxes[err.field];
+                        if (bad) {
+                            bad.classList.add('is-invalid');
+                            bad.setAttribute('aria-invalid', 'true');
+                            if (window.FormFeedback) FormFeedback.shake(bad);
+                        }
                     }
                 }
                 table.addEventListener('change', function(e) {

@@ -81,6 +81,7 @@ function render_symptom_picker(array $opts = []): void
             <p class="symptom-picker-none" id="symptom-picker-none" hidden>No symptom matches that. Pick &ldquo;Other&rdquo; in the closest group, or &ldquo;None of these fit / I'm not sure&rdquo;, and describe it.</p>
         </div>
     </div>
+    <p class="symptom-pick-hint" id="symptom-pick-hint" aria-live="polite"></p>
     <p class="symptom-match-hint" id="symptom-match-hint" data-departments="<?= htmlspecialchars(json_encode($departments)) ?>"></p>
 
     <div class="symptom-details" id="symptom-details-box" hidden>

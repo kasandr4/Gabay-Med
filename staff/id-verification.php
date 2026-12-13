@@ -764,7 +764,7 @@ $current_page = 'id-verification';
                     </div>
                     <form id="idvFilters" method="GET" class="insp-filters idv-filters">
                         <input type="hidden" name="show" value="<?php echo htmlspecialchars($show); ?>">
-                        <label>Search<input type="search" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="e.g. REG-2026-0001, Dela Cruz, maria.delacruz"></label>
+                        <label>Search<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="e.g. REG-2026-0001, Dela Cruz, maria.delacruz"></label>
                         <label>Status<select name="status">
                                 <option value="">All</option><?php foreach (['id_pending' => 'Waiting', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $k => $l): ?><option value="<?php echo $k; ?>" <?php echo $f['status'] === $k ? ' selected' : ''; ?>><?php echo $l; ?></option><?php endforeach; ?>
                             </select></label>

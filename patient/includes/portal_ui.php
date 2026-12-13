@@ -90,7 +90,7 @@ function pp_toolbar(string $title, string $listId, string $placeholder, string $
     }
     echo '<span class="pp-count" data-pp-count="' . $target . '"></span></div>';
     echo '<div class="pp-filters" data-pp-filters="' . $target . '">'
-        . '<div class="pp-search"><input type="search" data-pp-search="' . $target . '" placeholder="' . htmlspecialchars($placeholder) . '" aria-label="' . htmlspecialchars($placeholder) . '"></div>';
+        . '<div class="pp-search"><input type="text" data-search-box data-pp-search="' . $target . '" placeholder="' . htmlspecialchars($placeholder) . '" aria-label="' . htmlspecialchars($placeholder) . '"></div>';
     foreach ($filters as $key => $allLabel) {
         echo '<select data-pp-filter="' . htmlspecialchars($key) . '" aria-label="' . htmlspecialchars($allLabel) . '"><option value="">' . htmlspecialchars($allLabel) . '</option></select>';
     }

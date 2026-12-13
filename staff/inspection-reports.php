@@ -60,7 +60,7 @@ $panelLink = fn(string $q) => 'inspection-reports.php?' . insp_query(array_merge
             <section class="card">
                 <form id="inspFilters" method="GET" class="insp-filters">
                     <input type="hidden" name="quick" value="<?php echo htmlspecialchars($f['quick']); ?>">
-                    <label>Search<input type="search" name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO, supplier, medicine, lot or problem..."></label>
+                    <label>Search<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO, supplier, medicine, lot or problem..."></label>
                     <label>From<input type="date" name="from" value="<?php echo htmlspecialchars($f['from']); ?>"></label>
                     <label>To<input type="date" name="to" value="<?php echo htmlspecialchars($f['to']); ?>"></label>
                     <label>Type<select name="type">

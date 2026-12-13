@@ -220,7 +220,7 @@
         // Whole pieces / bottles only, up to 9999 (2026-10-17) - the server
         // checks the same (consultation-process.php, confinement-discharge-process.php).
         qty.maxLength = 4;
-        qty.setAttribute('pattern', '[0-9]{1,4}');
+        qty.setAttribute('pattern', '[1-9][0-9]{0,3}'); // 1-9999, as consultation-process.php checks (0 was let through)
         qty.title = 'Whole number from 1 to 9999';
         const qtyHint = el('<span class="dz-qty-hint" id="' + id + 'qh"></span>');
         qty.insertAdjacentElement('afterend', qtyHint);

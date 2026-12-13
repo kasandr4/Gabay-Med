@@ -148,18 +148,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     // Basic validation
     $errors = [];
+    $fieldErrs = []; // same messages, per field (shown under each field)
     // Names letters only; mobile in +63 format, saved as +639XXXXXXXXX
     // (2026-10-15, includes/input_rules.php).
-    foreach ([[$first_name, 'First name', true], [$middle_name, 'Middle name', false], [$last_name, 'Last name', true]] as [$nv, $nl, $nr]) {
-        if ($np = name_error($nv, $nl, $nr)) $errors[] = $np;
+    foreach ([[$first_name, 'First name', true, 'first_name'], [$middle_name, 'Middle name', false, 'middle_name'], [$last_name, 'Last name', true, 'last_name']] as [$nv, $nl, $nr, $nk]) {
+        if ($np = name_error($nv, $nl, $nr)) $errors[] = $fieldErrs[$nk] = $np;
     }
     if ($pp = phone_error($phone_number)) {
-        $errors[] = $pp;
+        $errors[] = $fieldErrs['phone_number'] = $pp;
     } else {
         $phone_number = phone_normalize($phone_number);
     }
     if ($emergency_contact_name !== '' && ($np = name_error($emergency_contact_name, 'Emergency contact name', false, 100))) {
-        $errors[] = $np;
+        $errors[] = $fieldErrs['emergency_contact_name'] = $np;
     }
     // (Email is no longer checked here - it isn't edited on this page.)
     // Sex is required (2026-10-10) - it decides which concerns (e.g.
@@ -174,20 +175,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $storedBirthdate = (string) ($bdStmt->get_result()->fetch_row()[0] ?? '');
     $bdStmt->close();
     if ($birthdate !== $storedBirthdate && ($birthError = validate_adult_birthdate($birthdate, 'self'))) {
-        $errors[] = $birthError;
+        $errors[] = $fieldErrs['birthdate'] = $birthError;
     }
     if (!in_array($sex, ['male', 'female'], true)) {
-        $errors[] = 'Please select your sex.';
+        $errors[] = $fieldErrs['sex'] = 'Please select your sex.';
     }
     if ($blood_type !== '' && !in_array($blood_type, ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'], true)) {
-        $errors[] = 'Please select a valid blood type.';
+        $errors[] = $fieldErrs['blood_type'] = 'Please select a valid blood type.';
     }
     if ($civil_status !== '' && !in_array($civil_status, ['Single', 'Married', 'Widowed', 'Divorced', 'Separated'], true)) {
-        $errors[] = 'Please select a valid civil status.';
+        $errors[] = $fieldErrs['civil_status'] = 'Please select a valid civil status.';
     }
     if ($emergency_contact_number !== '') {
         if ($ep = phone_error($emergency_contact_number, false)) {
-            $errors[] = str_replace('Enter a valid PH mobile number', 'Enter a valid emergency contact mobile number', $ep);
+            $errors[] = $fieldErrs['emergency_contact_number'] = str_replace('Enter a valid PH mobile number', 'Enter a valid emergency contact mobile number', $ep);
         } else {
             $emergency_contact_number = phone_normalize($emergency_contact_number);
         }
@@ -220,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
     if (!empty($errors)) {
         ob_end_clean();
-        echo json_encode(['success' => false, 'message' => implode(' ', $errors), 'field_errors' => $addressFieldErrors]);
+        echo json_encode(['success' => false, 'message' => implode(' ', $errors), 'field_errors' => $fieldErrs + $addressFieldErrors]);
         exit;
     }
 
@@ -758,6 +759,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <input
                                 type="text"
                                 id="first_name"
+                                required data-ff-rule="name" data-ff-label="First name"
                                 name="first_name"
                                 class="profile-input"
                                 value="<?= val($patient['first_name']) ?>"
@@ -769,6 +771,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <input
                                 type="text"
                                 id="middle_name"
+                                data-ff-rule="name" data-ff-label="Middle name"
                                 name="middle_name"
                                 class="profile-input"
                                 maxlength="50"
@@ -781,6 +784,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <input
                                 type="text"
                                 id="last_name"
+                                required data-ff-rule="name" data-ff-label="Last name"
                                 name="last_name"
                                 class="profile-input"
                                 value="<?= val($patient['last_name']) ?>"
@@ -835,6 +839,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <input
                                 type="text"
                                 id="phone_number"
+                                required data-ff-rule="mobile"
                                 name="phone_number"
                                 class="profile-input"
                                 value="<?= val($patient['phone_number']) ?>"
@@ -977,6 +982,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <input
                                 type="text"
                                 id="emergency_contact_name"
+                                data-ff-rule="name" data-ff-label="Emergency contact name" data-ff-max="100"
                                 name="emergency_contact_name"
                                 form="profileForm"
                                 class="profile-input"
@@ -989,6 +995,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <input
                                 type="text"
                                 id="emergency_contact_number"
+                                data-ff-rule="mobile" data-ff-msg="Enter a valid emergency contact mobile number: +63 then 10 digits starting with 9 (e.g. +63 917 123 4567)."
                                 name="emergency_contact_number"
                                 form="profileForm"
                                 class="profile-input"
@@ -1011,10 +1018,11 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                     <form method="POST" action="profile.php#ma-password" class="ma-pw ma-pw-patient" autocomplete="off">
                         <?= csrf_field() ?>
                         <input type="hidden" name="ma_action" value="change_password">
+                        <?php my_account_field_errors_script(); ?>
                         <div class="ma-g2">
                             <label class="ma-f">Current password<input type="password" name="current_password" autocomplete="new-password" readonly data-ma-noautofill required></label>
                             <span></span>
-                            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill autocomplete="new-password" required></label>
+                            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill data-ff-rule="password" autocomplete="new-password" required></label>
                             <label class="ma-f">Re-enter new password<input type="password" name="confirm_password" autocomplete="new-password" required></label>
                         </div>
                         <ul class="ma-rules" id="maRules">
@@ -1081,6 +1089,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <form method="POST" action="profile.php#close-account" class="ac-form" autocomplete="off">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="closure_action" value="request">
+                                <?php if (($acOld['field'] ?? '') === 'password'): ?><script>window.formFieldErrors = Object.assign(window.formFieldErrors || {}, <?= json_encode(['closure_password' => (string) ($acFlash['message'] ?? 'The password is not correct.')], JSON_HEX_TAG | JSON_HEX_AMP) ?>);</script><?php endif; ?>
                                 <div class="ma-g2">
                                     <label class="ma-f">Reason
                                         <select name="closure_reason" class="ac-select" required>

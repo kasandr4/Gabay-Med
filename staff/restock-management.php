@@ -584,7 +584,7 @@ $current_page = 'restock-management';
                         </div>
                         <button type="button" class="btn btn-secondary" id="selectAllBtn">Select All</button>
                     </div>
-                    <input type="search" id="needsSearch" class="rm-search" placeholder="Search medicines..." aria-label="Search medicines">
+                    <input type="text" data-search-box id="needsSearch" class="rm-search" placeholder="Search medicines..." aria-label="Search medicines">
 
                     <div class="restock-tabs" role="tablist">
                         <?php foreach ($tabDefs as $tabKey => $tabLabel): ?>
@@ -667,7 +667,7 @@ $current_page = 'restock-management';
                     </nav>
                     <div class="my-pr-bar">
                         <p><?php echo htmlspecialchars($myTabHint[$myTab]); ?></p>
-                        <input type="search" id="myPrSearch" placeholder="Search PR no." aria-label="Search my purchase requests">
+                        <input type="text" data-search-box id="myPrSearch" placeholder="Search PR no." aria-label="Search my purchase requests">
                     </div>
                 <?php endif; ?>
                 <?php if (empty($myRequests)): ?>

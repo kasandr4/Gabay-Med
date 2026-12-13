@@ -239,10 +239,11 @@ if ($action === 'reject') {
         respond(['success' => false, 'error' => 'Missing purchase request.'], 422);
     }
     if ($reason === '') {
-        respond(['success' => false, 'error' => 'Enter a reason for returning this request.'], 422);
+        // 'fields': the page marks that box red (purchase-requests.php's #rejectionReason).
+        respond(['success' => false, 'error' => 'Enter a reason for returning this request.', 'fields' => ['rejectionReason' => 'Enter a reason for returning this request.']], 422);
     }
     if (strlen($reason) > 255) {
-        respond(['success' => false, 'error' => 'Reason is too long.'], 422);
+        respond(['success' => false, 'error' => 'Reason is too long.', 'fields' => ['rejectionReason' => 'Reason is too long.']], 422);
     }
 
     $stmt = $conn->prepare(

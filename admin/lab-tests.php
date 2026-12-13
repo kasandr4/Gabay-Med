@@ -126,8 +126,7 @@ unset($_SESSION['lab_admin_flash']);
                             <circle cx="11" cy="11" r="7"></circle>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
-                        <input id="ltQ" name="q" type="text" value="<?php echo $h($q); ?>" maxlength="80" autocomplete="off" placeholder="Search a lab test, e.g. CBC, FBS, dengue, HbA1c…" aria-label="Search lab tests by name or code">
-                        <button type="button" class="lt-clear" id="ltClear" aria-label="Clear search" <?php echo $q === '' ? 'hidden' : ''; ?>>✕</button>
+                        <input id="ltQ" data-search-box name="q" type="text" value="<?php echo $h($q); ?>" maxlength="80" autocomplete="off" placeholder="Search a lab test, e.g. CBC, FBS, dengue, HbA1c…" aria-label="Search lab tests by name or code">
                     </div>
                     <label class="lt-inactive"><input type="checkbox" id="ltInactive" name="inactive" value="1" <?php echo $showInactive ? 'checked' : ''; ?>> Show inactive</label>
                     <noscript><button type="submit" class="lab-btn">Apply</button></noscript>

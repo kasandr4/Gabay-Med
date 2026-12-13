@@ -693,7 +693,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
     </div>
 
-    <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data">
+    <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data" data-ff>
         <?= csrf_field() ?>
         <?php if ($editReq): ?><input type="hidden" name="edit_request" value="1"><?php endif; ?>
 
@@ -711,21 +711,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-3">
                 <div class="reg-field">
                     <label for="first_name">First Name<span class="reg-req">*</span></label>
-                    <input type="text" id="first_name" name="first_name" placeholder="Juan" maxlength="50" value="<?= $old('first_name') ?>" required autocomplete="given-name">
+                    <input type="text" id="first_name" name="first_name" placeholder="Juan" maxlength="50" value="<?= $old('first_name') ?>" required autocomplete="given-name" data-ff-rule="name" data-ff-label="First name">
                 </div>
                 <div class="reg-field">
                     <label for="middle_name">Middle Name<span class="reg-opt">(optional)</span></label>
-                    <input type="text" id="middle_name" name="middle_name" placeholder="Santos" maxlength="50" value="<?= $old('middle_name') ?>" autocomplete="additional-name">
+                    <input type="text" id="middle_name" name="middle_name" placeholder="Santos" maxlength="50" value="<?= $old('middle_name') ?>" autocomplete="additional-name" data-ff-rule="name" data-ff-label="Middle name">
                 </div>
                 <div class="reg-field">
                     <label for="last_name">Last Name<span class="reg-req">*</span></label>
-                    <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz" maxlength="50" value="<?= $old('last_name') ?>" required autocomplete="family-name">
+                    <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz" maxlength="50" value="<?= $old('last_name') ?>" required autocomplete="family-name" data-ff-rule="name" data-ff-label="Last name">
                 </div>
             </div>
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="birthdate">Date of Birth<span class="reg-req">*</span></label>
-                    <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday">
+                    <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday" data-ff-rule="adult">
                     <span class="form-hint" style="display:block;font-size:12px;color:#6b7785;margin-top:4px;">You must be 18 or older. Children are added by a parent under My Family.</span>
                 </div>
                 <div class="reg-field">
@@ -745,12 +745,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="phone_number">Mobile Number<span class="reg-req">*</span></label>
-                    <input type="tel" id="phone_number" name="phone_number" placeholder="917 123 4567" value="<?= htmlspecialchars(phone_local($_POST['phone_number'] ?? '')) ?>" required autocomplete="tel-national">
+                    <input type="tel" id="phone_number" name="phone_number" placeholder="917 123 4567" value="<?= htmlspecialchars(phone_local($_POST['phone_number'] ?? '')) ?>" required autocomplete="tel-national" data-ff-rule="mobile">
                     <div class="reg-hint">If you've been to the hospital before, use the number you gave them so your records are linked.</div>
                 </div>
                 <div class="reg-field">
                     <label for="email">Email<span class="reg-req">*</span></label>
-                    <input type="email" id="email" name="email" placeholder="juan@example.com" value="<?= $old('email') ?>" required autocomplete="email">
+                    <input type="email" id="email" name="email" placeholder="juan@example.com" value="<?= $old('email') ?>" required autocomplete="email" data-ff-rule="email">
                     <div class="reg-hint">Used to reset your password if you forget it.</div>
                 </div>
             </div>
@@ -811,7 +811,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req">*</span></label>
-                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off">
+                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
                     <div class="reg-hint">12 digits, exactly as printed on your card or MDR. The dashes are added for you.</div>
                 </div>
             </div>
@@ -873,7 +873,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label for="password">Password<span class="reg-req">*</span></label>
                     <div class="password-field-wrapper">
                         <input type="password" id="password" name="password" placeholder="<?= $editReq ? 'Leave blank to keep it' : 'At least 8 characters' ?>" <?= $editReq ? '' : 'required' ?>
-                            oninput="checkPasswordStrength()" autocomplete="new-password">
+                            oninput="checkPasswordStrength()" autocomplete="new-password" data-ff-rule="password">
                         <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
                             <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -934,7 +934,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <li>Not blurry, not too dark and not too bright &mdash; it is checked when you take it</li>
                     </ul>
                     <label class="reg-consent" for="selfie_consent">
-                        <input type="checkbox" id="selfie_consent" name="selfie_consent" value="1" <?= !empty($_POST['selfie_consent']) ? 'checked' : '' ?> required>
+                        <input type="checkbox" id="selfie_consent" name="selfie_consent" value="1" <?= !empty($_POST['selfie_consent']) ? 'checked' : '' ?> required data-ff-msg="Please agree that your photo is kept with your hospital record.">
                         <span>I agree. <?= htmlspecialchars(PP_CONSENT_TEXT) ?></span>
                     </label>
                     <div class="reg-photo-btns">
@@ -1003,24 +1003,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             </fieldset>
             <label class="reg-consent" for="id_consent">
-                <input type="checkbox" id="id_consent" name="id_consent" value="1" <?= !empty($_POST['id_consent']) ? 'checked' : '' ?> required>
+                <input type="checkbox" id="id_consent" name="id_consent" value="1" <?= !empty($_POST['id_consent']) ? 'checked' : '' ?> required data-ff-msg="Please agree to let OMCDH check your ID.">
                 <span>I agree that OMCDH may check this ID to confirm my identity. It is used only for that and kept only as long as the Data Privacy Act allows.</span>
             </label>
         </section>
 
         <div class="reg-actions">
             <!-- Privacy Notice + Terms of Use (2026-12-06): required; checked on
-                 the server too (reg_error 'terms_consent'). The message is
-                 written here, under the box - form-validate.js only gives a
-                 checkbox a red outline. -->
-            <div class="reg-terms<?= isset($field_errors['terms_consent']) ? ' has-error' : '' ?>">
+                 the server too (reg_error 'terms_consent'). 2026-12-12: the
+                 red row and the message under it come from form-validate.js /
+                 form-feedback.js, also for the server's answer. -->
+            <div class="reg-terms">
                 <label class="reg-consent" for="terms_consent">
-                    <input type="checkbox" id="terms_consent" name="terms_consent" value="1" <?= !empty($_POST['terms_consent']) ? 'checked' : '' ?> required<?= isset($field_errors['terms_consent']) ? ' aria-invalid="true" aria-describedby="terms_consent_error"' : '' ?>>
+                    <input type="checkbox" id="terms_consent" name="terms_consent" value="1" <?= !empty($_POST['terms_consent']) ? 'checked' : '' ?> required data-ff-msg="Please read and agree to the Privacy Notice and Terms of Use.">
                     <span>I have read and agree to the <a href="privacy.php" target="_blank" rel="noopener">Privacy Notice</a> and <a href="terms.php" target="_blank" rel="noopener">Terms of Use</a>.<span class="reg-req">*</span></span>
                 </label>
-                <?php if (isset($field_errors['terms_consent'])): ?>
-                    <p class="reg-terms-error" id="terms_consent_error" role="alert"><?= htmlspecialchars($field_errors['terms_consent']) ?></p>
-                <?php endif; ?>
             </div>
             <?php if ($editReq): ?>
                 <button type="submit" class="btn-primary reg-submit">Save changes</button>
@@ -1037,11 +1034,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <script src="assets/js/page-transitions.js"></script>
     <!-- Typing rules: +63 mobile, letters-only names, numbers-only fields (2026-10-15). -->
     <script src="assets/js/input-guard.js"></script>
-    <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30). -->
+    <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30).
+         2026-12-12: shake, sliding message, "Please fix N fields" bar and the
+         data-ff-rule rules (the same as the checks above) - form-feedback.js. -->
     <script>
         window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;
     </script>
-    <script src="assets/js/form-validate.js" defer></script>
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script>
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <script src="assets/js/address-picker.js"></script>
@@ -1339,18 +1339,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 document.getElementById(id).classList.toggle('valid', passed);
             }
         }
-    </script>
-    <script>
-        // Terms box: the server's message under it goes away once it is ticked.
-        (function () {
-            var box = document.getElementById('terms_consent');
-            var msg = document.getElementById('terms_consent_error');
-            if (!box || !msg) return;
-            box.addEventListener('change', function () {
-                msg.hidden = box.checked;
-                box.closest('.reg-terms').classList.toggle('has-error', !box.checked);
-            });
-        })();
     </script>
     <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->
     <?php require_once __DIR__ . '/includes/public_footer.php'; render_public_footer(); ?>

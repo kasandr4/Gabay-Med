@@ -442,7 +442,7 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                     </svg>
                 </button>
             </div>
-            <form id="umUserForm" class="um-form" novalidate>
+            <form id="umUserForm" class="um-form" novalidate data-ff>
                 <input type="hidden" name="action" value="create_user">
                 <input type="hidden" name="user_id" value="">
                 <div class="um-form-error" id="umFormError" role="alert" hidden></div>
@@ -450,9 +450,9 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                 <div class="um-form-section">
                     <p class="um-form-section-title">Personal Information</p>
                     <div class="um-form-row um-form-row-3">
-                        <label class="um-field"><span>First Name</span><input type="text" name="first_name" placeholder="Juan" maxlength="50" required></label>
-                        <label class="um-field"><span>Middle Name <small class="um-optional">(optional)</small></span><input type="text" name="middle_name" placeholder="Santos" maxlength="50"></label>
-                        <label class="um-field"><span>Last Name</span><input type="text" name="last_name" placeholder="Dela Cruz" maxlength="50" required></label>
+                        <label class="um-field"><span>First Name</span><input type="text" name="first_name" placeholder="Juan" maxlength="50" required data-ff-rule="name" data-ff-label="First name"></label>
+                        <label class="um-field"><span>Middle Name <small class="um-optional">(optional)</small></span><input type="text" name="middle_name" placeholder="Santos" maxlength="50" data-ff-rule="name" data-ff-label="Middle name"></label>
+                        <label class="um-field"><span>Last Name</span><input type="text" name="last_name" placeholder="Dela Cruz" maxlength="50" required data-ff-rule="name" data-ff-label="Last name"></label>
                     </div>
                     <div class="um-form-row" style="margin-top:14px;">
                         <label class="um-field"><span>Sex</span>
@@ -462,7 +462,7 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                                 <option value="female">Female</option>
                             </select>
                         </label>
-                        <label class="um-field"><span>Birthdate</span><input type="date" name="birthdate" min="<?= (new DateTime('today'))->modify('-120 years')->format('Y-m-d') ?>" max="<?= (new DateTime('today'))->modify('-18 years')->format('Y-m-d') ?>"></label>
+                        <label class="um-field"><span>Birthdate</span><input type="date" name="birthdate" min="<?= (new DateTime('today'))->modify('-120 years')->format('Y-m-d') ?>" max="<?= (new DateTime('today'))->modify('-18 years')->format('Y-m-d') ?>" data-ff-rule="adult" data-ff-who="admin"></label>
                     </div>
                     <label class="um-field" style="margin-top:14px;"><span>Address</span><input type="text" name="address" maxlength="255" placeholder="e.g. Brgy. Lalud, Calapan City, Oriental Mindoro" required></label>
                 </div>
@@ -541,7 +541,7 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                     </label>
                     <div class="um-form-row" style="margin-top:14px;">
                         <label class="um-field"><span>Email</span><input type="email" name="email" maxlength="150" placeholder="juan@example.com" required></label>
-                        <label class="um-field"><span>Phone</span><input type="tel" name="phone" placeholder="917 123 4567" title="+63 then the 10 digits, starting with 9" required>
+                        <label class="um-field"><span>Phone</span><input type="tel" name="phone" data-ff-rule="mobile" placeholder="917 123 4567" title="+63 then the 10 digits, starting with 9" required>
                             <small class="um-help">11 digits, e.g. 09171234567</small></label>
                     </div>
                     <p class="um-help um-password-note" id="umPasswordNote">A temporary password is created when you save. You&rsquo;ll see it once, and it is emailed to the user; they choose their own at first sign-in.</p>

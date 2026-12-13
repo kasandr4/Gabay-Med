@@ -277,7 +277,7 @@
         let html = '<div class="ic-drawer-section">';
         html += '<div class="ic-drawer-section-title"><h4>Count Comparison</h4></div>';
         html += '<div class="ic-review-filters">';
-        html += '<label class="ic-review-filter-field"><span>Search</span><input type="search" id="reviewSearch" placeholder="Medicine or item number"></label>';
+        html += '<label class="ic-review-filter-field"><span>Search</span><input type="text" data-search-box id="reviewSearch" placeholder="Medicine or item number"></label>';
         html += '<label class="ic-review-filter-field"><span>Unit</span><select id="reviewUnit"><option value="">All units</option>';
         const units = Array.from(new Set(items.map(function (item) { return item.unit || ''; }).filter(Boolean))).sort();
         units.forEach(function (unit) {

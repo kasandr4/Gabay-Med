@@ -141,16 +141,20 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
         $new = (string) ($_POST['new_password'] ?? '');
         $confirm = (string) ($_POST['confirm_password'] ?? '');
         if ($current === '' || !$u['password'] || !password_verify($current, $u['password'])) {
-            $back('error', 'Your current password is not correct.', ['current_password' => 'Not correct.']);
+            $m = 'Your current password is not correct.';
+            $back('error', $m, ['current_password' => $m]);
         }
         if ($issues = password_rule_issues($new)) {
-            $back('error', 'The new password needs ' . implode(', ', $issues) . '.', ['new_password' => 'Doesn\'t meet the rules.']);
+            $m = 'The new password needs ' . implode(', ', $issues) . '.';
+            $back('error', $m, ['new_password' => $m]);
         }
         if ($new !== $confirm) {
-            $back('error', "The new passwords don't match.", ['confirm_password' => "Doesn't match."]);
+            $m = "The new passwords don't match.";
+            $back('error', $m, ['confirm_password' => $m]);
         }
         if (password_verify($new, $u['password'])) {
-            $back('error', 'The new password is the same as your current one.', ['new_password' => 'Same as current.']);
+            $m = 'The new password is the same as your current one.';
+            $back('error', $m, ['new_password' => $m]);
         }
         $hash = password_hash($new, PASSWORD_DEFAULT);
         $st = $conn->prepare("UPDATE users SET password = ?, failed_attempts = 0, lockout_until = NULL WHERE user_id = ?");
@@ -164,12 +168,31 @@ function my_account_handle_post(mysqli $conn, int $userId, string $self, bool $a
     $back('error', 'That action could not be done.');
 }
 
+/**
+ * Hands this page's field errors to assets/js/form-validate.js (red field,
+ * message under it, one shake). Printed once per page. "Re-enter new
+ * password" is left out: input-guard.js already checks that box live and
+ * would leave it stuck red. (2026-12-12)
+ */
+function my_account_field_errors_script(): void
+{
+    static $done = false;
+    $fe = $GLOBALS['ma_flash']['fields'] ?? [];
+    unset($fe['confirm_password']);
+    if ($done || !$fe) {
+        return;
+    }
+    $done = true;
+    echo '<script>window.formFieldErrors = Object.assign(window.formFieldErrors || {}, ' . json_encode($fe, JSON_HEX_TAG | JSON_HEX_AMP) . ');</script>';
+}
+
 /** The "Change password" card (also used on the patient's My Profile). */
 function my_account_password_card(): void
 {
     $flash = $GLOBALS['ma_flash'] ?? null;
     $fe = $flash['fields'] ?? [];
     $err = fn($k) => isset($fe[$k]) ? ' is-invalid' : '';
+    my_account_field_errors_script();
 ?>
     <section class="card ma-card" id="ma-password">
         <div class="ma-ch">
@@ -179,7 +202,7 @@ function my_account_password_card(): void
             <?= csrf_field() ?>
             <input type="hidden" name="ma_action" value="change_password">
             <label class="ma-f">Current password<input type="password" name="current_password" class="<?= $err('current_password') ?>" autocomplete="new-password" readonly data-ma-noautofill required></label>
-            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill class="<?= $err('new_password') ?>" autocomplete="new-password" required></label>
+            <label class="ma-f">New password<input type="password" name="new_password" id="maNewPw" data-ma-noautofill data-ff-rule="password" class="<?= $err('new_password') ?>" autocomplete="new-password" required></label>
             <ul class="ma-rules" id="maRules">
                 <li data-rule="len">8 or more characters</li>
                 <li data-rule="upper">An uppercase letter</li>
@@ -268,6 +291,7 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
         $isDoctor && $u['ptr_no'] ? 'PTR ' . $u['ptr_no'] : null,
         $u['username'] ? '@' . $u['username'] : null,
     ]);
+    my_account_field_errors_script();
     $locked = $isDoctor ? 'Your name, role, department, PRC and PTR' : ($isLab ? 'Your name, position, laboratory section and PRC' : ($role === 'staff' ? 'Your name, role and account type' : 'Your name and role'));
 ?>
     <header class="page-header">
@@ -328,8 +352,7 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
                     <input type="hidden" name="ma_action" value="update_contact">
                     <div class="ma-g2">
                         <label class="ma-f">Mobile number
-                            <input type="tel" name="phone_number" required class="<?= isset($fe['phone_number']) ? 'is-invalid' : '' ?>" value="<?= $h(phone_local($old['phone_number'] ?? $u['phone_number'])) ?: $h($old['phone_number'] ?? '') ?>">
-                            <?php if (isset($fe['phone_number'])): ?><span class="ma-ferr"><?= $h($fe['phone_number']) ?></span><?php endif; ?>
+                            <input type="tel" name="phone_number" required data-ff-rule="mobile" class="<?= isset($fe['phone_number']) ? 'is-invalid' : '' ?>" value="<?= $h(phone_local($old['phone_number'] ?? $u['phone_number'])) ?: $h($old['phone_number'] ?? '') ?>">
                         </label>
                         <label class="ma-f">Email
                             <input type="email" value="<?= $h($u['email']) ?>" readonly disabled title="Signs you in and receives password-reset links. Ask the administrator to change it.">

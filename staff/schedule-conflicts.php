@@ -273,7 +273,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                     <?php foreach (['date' => $base['date'] ?? null, 'view' => $base['view'] ?? null, 'dep' => $base['dep'] ?? null, 'st' => $base['st'] ?? null] as $k => $v): if ($v === null) continue; ?>
                         <input type="hidden" name="<?php echo $k; ?>" value="<?php echo htmlspecialchars((string) $v); ?>">
                     <?php endforeach; ?>
-                    <label>Doctor<input type="search" name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search by name..."></label>
+                    <label>Doctor<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($q); ?>" placeholder="Search by name..."></label>
                     <label>Show<select name="show">
                             <option value="">Everyone</option>
                             <option value="in" <?php echo $show === 'in' ? ' selected' : ''; ?>>Available / half day only</option>

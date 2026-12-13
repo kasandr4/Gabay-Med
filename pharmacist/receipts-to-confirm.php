@@ -432,7 +432,7 @@ $current_page = 'receipts-to-confirm';
                     </div>
                     <form id="rcFilters" method="GET" class="insp-filters">
                         <input type="hidden" name="quick" value="<?php echo htmlspecialchars($f['quick'] !== '' ? $f['quick'] : 'all'); ?>">
-                        <label>Search<input type="search" name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="e.g. IAR-2026-0003, PHO, Amoxicillin"></label>
+                        <label>Search<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="e.g. IAR-2026-0003, PHO, Amoxicillin"></label>
                         <label>Type<select name="type">
                                 <option value="">All</option>
                                 <option value="po" <?php echo $f['type'] === 'po' ? ' selected' : ''; ?>>Delivery</option>

@@ -157,7 +157,7 @@
             sel.appendChild(o);
         });
         body.appendChild(sel);
-        var txt = el('input', { type: 'text', id: 'ehReasonText', maxlength: '255', placeholder: 'Type the reason', 'aria-label': 'Other reason', value: S.reasonText, oninput: function () { S.reasonText = txt.value; } });
+        var txt = el('input', { type: 'text', id: 'ehReasonText', maxlength: '255', placeholder: 'Type the reason', 'aria-label': 'Other reason', value: S.reasonText, oninput: function () { S.reasonText = txt.value; if (txt.value.trim()) { txt.classList.remove('is-invalid'); txt.removeAttribute('aria-invalid'); err.hidden = true; } } });
         var other = el('div', { class: 'eh-other' }, [txt]);
         other.hidden = S.reason !== 'other';
         body.appendChild(other);
@@ -167,7 +167,13 @@
         S.box.appendChild(el('div', { class: 'eh-acts' }, [
             el('button', { type: 'button', class: 'eh-btn', onclick: close, text: 'Cancel' }),
             el('button', { type: 'button', class: 'eh-btn eh-btn-p', text: 'Next: hand over patients →', onclick: function () {
-                if (S.reason === 'other' && !S.reasonText.trim()) { err.hidden = false; err.textContent = 'Please type the reason.'; txt.focus(); return; }
+                if (S.reason === 'other' && !S.reasonText.trim()) {
+                    err.hidden = false; err.textContent = 'Please type the reason.';
+                    // Same red box + shake as every form (form-feedback.js, 2026-12-12).
+                    txt.classList.add('is-invalid'); txt.setAttribute('aria-invalid', 'true');
+                    if (window.FormFeedback) FormFeedback.shake(txt);
+                    txt.focus(); return;
+                }
                 loadPlan(function () { S.step = 2; render(); });
             } })
         ]));

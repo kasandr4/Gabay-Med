@@ -169,7 +169,7 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                     <table>
                         <tr>
                             <td>Name</td>
-                            <td><input aria-label="Name" type="text" name="test_name" required maxlength="150" value="<?php echo htmlspecialchars($t['test_name']); ?>" style="width:100%"></td>
+                            <td><input aria-label="Name" type="text" name="test_name" required data-ff-msg="Please give the test a name." maxlength="150" value="<?php echo htmlspecialchars($t['test_name']); ?>" style="width:100%"></td>
                         </tr>
                         <tr>
                             <td>Code</td>
@@ -214,7 +214,7 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                         </tr>
                         <tr>
                             <td>Price (₱)</td>
-                            <td><input aria-label="Price in pesos" type="number" min="0" max="999999" step="0.01" name="price" value="<?php echo $t['price'] !== null ? htmlspecialchars(rtrim(rtrim((string) $t['price'], '0'), '.')) : ''; ?>" style="width:120px" placeholder="e.g. 350">
+                            <td><input aria-label="Price in pesos" type="number" min="0" max="999999" step="0.01" data-ff-msg="The price must be an amount in pesos, e.g. 350 or 1250.50." name="price" value="<?php echo $t['price'] !== null ? htmlspecialchars(rtrim(rtrim((string) $t['price'], '0'), '.')) : ''; ?>" style="width:120px" placeholder="e.g. 350">
                                 <span class="lab-muted" style="font-size:12px;">From the request form · information only, not a bill</span></td>
                         </tr>
                         <tr>

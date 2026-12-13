@@ -454,6 +454,8 @@
                 const d = result.data || {};
                 if (!d.success) {
                     showFormError(d.error || 'Something went wrong. Please try again.');
+                    // Mark each field the server named (form-validate.js, 2026-12-12).
+                    if (d.fields && window.FormValidate && FormValidate.showErrors) FormValidate.showErrors(d.fields);
                     return;
                 }
                 closeModal(userModal);

@@ -38,6 +38,9 @@ reg_cleanup($conn);
 $requestId = (int) ($_SESSION['reg_request_id'] ?? 0);
 $req = $requestId > 0 ? reg_load($conn, $requestId) : null;
 $errors = [];
+// Which box an error belongs to (2026-12-12): marked red under that box by
+// assets/js/form-validate.js + form-feedback.js (window.formFieldErrors).
+$field_errors = [];
 $notice = '';
 $devCode = '';
 
@@ -104,6 +107,7 @@ if ($req && $_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         $errors[] = $problem;
+        $field_errors['code'] = $problem;
     } elseif ($action === 'resend') {
         // Same channel as the last code: email stays email; otherwise the
         // switch decides (SMS, or email if the admin turned SMS off since).
@@ -117,7 +121,7 @@ if ($req && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'change_email') {
         $newEmail = trim((string) ($_POST['email'] ?? ''));
         if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL) || strlen($newEmail) > 255) {
-            $errors[] = "That email address doesn't look valid.";
+            $errors[] = $field_errors['email'] = "That email address doesn't look valid.";
         } else {
             $stmt = $conn->prepare("SELECT 1 FROM users WHERE email = ? AND user_id <> ? LIMIT 1");
             $guest = (int) ($req['guest_user_id'] ?? 0);
@@ -126,9 +130,9 @@ if ($req && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $taken = (bool) $stmt->get_result()->fetch_row();
             $stmt->close();
             if ($taken) {
-                $errors[] = "An account with that email already exists.";
+                $errors[] = $field_errors['email'] = "An account with that email already exists.";
             } elseif (reg_pending_holds($conn, 'email', $newEmail, (int) $req['request_id'])) {
-                $errors[] = "A sign-up with that email is already waiting to be verified.";
+                $errors[] = $field_errors['email'] = "A sign-up with that email is already waiting to be verified.";
             } else {
                 $stmt = $conn->prepare("UPDATE registration_requests SET email = ?, email_code_sent_at = NULL WHERE request_id = ? AND status = 'email_pending'");
                 $stmt->bind_param('si', $newEmail, $req['request_id']);
@@ -242,7 +246,7 @@ if ($req && $status === 'email_pending') {
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="verify">
                     <label for="code" class="reg-sr">6-digit code</label>
-                    <input type="text" id="code" name="code" class="reg-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus>
+                    <input type="text" id="code" name="code" class="reg-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus data-ff-msg="Enter the 6-digit code we sent you.">
                     <button type="submit" class="btn-primary reg-submit">Verify</button>
                 </form>
                 <div class="reg-code-more">
@@ -264,12 +268,12 @@ if ($req && $status === 'email_pending') {
                     <?php endif; ?>
                 </div>
                 <?php if ($channel === 'email'): ?>
-                    <form method="POST" action="register-verify.php" class="reg-change" id="changeEmail" hidden>
+                    <form method="POST" action="register-verify.php" class="reg-change" id="changeEmail" <?= isset($field_errors['email']) ? '' : 'hidden' ?>>
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="change_email">
                         <label for="new_email">Correct email address</label>
                         <div class="reg-change-row">
-                            <input type="email" id="new_email" name="email" required placeholder="juan@example.com" autocomplete="email">
+                            <input type="email" id="new_email" name="email" required placeholder="juan@example.com" autocomplete="email" data-ff-rule="email" value="<?= htmlspecialchars(isset($field_errors['email']) ? (string) ($_POST['email'] ?? '') : '') ?>">
                             <button type="submit" class="btn-primary">Send code</button>
                         </div>
                     </form>
@@ -310,6 +314,12 @@ if ($req && $status === 'email_pending') {
     <?php endif; ?>
 
     <script src="assets/js/page-transitions.js"></script>
+    <!-- Wrong code / email: red box, message under it, shake (2026-12-12). -->
+    <script>
+        window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;
+    </script>
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script>
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <script>
         (function() {
             const btn = document.getElementById('changeEmailBtn');

@@ -215,6 +215,10 @@
                     exitEditMode();
                 } else {
                     showToast(result.message || 'Unable to save changes. Please check your input.', true);
+                    // Mark each field the server rejected (form-validate.js, 2026-12-12).
+                    if (window.FormValidate && FormValidate.showErrors && result.field_errors) {
+                        FormValidate.showErrors(result.field_errors);
+                    }
                 }
             })
             .catch(err => {

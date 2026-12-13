@@ -291,7 +291,7 @@ $current_page = 'follow-up';
                                 <?php if (!$pre['patient'] || ($mode === 'book' && !$pre['appointment_id'])): ?><button type="button" class="fu-link" id="fuPtChange">Change</button><?php endif; ?>
                             </div>
                             <div class="fu-find" id="fuFindBox" <?= $pre['patient'] ? ' hidden' : '' ?>>
-                                <input type="search" id="fuFind" placeholder="Patient name or mobile no." autocomplete="off" aria-label="Find the patient">
+                                <input type="text" data-search-box id="fuFind" placeholder="Patient name or mobile no." autocomplete="off" aria-label="Find the patient">
                                 <div class="fu-drop" id="fuDrop" hidden></div>
                             </div>
                             <p class="fu-warn" id="fuActive" hidden></p>
@@ -344,7 +344,7 @@ $current_page = 'follow-up';
                             <circle cx="11" cy="11" r="8"></circle>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
-                        <input aria-label="Search patient name" type="text" id="followUpSearchInput" placeholder="Search patient name...">
+                        <input aria-label="Search patient name" type="text" id="followUpSearchInput" data-search-box placeholder="Search patient name...">
                     </div>
                     <div class="toolbar-filters">
                         <select aria-label="Filter by status" class="filter-select" id="followUpStatusFilter">

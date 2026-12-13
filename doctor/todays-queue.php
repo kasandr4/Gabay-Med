@@ -230,7 +230,7 @@ $current_page = 'todays-queue';
                 <div class="tq-list-head">
                     <h2><?php echo $show === '' ? 'All of today' : $sections[$show][0]; ?></h2>
                     <?php if ($show !== ''): ?><a class="tq-clear" href="todays-queue.php">Show everyone</a><?php endif; ?>
-                    <input type="search" id="tqSearch" class="tq-search" placeholder="Search patient or reason…" aria-label="Search patient or reason">
+                    <input type="text" data-search-box id="tqSearch" class="tq-search" placeholder="Search patient or reason…" aria-label="Search patient or reason">
                 </div>
 
                 <?php if (!$rows): ?>

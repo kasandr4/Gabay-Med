@@ -14,7 +14,6 @@
     var form = document.getElementById("ltBar");
     var sec = document.getElementById("ltSection");
     var q = document.getElementById("ltQ");
-    var clear = document.getElementById("ltClear");
     var inactive = document.getElementById("ltInactive");
     var empty = document.getElementById("ltEmpty");
     var count = document.getElementById("ltCount");
@@ -78,7 +77,6 @@
         var withInactive = inactive && inactive.checked;
         var shown = 0;
 
-        clear.hidden = q.value === "";
         updateCounts(withInactive);
 
         groups.forEach(function (g) {
@@ -120,11 +118,9 @@
 
     sec.addEventListener("change", apply);
     q.addEventListener("input", apply);
-    q.addEventListener("keydown", function (e) {
-        if (e.key === "Escape" && q.value !== "") { q.value = ""; apply(); }
-    });
+    // The X and Escape (with the dissolve) come from assets/js/search-clear.js,
+    // which empties the box and sends "input" - apply() runs as for typing.
     if (inactive) inactive.addEventListener("change", apply);
-    clear.addEventListener("click", function () { q.value = ""; apply(); q.focus(); });
     form.addEventListener("submit", function (e) { e.preventDefault(); apply(); });
     empty.addEventListener("click", function (e) {
         var a = e.target.closest("a");

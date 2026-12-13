@@ -288,7 +288,8 @@
 }
 
 .audit-toolbar .filter-select,
-.audit-toolbar input[type="search"] {
+.audit-toolbar input[type="search"],
+.audit-toolbar input[data-search-box] {
     min-width: 170px;
     flex: 1 1 170px;
 }

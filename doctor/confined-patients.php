@@ -379,7 +379,7 @@ if ($admitMode) {
 
                     <div class="toolbar">
                         <div class="toolbar-search">
-                            <input aria-label="Search by patient name" type="text" id="confinedSearchInput" placeholder="Search by patient name...">
+                            <input aria-label="Search by patient name" type="text" id="confinedSearchInput" data-search-box placeholder="Search by patient name...">
                         </div>
                         <div class="toolbar-filters">
                             <select aria-label="Filter by location" id="locationFilter" class="filter-select">

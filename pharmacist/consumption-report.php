@@ -565,7 +565,7 @@ $current_page = 'consumption-report';
                     <div class="cr-empty">No medicines were dispensed in this period.</div>
                 <?php else: ?>
                     <div class="list-search">
-                        <input type="search" data-list-search="#crTable" placeholder="Search medicine..." aria-label="Search medicine">
+                        <input type="text" data-search-box data-list-search="#crTable" placeholder="Search medicine..." aria-label="Search medicine">
                     </div>
                     <div class="cr-table-wrap">
                         <table class="cr-table" id="crTable">

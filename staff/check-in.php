@@ -209,7 +209,7 @@ $fd_today = date('Y-m-d');
                         <label for="admQ" class="adm-lookup-label">Find the patient's appointment</label>
                         <div class="adm-lookup-row">
                             <div class="adm-search">
-                                <input type="search" id="admQ" name="q" class="form-input"
+                                <input type="text" data-search-box id="admQ" name="q" class="form-input"
                                     placeholder="Reference no., patient name or mobile number"
                                     value="<?php echo htmlspecialchars($searchedRef); ?>" autofocus required>
                             </div>
@@ -377,7 +377,7 @@ $fd_today = date('Y-m-d');
                                 <h2><?php echo $showTitles[$show]; ?></h2>
                                 <span class="card-subtitle"><?php echo count($listRows); ?> of <?php echo count($notCheckedIn); ?> expected today<?php if ($show !== ''): ?> · <a href="check-in.php#not-checked-in">Show all</a><?php endif; ?></span>
                             </div>
-                            <input type="search" class="adm-list-search" data-adm-filter="#notTable" placeholder="Filter this list…" aria-label="Filter this list">
+                            <input type="text" data-search-box class="adm-list-search" data-adm-filter="#notTable" placeholder="Filter this list…" aria-label="Filter this list">
                         </div>
 
                         <?php if (count($listRows) > 0): ?>
@@ -435,7 +435,7 @@ $fd_today = date('Y-m-d');
                                 <h2>Admitted Today</h2>
                                 <span class="card-subtitle"><?php echo count($checkedInToday); ?> total · includes walk-ins booked at the desk (marked Walk-in), who go straight to the doctor's queue</span>
                             </div>
-                            <input type="search" class="adm-list-search" data-adm-filter="#admittedTable" placeholder="Filter this list…" aria-label="Filter this list">
+                            <input type="text" data-search-box class="adm-list-search" data-adm-filter="#admittedTable" placeholder="Filter this list…" aria-label="Filter this list">
                         </div>
 
                         <?php if (count($checkedInToday) > 0): ?>

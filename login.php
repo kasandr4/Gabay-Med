@@ -40,6 +40,7 @@ $lockout_duration_seconds = get_setting_int($conn, 'login_lockout_seconds', 30);
 $device_key = login_device_key();
 
 $errors = [];
+$field_errors = []; // which box an error belongs to (2026-12-12, form-validate.js)
 
 $login_success = null;
 if (!empty($_SESSION['login_flash'])) {
@@ -69,10 +70,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
 
     if ($login_id === '') {
-        $errors[] = "Enter your username or email.";
+        $errors[] = $field_errors['login_id'] = "Enter your username or email.";
     }
     if ($password === '') {
-        $errors[] = "Password is required.";
+        $errors[] = $field_errors['password'] = "Password is required.";
     }
 
     if (empty($errors) && $device_wait > 0) {
@@ -97,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $lockout_seconds_remaining = $device['locked'];
                 $errors[] = "Too many failed attempts. Please try again in " . $device['locked'] . " seconds.";
             } else {
-                $errors[] = "No account found with that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
+                $errors[] = $field_errors['login_id'] = "No account found with that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
             }
         } elseif ($user['account_status'] === 'guest') {
             // Guest accounts (created by staff for a walk-in patient) have no
@@ -154,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
 
                 $remaining = min($max_failed_attempts - $new_attempts, $device['remaining']);
-                $errors[] = "Incorrect password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before lockout.";
+                $errors[] = $field_errors['password'] = "Incorrect password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before lockout.";
             }
         } elseif ($user['role'] === 'staff' && !in_array($user['staff_type'], ['front_desk', 'inventory', 'storage_inspector'], true)) {
             // Right password, but the staff account has no (known) account
@@ -457,7 +458,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </script>
 
     <!-- Red outline on empty / invalid fields (2026-09-30). -->
-    <script src="assets/js/form-validate.js" defer></script>
+    <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->

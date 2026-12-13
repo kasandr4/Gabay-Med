@@ -23,13 +23,7 @@
 }
 .lab-wrap .lt-sec select:focus, .lab-wrap .lt-search input[type=text]:focus { outline: 2px solid #a8e6dd; outline-offset: 0; border-color: #14a08f; }
 .lt-ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #7b8794; pointer-events: none; }
-.lt-clear {
-    position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
-    width: 28px; height: 28px; border: 0; border-radius: 999px; background: #eef2f4; color: #4b5563;
-    font-size: 13px; cursor: pointer; line-height: 1;
-}
-.lt-clear:hover { background: #e2e8eb; }
-.lt-clear[hidden] { display: none; }
+/* The clear X is the shared one (assets/js/search-clear.js, 2026-12-13). */
 .lt-inactive { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: #4b5563; cursor: pointer; white-space: nowrap; }
 .lt-inactive input { width: 17px; height: 17px; accent-color: #14a08f; }
 

@@ -196,11 +196,24 @@ document.addEventListener("DOMContentLoaded", function () {
         return inputKey === "bp_systolic" || inputKey === "bp_diastolic" ? "bp" : inputKey;
     }
 
+    // The red look (2026-12-12, docs/shake-dissolve-draft.html): the box or
+    // the Chief Complaint field goes red with its label, the message slides
+    // open (assets/css/form-feedback.css), and the box shakes once per Save.
+    var ccLabel = document.querySelector('label[for="chief_complaint"]');
+    function errTarget(key) {
+        return key === "chief_complaint" ? cc : card.querySelector('[data-vbox="' + key + '"]');
+    }
+
     function setError(key, msg) {
         var e = $("ve_" + key);
         if (e) e.textContent = msg;
         var box = card.querySelector('[data-vbox="' + key + '"]');
         if (box) box.classList.add("has-error");
+        if (key === "chief_complaint") {
+            cc.classList.add("is-invalid");
+            cc.setAttribute("aria-invalid", "true");
+            if (ccLabel) ccLabel.classList.add("ff-label-err");
+        }
     }
 
     function clearError(key) {
@@ -208,6 +221,17 @@ document.addEventListener("DOMContentLoaded", function () {
         if (e) e.textContent = "";
         var box = card.querySelector('[data-vbox="' + key + '"]');
         if (box) box.classList.remove("has-error");
+        if (key === "chief_complaint") {
+            cc.classList.remove("is-invalid");
+            cc.removeAttribute("aria-invalid");
+            if (ccLabel) ccLabel.classList.remove("ff-label-err");
+        }
+    }
+
+    function shakeKeys(keys) {
+        var FF = window.FormFeedback;
+        if (!FF) return;
+        keys.forEach(function (k) { var t = errTarget(k); if (t) FF.shake(t); });
     }
 
     card.addEventListener("input", function (e) {
@@ -277,6 +301,7 @@ document.addEventListener("DOMContentLoaded", function () {
         var keys = Object.keys(errs);
         keys.forEach(function (k) { setError(k, errs[k]); });
         if (!keys.length) return true;
+        shakeKeys(keys);
         var first = keys[0];
         var target = first === "chief_complaint" ? cc
             : (card.querySelector('[data-vbox="' + first + '"] select:not([disabled]):not([hidden])')
@@ -308,6 +333,19 @@ document.addEventListener("DOMContentLoaded", function () {
         e.preventDefault();
         e.stopImmediatePropagation();
     }, true);
+
+    // Errors sent back by consultation-process.php: same look, one shake.
+    (function () {
+        var keys = [];
+        card.querySelectorAll(".verr").forEach(function (e) {
+            if (e.textContent.trim() !== "" && e.id.indexOf("ve_") === 0) {
+                var k = e.id.slice(3);
+                setError(k, e.textContent);
+                keys.push(k);
+            }
+        });
+        if (keys.length) setTimeout(function () { shakeKeys(keys); }, 150);
+    })();
 
     update();
 });

@@ -1,0 +1,119 @@
+/* assets/css/form-feedback.css
+   The look of a wrong field (2026-12-12, docs/shake-dissolve-draft.html).
+   Loaded by assets/js/form-feedback.js; the classes are set by
+   assets/js/form-validate.js:
+     .is-invalid       the field (red border comes from form-validate.js)
+     .ff-label-err     its label
+     .field-error      the message under it
+     .ff-row-err       a checkbox row / radio group
+     .ff-shake         the shake (0.42 s)
+     .ff-summary       "Please fix N fields marked in red." (<form data-ff>)
+   and by input-guard.js: .ig-mismatch / .ig-match.bad (re-enter password). */
+
+/* ---- error state ---- */
+input.is-invalid,
+select.is-invalid,
+textarea.is-invalid,
+input.ig-mismatch {
+    background-color: #fffafa !important;
+}
+label.ff-label-err,
+.ff-label-err {
+    color: #a12a2a !important;
+}
+
+/* The message slides open under the field. */
+.field-error,
+.ig-match.bad {
+    color: #d64545;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    margin-top: 6px;
+    overflow: hidden;
+    animation: ffMsgIn .2s ease both;
+}
+/* Consultation's Chief Complaint & Vital Signs card checks itself
+   (assets/js/consultation-vitals.js): same red box and sliding message. */
+.vbox.has-error {
+    background-color: #fffafa;
+}
+.verr:not(:empty) {
+    overflow: hidden;
+    animation: ffMsgIn .2s ease both;
+}
+@keyframes ffMsgIn {
+    from { opacity: 0; max-height: 0; margin-top: 0; transform: translateY(-3px); }
+    to { opacity: 1; max-height: 80px; transform: none; }
+}
+
+/* A checkbox row / radio group: red border around the row. */
+.ff-row-err {
+    outline: 1.5px solid #d64545 !important;
+    outline-offset: 4px;
+    border-radius: 10px;
+    background-color: #fffafa;
+}
+.ff-row-err input[type=checkbox].is-invalid,
+.ff-row-err input[type=radio].is-invalid {
+    outline: none !important;
+}
+
+/* ---- shake ---- */
+.ff-shake {
+    animation: ffShake .42s cubic-bezier(.36, .07, .19, .97) both;
+}
+@keyframes ffShake {
+    10%, 90% { transform: translateX(-1px); }
+    20%, 80% { transform: translateX(3px); }
+    30%, 50%, 70% { transform: translateX(-6px); }
+    40%, 60% { transform: translateX(6px); }
+}
+/* An inline element (e.g. a plain <label>) can only move as a block;
+   form-feedback.js adds this only to elements that are inline. */
+.ff-shake-inline {
+    display: inline-block;
+}
+button[type=submit].ff-shake,
+input[type=submit].ff-shake,
+button:not([type]).ff-shake {
+    background-color: #d64545 !important;
+    border-color: #d64545 !important;
+    color: #fff !important;
+}
+
+/* ---- "Please fix N fields marked in red." ---- */
+.ff-summary {
+    background: #fdecec;
+    color: #8f2424;
+    border: 1px solid #f3c6c6;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    font-weight: 600;
+    margin: 0 0 14px;
+}
+.ff-summary::before {
+    content: "\26A0\FE0E  ";
+}
+.ff-summary[hidden] {
+    display: none;
+}
+.ff-summary.ff-show {
+    animation: ffFadeIn .25s ease;
+}
+@keyframes ffFadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* ---- reduced motion: no shake, no sliding; the red stays ---- */
+@media (prefers-reduced-motion: reduce) {
+    .ff-shake,
+    .field-error,
+    .verr,
+    .ig-match.bad,
+    .ff-summary.ff-show {
+        animation: none !important;
+    }
+}

@@ -110,13 +110,17 @@ if ($action === 'save_po_inspection') {
     $checklist = array_values(array_intersect(array_keys(INSPECTION_CHECKLIST), (array) ($p['checklist'] ?? [])));
 
     if (!valid_ymd($deliveredDate) || $deliveredDate > date('Y-m-d') || $deliveredDate < date('Y') . '-01-01') {
-        respond(['success' => false, 'error' => 'Enter the date delivered: from Jan 1, ' . date('Y') . ' up to today.'], 422);
+        $m = 'Enter the date delivered: from Jan 1, ' . date('Y') . ' up to today.';
+        // 'fields': the page marks those boxes red (ids on inspect-deliveries.php).
+        respond(['success' => false, 'error' => $m, 'fields' => ['deliveredDate' => $m]], 422);
     }
     if ($submit && ($poNo === '' || $supplier === '')) {
-        respond(['success' => false, 'error' => 'Enter the PO no. (from the hardcopy PO) and the supplier.'], 422);
+        $m = 'Enter the PO no. (from the hardcopy PO) and the supplier.';
+        respond(['success' => false, 'error' => $m, 'fields' => array_filter(['poNo' => $poNo === '' ? $m : null, 'supplier' => $supplier === '' ? $m : null])], 422);
     }
     if ($submit && $drNo === '') {
-        respond(['success' => false, 'error' => 'Enter the Delivery Receipt (DR) number.'], 422);
+        $m = 'Enter the Delivery Receipt (DR) number.';
+        respond(['success' => false, 'error' => $m, 'fields' => ['drNo' => $m]], 422);
     }
     if ($submit && count($checklist) !== count(INSPECTION_CHECKLIST)) {
         respond(['success' => false, 'error' => 'Tick every item of the inspection checklist before sending.'], 422);
@@ -312,13 +316,17 @@ if ($action === 'save_donation') {
     $date = (string) ($p['received_date'] ?? '');
     $checklist = array_values(array_intersect(array_keys(DONATION_CHECKLIST), (array) ($p['checklist'] ?? [])));
     if ($donor === '') {
-        respond(['success' => false, 'error' => 'Enter who donated the medicines.'], 422);
+        $m = 'Enter who donated the medicines.';
+        // 'fields': the page marks those boxes red (ids on receive-donations.php).
+        respond(['success' => false, 'error' => $m, 'fields' => ['donor' => $m]], 422);
     }
     if (!valid_ymd($date) || $date > date('Y-m-d') || $date < date('Y') . '-01-01') {
-        respond(['success' => false, 'error' => 'Enter the date received: from Jan 1, ' . date('Y') . ' up to today.'], 422);
+        $m = 'Enter the date received: from Jan 1, ' . date('Y') . ' up to today.';
+        respond(['success' => false, 'error' => $m, 'fields' => ['receivedDate' => $m]], 422);
     }
     if ($submit && $ref === '') {
-        respond(['success' => false, 'error' => 'Enter the deed of donation / reference no.'], 422);
+        $m = 'Enter the deed of donation / reference no.';
+        respond(['success' => false, 'error' => $m, 'fields' => ['donationRef' => $m]], 422);
     }
     if ($submit && count($checklist) !== count(DONATION_CHECKLIST)) {
         respond(['success' => false, 'error' => 'Tick every item of the inspection checklist before sending.'], 422);

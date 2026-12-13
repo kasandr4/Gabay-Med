@@ -469,7 +469,7 @@ $current_page = 'medicine-price-update';
                                 <h2><?php echo $showTitles[$show]; ?></h2>
                                 <span class="card-subtitle"><?php echo count($shownMeds); ?> of <?php echo count($medicines); ?> medicines<?php if ($show !== ''): ?> · <a href="?#mpuList">Show all</a><?php endif; ?></span>
                             </div>
-                            <input aria-label="Search medicine name" class="mpu-search" id="mpuSearch" type="search" placeholder="Search medicine name">
+                            <input aria-label="Search medicine name" class="mpu-search" id="mpuSearch" type="text" data-search-box placeholder="Search medicine name">
                         </div>
                         <?php if (empty($shownMeds)): ?>
                             <div class="empty-state">

@@ -355,7 +355,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                 <!-- ============ Released today ============ -->
                 <section class="card dm-card">
                     <div class="dm-search" style="max-width:420px">
-                        <input type="search" id="dmHistSearch" placeholder="Patient, medicine or reference no." aria-label="Search released today">
+                        <input type="text" data-search-box id="dmHistSearch" placeholder="Patient, medicine or reference no." aria-label="Search released today">
                     </div>
                     <?php if (!$released): ?>
                         <div class="dm-empty">Nothing released yet today.</div>
@@ -407,7 +407,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                         </div>
                         <form class="dm-search" method="GET" action="prescription-queue.php" id="dmSearchForm">
                             <?php if ($show !== 'all'): ?><input type="hidden" name="show" value="<?= $h($show) ?>"><?php endif; ?>
-                            <input type="search" name="q" id="dmSearch" value="<?= $h($q) ?>" placeholder="Patient name or reference no." aria-label="Search waiting list" autocomplete="off">
+                            <input type="text" data-search-box name="q" id="dmSearch" value="<?= $h($q) ?>" placeholder="Patient name or reference no." aria-label="Search waiting list" autocomplete="off">
                             <button type="button" class="btn btn-secondary dm-scan-btn" id="dmScanBtn" title="Scan a QR with the camera">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />

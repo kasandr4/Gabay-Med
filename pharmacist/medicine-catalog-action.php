@@ -480,7 +480,7 @@ function catalogName(string $value, int $maxLength): string
 {
     $value = trim($value);
     if ($value === '' || strlen($value) > $maxLength) {
-        respond(['success' => false, 'error' => 'Enter a valid catalog name.'], 422);
+        respond(['success' => false, 'error' => 'Enter a valid catalog name.', 'field' => 'name'], 422);
     }
     return $value;
 }
@@ -494,7 +494,7 @@ if ($action === 'add_unit') {
     $exists = $check->get_result()->fetch_assoc();
     $check->close();
     if ($exists) {
-        respond(['success' => false, 'error' => 'That entry already exists.'], 422);
+        respond(['success' => false, 'error' => 'That entry already exists.', 'field' => 'name'], 422);
     }
 
     $insert = $conn->prepare("INSERT INTO medicine_units (name) VALUES (?)");
@@ -579,13 +579,14 @@ if ($action === 'set_shelf') {
     $medicineId = (int) ($_POST['medicine_id'] ?? 0);
     $shelfRaw = trim((string) ($_POST['shelf_life_months'] ?? ''));
     if ($shelfRaw !== '' && (!preg_match('/^\d{1,3}$/', $shelfRaw) || (int) $shelfRaw < 1 || (int) $shelfRaw > 120)) {
-        respond(['success' => false, 'error' => 'Shelf life: 1 to 120 months.'], 422);
+        // 'field': which box of the row the page marks red (2026-12-12).
+        respond(['success' => false, 'error' => 'Shelf life: 1 to 120 months.', 'field' => 'months'], 422);
     }
     $shelf = $shelfRaw === '' ? null : (int) $shelfRaw;
     $codeRaw = trim((string) ($_POST['barcode'] ?? ''));
     $code = $codeRaw === '' ? null : expiry_clean_gtin($codeRaw);
     if ($codeRaw !== '' && ($code === null || preg_match('/\D/', $codeRaw))) {
-        respond(['success' => false, 'error' => 'Product code: 8 to 14 digits.'], 422);
+        respond(['success' => false, 'error' => 'Product code: 8 to 14 digits.', 'field' => 'code'], 422);
     }
     $find = $conn->prepare("SELECT name, shelf_life_months, barcode FROM inventory_medicines WHERE medicine_id = ?");
     $find->bind_param('i', $medicineId);
@@ -604,7 +605,7 @@ if ($action === 'set_shelf') {
         $other = $dup->get_result()->fetch_row();
         $dup->close();
         if ($other) {
-            respond(['success' => false, 'error' => 'Already used by ' . $other[0] . '.'], 409);
+            respond(['success' => false, 'error' => 'Already used by ' . $other[0] . '.', 'field' => 'code'], 409);
         }
     }
     $update = $conn->prepare("UPDATE inventory_medicines SET shelf_life_months = ?, barcode = ? WHERE medicine_id = ?");

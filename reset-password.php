@@ -35,6 +35,9 @@ const RESET_OK_SECONDS = 600; // time to choose a password after a correct code
 const RESET_DUMMY_HASH = '$2y$10$aHwhzXIVJOynQYEoxzM0wOKHQ7pbWGOt21KIbDiwkhubZ0g7OjFbi';
 
 $errors = [];
+// Which box an error belongs to (2026-12-12, form-validate.js). Not the
+// re-enter box: input-guard.js shows its own live line there.
+$field_errors = [];
 
 $notice = $_SESSION['reset_notice'] ?? '';
 unset($_SESSION['reset_notice']);
@@ -89,9 +92,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (count($_SESSION['reset_tries']) >= 10) {
             $errors[] = "Too many attempts. Please wait a few minutes and try again.";
         } elseif ($identifier === '') {
-            $errors[] = "Please enter your username, mobile number or email.";
+            $errors[] = $field_errors['identifier'] = "Please enter your username, mobile number or email.";
         } elseif (!preg_match('/^[0-9]{6}$/', $code)) {
-            $errors[] = "Please enter the 6-digit code we sent you.";
+            $errors[] = $field_errors['code'] = "Please enter the 6-digit code we sent you.";
         } else {
             $_SESSION['reset_tries'][] = time();
             $user = find_resettable_user($conn, $identifier);
@@ -125,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->execute();
                     $stmt->close();
                 }
-                $errors[] = "The code is invalid or has expired. Please check it, or ask for a new one.";
+                $errors[] = $field_errors['code'] = "The code is invalid or has expired. Please check it, or ask for a new one.";
             } else {
                 $stmt = $conn->prepare("SELECT username FROM users WHERE user_id = ?");
                 $uid = (int) $user['user_id'];
@@ -150,11 +153,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $password = $_POST['password'] ?? '';
         $confirm = $_POST['confirm_password'] ?? '';
         if ($password === '') {
-            $errors[] = "Password is required.";
+            $errors[] = $field_errors['password'] = "Password is required.";
         } else {
             $issues = password_rule_issues($password);
             if (!empty($issues)) {
-                $errors[] = "Password must contain " . implode(", ", $issues) . ".";
+                $errors[] = $field_errors['password'] = "Password must contain " . implode(", ", $issues) . ".";
             }
         }
         if ($password !== $confirm) {
@@ -290,7 +293,7 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
                         <div class="form-group">
                             <label for="code">6-digit verification code</label>
                             <input type="text" id="code" name="code" placeholder="e.g., 123456" inputmode="numeric"
-                                pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required <?= $identifier !== '' ? 'autofocus' : '' ?>>
+                                pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required data-ff-msg="Please enter the 6-digit code we sent you." <?= $identifier !== '' ? 'autofocus' : '' ?>>
                         </div>
 
                         <button type="submit" class="btn-primary">Continue</button>
@@ -337,7 +340,7 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
                             <label for="password">New password</label>
                             <div class="password-field-wrapper">
                                 <input type="password" id="password" name="password" placeholder="Create a strong password"
-                                    oninput="checkStrength(this.value)" required autofocus autocomplete="new-password">
+                                    oninput="checkStrength(this.value)" required autofocus autocomplete="new-password" data-ff-rule="password">
                                 <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
                                     <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                         <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -456,7 +459,9 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
         }
     </script>
     <!-- Red outline on empty / invalid fields (2026-09-30). -->
-    <script src="assets/js/form-validate.js" defer></script>
+    <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <!-- "Re-enter password" must match (2026-10-15). -->

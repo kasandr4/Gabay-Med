@@ -138,7 +138,8 @@ function initConsultationOutcome() {
             '</div>' +
             '<div>' +
             '<label>Quantity</label>' +
-            '<input aria-label="Quantity" type="text" name="quantity[]" placeholder="e.g. 30 tablets">' +
+            // Same rule as consultation-process.php (blank, or a whole number 1-9999).
+            '<input aria-label="Quantity" type="text" name="quantity[]" placeholder="e.g. 30" pattern="\\s*[1-9][0-9]{0,3}\\s*" data-ff-msg="Each medicine&#39;s quantity must be a whole number from 1 to 9999.">' +
             '</div>' +
             '<div>' +
             '<label>Instructions</label>' +

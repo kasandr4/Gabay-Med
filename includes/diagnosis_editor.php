@@ -307,7 +307,7 @@ function dx_editor_render(mysqli $conn, string $actionsUrl): void
         <div class="dxe-layout">
             <aside class="dxe-list">
                 <div class="dxe-list-tools">
-                    <input type="search" id="dxeSearch" placeholder="Search diagnosis or ICD-10..." aria-label="Search diagnoses">
+                    <input type="text" data-search-box id="dxeSearch" placeholder="Search diagnosis or ICD-10..." aria-label="Search diagnoses">
                     <button type="button" class="btn btn-primary" id="dxeNew">+ New</button>
                 </div>
                 <div class="dxe-filter" role="group" aria-label="Show">

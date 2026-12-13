@@ -215,7 +215,7 @@ $ageSex = function (array $s): string {
                     <div class="tq-list-head">
                         <h2><?php echo $show === '' ? 'All surgeries' : $sections[$show][0]; ?></h2>
                         <?php if ($show !== ''): ?><a class="tq-clear" href="surgery-schedule.php?tab=schedule">Show all</a><?php endif; ?>
-                        <input type="search" id="tqSearch" class="tq-search" placeholder="Search patient or procedure…" aria-label="Search patient or procedure">
+                        <input type="text" data-search-box id="tqSearch" class="tq-search" placeholder="Search patient or procedure…" aria-label="Search patient or procedure">
                     </div>
 
                     <?php if (!$scheduled): ?>

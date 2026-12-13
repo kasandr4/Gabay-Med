@@ -128,7 +128,7 @@ $current_page = 'inventory-count-history';
                     <?php else: ?>
                         <div class="table-wrap">
                             <div class="list-search">
-                                <input type="search" data-list-search="#countHistoryTable" placeholder="Search batch number, status or date..." aria-label="Search batch number, status or date">
+                                <input type="text" data-search-box data-list-search="#countHistoryTable" placeholder="Search batch number, status or date..." aria-label="Search batch number, status or date">
                             </div>
                             <table class="data-table" id="countHistoryTable">
                                 <thead>

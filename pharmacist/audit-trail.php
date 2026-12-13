@@ -393,7 +393,7 @@ function auditTrailUrl($overrides = [])
             <section class="card">
                 <form method="get" class="toolbar-filters audit-toolbar">
                     <input type="hidden" name="tab" value="<?php echo htmlspecialchars($tab); ?>">
-                    <input aria-label="Search" class="filter-select" type="search" name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
+                    <input aria-label="Search" class="filter-select" type="text" data-search-box name="search" value="<?php echo htmlspecialchars($search); ?>" placeholder="<?php echo $tab === 'dispensing' ? 'Search medicine, staff, or patient' : ($tab === 'restocks' ? 'Search staff, restock #, PR #, or PO #' : 'Search user, patient, action, or details'); ?>">
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-muted);">
                         From
                         <input class="filter-select" type="date" name="from" value="<?php echo htmlspecialchars($fromDate); ?>" aria-label="From date">

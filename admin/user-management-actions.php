@@ -136,7 +136,8 @@ $validStatuses = ['active', 'blocked', 'confined', 'deceased'];
 /**
  * Shared validation for create/update: required names, role, phone
  * format, email format if provided. Returns an array of error strings
- * (empty = valid).
+ * (empty = valid), keyed by the form field each one is about (2026-12-12:
+ * the page marks those fields red - see umFieldErrors()).
  */
 function validateUserFields(string $firstName, string $lastName, string $phone, string $role, ?string $email, bool $phoneRequired = true): array
 {
@@ -144,26 +145,41 @@ function validateUserFields(string $firstName, string $lastName, string $phone, 
     $errors = [];
 
     if ($firstName === '' || $lastName === '') {
-        $errors[] = "Please provide a first and last name.";
+        $errors[$firstName === '' ? 'first_name' : 'last_name'] = "Please provide a first and last name.";
     }
     // Letters only (2026-10-15, includes/input_rules.php).
-    foreach ([[$firstName, 'First name'], [$lastName, 'Last name'], [trim((string) ($_POST['middle_name'] ?? '')), 'Middle name']] as [$nv, $nl]) {
+    foreach ([[$firstName, 'First name', 'first_name'], [$lastName, 'Last name', 'last_name'], [trim((string) ($_POST['middle_name'] ?? '')), 'Middle name', 'middle_name']] as [$nv, $nl, $nk]) {
         if ($nv !== '' && ($np = name_error($nv, $nl, false))) {
-            $errors[] = $np;
+            $errors[$nk] = $np;
         }
     }
     if (!in_array($role, $validRoles, true)) {
-        $errors[] = "Please choose a valid role.";
+        $errors['role'] = "Please choose a valid role.";
     }
     // +63 format (2026-10-15): saved as +639XXXXXXXXX.
     if ($pe = phone_error($phone, $phoneRequired)) {
-        $errors[] = $pe;
+        $errors['phone'] = $pe;
     }
     if ($email !== null && $email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = "Please provide a valid email address, or leave it blank.";
+        $errors['email'] = "Please provide a valid email address, or leave it blank.";
     }
 
     return $errors;
+}
+
+/**
+ * The same messages for the page, by field name (only the keyed ones),
+ * for assets/js/form-validate.js's FormValidate.showErrors().
+ */
+function umFieldErrors(array $errors): array
+{
+    return array_filter($errors, 'is_string', ARRAY_FILTER_USE_KEY);
+}
+
+/** Which field a resolveLicense() message is about. */
+function umLicenseField(string $msg): string
+{
+    return str_starts_with($msg, 'PTR') ? 'ptr_no' : 'prc_license_no';
 }
 
 /** Errors if phone/email is already used by a DIFFERENT user (or any user, on create). */
@@ -183,7 +199,7 @@ function findDuplicateUser(mysqli $conn, string $phone, ?string $email, ?int $ex
         }
         $stmt->execute();
         if ($stmt->get_result()->fetch_assoc()) {
-            $errors[] = "A user with that phone number already exists.";
+            $errors['phone'] = "A user with that phone number already exists.";
         }
         $stmt->close();
     }
@@ -198,7 +214,7 @@ function findDuplicateUser(mysqli $conn, string $phone, ?string $email, ?int $ex
         }
         $stmt->execute();
         if ($stmt->get_result()->fetch_assoc()) {
-            $errors[] = "A user with that email already exists.";
+            $errors['email'] = "A user with that email already exists.";
         }
         $stmt->close();
     }
@@ -398,43 +414,43 @@ switch ($action) {
 
             $errors = validateUserFields($firstName, $lastName, $phone, $role, $email);
             if ($sex === null) {
-                $errors[] = "Please select the user's sex."; // required (2026-10-10)
+                $errors['sex'] = "Please select the user's sex."; // required (2026-10-10)
             }
             // Birthdate (optional here): when given, 18 or older and never
             // today or a future date (2026-10-12, includes/family.php).
             if ($birthdate !== null && ($birthError = validate_adult_birthdate($birthdate, 'admin'))) {
-                $errors[] = $birthError;
+                $errors['birthdate'] = $birthError;
             }
             if ($role === 'doctor' && $departmentId === null) {
-                $errors[] = "Please choose the doctor's department.";
+                $errors['department_id'] = "Please choose the doctor's department.";
             }
             // 2026-10-10: email and address are required; a new user's phone
             // number is 11 digits (09XXXXXXXXX) only.
             if ($email === null) {
-                $errors[] = "Please provide the user's email address.";
+                $errors['email'] = "Please provide the user's email address.";
             }
             if ($address === null) {
-                $errors[] = "Please provide the user's address.";
+                $errors['address'] = "Please provide the user's address.";
             }
             $phone = phone_normalize($phone) ?? $phone; // +639XXXXXXXXX (2026-10-15)
             if ($labSectionError !== null) {
-                $errors[] = $labSectionError;
+                $errors['lab_section_id'] = $labSectionError;
             }
             [$prcLicense, $ptrNo, $licenseError] = resolveLicense($conn, $role, (string) ($_POST['prc_license_no'] ?? ''), (string) ($_POST['ptr_no'] ?? ''), 0);
             if ($licenseError !== null) {
-                $errors[] = $licenseError;
+                $errors[umLicenseField($licenseError)] = $licenseError;
             }
             [$shortCode, $shortCodeError] = resolveShortCode($conn, $role, (string) ($_POST['short_code'] ?? ''), 0);
             if ($shortCodeError !== null) {
-                $errors[] = $shortCodeError;
+                $errors['short_code'] = $shortCodeError;
             }
             if (!empty($errors)) {
-                respond(['success' => false, 'error' => implode(' ', $errors)], 422);
+                respond(['success' => false, 'error' => implode(' ', $errors), 'fields' => umFieldErrors($errors)], 422);
             }
 
             $dupErrors = findDuplicateUser($conn, $phone, $email, null);
             if (!empty($dupErrors)) {
-                respond(['success' => false, 'error' => implode(' ', $dupErrors)], 409);
+                respond(['success' => false, 'error' => implode(' ', $dupErrors), 'fields' => umFieldErrors($dupErrors)], 409);
             }
 
             $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
@@ -557,47 +573,47 @@ switch ($action) {
 
             $errors = validateUserFields($firstName, $lastName, $phone, $role, $email, !$wasBlank('phone'));
             if ($sex === null && !$wasBlank('sex')) {
-                $errors[] = "Please select the user's sex."; // required (2026-10-10)
+                $errors['sex'] = "Please select the user's sex."; // required (2026-10-10)
             }
             // Birthdate (optional here): when given, 18 or older and never
             // today or a future date (2026-10-12, includes/family.php).
             if ($birthdate !== null && ($birthError = validate_adult_birthdate($birthdate, 'admin'))) {
-                $errors[] = $birthError;
+                $errors['birthdate'] = $birthError;
             }
             if ($role === 'doctor' && $departmentId === null) {
-                $errors[] = "Please choose the doctor's department.";
+                $errors['department_id'] = "Please choose the doctor's department.";
             }
             // 2026-10-10: email and address are required; a changed phone
             // number must be 11 digits (09XXXXXXXXX).
             if ($email === null && !$wasBlank('email')) {
-                $errors[] = "Please provide the user's email address.";
+                $errors['email'] = "Please provide the user's email address.";
             }
             if ($address === null && !$wasBlank('address')) {
-                $errors[] = "Please provide the user's address.";
+                $errors['address'] = "Please provide the user's address.";
             }
             $phone = phone_normalize($phone) ?? $phone; // +639XXXXXXXXX (2026-10-15)
             $phoneValue = $phone === '' ? null : $phone; // blank stays NULL (unique column)
             if ($labSectionError !== null) {
-                $errors[] = $labSectionError;
+                $errors['lab_section_id'] = $labSectionError;
             }
             // The username can't be changed here (2026-12-05): it stays what
             // the server made; any posted value is ignored.
             $username = $existing['username'];
             [$prcLicense, $ptrNo, $licenseError] = resolveLicense($conn, $role, (string) ($_POST['prc_license_no'] ?? ''), (string) ($_POST['ptr_no'] ?? ''), $userId, $wasBlank('prc_license_no'));
             if ($licenseError !== null) {
-                $errors[] = $licenseError;
+                $errors[umLicenseField($licenseError)] = $licenseError;
             }
             [$shortCode, $shortCodeError] = resolveShortCode($conn, $role, (string) ($_POST['short_code'] ?? ''), $userId);
             if ($shortCodeError !== null) {
-                $errors[] = $shortCodeError;
+                $errors['short_code'] = $shortCodeError;
             }
             if (!empty($errors)) {
-                respond(['success' => false, 'error' => implode(' ', $errors)], 422);
+                respond(['success' => false, 'error' => implode(' ', $errors), 'fields' => umFieldErrors($errors)], 422);
             }
 
             $dupErrors = findDuplicateUser($conn, $phone, $email, $userId);
             if (!empty($dupErrors)) {
-                respond(['success' => false, 'error' => implode(' ', $dupErrors)], 409);
+                respond(['success' => false, 'error' => implode(' ', $dupErrors), 'fields' => umFieldErrors($dupErrors)], 409);
             }
 
             $stmt = $conn->prepare(

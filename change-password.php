@@ -65,6 +65,7 @@ if (empty($_SESSION['must_change_password']) && !(int) $me['must_change_password
 }
 
 $errors = [];
+$field_errors = []; // which box an error belongs to (2026-12-12, form-validate.js)
 if (!empty($_SESSION['csrf_flash'])) {
     $errors[] = $_SESSION['csrf_flash']['message'];
     unset($_SESSION['csrf_flash']);
@@ -76,11 +77,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirm = (string) ($_POST['confirm_password'] ?? '');
 
     if ($issues = password_rule_issues($password)) {
-        $errors[] = 'Password must contain ' . implode(', ', $issues) . '.';
+        $errors[] = $field_errors['password'] = 'Password must contain ' . implode(', ', $issues) . '.';
     } elseif ($password !== $confirm) {
-        $errors[] = 'The two passwords do not match.';
+        $errors[] = $field_errors['confirm_password'] = 'The two passwords do not match.';
     } elseif ($me['password'] && password_verify($password, $me['password'])) {
-        $errors[] = 'Choose a new password - not the temporary one you were given.';
+        $errors[] = $field_errors['password'] = 'Choose a new password - not the temporary one you were given.';
     }
 
     if (!$errors) {
@@ -154,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <label for="password">New password</label>
                         <div class="password-field-wrapper">
                             <input type="password" id="password" name="password" placeholder="Create a strong password"
-                                autocomplete="new-password" maxlength="72" oninput="checkStrength(this.value)" required autofocus>
+                                autocomplete="new-password" maxlength="72" oninput="checkStrength(this.value)" required autofocus data-ff-rule="password">
                             <button type="button" class="toggle-password" onclick="togglePassword('password', this)" aria-label="Show password">
                                 <svg class="eye-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                                     <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -195,6 +196,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script src="assets/js/page-transitions.js"></script>
+    <!-- Red field + message + shake, server errors per field (2026-12-12). -->
+    <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script>
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script>
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <script>
         function togglePassword(fieldId, button) {
             const field = document.getElementById(fieldId);

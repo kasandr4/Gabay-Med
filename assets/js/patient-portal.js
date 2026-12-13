@@ -1,7 +1,7 @@
 /* assets/js/patient-portal.js
    Patient portal (2026-10-15): instant search + filters over a card list.
      <div class="pp-filters" data-pp-filters="#rxList">
-       <input type="search" data-pp-search="#rxList">     the search box
+       <input type="text" data-search-box data-pp-search="#rxList">     the search box
        <select data-pp-filter="doctor">                    filled from the cards
        <input type="date" data-pp-from> / data-pp-to       date range
        <button data-pp-reset>                              Clear (shown when anything is set)

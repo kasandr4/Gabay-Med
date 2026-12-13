@@ -98,7 +98,7 @@
     function prepare() {
         swapIfBackwards();
         syncPeriod();
-        form.querySelectorAll('input[type="search"], input[type="number"]').forEach(function (el) {
+        form.querySelectorAll('input[type="search"], input[data-search-box], input[type="number"]').forEach(function (el) {
             if (el.value.trim() === '') el.disabled = true;
         });
     }

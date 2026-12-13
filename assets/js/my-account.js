@@ -20,7 +20,9 @@
         var unlock = function () { el.removeAttribute('readonly'); };
         el.addEventListener('focus', unlock);
         el.addEventListener('pointerdown', unlock);
-        var clear = function () { if (document.activeElement !== el) { el.value = ''; el.classList.remove('is-invalid'); var w = el.parentNode.querySelector('.field-error'); if (w) w.remove(); } };
+        // Only when the browser did fill something in: an empty box keeps a
+        // "not correct" message from the server (2026-12-12).
+        var clear = function () { if (document.activeElement !== el && el.value !== '') { el.value = ''; el.classList.remove('is-invalid'); var w = el.parentNode.querySelector('.field-error'); if (w) w.remove(); } };
         clear();
         setTimeout(clear, 300);
         setTimeout(clear, 1200);

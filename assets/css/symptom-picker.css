@@ -24,6 +24,19 @@
 .symptom-picker-option small { display: block; font-size: 12px; color: var(--text-muted, #6b7785); }
 .symptom-picker-none { padding: 14px; margin: 0; font-size: 13px; color: var(--text-muted, #6b7785); }
 .symptom-match-hint { font-size: 13px; color: #41545a; margin: 8px 0 16px; min-height: 18px; }
+/* Polite "Added ..." line right under the box (2026-12-13) */
+.symptom-pick-hint { font-size: 12.5px; color: var(--text-muted, #6b7785); margin: 6px 0 0; min-height: 17px; }
+.symptom-pick-hint:empty { min-height: 0; margin: 0; }
+
+/* Chips: a new one fades in, a removed one dissolves (2026-12-13) */
+.symptom-chip.is-new { animation: symChipIn .2s ease both; }
+.symptom-chip.is-out { animation: symChipOut .3s ease forwards; pointer-events: none; }
+@keyframes symChipIn { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes symChipOut { to { opacity: 0; filter: blur(4px); transform: translateY(-4px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) {
+    .symptom-chip.is-new, .symptom-chip.is-out { animation: none; }
+    .symptom-picker-field, .symptom-picker-caret { transition: none; }
+}
 .symptom-match-hint.is-warn { color: #92400E; font-weight: 600; }
 
 

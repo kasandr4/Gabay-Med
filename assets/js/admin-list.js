@@ -55,7 +55,7 @@
                 }
             }
             // Empty text inputs add nothing but noise to the URL.
-            form.querySelectorAll('input[type="search"], input.al-text-filter').forEach(function (el) {
+            form.querySelectorAll('input[type="search"], input[data-search-box], input.al-text-filter').forEach(function (el) {
                 if (el.value.trim() === '') el.disabled = true;
             });
         });

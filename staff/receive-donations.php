@@ -194,7 +194,7 @@ $current_page = 'receive-donations';
                         </div>
                     </div>
                     <div class="don-pick-head"><span>Medicine catalog</span><span class="don-count" id="selCount">0 selected</span></div>
-                    <input aria-label="Search medicine name" type="search" class="don-search" id="medSearch" placeholder="Search medicine name...">
+                    <input aria-label="Search medicine name" type="text" data-search-box class="don-search" id="medSearch" placeholder="Search medicine name...">
                     <div class="don-list" id="medList">
                         <?php foreach ($medicines as $m): ?>
                             <label class="don-med" data-name="<?php echo htmlspecialchars(mb_strtolower($m['name'])); ?>">
@@ -1122,6 +1122,7 @@ $current_page = 'receive-donations';
                     const data = await res.json();
                     if (!data.success) {
                         if (data.blocked) showBlock(data.blocked);
+                        if (data.fields && window.FormValidate && FormValidate.showErrors) FormValidate.showErrors(data.fields);
                         throw new Error(data.blocked ? 'Can\'t send yet — see the list above.' : (data.error || 'Could not save.'));
                     }
                     window.location.href = data.redirect || 'receive-donations.php';

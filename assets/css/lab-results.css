@@ -38,7 +38,7 @@
 .lab-val-lo { color: var(--lab-lo, #1d4ed8); }
 
 /* inputs */
-.lab-wrap input[type=text], .lab-wrap input[type=number], .lab-wrap input[type=datetime-local], .lab-wrap input[type=search],
+.lab-wrap input[type=text], .lab-wrap input[type=number], .lab-wrap input[type=datetime-local], .lab-wrap input[type=search], .lab-wrap input[data-search-box],
 .lab-wrap select, .lab-wrap textarea { font: inherit; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ border: 1px solid #cfd6dc; border-radius: 8px; padding: 7px 9px; background: #fff; color: var(--lab-text); max-width: 100%; }
 .lab-wrap textarea { width: 100%; resize: vertical; }
 .lab-wrap label.lab-field { display: block; font-size: 13px; font-weight: 600; }

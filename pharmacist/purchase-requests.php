@@ -475,7 +475,7 @@ $current_page = 'purchase-requests';
                     <?php else: ?>
                         <div class="table-wrap">
                             <div class="list-search">
-                                <input type="search" data-list-search="#prTable" placeholder="Search PR number, purpose, requester or date..." aria-label="Search PR number, purpose, requester or date">
+                                <input type="text" data-search-box data-list-search="#prTable" placeholder="Search PR number, purpose, requester or date..." aria-label="Search PR number, purpose, requester or date">
                             </div>
                             <table class="data-table" id="prTable">
                                 <thead>
@@ -861,6 +861,7 @@ $current_page = 'purchase-requests';
                     hint.textContent = 'Enter a medicine name and a quantity (1 or more) before adding another item.';
                     row.querySelector('.po-item-row-head').after(hint);
                 }
+                if (window.FormFeedback) FormFeedback.shake(row);
                 missing[0].focus();
             }
 
@@ -944,6 +945,7 @@ $current_page = 'purchase-requests';
                     existing.classList.remove('po-item-row-dup');
                 }, 2500);
                 draft.querySelector('.f-name').classList.add('po-field-missing');
+                if (window.FormFeedback) FormFeedback.shake(draft);
                 showToast(displayName(draft) + ' is already in this request. Change its quantity instead of adding it again.', true);
             }
 
@@ -1149,6 +1151,8 @@ $current_page = 'purchase-requests';
                 });
                 const result = await res.json();
                 if (!res.ok || !result.success) {
+                    // Mark the box the server named (form-validate.js, 2026-12-12).
+                    if (result.fields && window.FormValidate && FormValidate.showErrors) FormValidate.showErrors(result.fields);
                     throw new Error(result.error || 'Something went wrong. Please try again.');
                 }
                 window.location.reload();

@@ -180,7 +180,7 @@ function cr_pagination(array $params, int $cur, int $pages): string
                     <div class="alg-top">
                         <div class="alg-field alg-search"><label for="crQ">Search</label>
                             <div class="search-field al-search"><?php echo al_icon('search', 17); ?>
-                                <input type="search" id="crQ" name="q" value="<?php echo al_h($s['q']); ?>" maxlength="<?php echo AL_TEXT_MAX; ?>" autocomplete="off"
+                                <input type="text" data-search-box id="crQ" name="q" value="<?php echo al_h($s['q']); ?>" maxlength="<?php echo AL_TEXT_MAX; ?>" autocomplete="off"
                                     placeholder="Patient name, symptom, diagnosis, medicine or lab test, e.g. fever, ubo, CBC">
                             </div>
                         </div>
@@ -230,7 +230,7 @@ function cr_pagination(array $params, int $cur, int $pages): string
                     <div class="alg-top">
                         <div class="alg-field alg-search"><label for="crQ">Search</label>
                             <div class="search-field al-search"><?php echo al_icon('search', 17); ?>
-                                <input type="search" id="crQ" name="q" value="<?php echo al_h($s['q']); ?>" maxlength="<?php echo AL_TEXT_MAX; ?>" autocomplete="off"
+                                <input type="text" data-search-box id="crQ" name="q" value="<?php echo al_h($s['q']); ?>" maxlength="<?php echo AL_TEXT_MAX; ?>" autocomplete="off"
                                     placeholder="Medicine, brand, barcode or batch number">
                             </div>
                         </div>

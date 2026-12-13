@@ -1,0 +1,74 @@
+/* assets/css/search-clear.css
+   Search box clear button + dissolve (2026-12-13,
+   docs/shake-dissolve-draft.html part B). Loaded by assets/js/search-clear.js. */
+
+.sc-wrap {
+    position: relative;
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+/* The round X: only while there is text; pops in and out. */
+.sc-x {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: #e9eef0;
+    color: #4b5563;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-50%) scale(.6);
+    pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease, background-color .15s ease;
+}
+.sc-wrap.sc-has .sc-x {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+    pointer-events: auto;
+}
+.sc-x:hover { background: #dfe6e9; }
+.sc-x:focus-visible { outline: 2px solid #14a08f; outline-offset: 1px; }
+
+/* The letters that dissolve. */
+.sc-ghost {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    white-space: pre;
+    pointer-events: none;
+}
+.sc-ghost-line { display: inline-flex; white-space: pre; }
+.sc-ghost-line span {
+    display: inline-block;
+    animation: scDissolve .45s ease forwards;
+}
+@keyframes scDissolve {
+    to { opacity: 0; filter: blur(4px); transform: translateY(-4px) scale(.96); }
+}
+/* While the ghost plays, the box's own text is invisible (the cursor stays). */
+.sc-wrap.sc-dissolving input {
+    color: transparent !important;
+    -webkit-text-fill-color: transparent;
+}
+
+/* Rows that come back. */
+.sc-row-in { animation: scRowIn .3s ease both; }
+@keyframes scRowIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* Reduced motion: no pop, no dissolve, no fade - it just clears. */
+@media (prefers-reduced-motion: reduce) {
+    .sc-x { transition: none; }
+    .sc-ghost-line span { animation: none; opacity: 0; }
+    .sc-row-in { animation: none; }
+}

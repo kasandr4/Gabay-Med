@@ -600,6 +600,7 @@ $current_page = 'inspect-deliveries';
                         const data = await res.json();
                         if (!data.success) {
                             if (data.blocked) showBlock(data.blocked);
+                            if (data.fields && window.FormValidate && FormValidate.showErrors) FormValidate.showErrors(data.fields);
                             throw new Error(data.blocked ? 'Can\'t send yet — see the list above the buttons.' : (data.error || 'Could not save.'));
                         }
                         window.location.href = data.redirect || 'inspect-deliveries.php';

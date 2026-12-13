@@ -82,7 +82,7 @@ function al_render_toolbar(mysqli $conn, array $module, array $state): string
 
     // Search
     $h .= '<div class="search-field al-search">' . al_icon('search', 17)
-        . '<input type="search" name="q" value="' . al_h($state['q']) . '" maxlength="' . AL_TEXT_MAX . '"'
+        . '<input type="text" data-search-box name="q" value="' . al_h($state['q']) . '" maxlength="' . AL_TEXT_MAX . '"'
         . ' placeholder="' . al_h($module['search']['placeholder'] ?? 'Search...') . '" aria-label="Search ' . al_h($module['title']) . '">'
         . '</div>';
 
@@ -155,7 +155,7 @@ function al_render_toolbar_grid(mysqli $conn, array $module, array $state): stri
 
     $h .= '<div class="alg-top"><div class="alg-field alg-search"><label for="algSearch">Search</label>'
         . '<div class="search-field al-search">' . al_icon('search', 17)
-        . '<input type="search" id="algSearch" name="q" value="' . al_h($state['q']) . '" maxlength="' . AL_TEXT_MAX . '"'
+        . '<input type="text" data-search-box id="algSearch" name="q" value="' . al_h($state['q']) . '" maxlength="' . AL_TEXT_MAX . '"'
         . ' placeholder="' . al_h($module['search']['placeholder'] ?? 'Search...') . '" aria-label="Search ' . al_h($module['title']) . '"></div></div>'
         . '<div class="al-toolbar-actions">'
         . '<a class="btn btn-secondary" href="' . al_h(al_page_url($module)) . '">Reset</a>'

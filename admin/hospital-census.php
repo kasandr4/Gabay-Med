@@ -224,7 +224,7 @@ $current_page = 'hospital-census';
                                 <circle cx="11" cy="11" r="8"></circle>
                                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
-                            <input aria-label="Search patient name" type="text" id="censusSearchInput" placeholder="Search patient name...">
+                            <input aria-label="Search patient name" type="text" id="censusSearchInput" data-search-box placeholder="Search patient name...">
                         </div>
 
                         <div class="toolbar-filters">
@@ -319,7 +319,7 @@ $current_page = 'hospital-census';
                         <div class="search-input-wrapper">
                             <input aria-label="Search by patient name or ID"
                                 type="text"
-                                id="patientSearchInput"
+                                id="patientSearchInput" data-search-box
                                 name="q"
                                 placeholder="Search by Patient Name or ID (e.g., 1)..."
                                 class="search-input-large"

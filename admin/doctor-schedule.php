@@ -408,7 +408,7 @@ $current_page = 'doctor-schedule';
                     <?php else: ?>
                         <div class="table-wrap">
                             <div class="list-search list-search-inset">
-                                <input type="search" data-list-search="#dsHistoryTable" placeholder="Search patient, doctor or reason..." aria-label="Search patient, doctor or reason">
+                                <input type="text" data-search-box data-list-search="#dsHistoryTable" placeholder="Search patient, doctor or reason..." aria-label="Search patient, doctor or reason">
                             </div>
                             <table class="records-table" id="dsHistoryTable">
                                 <thead>

@@ -46,6 +46,7 @@ const FP_MIN_SECONDS = 2.0;    // every request takes at least this long...
 const FP_JITTER_SECONDS = 0.6; // ...plus up to this much at random
 
 $errors = [];
+$field_errors = []; // which box an error belongs to (2026-12-12, form-validate.js)
 $channelNow = otp_channel($conn);
 $started = microtime(true);
 
@@ -158,9 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION['reset_last_for'] = $lastFor;
 
     if ($identifier === '') {
-        $errors[] = "Please enter your username, mobile number or email.";
+        $errors[] = $field_errors['identifier'] = "Please enter your username, mobile number or email.";
     } elseif (strlen($identifier) > 100) {
-        $errors[] = "That doesn't look right. Please check and try again.";
+        $errors[] = $field_errors['identifier'] = "That doesn't look right. Please check and try again.";
     } elseif (count($_SESSION['reset_sends']) >= 3) {
         $wait = max(1, (int) ceil(($_SESSION['reset_sends'][0] + 600 - time()) / 60));
         $errors[] = "You've requested a code several times just now. Please wait about {$wait} minute(s) and try again - or use the last code we sent you.";
@@ -301,7 +302,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <script src="assets/js/page-transitions.js"></script>
     <!-- Red outline on empty / invalid fields (2026-09-30). -->
-    <script src="assets/js/form-validate.js" defer></script>
+    <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
+    <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->
+    <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->

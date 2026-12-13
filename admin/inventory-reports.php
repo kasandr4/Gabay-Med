@@ -236,7 +236,7 @@ $current_page = 'reports';
                     </select>
                     <input type="date" class="filter-select" id="dateFrom" aria-label="Date From">
                     <input type="date" class="filter-select" id="dateTo" aria-label="Date To">
-                    <input type="text" class="inventory-search" id="reportSearch" placeholder="Search this report&hellip;" aria-label="Search">
+                    <input type="text" class="inventory-search" id="reportSearch" data-search-box placeholder="Search this report&hellip;" aria-label="Search">
                 </div>
             </section>
 

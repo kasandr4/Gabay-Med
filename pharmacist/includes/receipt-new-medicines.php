@@ -77,7 +77,7 @@ if (!isset($detail, $newLines) || !$newLines) {
                 <input type="hidden" name="inspection_id" value="<?php echo (int) $detail['inspection_id']; ?>">
                 <input type="hidden" name="item_id" value="<?php echo $iid; ?>">
                 <?php echo $backField ?? ''; ?>
-                <label>Find<input type="search" data-match-filter placeholder="Type to narrow the list…" aria-label="Filter the medicine list"></label>
+                <label>Find<input type="text" data-search-box data-match-filter placeholder="Type to narrow the list…" aria-label="Filter the medicine list"></label>
                 <label>Medicine in the catalog *<select name="medicine_id" required data-match-select>
                         <option value="">Choose…</option>
                         <?php foreach ($catalogList as $m): ?><option value="<?php echo (int) $m['medicine_id']; ?>" <?php echo (int) $m['medicine_id'] === $guess ? ' selected' : ''; ?>><?php echo htmlspecialchars($m['name'] . ' · ' . unit_label($m['unit']) . ($m['barcode'] ? ' · code ' . $m['barcode'] : '')); ?></option><?php endforeach; ?>

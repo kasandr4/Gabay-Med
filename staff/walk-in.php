@@ -450,7 +450,13 @@ if ($action === 'register_walkin_patient') {
     $new_form = $is_minor ? 'child' : 'adult';
     $guardian_phone = (string) (phone_normalize($_POST['guardian_phone'] ?? '') ?? trim($_POST['guardian_phone'] ?? ''));
     $guardian_relationship = trim($_POST['guardian_relationship'] ?? '');
-    $nameProblem = name_error($first_name, 'First name') ?? name_error($middle_name, 'Middle name', false) ?? name_error($last_name, 'Last name');
+    // Per field too, so each name box can show its own message (2026-12-12).
+    $nameErrs = array_filter([
+        'first_name' => name_error($first_name, 'First name'),
+        'middle_name' => name_error($middle_name, 'Middle name', false),
+        'last_name' => name_error($last_name, 'Last name'),
+    ]);
+    $nameProblem = $nameErrs ? reset($nameErrs) : null;
 
     if ($is_minor) {
         $guardian = null;
@@ -465,17 +471,17 @@ if ($action === 'register_walkin_patient') {
 
         if ($nameProblem) {
             $errors[] = $nameProblem;
+            $walkin_field_errors += $nameErrs;
         } elseif (!in_array($sex, ['male', 'female'], true)) {
-            $errors[] = "Please select the child's sex.";
+            $errors[] = $walkin_field_errors['sex'] = "Please select the child's sex.";
         } elseif ($childBirthError) {
-            $errors[] = $childBirthError;
+            $errors[] = $walkin_field_errors['birthdate'] = $childBirthError;
         } elseif (!in_array($guardian_relationship, FAMILY_RELATIONSHIPS, true)) {
-            $errors[] = "Please select how the child is related to the parent / guardian.";
+            $errors[] = $walkin_field_errors['guardian_relationship'] = "Please select how the child is related to the parent / guardian.";
         } elseif (!$guardian) {
-            $errors[] = "No adult patient has that mobile number. Register the parent or guardian first (New patient → Adult), then add the child.";
-            $walkin_field_errors['guardian_phone'] = 'Not found.';
+            $errors[] = $walkin_field_errors['guardian_phone'] = "No adult patient has that mobile number. Register the parent or guardian first (New patient → Adult), then add the child.";
         } elseif (family_is_minor($guardian['birthdate'])) {
-            $errors[] = "The parent / guardian must be 18 or older.";
+            $errors[] = $walkin_field_errors['guardian_phone'] = "The parent / guardian must be 18 or older.";
         } else {
             // Same child already on file under this parent? Use that record.
             $dup = $conn->prepare("SELECT user_id FROM users WHERE guardian_id = ? AND first_name = ? AND last_name = ? AND birthdate = ? LIMIT 1");
@@ -526,19 +532,24 @@ if ($action === 'register_walkin_patient') {
         }
     } elseif ($first_name === '' || $last_name === '' || $phone_number === '') {
         $errors[] = "First name, last name, and mobile number are required.";
+        $walkin_field_errors += array_filter([
+            'first_name' => $first_name === '' ? 'First name is required.' : null,
+            'last_name' => $last_name === '' ? 'Last name is required.' : null,
+            'phone_number' => $phone_number === '' ? 'Mobile number is required.' : null,
+        ]);
     } elseif ($nameProblem) {
         $errors[] = $nameProblem;
+        $walkin_field_errors += $nameErrs;
     } elseif (!in_array($sex, ['male', 'female'], true)) {
-        $errors[] = "Please select the patient's sex.";
+        $errors[] = $walkin_field_errors['sex'] = "Please select the patient's sex.";
     } elseif ($adultBirthError = validate_adult_birthdate($birthdate, 'walkin')) {
-        $errors[] = $adultBirthError;
+        $errors[] = $walkin_field_errors['birthdate'] = $adultBirthError;
     } elseif (phone_normalize($phone_number) === null) {
         // Saved as +639XXXXXXXXX so it matches when the patient signs up later.
         $errors[] = phone_error($phone_number);
         $walkin_field_errors['phone_number'] = phone_error($phone_number);
     } elseif ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = "Enter the patient's email address (e.g. juan@example.com).";
-        $walkin_field_errors['email'] = 'Enter a valid email address.';
+        $errors[] = $walkin_field_errors['email'] = "Enter the patient's email address (e.g. juan@example.com).";
     } else {
         $phone_number = phone_normalize($phone_number);
         // phone_number is UNIQUE: a number that already belongs to a patient
@@ -557,8 +568,7 @@ if ($action === 'register_walkin_patient') {
         $emailTaken = $emailOwnerId > 0 && (!$existing || $emailOwnerId !== (int) $existing['user_id']);
 
         if ($existing && $existing['role'] !== 'patient') {
-            $errors[] = "This mobile number belongs to a staff account. Please check the number and try again.";
-            $walkin_field_errors['phone_number'] = 'Belongs to a staff account.';
+            $errors[] = $walkin_field_errors['phone_number'] = "This mobile number belongs to a staff account. Please check the number and try again.";
         } elseif ($existing) {
             if ($act = walkin_active_appointment($conn, (int) $existing['user_id'])) {
                 $errors[] = walkin_active_text($act, trim($existing['first_name'] . ' ' . $existing['last_name'])) . " Admit them for that one in Patient Admission, or cancel it first.";
@@ -586,8 +596,7 @@ if ($action === 'register_walkin_patient') {
                 walkin_go('2');
             }
         } elseif ($emailTaken) {
-            $errors[] = "That email address is already used by another account.";
-            $walkin_field_errors['email'] = 'Already used by another account.';
+            $errors[] = $walkin_field_errors['email'] = "That email address is already used by another account.";
         } elseif ($walkinAddressErrors) {
             foreach ($walkinAddressErrors as $field => $message) {
                 if ($field === 'summary') {
@@ -657,21 +666,19 @@ if ($patient_identified) {
                 $sets[] = 'sex = ?';
                 $vals[] = $newSex;
             } else {
-                $errors[] = "Please select the patient's sex.";
+                $errors[] = $walkin_field_errors['sex'] = "Please select the patient's sex.";
             }
         }
         if ($walkin_missing['email']) {
             $newEmail = mb_substr(trim($_POST['email'] ?? ''), 0, 150);
             if ($newEmail === '' || !filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = "Enter the patient's email address (e.g. juan@example.com).";
-                $walkin_field_errors['email'] = 'Enter a valid email address.';
+                $errors[] = $walkin_field_errors['email'] = "Enter the patient's email address (e.g. juan@example.com).";
             } else {
                 $dup = $conn->prepare("SELECT 1 FROM users WHERE email = ? AND user_id <> ? LIMIT 1");
                 $dup->bind_param('si', $newEmail, $walkin['patient_id']);
                 $dup->execute();
                 if ($dup->get_result()->fetch_row()) {
-                    $errors[] = "That email address is already used by another account.";
-                    $walkin_field_errors['email'] = 'Already used by another account.';
+                    $errors[] = $walkin_field_errors['email'] = "That email address is already used by another account.";
                 } else {
                     $sets[] = 'email = ?';
                     $vals[] = $newEmail;
@@ -788,6 +795,9 @@ if ($patient_identified && $action === 'submit_symptoms') {
         $step = '2';
     } elseif ($textError) {
         $errors[] = str_replace('your concern', "the patient's concern", $textError);
+        if (str_starts_with($textError, 'Please describe your concern')) {
+            $walkin_field_errors['symptom_details'] = end($errors);
+        }
         $step = '2';
     } else {
         $changed = ($walkin['recommended_department'] ?? null) !== $match['department'];
@@ -1254,14 +1264,14 @@ unset($_SESSION['wi_photo_flash']);
                                 <a href="walk-in.php?step=1&amp;new=adult" class="<?= $new_form === 'adult' ? 'on' : '' ?>">Adult</a>
                                 <a href="walk-in.php?step=1&amp;new=child" class="<?= $new_form === 'child' ? 'on' : '' ?>">Child (under 18)</a>
                             </div>
-                            <form method="POST" action="walk-in.php?step=1&amp;new=<?= $new_form ?>" id="wi-new-form">
+                            <form method="POST" action="walk-in.php?step=1&amp;new=<?= $new_form ?>" id="wi-new-form" data-ff>
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="register_walkin_patient">
                                 <?php if ($new_form === 'child'): ?><input type="hidden" name="is_minor" value="1"><?php endif; ?>
                                 <div class="wi-g3">
-                                    <label class="wi-f">First name<input type="text" name="first_name" maxlength="50" value="<?= $old('first_name') ?>" required></label>
-                                    <label class="wi-f"><span>Middle name <em>(optional)</em></span><input type="text" name="middle_name" maxlength="50" value="<?= $old('middle_name') ?>"></label>
-                                    <label class="wi-f">Last name<input type="text" name="last_name" maxlength="50" value="<?= $old('last_name') ?>" required></label>
+                                    <label class="wi-f">First name<input type="text" name="first_name" maxlength="50" value="<?= $old('first_name') ?>" required data-ff-rule="name" data-ff-label="First name"></label>
+                                    <label class="wi-f"><span>Middle name <em>(optional)</em></span><input type="text" name="middle_name" maxlength="50" value="<?= $old('middle_name') ?>" data-ff-rule="name" data-ff-label="Middle name"></label>
+                                    <label class="wi-f">Last name<input type="text" name="last_name" maxlength="50" value="<?= $old('last_name') ?>" required data-ff-rule="name" data-ff-label="Last name"></label>
                                 </div>
                                 <div class="wi-g3">
                                     <label class="wi-f">Sex
@@ -1272,7 +1282,7 @@ unset($_SESSION['wi_photo_flash']);
                                         </select>
                                     </label>
                                     <label class="wi-f">Birthdate
-                                        <input type="date" name="birthdate" id="wi-birthdate" value="<?= $old('birthdate') ?>" required
+                                        <input type="date" name="birthdate" id="wi-birthdate" value="<?= $old('birthdate') ?>" required<?= $new_form === 'child' ? '' : ' data-ff-rule="adult" data-ff-who="walkin"' ?>
                                             <?= $new_form === 'child'
                                                 ? 'min="' . family_child_min_birthdate() . '" max="' . family_child_max_birthdate() . '"'
                                                 : 'max="' . family_adult_max_birthdate() . '"' ?>>
@@ -1301,7 +1311,7 @@ unset($_SESSION['wi_photo_flash']);
                                     <div class="wi-sec">Contact</div>
                                     <div class="wi-g2">
                                         <label class="wi-f">Mobile number
-                                            <input type="tel" name="phone_number" id="wi-phone" data-for="adult" value="<?= $h(phone_local($_POST['phone_number'] ?? '')) ?>" class="<?= isset($walkin_field_errors['phone_number']) ? 'input-error' : '' ?>" required>
+                                            <input type="tel" name="phone_number" id="wi-phone" data-for="adult" data-ff-rule="mobile" value="<?= $h(phone_local($_POST['phone_number'] ?? '')) ?>" class="<?= isset($walkin_field_errors['phone_number']) ? 'input-error' : '' ?>" required>
                                         </label>
                                         <label class="wi-f">Email
                                             <input type="email" name="email" maxlength="150" placeholder="juan@example.com" value="<?= $old('email') ?>" class="<?= isset($walkin_field_errors['email']) ? 'input-error' : '' ?>" required>
@@ -1349,7 +1359,7 @@ unset($_SESSION['wi_photo_flash']);
                             <?php endif; ?>
                             <form method="GET" action="walk-in.php" class="wi-search" role="search">
                                 <input type="hidden" name="step" value="1">
-                                <input type="search" name="q" value="<?= $h($q) ?>" placeholder="Name or mobile number" aria-label="Search patients" autofocus>
+                                <input type="text" data-search-box name="q" value="<?= $h($q) ?>" placeholder="Name or mobile number" aria-label="Search patients" autofocus>
                                 <button type="submit" class="wi-btn p">Search</button>
                             </form>
 

@@ -61,7 +61,7 @@ $rows = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
                     <div class="lab-empty">No results released in the last 90 days.</div>
                 <?php else: ?>
                     <div class="list-search" style="margin-bottom:10px;">
-                        <input type="search" data-list-search="#labReleasedTable" placeholder="Search request no., patient, test or doctor..." aria-label="Search released results" style="width:100%;max-width:420px;">
+                        <input type="text" data-search-box data-list-search="#labReleasedTable" placeholder="Search request no., patient, test or doctor..." aria-label="Search released results" style="width:100%;max-width:420px;">
                     </div>
                     <div class="lab-table-scroll">
                         <table id="labReleasedTable">

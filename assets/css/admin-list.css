@@ -79,9 +79,7 @@
     min-width: 220px;
 }
 
-.al-search input[type="search"]::-webkit-search-cancel-button {
-    cursor: pointer;
-}
+/* The search box has its own round X (assets/js/search-clear.js, 2026-12-13). */
 
 .al-filters {
     display: flex;

@@ -36,7 +36,7 @@ $current_page = 'inspection-history';
             </header>
             <section class="card">
                 <form id="inspFilters" method="GET" class="insp-filters" style="grid-template-columns: 2.2fr 1fr 1.2fr 1fr 1fr;">
-                    <label>Search<input type="search" name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO / deed no., supplier, donor, medicine, lot..."></label>
+                    <label>Search<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO / deed no., supplier, donor, medicine, lot..."></label>
                     <label>Type<select name="type">
                             <option value="">POs &amp; donations</option>
                             <option value="po" <?php echo $f['type'] === 'po' ? ' selected' : ''; ?>>PO deliveries</option>
