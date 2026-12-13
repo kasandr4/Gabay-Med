@@ -21,6 +21,13 @@
 // Recent Activity branch are restored here too. Unlike the old scan
 // feature (and unlike Delivery Receiving), this is piece-level, not
 // box-level — see dispense-actions.php's header comment.
+//
+// BENTO LAYOUT (2026-12-13, approved design docs/bento-dashboards-draft.html):
+// the same numbers and links as before, drawn as bento cards with charts
+// (assets/css/bento-dashboard.css + assets/js/bento-charts.js). A few small
+// queries were added for the charts (pcs dispensed per day, units recorded
+// today by source, stock status, top dispensed, open purchase requests);
+// each runs through bn_try(), so if one fails its card shows "—".
 
 require_once '../includes/auth_guard.php';
 require_once '../config/db.php'; // provides $conn (mysqli connection)
@@ -30,6 +37,7 @@ require_once '../includes/expiry_sweep.php';
 // (2026-09-27, includes/expiry_sweep.php).
 run_expiry_sweep($conn);
 require_once '../includes/system_settings.php';
+require_once '../includes/bento_helpers.php';
 require_role('pharmacist');
 
 $pharmacistFirstName = $_SESSION['first_name'] ?? 'Head Pharmacist';
@@ -37,9 +45,9 @@ $pharmacistId = (int) $_SESSION['user_id'];
 $today = date("F j, Y");
 $todaySql = date("Y-m-d");
 
-$totalMedicines = (int) $conn->query(
+$totalMedicines = bn_try(fn() => (int) $conn->query(
     "SELECT COUNT(*) c FROM inventory_medicines"
-)->fetch_assoc()['c'];
+)->fetch_assoc()['c']);
 
 // CLICKABLE CARDS: each stat card links to the list behind its number
 // (added by Kasandra; destinations aligned 2026-09-24 so the number on the
@@ -51,57 +59,55 @@ $totalMedicines = (int) $conn->query(
 //                  which lists batches
 //   PCS Dispensed Today -> Stock Issued limited to today (the card sums
 //                  pieces; the list shows the issues that make it up)
-// .stat-link (doctor-dashboard.css) gives the cards their link styling.
-$lowStockCount = (int) $conn->query(
+$lowStockCount = bn_try(fn() => (int) $conn->query(
     "SELECT COUNT(*) c FROM inventory_medicines WHERE current_stock <= minimum_stock"
-)->fetch_assoc()['c'];
+)->fetch_assoc()['c']);
 
 // Inventory count KPIs use the current calendar month as the dashboard period.
 // DEDUPLICATED (2026-08-29): this block and the "Nearly Expiring" query
-// below it were each accidentally duplicated further down the file (two
-// near-identical copies of the same prepared statement, re-running and
-// silently overwriting the first result). Consolidated to one copy each
-// — the duplication wasn't just wasteful, it was actively dangerous: an
-// earlier equipment-exclusion fix this session landed on only one of the
-// two "Nearly Expiring" copies, leaving a stale unfiltered copy running
-// first and then getting silently overwritten by the fixed one. Harmless
-// by luck (last-assignment-wins happened to be the fixed copy), but the
-// next person to touch either query might not be so lucky.
-$countMetricsStmt = $conn->prepare(
-    "SELECT COUNT(*) AS total_assigned,
-            SUM(CASE WHEN icb.submitted_at IS NOT NULL AND icb.submitted_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN 1 ELSE 0 END) AS submitted_count,
-            SUM(CASE WHEN icb.status = 'submitted' AND icb.assigned_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN 1 ELSE 0 END) AS review_count,
-            SUM(CASE WHEN icb.status = 'confirmed' AND icb.assigned_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN 1 ELSE 0 END) AS confirmed_count
-     FROM inventory_count_batches icb
-     WHERE icb.assigned_by = ? AND icb.assigned_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')"
-);
-$countMetricsStmt->bind_param('i', $pharmacistId);
-$countMetricsStmt->execute();
-$countMetrics = $countMetricsStmt->get_result()->fetch_assoc() ?: [];
-$countMetricsStmt->close();
+// below it were each accidentally duplicated further down the file.
+// Consolidated to one copy each.
+$countMetrics = bn_try(function () use ($conn, $pharmacistId) {
+    $countMetricsStmt = $conn->prepare(
+        "SELECT COUNT(*) AS total_assigned,
+                SUM(CASE WHEN icb.submitted_at IS NOT NULL AND icb.submitted_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN 1 ELSE 0 END) AS submitted_count,
+                SUM(CASE WHEN icb.status = 'submitted' AND icb.assigned_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN 1 ELSE 0 END) AS review_count,
+                SUM(CASE WHEN icb.status = 'confirmed' AND icb.assigned_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN 1 ELSE 0 END) AS confirmed_count
+         FROM inventory_count_batches icb
+         WHERE icb.assigned_by = ? AND icb.assigned_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')"
+    );
+    $countMetricsStmt->bind_param('i', $pharmacistId);
+    $countMetricsStmt->execute();
+    $row = $countMetricsStmt->get_result()->fetch_assoc() ?: [];
+    $countMetricsStmt->close();
+    return $row;
+});
 
-$totalAssigned = (int) ($countMetrics['total_assigned'] ?? 0);
-$submittedCount = (int) ($countMetrics['submitted_count'] ?? 0);
-$reviewCount = (int) ($countMetrics['review_count'] ?? 0);
-$confirmedCount = (int) ($countMetrics['confirmed_count'] ?? 0);
-$countPercent = static function (int $value) use ($totalAssigned): int {
-    return $totalAssigned > 0 ? (int) round(($value / $totalAssigned) * 100) : 0;
+$totalAssigned  = $countMetrics === null ? null : (int) ($countMetrics['total_assigned'] ?? 0);
+$submittedCount = $countMetrics === null ? null : (int) ($countMetrics['submitted_count'] ?? 0);
+$reviewCount    = $countMetrics === null ? null : (int) ($countMetrics['review_count'] ?? 0);
+$confirmedCount = $countMetrics === null ? null : (int) ($countMetrics['confirmed_count'] ?? 0);
+$countPercent = static function (?int $value) use ($totalAssigned): int {
+    return $totalAssigned > 0 ? (int) round(((int) $value / $totalAssigned) * 100) : 0;
 };
 
-$varianceStmt = $conn->prepare(
-    "SELECT
-            SUM(CASE WHEN ici.final_count = ici.system_count THEN 1 ELSE 0 END) AS match_count,
-            SUM(CASE WHEN ici.final_count < ici.system_count THEN 1 ELSE 0 END) AS short_count,
-            SUM(CASE WHEN ici.final_count > ici.system_count THEN 1 ELSE 0 END) AS over_count
-     FROM inventory_count_batches icb
-     JOIN inventory_count_items ici ON ici.batch_id = icb.batch_id
-     WHERE icb.assigned_by = ? AND icb.status = 'confirmed'
-       AND icb.confirmed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')"
-);
-$varianceStmt->bind_param('i', $pharmacistId);
-$varianceStmt->execute();
-$variance = $varianceStmt->get_result()->fetch_assoc() ?: [];
-$varianceStmt->close();
+$variance = bn_try(function () use ($conn, $pharmacistId) {
+    $varianceStmt = $conn->prepare(
+        "SELECT
+                SUM(CASE WHEN ici.final_count = ici.system_count THEN 1 ELSE 0 END) AS match_count,
+                SUM(CASE WHEN ici.final_count < ici.system_count THEN 1 ELSE 0 END) AS short_count,
+                SUM(CASE WHEN ici.final_count > ici.system_count THEN 1 ELSE 0 END) AS over_count
+         FROM inventory_count_batches icb
+         JOIN inventory_count_items ici ON ici.batch_id = icb.batch_id
+         WHERE icb.assigned_by = ? AND icb.status = 'confirmed'
+           AND icb.confirmed_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')"
+    );
+    $varianceStmt->bind_param('i', $pharmacistId);
+    $varianceStmt->execute();
+    $row = $varianceStmt->get_result()->fetch_assoc() ?: [];
+    $varianceStmt->close();
+    return $row;
+});
 
 $matchCount = (int) ($variance['match_count'] ?? 0);
 $shortCount = (int) ($variance['short_count'] ?? 0);
@@ -110,80 +116,67 @@ $reviewedLines = $matchCount + $shortCount + $overCount;
 $variancePercent = static function (int $value) use ($reviewedLines): int {
     return $reviewedLines > 0 ? (int) round(($value / $reviewedLines) * 100) : 0;
 };
-$chartMax = max($totalMedicines, $totalAssigned, $submittedCount, $confirmedCount, 1);
-$matchPercent = $variancePercent($matchCount);
-$shortPercent = $variancePercent($shortCount);
-$varianceChartStyle = $reviewedLines > 0
-    ? "conic-gradient(var(--teal) 0 {$matchPercent}%, var(--red) {$matchPercent}% " . ($matchPercent + $shortPercent) . "%, var(--amber) " . ($matchPercent + $shortPercent) . "% 100%)"
-    : 'conic-gradient(var(--border) 0 100%)';
 
 // CATEGORY RETIRED: this used to exclude Medical Supplies items
 // (gloves, syringes) from the medicines-expiry widget. Those were
-// leftover demo rows — the pharmacy only stocks medicine, so there's
-// nothing left to exclude, and medicine_names.category no longer exists.
-$nearlyExpiring = [];
-$expiryStmt = $conn->prepare(
-    "SELECT im.name AS medicine, mb.batch_no, mb.batch_id, mb.expiry_date,
-            mb.units_remaining AS quantity_on_hand,
-            DATEDIFF(mb.expiry_date, CURDATE()) AS days_remaining,
-            im.unit
-     FROM medicine_batches mb
-     JOIN inventory_medicines im ON im.medicine_id = mb.medicine_id
-     WHERE mb.units_remaining > 0
-       AND mb.expiry_date >= CURDATE()
-       AND mb.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 90 DAY)
-     ORDER BY mb.expiry_date ASC, mb.batch_id ASC"
-);
-$expiryStmt->execute();
-$expiryRows = $expiryStmt->get_result();
-while ($row = $expiryRows->fetch_assoc()) {
-    $nearlyExpiring[] = $row;
-}
-$expiryStmt->close();
+// leftover demo rows — the pharmacy only stocks medicine.
+$nearlyExpiring = bn_try(function () use ($conn) {
+    $rows = [];
+    $expiryStmt = $conn->prepare(
+        "SELECT im.name AS medicine, mb.batch_no, mb.batch_id, mb.expiry_date,
+                mb.units_remaining AS quantity_on_hand,
+                DATEDIFF(mb.expiry_date, CURDATE()) AS days_remaining,
+                im.unit
+         FROM medicine_batches mb
+         JOIN inventory_medicines im ON im.medicine_id = mb.medicine_id
+         WHERE mb.units_remaining > 0
+           AND mb.expiry_date >= CURDATE()
+           AND mb.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 90 DAY)
+         ORDER BY mb.expiry_date ASC, mb.batch_id ASC"
+    );
+    $expiryStmt->execute();
+    $expiryRows = $expiryStmt->get_result();
+    while ($row = $expiryRows->fetch_assoc()) {
+        $rows[] = $row;
+    }
+    $expiryStmt->close();
+    return $rows;
+}, []);
 
-// REAL (2026-07-27): medicine_batches now exists — same 30-day Near
-// Expiry window expiry-tracking.php and inventory-procurement.php use.
-// Counts distinct medicines with at least one open batch (units_remaining
-// > 0) expiring within 30 days, not a count of batches — a medicine with
-// two batches both about to expire should still only nudge this number
-// by one, since that's one alert-worthy medicine, not two.
-//
-// WINDOW FROM SETTINGS (2026-09-24): was a hard-coded 30 days. Now the
-// admin's Expiry Warning setting (System Settings > Inventory) - the same
-// window Expiry Tracking and the rebuilt Inventory View use - so the card,
-// the alert banner below and the lists they open always agree, even after
-// the admin changes the setting. (30 is also the setting's default.)
+// Near Expiry: distinct medicines with an open batch expiring within the
+// admin's Expiry Warning setting (System Settings > Inventory; default 30
+// days) - the same window Expiry Tracking and Inventory View use.
 $nearExpiryDays = get_setting_int($conn, 'expiry_warning_days', 30);
-$nearExpiryStmt = $conn->prepare(
-    "SELECT COUNT(DISTINCT medicine_id) c FROM medicine_batches
-     WHERE units_remaining > 0 AND expiry_date IS NOT NULL
-       AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)"
-);
-$nearExpiryStmt->bind_param('i', $nearExpiryDays);
-$nearExpiryStmt->execute();
-$nearExpiryCount = (int) $nearExpiryStmt->get_result()->fetch_assoc()['c'];
-$nearExpiryStmt->close();
+$nearExpiryCount = bn_try(function () use ($conn, $nearExpiryDays) {
+    $nearExpiryStmt = $conn->prepare(
+        "SELECT COUNT(DISTINCT medicine_id) c FROM medicine_batches
+         WHERE units_remaining > 0 AND expiry_date IS NOT NULL
+           AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)"
+    );
+    $nearExpiryStmt->bind_param('i', $nearExpiryDays);
+    $nearExpiryStmt->execute();
+    $c = (int) $nearExpiryStmt->get_result()->fetch_assoc()['c'];
+    $nearExpiryStmt->close();
+    return $c;
+});
 
-$unitsReceivedRow = $conn->query(
+$unitsReceivedToday = bn_try(fn() => (int) $conn->query(
     "SELECT COALESCE(SUM(units_received), 0) c FROM medicine_batches
     WHERE created_by IS NOT NULL AND DATE(received_at) = CURDATE()"
-)->fetch_assoc();
-$unitsReceivedToday = (int) $unitsReceivedRow['c'];
+)->fetch_assoc()['c']);
 
-// UNIT CHANGE (2026-07-26): dispensing is piece-level now, not box-level
-// — see dispense-actions.php's header comment. boxes_scanned holds the
-// piece count directly for every row this endpoint writes, so summing it
+// UNIT CHANGE (2026-07-26): dispensing is piece-level now, not box-level.
+// boxes_scanned holds the piece count directly for every row, so summing it
 // here gives pieces dispensed today, not boxes.
-$piecesDispensedRow = $conn->query(
+$piecesDispensedToday = bn_try(fn() => (int) $conn->query(
     "SELECT COALESCE(SUM(boxes_scanned), 0) c FROM medicine_exit_log
      WHERE DATE(scanned_at) = CURDATE()"
-)->fetch_assoc();
-$piecesDispensedToday = (int) $piecesDispensedRow['c'];
+)->fetch_assoc()['c']);
 
 // ===================== RECENT ACTIVITY =====================
 // UNION of recent manually recorded medicine_batches and medicine_exit_log
 // rows (dispense-actions.php's dispense_stock writes), most recent first.
-$activityResult = $conn->query(
+$activityResult = bn_try(fn() => $conn->query(
     "(SELECT 'stock_received' AS type,
              im.name AS medicine,
              mb.units_received AS qty,
@@ -206,7 +199,7 @@ $activityResult = $conn->query(
       ORDER BY mel.scanned_at DESC LIMIT 8)
      ORDER BY event_time DESC
      LIMIT 8"
-);
+));
 
 $recentActivity = [];
 if ($activityResult) {
@@ -222,11 +215,69 @@ if ($activityResult) {
             "medicine" => $row['medicine'],
             "detail"   => $detail,
             "time"     => date("g:i A", strtotime($row['event_time'])),
+            "day"      => date('Y-m-d', strtotime($row['event_time'])),
         ];
     }
 }
 
+// ===================== CHART DATA (2026-12-13) =====================
+// pcs dispensed per day, last 14 days (+ change vs yesterday).
+$days14 = bn_days(14);
+$dispenseSeries = bn_try(function () use ($conn, $days14) {
+    $st = $conn->prepare(
+        "SELECT DATE(scanned_at) d, COALESCE(SUM(boxes_scanned), 0) c FROM medicine_exit_log
+         WHERE scanned_at >= ? GROUP BY DATE(scanned_at)"
+    );
+    $st->bind_param('s', $days14[0]);
+    $st->execute();
+    $series = bn_series(bn_by_date($st->get_result()), $days14);
+    $st->close();
+    return $series;
+}, []);
+$dispensedYesterday = $dispenseSeries ? $dispenseSeries[count($dispenseSeries) - 2] : null;
+$dispenseChange = bn_change($piecesDispensedToday, $dispensedYesterday, 'vs yesterday');
+
+// Units recorded today: from deliveries vs donations (same rows as the number above).
+$unitsSplit = bn_try(fn() => $conn->query(
+    "SELECT COUNT(*) batches,
+            COALESCE(SUM(CASE WHEN source = 'donated' THEN units_received END), 0) donated,
+            COALESCE(SUM(CASE WHEN source <> 'donated' THEN units_received END), 0) delivered
+     FROM medicine_batches
+     WHERE created_by IS NOT NULL AND DATE(received_at) = CURDATE()"
+)->fetch_assoc());
+
+// Stock status: OK / low (still has stock, at or below minimum) / out.
+// Low + out = the Low Stock Medicines number above.
+$stockStatus = bn_try(fn() => $conn->query(
+    "SELECT SUM(current_stock > minimum_stock) ok_count,
+            SUM(current_stock > 0 AND current_stock <= minimum_stock) low_count,
+            SUM(current_stock <= 0) out_count
+     FROM inventory_medicines"
+)->fetch_assoc());
+
+// Top 3 dispensed this month (pieces).
+$topDispensed = bn_try(function () use ($conn) {
+    $from = date('Y-m-01');
+    $st = $conn->prepare(
+        "SELECT im.name, SUM(mel.boxes_scanned) pcs
+         FROM medicine_exit_log mel JOIN inventory_medicines im ON im.medicine_id = mel.medicine_id
+         WHERE mel.scanned_at >= ?
+         GROUP BY mel.medicine_id ORDER BY pcs DESC LIMIT 3"
+    );
+    $st->bind_param('s', $from);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    return $rows;
+}, []);
+$topMax = $topDispensed ? max(1, (int) $topDispensed[0]['pcs']) : 1;
+
+// Purchase requests waiting for review (same count as the sidebar badge).
+$prOpen = bn_try(fn() => (int) $conn->query("SELECT COUNT(*) FROM purchase_requests WHERE status = 'open'")->fetch_row()[0]);
+
 $current_page = 'dashboard';
+$v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
+$countRingPct = $countPercent($submittedCount);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -237,236 +288,229 @@ $current_page = 'dashboard';
     <title>Home - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/pharmacist-dashboard.css">
+    <link rel="stylesheet" href="../assets/css/fonts.css?v=<?= $v('assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="../assets/css/bento-dashboard.css?v=<?= $v('assets/css/bento-dashboard.css') ?>">
 </head>
 
-<body>
+<body class="bn-body">
 
     <div class="app-shell">
 
         <?php include 'includes/sidebar.php'; ?>
 
         <!-- Main content -->
-        <main class="main-content">
+        <main class="main-content bn-page">
 
-            <header class="page-header">
+            <header class="bn-top">
                 <div>
                     <h1>Welcome back, <?php echo htmlspecialchars($pharmacistFirstName); ?></h1>
-                    <p class="page-subtitle">Here's what needs your attention today.</p>
+                    <p>Here's today's stock, counts and dispensing at a glance.</p>
                 </div>
-                <div class="header-actions">
-                    <span class="header-date"><?php echo htmlspecialchars($today); ?></span>
-                </div>
+                <span class="bn-date"><?php echo htmlspecialchars($today); ?></span>
             </header>
 
             <!-- Persistent low-stock / near-expiry alert banner.
                  Not dismissible on purpose — it stays visible until the
                  underlying stock issue is actually resolved. -->
             <?php if ($lowStockCount > 0 || $nearExpiryCount > 0): ?>
-                <a href="inventory.php?filter=flagged" class="alert-banner">
-                    <span class="alert-banner-icon">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                            <line x1="12" y1="9" x2="12" y2="13"></line>
-                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                        </svg>
-                    </span>
-                    <span class="alert-banner-text">
+                <a href="inventory.php?filter=flagged" class="bn-banner">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                    <span>
                         <?php if ($lowStockCount > 0): ?>
-                            <strong><?php echo $lowStockCount; ?></strong> medicine<?php echo $lowStockCount === 1 ? '' : 's'; ?> below the low-stock threshold
+                            <b><?php echo $lowStockCount; ?></b> medicine<?php echo $lowStockCount === 1 ? '' : 's'; ?> below the low-stock threshold
                         <?php endif; ?>
                         <?php if ($lowStockCount > 0 && $nearExpiryCount > 0): ?>
                             &nbsp;&middot;&nbsp;
                         <?php endif; ?>
                         <?php if ($nearExpiryCount > 0): ?>
-                            <strong><?php echo $nearExpiryCount; ?></strong> near expiry (within <?php echo (int) $nearExpiryDays; ?> days)
+                            <b><?php echo $nearExpiryCount; ?></b> near expiry (within <?php echo (int) $nearExpiryDays; ?> days)
                         <?php endif; ?>
                     </span>
-                    <span class="alert-banner-action">View inventory &rarr;</span>
+                    <span class="bn-banner-go">View inventory &rarr;</span>
                 </a>
             <?php endif; ?>
 
-            <!-- Stats -->
-            <section class="stats-grid">
-                <a href="receipts-to-confirm.php" class="stat-card stat-teal stat-card-link stat-link">
-                    <div class="stat-icon">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M10 17h4V5H2v12h3"></path>
-                            <path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"></path>
-                            <circle cx="7.5" cy="17.5" r="2.5"></circle>
-                            <circle cx="17.5" cy="17.5" r="2.5"></circle>
-                        </svg>
-                    </div>
-                    <div class="stat-info">
-                        <span class="stat-value"><?php echo $unitsReceivedToday; ?></span>
-                        <span class="stat-label">Units Recorded Today</span>
-                    </div>
-                </a>
-                <a href="dispense-log.php?<?php echo htmlspecialchars(http_build_query(['range' => 'custom', 'from' => $todaySql, 'to' => $todaySql])); ?>" class="stat-card stat-green stat-card-link stat-link">
-                    <div class="stat-icon">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
-                            <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
-                            <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
-                            <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
-                            <line x1="7" y1="12" x2="17" y2="12"></line>
-                        </svg>
-                    </div>
-                    <div class="stat-info">
-                        <span class="stat-value"><?php echo $piecesDispensedToday; ?></span>
-                        <span class="stat-label">pcs Dispensed Today</span>
-                    </div>
-                </a>
-                <a href="inventory.php?filter=low_stock" class="stat-card stat-amber stat-card-link stat-link">
-                    <div class="stat-icon">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 8v13H3V8"></path>
-                            <path d="M1 3h22v5H1z"></path>
-                            <path d="M10 12h4"></path>
-                        </svg>
-                    </div>
-                    <div class="stat-info">
-                        <span class="stat-value"><?php echo $lowStockCount; ?></span>
-                        <span class="stat-label">Low Stock Medicines</span>
-                    </div>
-                </a>
-                <a href="inventory.php?near_expiry=yes" class="stat-card stat-red stat-card-link stat-link">
-                    <div class="stat-icon">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <polyline points="12 6 12 12 16 14"></polyline>
-                        </svg>
-                    </div>
-                    <div class="stat-info">
-                        <span class="stat-value"><?php echo $nearExpiryCount; ?></span>
-                        <span class="stat-label">Near Expiry (<?php echo (int) $nearExpiryDays; ?> days)</span>
-                    </div>
-                </a>
-            </section>
+            <section class="bn-grid" aria-label="Pharmacy overview">
 
-
-            <section class="dashboard-analytics-grid">
-                <article class="card dashboard-chart-card">
-                    <div class="card-header">
+                <!-- pcs dispensed today + last 14 days -->
+                <a class="bn-c bn-s5 bn-m3" href="dispense-log.php?<?php echo htmlspecialchars(http_build_query(['range' => 'custom', 'from' => $todaySql, 'to' => $todaySql])); ?>" style="animation-delay:.00s;--o:2" title="View today's dispensing">
+                    <div class="bn-row" style="align-items:flex-start">
                         <div>
-                            <h2>Count Progress</h2><span class="card-subtitle">Month-to-date batch activity</span>
+                            <div class="bn-big bn-40"<?= bn_count_attr($piecesDispensedToday) ?>><?= bn_n($piecesDispensedToday) ?></div>
+                            <div class="bn-sub">pcs dispensed today</div>
                         </div>
+                        <div class="bn-sp"></div>
+                        <?php if ($dispenseChange): ?><span class="bn-pill bn-pill-corner <?= $dispenseChange['tone'] ?>"><?= htmlspecialchars($dispenseChange['text']) ?></span><?php endif; ?>
                     </div>
-                    <div class="dashboard-progress-list">
-                        <?php foreach (
-                            [
-                                ['label' => 'Total Medicines', 'value' => $totalMedicines, 'class' => 'progress-blue'],
-                                ['label' => 'Total Assigned', 'value' => $totalAssigned, 'class' => 'progress-teal'],
-                                ['label' => 'Submitted', 'value' => $submittedCount, 'class' => 'progress-green'],
-                                ['label' => 'Confirmed', 'value' => $confirmedCount, 'class' => 'progress-amber'],
-                            ] as $progress
-                        ): ?>
-                            <div class="dashboard-progress-row">
-                                <div class="dashboard-progress-label"><span><?php echo htmlspecialchars($progress['label']); ?></span><strong><?php echo $progress['value']; ?></strong></div>
-                                <div class="dashboard-progress-track"><span class="<?php echo $progress['class']; ?>" style="width: <?php echo round(($progress['value'] / $chartMax) * 100, 2); ?>%"></span></div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </article>
+                    <div class="bn-area bn-chart" style="margin-top:10px" data-title="pcs dispensed, last 14 days" data-values="<?= bn_json($dispenseSeries) ?>" data-labels="<?= bn_json(bn_day_labels($days14)) ?>" data-color="#0B8FAC" data-h="90" data-unit="pcs" data-empty="Nothing dispensed in the last 14 days."></div>
+                    <div class="bn-sub" style="margin-top:4px">Last 14 days</div>
+                </a>
 
-                <article class="card dashboard-chart-card">
-                    <div class="card-header">
-                        <div>
-                            <h2>Reviewed Variance</h2><span class="card-subtitle">Confirmed lines this month</span>
+                <!-- Units recorded today -->
+                <a class="bn-c bn-s4 bn-m3" href="receipts-to-confirm.php" style="animation-delay:.05s;--o:3" title="Open Incoming Stock">
+                    <div class="bn-lbl">Units recorded today</div>
+                    <div class="bn-row">
+                        <div class="bn-big"<?= bn_count_attr($unitsReceivedToday) ?>><?= bn_n($unitsReceivedToday) ?></div>
+                        <?php if ($unitsSplit): ?><span class="bn-pill bn-up"><?= (int) $unitsSplit['batches'] ?> batch<?= (int) $unitsSplit['batches'] === 1 ? '' : 'es' ?></span><?php endif; ?>
+                    </div>
+                    <div class="bn-minis">
+                        <div class="bn-mini bn-mini-sm"><div class="bn-sub">Deliveries</div><b><?= $unitsSplit ? number_format((int) $unitsSplit['delivered']) : '—' ?></b></div>
+                        <div class="bn-mini bn-mini-sm"><div class="bn-sub">Donations</div><b><?= $unitsSplit ? number_format((int) $unitsSplit['donated']) : '—' ?></b></div>
+                    </div>
+                </a>
+
+                <!-- Count progress (blind count, this month) -->
+                <div class="bn-c bn-warm bn-s3 bn-m3 bn-r2" style="animation-delay:.10s;--o:6">
+                    <div class="bn-lbl">Count progress</div>
+                    <div class="bn-sub">Blind count · this month</div>
+                    <?php if ($totalAssigned): ?>
+                        <div class="bn-ring-wrap"><div class="bn-ring bn-chart" data-pct="<?= $countRingPct ?>" data-label="submitted" data-color="#0B8FAC" data-size="150"></div></div>
+                    <?php else: ?>
+                        <p class="bn-empty" style="margin:16px 0">No counts assigned yet this month.</p>
+                    <?php endif; ?>
+                    <?php foreach ([
+                        ['Assigned', $totalAssigned, 'var(--bn-sage)', 100],
+                        ['Submitted', $submittedCount, 'var(--bn-primary)', $countPercent($submittedCount)],
+                        ['Waiting for review', $reviewCount, 'var(--bn-amber)', $countPercent($reviewCount)],
+                        ['Confirmed', $confirmedCount, 'var(--bn-green)', $countPercent($confirmedCount)],
+                    ] as [$label, $val, $fill, $w]): ?>
+                        <div class="bn-hbar">
+                            <div class="bn-t"><span><?= $label ?></span><b><?= bn_n($val) ?></b></div>
+                            <div class="bn-track"><div class="bn-fill" style="width:<?= $totalAssigned ? $w : 0 ?>%;background:<?= $fill ?>"></div></div>
                         </div>
-                    </div>
-                    <div class="dashboard-donut-layout">
-                        <div class="dashboard-donut" style="background: <?php echo $varianceChartStyle; ?>"><span><?php echo $reviewedLines; ?><small>lines</small></span></div>
-                        <div class="dashboard-variance-legend">
-                            <div><i class="legend-teal"></i><span>Match</span><strong><?php echo $matchCount; ?> <small><?php echo $matchPercent; ?>%</small></strong></div>
-                            <div><i class="legend-red"></i><span>Short</span><strong><?php echo $shortCount; ?> <small><?php echo $shortPercent; ?>%</small></strong></div>
-                            <div><i class="legend-amber"></i><span>Over</span><strong><?php echo $overCount; ?> <small><?php echo $variancePercent($overCount); ?>%</small></strong></div>
-                        </div>
-                    </div>
-                </article>
-            </section>
-
-            <section class="card dashboard-expiry-panel">
-                <div class="card-header">
-                    <div>
-                        <h2>Nearly Expiring Medicines</h2><span class="card-subtitle">Open batches expiring within the next 90 days</span>
-                    </div><a class="btn btn-secondary btn-sm" href="expiry-tracking.php">View Expiry Tracking</a>
-                </div>
-                <?php if (empty($nearlyExpiring)): ?>
-                    <div class="empty-state">
-                        <p>No open medicine batches expire within the next 90 days.</p>
-                    </div>
-                <?php else: ?>
-                    <div class="table-wrap">
-                        <table class="data-table dashboard-expiry-table">
-                            <thead>
-                                <tr>
-                                    <th>Medicine</th>
-                                    <th>Batch / Lot</th>
-                                    <th>Expiry Date</th>
-                                    <th>Days Remaining</th>
-                                    <th>Quantity on Hand</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($nearlyExpiring as $expiry): ?>
-                                    <tr>
-                                        <td><strong><?php echo htmlspecialchars($expiry['medicine']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($expiry['batch_no'] ?: 'Batch-' . $expiry['batch_id']); ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y', strtotime($expiry['expiry_date']))); ?></td>
-                                        <td><span class="dashboard-expiry-days<?php echo (int) $expiry['days_remaining'] <= 7 ? ' is-critical' : ''; ?>"><?php echo (int) $expiry['days_remaining']; ?> days</span></td>
-                                        <td><?php echo number_format((int) $expiry['quantity_on_hand']) . ' ' . htmlspecialchars(pack_unit_word((int) $expiry['quantity_on_hand'], (string) $expiry['unit'])); ?></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                <?php endif; ?>
-            </section>
-
-            <!-- Recent Activity — replaces the old Pending Prescriptions
-                 queue. Combines Delivery Receiving and Dispense Stock
-                 events into one feed, most recent first. -->
-            <section class="card">
-                <div class="card-header">
-                    <h2>Recent Activity</h2>
-                    <span class="card-subtitle">Stock batches and dispenses, most recent first</span>
+                    <?php endforeach; ?>
+                    <div class="bn-push"></div>
+                    <a class="bn-sub bn-tlink" href="inventory-count.php"><?= bn_n($totalMedicines) ?> medicines in the catalog</a>
                 </div>
 
-                <?php if (empty($recentActivity)): ?>
-                    <div class="empty-state">
-                        <p>No stock movement logged yet today</p>
+                <!-- Stock health -->
+                <div class="bn-c bn-sage bn-s6 bn-m6 bn-r2" style="animation-delay:.15s;--o:4">
+                    <div class="bn-row">
+                        <div class="bn-lbl">Stock health</div>
+                        <div class="bn-sp"></div>
+                        <span class="bn-sub"><?= bn_n($totalMedicines) ?> medicines</span>
                     </div>
-                <?php else: ?>
-                    <div class="activity-feed">
-                        <?php foreach ($recentActivity as $event): ?>
-                            <div class="activity-item">
-                                <span class="activity-icon activity-icon-<?php echo $event['type']; ?>">
-                                    <?php if ($event['type'] === 'stock_received'): ?>
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M10 17h4V5H2v12h3"></path>
-                                            <path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"></path>
-                                            <circle cx="7.5" cy="17.5" r="2.5"></circle>
-                                            <circle cx="17.5" cy="17.5" r="2.5"></circle>
-                                        </svg>
-                                    <?php else: ?>
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
-                                            <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
-                                            <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
-                                            <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
-                                            <line x1="7" y1="12" x2="17" y2="12"></line>
-                                        </svg>
-                                    <?php endif; ?>
-                                </span>
-                                <div class="activity-body">
-                                    <span class="activity-medicine"><?php echo htmlspecialchars($event['medicine']); ?></span>
-                                    <span class="activity-detail"><?php echo htmlspecialchars($event['detail']); ?></span>
+                    <div class="bn-split">
+                        <div class="bn-mini" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0">
+                            <?php $ok = $stockStatus ? (int) $stockStatus['ok_count'] : 0; $lo = $stockStatus ? (int) $stockStatus['low_count'] : 0; $ou = $stockStatus ? (int) $stockStatus['out_count'] : 0; ?>
+                            <div class="bn-donut bn-chart" data-size="180" data-parts="<?= bn_json([[$ok, '#0B8FAC', 'OK'], [$lo, '#C98A0B', 'Low stock'], [$ou, '#D64545', 'Out of stock']]) ?>" data-empty="No medicines in the catalog yet."></div>
+                            <?php if ($stockStatus): ?>
+                                <div class="bn-legend">
+                                    <span><span class="bn-dot" style="background:var(--bn-primary)"></span>OK <?= number_format($ok) ?></span>
+                                    <span><span class="bn-dot" style="background:var(--bn-amber)"></span>Low <?= number_format($lo) ?></span>
+                                    <span><span class="bn-dot" style="background:var(--bn-red)"></span>Out <?= number_format($ou) ?></span>
                                 </div>
-                                <span class="activity-time"><?php echo htmlspecialchars($event['time']); ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <div style="flex:1.1;display:flex;flex-direction:column;gap:14px;min-width:0">
+                            <a class="bn-mini" href="inventory.php?filter=low_stock" title="View low stock medicines">
+                                <div class="bn-lbl" style="font-size:13px">Low stock medicines</div>
+                                <div class="bn-mid"<?= bn_count_attr($lowStockCount) ?>><?= bn_n($lowStockCount) ?></div>
+                                <div class="bn-sub">At or below minimum, incl. out of stock</div>
+                            </a>
+                            <div class="bn-mini" style="flex:1">
+                                <div class="bn-lbl" style="font-size:13px">Top dispensed · this month</div>
+                                <?php if (!$topDispensed): ?>
+                                    <p class="bn-empty">Nothing dispensed yet this month.</p>
+                                <?php else: foreach ($topDispensed as $t): ?>
+                                    <div class="bn-hbar" data-cut data-t="<?= htmlspecialchars($t['name'] . ' · ' . number_format((int) $t['pcs']) . ' pcs') ?>">
+                                        <div class="bn-t"><span class="bn-cut"><?= htmlspecialchars($t['name']) ?></span><b><?= number_format((int) $t['pcs']) ?> pcs</b></div>
+                                        <div class="bn-track"><div class="bn-fill" style="width:<?= round((int) $t['pcs'] / $topMax * 100, 1) ?>%"></div></div>
+                                    </div>
+                                <?php endforeach; endif; ?>
                             </div>
-                        <?php endforeach; ?>
+                        </div>
                     </div>
-                <?php endif; ?>
+                </div>
+
+                <!-- Near expiry: the number is medicines within the System
+                     Settings window (links to Inventory View, as the old card
+                     did); the list is the open batches in the next 90 days. -->
+                <div class="bn-c bn-s3 bn-m3 bn-r2" style="animation-delay:.20s;--o:1">
+                    <a href="inventory.php?near_expiry=yes" title="View medicines near expiry">
+                        <div class="bn-lbl">Near expiry</div>
+                        <div class="bn-sub">Medicines within <?= (int) $nearExpiryDays ?> days</div>
+                        <div class="bn-row">
+                            <div class="bn-big"<?= bn_count_attr($nearExpiryCount) ?>><?= bn_n($nearExpiryCount) ?></div>
+                            <span class="bn-pill bn-warn">Use first (FEFO)</span>
+                        </div>
+                    </a>
+                    <div class="bn-sub" style="margin-top:8px">Open batches · next 90 days</div>
+                    <?php if (!$nearlyExpiring): ?>
+                        <p class="bn-empty">No open batches expire in the next 90 days.</p>
+                    <?php else: ?>
+                        <ul class="bn-list">
+                            <?php foreach (array_slice($nearlyExpiring, 0, 4) as $e):
+                                $d = (int) $e['days_remaining'];
+                                $tone = $d <= 14 ? 'bn-tag-red' : ($d <= 60 ? 'bn-tag-amber' : 'bn-tag-ok');
+                                $full = $e['medicine'] . ' · ' . ($e['batch_no'] ?: 'Batch-' . $e['batch_id']) . ' · ' . number_format((int) $e['quantity_on_hand']) . ' ' . pack_unit_word((int) $e['quantity_on_hand'], (string) $e['unit']) . ' · expires ' . date('M j, Y', strtotime($e['expiry_date'])); ?>
+                                <li>
+                                    <span class="bn-txt" tabindex="0" data-t="<?= htmlspecialchars($full) ?>"><?= htmlspecialchars($e['medicine']) ?></span>
+                                    <span class="bn-tag <?= $tone ?>"><?= $d ?> day<?= $d === 1 ? '' : 's' ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                    <div class="bn-push"></div>
+                    <a class="bn-btn bn-ghost" href="expiry-tracking.php">See all <?= count($nearlyExpiring) ?> batch<?= count($nearlyExpiring) === 1 ? '' : 'es' ?></a>
+                </div>
+
+                <!-- Reviewed variance (confirmed count lines this month) -->
+                <div class="bn-c bn-s3 bn-m3" style="animation-delay:.25s;--o:7">
+                    <div class="bn-lbl">Reviewed variance</div>
+                    <div class="bn-sub">Confirmed lines this month · <?= number_format($reviewedLines) ?> in all</div>
+                    <?php if ($variance === null): ?>
+                        <p class="bn-empty">—</p>
+                    <?php elseif ($reviewedLines === 0): ?>
+                        <p class="bn-empty">No confirmed count lines yet this month.</p>
+                    <?php else: ?>
+                        <div style="margin-top:auto">
+                            <?php foreach ([['Match', $matchCount, 'var(--bn-primary)', 'var(--bn-primary-dark)'], ['Short', $shortCount, 'var(--bn-red)', 'var(--bn-red-text)'], ['Over', $overCount, 'var(--bn-amber)', 'var(--bn-amber-text)']] as [$label, $val, $fill, $txt]): ?>
+                                <div class="bn-hbar" style="margin:7px 0">
+                                    <div class="bn-t"><span><?= $label ?></span><b style="color:<?= $txt ?>"><?= number_format($val) ?> · <?= $variancePercent($val) ?>%</b></div>
+                                    <div class="bn-track"><div class="bn-fill" style="width:<?= $variancePercent($val) ?>%;background:<?= $fill ?>"></div></div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Recent activity — stock batches and dispenses, most recent first -->
+                <div class="bn-c bn-s9 bn-m6 bn-last" style="animation-delay:.30s;--o:8">
+                    <div class="bn-row">
+                        <h2 class="bn-lbl" style="margin:0">Recent activity</h2>
+                        <div class="bn-sp"></div><span class="bn-sub">Stock batches and dispenses</span>
+                    </div>
+                    <?php if (empty($recentActivity)): ?>
+                        <p class="bn-empty">No stock movement logged yet.</p>
+                    <?php else: ?>
+                        <ul class="bn-list">
+                            <?php foreach ($recentActivity as $event):
+                                $line = ($event['type'] === 'stock_received' ? 'Stock received: ' : 'Dispensed: ') . $event['medicine'] . ' · ' . $event['detail']; ?>
+                                <li>
+                                    <span class="bn-dot" style="background:<?= $event['type'] === 'stock_received' ? 'var(--bn-green)' : 'var(--bn-primary)' ?>"></span>
+                                    <span class="bn-txt" data-cut data-t="<?= htmlspecialchars($line) ?>"><?= htmlspecialchars($line) ?></span>
+                                    <span class="bn-sub"><?= $event['day'] === $todaySql ? '' : htmlspecialchars(date('M j', strtotime($event['day']))) . ', ' ?><?= htmlspecialchars($event['time']) ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Restock: purchase requests waiting for the head pharmacist -->
+                <div class="bn-c bn-dark bn-s3 bn-m3" style="animation-delay:.35s;--o:5">
+                    <div class="bn-lbl">Restock</div>
+                    <div class="bn-row" style="margin-top:4px">
+                        <div class="bn-big" style="color:#fff"<?= bn_count_attr($prOpen) ?>><?= bn_n($prOpen) ?></div>
+                        <span class="bn-sub">purchase request<?= $prOpen === 1 ? '' : 's' ?> waiting for review</span>
+                    </div>
+                    <div class="bn-push"></div>
+                    <a class="bn-btn" href="purchase-requests.php">Review purchase requests</a>
+                </div>
             </section>
 
             <footer class="page-footer">
@@ -476,6 +520,7 @@ $current_page = 'dashboard';
         </main>
     </div>
 
+    <script src="../assets/js/bento-charts.js?v=<?= $v('assets/js/bento-charts.js') ?>" defer></script>
 </body>
 
 </html>

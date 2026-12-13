@@ -5,6 +5,12 @@
 // REAL BACKEND (2026-07-22): stats and Recent Activities now pulled from
 // $conn, same pattern as doctor/dashboard.php.
 //
+// BENTO LAYOUT (2026-12-13, approved design docs/bento-dashboards-draft.html):
+// the same numbers as before, drawn as bento cards with charts
+// (assets/css/bento-dashboard.css + assets/js/bento-charts.js). The charts
+// add a few small queries (visits per day, visits by department, lab orders
+// still pending, staff by role, doctors on duty, ...). Each new query runs
+// through bn_try(), so if one fails its card shows "—" and the page still loads.
 require_once '../includes/auth_guard.php';
 require_once '../config/db.php'; // provides $conn (mysqli connection)
 require_role('admin');
@@ -13,9 +19,10 @@ require_role('admin');
 // list you land on after clicking it can never disagree - see the
 // $cards block below.
 require_once '../includes/admin_list.php';
+require_once '../includes/bento_helpers.php';
 
 $adminFirstName = $_SESSION['first_name'] ?? 'Admin';
-$today = date("F j, Y");
+$todayLabel = date("F j, Y");
 
 // Canonical patient count (2026-09-22): every patient account that isn't
 // archived - same definition Hospital Reports and User Management use.
@@ -32,8 +39,7 @@ $today = date("F j, Y");
 //   * Low Stock Medicines used to be current_stock <= minimum_stock,
 //     which counted out-of-stock medicines twice (once as Low, once as
 //     Out). It is now strictly "still has stock but at or below the
-//     minimum", matching inventory.php. On the current data that moves
-//     it from 12 to 2, with the other 10 in Out of Stock.
+//     minimum", matching inventory.php.
 //   * Three cards from the implementation plan that had no dashboard
 //     tile yet were added now that their modules exist: Appointments
 //     Today, Pending Laboratory Requests, Expired Medicines.
@@ -43,81 +49,22 @@ $today = date("F j, Y");
 // Management instead. It is marked with 'module' => null.
 $today = date('Y-m-d');
 $cards = [
-    [
-        'label' => 'Total Patients',
-        'module' => 'patients',
-        'preset' => [],
-        'icon' => 'users',
-        'accent' => 'teal'
-    ],
-    [
-        'label' => 'Confined Patients',
-        'module' => 'patients',
-        'preset' => ['confinement' => 'current'],
-        'icon' => 'bed',
-        'accent' => 'green'
-    ],
-    [
-        'label' => 'Active Doctors',
-        'module' => 'doctors',
-        'preset' => ['status' => 'active'],
-        'icon' => 'user-md',
-        'accent' => 'blue'
-    ],
-    [
-        'label' => 'Appointments Today',
-        'module' => 'appointments',
-        'preset' => ['range' => 'custom', 'from' => $today, 'to' => $today],
-        'icon' => 'calendar',
-        'accent' => 'teal'
-    ],
-    [
-        'label' => 'Pending Lab Requests',
-        'module' => 'laboratory',
-        'preset' => ['status' => 'pending'],
-        'icon' => 'flask',
-        'accent' => 'amber'
-    ],
-    [
-        'label' => 'Stock Batches Today',
-        'module' => 'stock-batches',
-        'preset' => ['range' => 'custom', 'from' => $today, 'to' => $today],
-        'icon' => 'box',
-        'accent' => 'purple'
-    ],
-    [
-        'label' => 'Low Stock Medicines',
-        'module' => 'inventory',
-        'preset' => ['stock' => 'low'],
-        'icon' => 'alert',
-        'accent' => 'amber'
-    ],
-    [
-        'label' => 'Out of Stock',
-        'module' => 'inventory',
-        'preset' => ['stock' => 'out'],
-        'icon' => 'alert',
-        'accent' => 'red'
-    ],
-    [
-        'label' => 'Expired Medicines',
-        'module' => 'inventory',
-        'preset' => ['expiry' => 'expired'],
-        'icon' => 'alert',
-        'accent' => 'red'
-    ],
-    [
-        'label' => 'Active Staff',
-        'module' => null,
-        'preset' => [],
-        'href' => 'user-management.php',
-        'icon' => 'user',
-        'accent' => 'purple'
-    ],
+    'patients'     => ['label' => 'Total Patients',       'module' => 'patients',      'preset' => []],
+    'confined'     => ['label' => 'Confined Patients',    'module' => 'patients',      'preset' => ['confinement' => 'current']],
+    'doctors'      => ['label' => 'Active Doctors',       'module' => 'doctors',       'preset' => ['status' => 'active']],
+    'appts_today'  => ['label' => 'Appointments Today',   'module' => 'appointments',  'preset' => ['range' => 'custom', 'from' => $today, 'to' => $today]],
+    'lab_pending'  => ['label' => 'Pending Lab Requests', 'module' => 'laboratory',    'preset' => ['status' => 'pending']],
+    'batches'      => ['label' => 'Stock Batches Today',  'module' => 'stock-batches', 'preset' => ['range' => 'custom', 'from' => $today, 'to' => $today]],
+    'low'          => ['label' => 'Low Stock Medicines',  'module' => 'inventory',     'preset' => ['stock' => 'low']],
+    'out'          => ['label' => 'Out of Stock',         'module' => 'inventory',     'preset' => ['stock' => 'out']],
+    'expired'      => ['label' => 'Expired Medicines',    'module' => 'inventory',     'preset' => ['expiry' => 'expired']],
+    'staff'        => ['label' => 'Active Staff',         'module' => null,            'preset' => [], 'href' => 'user-management.php'],
 ];
 
+// key => ['value' => int|null, 'href' => string]
 $stats = [];
-foreach ($cards as $card) {
+$modules = [];
+foreach ($cards as $key => $card) {
     if ($card['module'] === null) {
         // Active Staff: no records module exists for staff accounts, so
         // this stays its own query. FIXED 2026-09-22: it used to count
@@ -125,27 +72,36 @@ foreach ($cards as $card) {
         // account - the very accounts the label describes.
         // 2026-09-23: + 'laboratory', its own role since 035/036 - lab
         // techs were counted here as role='staff' before the split.
-        $value = (int) $conn->query(
+        $value = bn_try(fn() => (int) $conn->query(
             "SELECT COUNT(*) c FROM users
              WHERE role IN ('admin','pharmacist','staff','laboratory') AND is_active = 1 AND archived_at IS NULL"
-        )->fetch_assoc()['c'];
-        $href = $card['href'];
-    } else {
-        $module = al_load_module($card['module']);
-        if (!$module) {
-            continue; // module file not installed - skip rather than show a broken tile
-        }
-        $value = al_count($conn, $module, al_state($conn, $module, $card['preset']));
-        $href  = al_url($module['page'], $card['preset']);
+        )->fetch_assoc()['c']);
+        $stats[$key] = ['value' => $value, 'href' => $card['href'], 'label' => $card['label']];
+        continue;
     }
-    $stats[] = [
-        'label'  => $card['label'],
-        'value'  => $value,
-        'icon'   => $card['icon'],
-        'accent' => $card['accent'],
-        'href'   => $href,
+    $module = $modules[$card['module']] ??= al_load_module($card['module']);
+    if (!$module) {
+        $stats[$key] = ['value' => null, 'href' => '#', 'label' => $card['label']];
+        continue; // module file not installed - show "—" rather than a broken tile
+    }
+    $stats[$key] = [
+        'value' => bn_try(fn() => al_count($conn, $module, al_state($conn, $module, $card['preset']))),
+        'href'  => al_url($module['page'], $card['preset']),
+        'label' => $card['label'],
     ];
 }
+
+/** al_count() on a module + preset, and the link to the same list. */
+$countOf = function (string $moduleKey, array $preset) use ($conn, &$modules): array {
+    $module = $modules[$moduleKey] ??= al_load_module($moduleKey);
+    if (!$module) {
+        return ['value' => null, 'href' => '#'];
+    }
+    return [
+        'value' => bn_try(fn() => al_count($conn, $module, al_state($conn, $module, $preset))),
+        'href'  => al_url($module['page'], $preset),
+    ];
+};
 
 // ===================== NEXT MONTH'S SCHEDULE REMINDER =====================
 // 2026-12-08: the schedule is date-based (doctor_duty_days). From the 20th of
@@ -153,7 +109,7 @@ foreach ($cards as $card) {
 // dc_next_month_missing() in includes/duty_calendar.php (same reminder as on
 // Doctor Schedules). Replaces the old weekly-schedule "coverage gaps" check.
 require_once '../includes/duty_calendar.php';
-$nextMonthMissing = dc_next_month_missing($conn);
+$nextMonthMissing = bn_try(fn() => dc_next_month_missing($conn));
 
 
 // ===================== RECENT ACTIVITIES =====================
@@ -161,7 +117,7 @@ $nextMonthMissing = dc_next_month_missing($conn);
 // manually recorded stock batches, and sign-in/sign-out events from
 // audit_log (module = 'auth', written by login.php / logout.php). Most
 // recent first, capped at 8.
-$activityResult = $conn->query(
+$activityResult = bn_try(fn() => $conn->query(
     "(SELECT 'user_added' AS type,
              CONCAT(u.first_name, ' ', u.last_name) AS subject,
              u.role AS extra,
@@ -189,7 +145,7 @@ $activityResult = $conn->query(
           ORDER BY al.logged_at DESC LIMIT 8)
      ORDER BY event_time DESC
      LIMIT 8"
-);
+));
 
 $activity = [];
 if ($activityResult) {
@@ -220,7 +176,155 @@ if ($activityResult) {
     }
 }
 
+// ===================== CHART DATA (2026-12-13) =====================
+// Small queries for the bento charts. Card numbers that have a records page
+// use al_count() on the same preset as their link, like the stat cards above.
+
+// Appointments today: admitted / cancelled / no-show (the ring).
+$apptAdmitted  = $countOf('appointments', $cards['appts_today']['preset'] + ['checkin' => 'yes'])['value'];
+$apptCancelled = $countOf('appointments', $cards['appts_today']['preset'] + ['status' => 'cancelled'])['value'];
+$apptNoShow    = $countOf('appointments', $cards['appts_today']['preset'] + ['status' => 'no_show'])['value'];
+$apptTotal     = $stats['appts_today']['value'];
+$apptWaiting   = ($apptTotal === null || $apptAdmitted === null || $apptCancelled === null || $apptNoShow === null)
+    ? null : max(0, $apptTotal - $apptAdmitted - $apptCancelled - $apptNoShow);
+$apptPct = ($apptTotal && $apptAdmitted !== null) ? (int) round($apptAdmitted / $apptTotal * 100) : 0;
+
+// Patient visits (= admitted appointments, by appointment date): last 30 days.
+$days30   = bn_days(30);
+$from30   = $days30[0];
+$prevFrom = date('Y-m-d', strtotime('-59 day'));
+$prevTo   = date('Y-m-d', strtotime('-30 day'));
+$visits30 = $countOf('appointments', ['range' => 'custom', 'from' => $from30, 'to' => $today, 'checkin' => 'yes']);
+$visitsPrev = $countOf('appointments', ['range' => 'custom', 'from' => $prevFrom, 'to' => $prevTo, 'checkin' => 'yes'])['value'];
+$visitsChange = bn_change($visits30['value'], $visitsPrev, 'vs prior 30 days');
+$visitsSeries = bn_try(function () use ($conn, $from30, $today, $days30) {
+    $st = $conn->prepare(
+        "SELECT DATE(a.slot_start) d, COUNT(*) c
+         FROM appointments a
+         JOIN users p ON p.user_id = a.patient_id
+         JOIN users d ON d.user_id = a.doctor_id
+         JOIN departments dep ON dep.department_id = a.department_id
+         WHERE a.checked_in_at IS NOT NULL AND a.slot_start >= ? AND a.slot_start < DATE_ADD(?, INTERVAL 1 DAY)
+         GROUP BY DATE(a.slot_start)"
+    );
+    $st->bind_param('ss', $from30, $today);
+    $st->execute();
+    $series = bn_series(bn_by_date($st->get_result()), $days30);
+    $st->close();
+    return $series;
+}, []);
+
+// Visits by department, this month (bars).
+$monthStart = date('Y-m-01');
+$deptVisits = bn_try(function () use ($conn, $monthStart, $today) {
+    $st = $conn->prepare(
+        "SELECT dep.department_name, COALESCE(NULLIF(dep.short_code, ''), dep.department_name) code, COUNT(*) c
+         FROM appointments a
+         JOIN users p ON p.user_id = a.patient_id
+         JOIN users d ON d.user_id = a.doctor_id
+         JOIN departments dep ON dep.department_id = a.department_id
+         WHERE a.checked_in_at IS NOT NULL AND a.slot_start >= ? AND a.slot_start < DATE_ADD(?, INTERVAL 1 DAY)
+         GROUP BY dep.department_id
+         ORDER BY c DESC
+         LIMIT 6"
+    );
+    $st->bind_param('ss', $monthStart, $today);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    return $rows;
+}, []);
+
+// New patients in the last 7 days (pill on Total patients).
+$newPatients = $countOf('patients', ['range' => 'custom', 'from' => date('Y-m-d', strtotime('-6 day')), 'to' => $today])['value'];
+
+// Lab orders still pending, by the day they were ordered (last 7 days).
+$days7 = bn_days(7);
+$labSeries = bn_try(function () use ($conn, $days7) {
+    $st = $conn->prepare(
+        "SELECT DATE(created_at) d, COUNT(*) c FROM lab_orders
+         WHERE status = 'pending' AND created_at >= ?
+         GROUP BY DATE(created_at)"
+    );
+    $st->bind_param('s', $days7[0]);
+    $st->execute();
+    $series = bn_series(bn_by_date($st->get_result()), $days7);
+    $st->close();
+    return $series;
+}, []);
+$labLabels = array_map(static fn($d) => $d === date('Y-m-d') ? 'Today' : date('D', strtotime($d)), $days7);
+
+// Stock batches today: deliveries (purchase orders) and donations.
+$batchesDelivered = $countOf('stock-batches', $cards['batches']['preset'] + ['source' => 'purchase_order']);
+$batchesDonated   = $countOf('stock-batches', $cards['batches']['preset'] + ['source' => 'donated']);
+
+// Confined patients: admitted / discharged today, average stay so far.
+$confineToday = bn_try(fn() => $conn->query(
+    "SELECT SUM(date_confined = CURDATE()) admitted,
+            SUM(discharge_date = CURDATE()) discharged,
+            AVG(CASE WHEN discharge_date IS NULL THEN DATEDIFF(CURDATE(), date_confined) END) avg_stay
+     FROM confinements
+     WHERE date_confined = CURDATE() OR discharge_date = CURDATE() OR discharge_date IS NULL"
+)->fetch_assoc());
+
+// Active staff by role (same accounts as the Active Staff number).
+$staffRoles = bn_try(function () use ($conn) {
+    $res = $conn->query(
+        "SELECT role, staff_type, COUNT(*) c FROM users
+         WHERE role IN ('admin','pharmacist','staff','laboratory') AND is_active = 1 AND archived_at IS NULL
+         GROUP BY role, staff_type"
+    );
+    $names = [
+        'staff:front_desk' => 'Front desk', 'staff:inventory' => 'Pharmacy staff',
+        'staff:storage_inspector' => 'Storage inspector', 'laboratory:' => 'Laboratory',
+        'pharmacist:' => 'Head pharmacist', 'admin:' => 'Admin',
+    ];
+    $colors = ['Front desk' => '#0B8FAC', 'Pharmacy staff' => '#7BC1B7', 'Laboratory' => '#1F9D6B', 'Storage inspector' => '#C98A0B', 'Head pharmacist' => '#5B7FD1', 'Admin' => '#122B33'];
+    $out = [];
+    while ($r = $res->fetch_assoc()) {
+        $k = $r['role'] . ':' . ($r['role'] === 'staff' ? ($r['staff_type'] ?: 'front_desk') : '');
+        $name = $names[$k] ?? ucfirst($r['role']);
+        $out[$name] = ($out[$name] ?? 0) + (int) $r['c'];
+    }
+    arsort($out);
+    $parts = [];
+    foreach ($out as $name => $c) {
+        $parts[] = [$c, $colors[$name] ?? '#7D939B', $name];
+    }
+    return $parts;
+}, []);
+
+// Doctors on duty today (same set as Doctor Records > "Scheduled today").
+$onDuty = $countOf('doctors', ['schedule' => 'today']);
+$dutyDoctors = bn_try(function () use ($conn) {
+    if (!function_exists('doctors_by_schedule_status')) {
+        return [];
+    }
+    $ids = doctors_by_schedule_status($conn, ['available', 'half_day']);
+    if (!$ids) {
+        return [];
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $st = $conn->prepare(
+        "SELECT u.user_id, u.first_name, u.last_name, u.short_code, dep.department_name, dep.short_code dep_code
+         FROM users u LEFT JOIN departments dep ON dep.department_id = u.department_id
+         WHERE u.user_id IN ($ph) ORDER BY dep.department_name, u.last_name"
+    );
+    $st->bind_param(str_repeat('i', count($ids)), ...$ids);
+    $st->execute();
+    $rows = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    $st->close();
+    return $rows;
+}, []);
+$avatarColors = ['#0B8FAC', '#1F9D6B', '#7BC1B7', '#C98A0B', '#5B7FD1', '#0C3F4B'];
+
+// Pharmacy alerts: bar widths relative to the three together.
+$alertMax = max(1, (int) $stats['low']['value'] + (int) $stats['out']['value'] + (int) $stats['expired']['value']);
+
+$activityDots = ['user-plus' => 'var(--bn-primary)', 'box' => 'var(--bn-green)', 'log-in' => 'var(--bn-sage)', 'log-out' => '#A9BABE'];
+
 $current_page = 'dashboard';
+$v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -231,245 +335,203 @@ $current_page = 'dashboard';
     <title>Home - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">
-    <style>
-        /* Schedule Coverage Gaps banner (2026-09-20) - scoped here rather
-           than added to admin-dashboard.css since this is the only page
-           that uses it; matches the inline-<style> precedent already set
-           by staff/prescription-queue.php and laboratory/queue.php for
-           page-specific one-off additions. */
-        .schedule-gap-banner {
-            display: flex;
-            gap: 12px;
-            background: #FEF3E2;
-            border: 1px solid #F0C36D;
-            border-radius: 10px;
-            padding: 16px 18px;
-            margin-bottom: 20px;
-            color: #8A5A00;
-        }
-
-        .schedule-gap-banner svg {
-            flex-shrink: 0;
-            margin-top: 2px;
-        }
-
-        .schedule-gap-body strong {
-            display: block;
-            margin-bottom: 4px;
-            font-size: 14.5px;
-        }
-
-        .schedule-gap-body p {
-            margin: 0 0 8px;
-            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
-        }
-
-        .schedule-gap-body ul {
-            margin: 0 0 10px;
-            padding-left: 20px;
-            font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
-        }
-
-        .schedule-gap-body li {
-            margin-bottom: 3px;
-        }
-
-        .schedule-gap-link {
-            font-size: 13.5px;
-            font-weight: 600;
-            color: #8A5A00;
-            text-decoration: underline;
-        }
-    </style>
+    <link rel="stylesheet" href="../assets/css/fonts.css?v=<?= $v('assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="../assets/css/bento-dashboard.css?v=<?= $v('assets/css/bento-dashboard.css') ?>">
 </head>
 
-<body>
+<body class="bn-body">
 
     <div class="app-shell">
 
         <?php include 'includes/sidebar.php'; ?>
 
         <!-- Main content -->
-        <main class="main-content">
+        <main class="main-content bn-page">
 
-            <header class="page-header">
+            <header class="bn-top">
                 <div>
                     <h1>Welcome back, <?php echo htmlspecialchars($adminFirstName); ?></h1>
-                    <p class="page-subtitle">Here's what's happening across the hospital today.</p>
+                    <p>Here's what's happening across the hospital today.</p>
                 </div>
-                <div class="header-actions">
-                    <span class="header-date"><?php echo htmlspecialchars($today); ?></span>
-                </div>
+                <span class="bn-date"><?php echo htmlspecialchars($todayLabel); ?></span>
             </header>
 
-            <!-- Next month's schedule reminder (2026-12-08): from the 20th,
-                 active OPD doctors with no duty dates next month
-                 (dc_next_month_missing(), includes/duty_calendar.php). Only
-                 rendered when there's something to flag. -->
-            <?php if ($nextMonthMissing): ?>
-                <div class="schedule-gap-banner">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                        <line x1="12" y1="9" x2="12" y2="13"></line>
-                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                    </svg>
-                    <div class="schedule-gap-body">
-                        <strong>Next month's schedule isn't set for: <?php echo htmlspecialchars(implode(', ', $nextMonthMissing['doctors'])); ?></strong>
-                        <p>They have no duty dates in <?php echo htmlspecialchars($nextMonthMissing['label']); ?>, so patients see "No available dates yet" for them.</p>
-                        <a href="doctor-schedule.php?tab=setup&amp;month=<?php echo htmlspecialchars($nextMonthMissing['month']); ?>" class="schedule-gap-link">Set up <?php echo htmlspecialchars($nextMonthMissing['label']); ?> in Doctor Schedules &rarr;</a>
+            <section class="bn-grid" aria-label="Hospital overview">
+
+                <!-- Appointments today (ring: admitted share) -->
+                <a class="bn-c bn-warm bn-s3 bn-m3 bn-r2" href="<?= htmlspecialchars($stats['appts_today']['href']) ?>" style="animation-delay:.00s;--o:1" title="View appointments today">
+                    <div class="bn-lbl">Appointments today</div>
+                    <div class="bn-sub">Admitted at the front desk</div>
+                    <div class="bn-ring-wrap"><div class="bn-ring bn-chart" data-pct="<?= $apptPct ?>" data-label="admitted" data-color="#0B8FAC" data-size="170"></div></div>
+                    <div style="text-align:center">
+                        <div class="bn-big"<?= bn_count_attr($apptTotal) ?>><?= bn_n($apptTotal) ?></div>
+                        <div class="bn-sub"><?= bn_n($apptAdmitted) ?> admitted · <?= bn_n($apptWaiting) ?> waiting · <?= bn_n($apptCancelled) ?> cancelled</div>
+                    </div>
+                </a>
+
+                <!-- Patient visits, last 30 days -->
+                <a class="bn-c bn-s5 bn-m3" href="<?= htmlspecialchars($visits30['href']) ?>" style="animation-delay:.05s;--o:6" title="View admitted appointments, last 30 days">
+                    <div class="bn-big bn-40"<?= bn_count_attr($visits30['value']) ?>><?= bn_n($visits30['value']) ?></div>
+                    <div class="bn-sub">Patient visits · last 30 days</div>
+                    <div class="bn-row bn-vrow">
+                        <?php if ($visitsChange): ?><span class="bn-pill <?= $visitsChange['tone'] ?>"><?= htmlspecialchars($visitsChange['text']) ?></span><?php endif; ?>
+                        <div class="bn-sp"></div>
+                        <div class="bn-area bn-chart bn-vchart" data-title="Patient visits, last 30 days" data-values="<?= bn_json($visitsSeries) ?>" data-labels="<?= bn_json(bn_day_labels($days30)) ?>" data-color="#1F9D6B" data-h="80" data-unit="visits" data-empty="No visits in the last 30 days yet."></div>
+                    </div>
+                </a>
+
+                <!-- Quick actions -->
+                <div class="bn-c bn-dark bn-s4 bn-m3" style="animation-delay:.10s;--o:5">
+                    <div class="bn-lbl">Quick actions</div>
+                    <nav class="bn-qa" aria-label="Quick actions">
+                        <a href="user-management.php?tab=doctors&amp;action=add"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>Add Doctor</a>
+                        <a href="user-management.php?tab=staff&amp;action=add"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>Add Staff</a>
+                        <a href="reports.php"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="M18 17V9"></path><path d="M13 17V5"></path><path d="M8 17v-3"></path></svg>View Reports</a>
+                        <!-- Was "medicine-catalog.php", which the admin portal doesn't have
+                             (404). Medicine Stock is the admin's medicine list (2026-10-16). -->
+                        <a href="inventory.php"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path></svg>Medicine Stock</a>
+                    </nav>
+                </div>
+
+                <!-- Hospital census, this month -->
+                <div class="bn-c bn-sage bn-s6 bn-m6 bn-r2" style="animation-delay:.15s;--o:7">
+                    <div class="bn-row">
+                        <div class="bn-lbl">Hospital census · this month</div>
+                        <div class="bn-sp"></div>
+                        <span class="bn-sub">Outpatient visits by department</span>
+                    </div>
+                    <div class="bn-split">
+                        <div style="flex:1.2;display:flex;flex-direction:column;gap:14px;min-width:0">
+                            <a class="bn-mini" href="<?= htmlspecialchars($stats['patients']['href']) ?>" title="View all patients">
+                                <div class="bn-sub">Total patients</div>
+                                <div class="bn-mid"<?= bn_count_attr($stats['patients']['value']) ?>><?= bn_n($stats['patients']['value']) ?></div>
+                                <?php if ($newPatients !== null): ?><span class="bn-pill <?= $newPatients > 0 ? 'bn-up' : 'bn-flat' ?>">+<?= number_format($newPatients) ?> new in 7 days</span><?php endif; ?>
+                            </a>
+                            <div class="bn-mini" style="flex:1;display:flex;flex-direction:column">
+                                <div class="bn-sub">Visits this month, by department</div>
+                                <div class="bn-barchart bn-chart" style="margin-top:auto;display:flex;flex-direction:column;flex:1"
+                                    data-values="<?= bn_json(array_map(fn($r) => (int) $r['c'], $deptVisits)) ?>"
+                                    data-labels="<?= bn_json(array_map(fn($r) => bn_short((string) $r['code'], 9), $deptVisits)) ?>"
+                                    data-names="<?= bn_json(array_map(fn($r) => (string) $r['department_name'], $deptVisits)) ?>"
+                                    data-unit="visits" data-empty="No visits yet this month."></div>
+                            </div>
+                        </div>
+                        <div style="flex:1;display:flex;flex-direction:column;gap:14px;min-width:0">
+                            <a class="bn-mini" href="<?= htmlspecialchars($stats['lab_pending']['href']) ?>" title="View pending lab requests">
+                                <div class="bn-lbl" style="font-size:13px">Pending lab requests</div>
+                                <div class="bn-mid"<?= bn_count_attr($stats['lab_pending']['value']) ?>><?= bn_n($stats['lab_pending']['value']) ?></div>
+                                <div class="bn-sub">Still pending, by day ordered</div>
+                                <div class="bn-area bn-chart" style="margin-top:6px" data-title="Lab orders still pending, by day ordered" data-values="<?= bn_json($labSeries) ?>" data-labels="<?= bn_json($labLabels) ?>" data-color="#C98A0B" data-h="40" data-unit="pending" data-empty="Nothing ordered in the last 7 days is still pending."></div>
+                            </a>
+                            <a class="bn-mini" href="<?= htmlspecialchars($stats['batches']['href']) ?>" title="View stock batches recorded today">
+                                <div class="bn-lbl" style="font-size:13px">Stock batches today</div>
+                                <div class="bn-mid"<?= bn_count_attr($stats['batches']['value']) ?>><?= bn_n($stats['batches']['value']) ?></div>
+                                <div class="bn-sub"><?= bn_n($batchesDelivered['value']) ?> from deliveries · <?= bn_n($batchesDonated['value']) ?> donated</div>
+                            </a>
+                        </div>
                     </div>
                 </div>
-            <?php endif; ?>
 
-            <!-- Stats -->
-            <section class="stats-grid-6">
-                <?php foreach ($stats as $stat): ?>
-                    <?php // Clickable: each card links to its module with its own filter applied. 
-                    ?>
-                    <a class="stat-card stat-link stat-<?php echo htmlspecialchars($stat['accent']); ?>"
-                        href="<?php echo htmlspecialchars($stat['href']); ?>"
-                        title="View <?php echo htmlspecialchars(strtolower($stat['label'])); ?>">
-                        <div class="stat-icon">
-                            <?php if ($stat['icon'] === 'users'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="9" cy="7" r="4"></circle>
-                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                                </svg>
-                            <?php elseif ($stat['icon'] === 'user-md'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M19 8v3a7 7 0 0 1-14 0V8"></path>
-                                    <line x1="12" y1="18" x2="12" y2="22"></line>
-                                    <line x1="8" y1="22" x2="16" y2="22"></line>
-                                    <path d="M12 2a3 3 0 0 0-3 3v3a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
-                                </svg>
-                            <?php elseif ($stat['icon'] === 'user'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="12" cy="7" r="4"></circle>
-                                </svg>
-                            <?php elseif ($stat['icon'] === 'bed'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M2 4v16"></path>
-                                    <path d="M2 8h18a2 2 0 0 1 2 2v10"></path>
-                                    <path d="M2 17h20"></path>
-                                    <path d="M6 8v9"></path>
-                                </svg>
-                            <?php elseif ($stat['icon'] === 'calendar'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="3" y="4" width="18" height="18" rx="2"></rect>
-                                    <line x1="16" y1="2" x2="16" y2="6"></line>
-                                    <line x1="8" y1="2" x2="8" y2="6"></line>
-                                    <line x1="3" y1="10" x2="21" y2="10"></line>
-                                </svg>
-                            <?php elseif ($stat['icon'] === 'flask'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M9 2h6"></path>
-                                    <path d="M10 2v7L4 20a1 1 0 0 0 .9 1.5h14.2A1 1 0 0 0 20 20L14 9V2"></path>
-                                </svg>
-                            <?php elseif ($stat['icon'] === 'box'): ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M21 8v13H3V8"></path>
-                                    <path d="M1 3h22v5H1z"></path>
-                                    <path d="M10 12h4"></path>
-                                </svg>
-                            <?php else: // alert 
-                            ?>
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-                                    <line x1="12" y1="9" x2="12" y2="13"></line>
-                                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                                </svg>
+                <!-- Doctors on duty today + next month's schedule reminder -->
+                <div class="bn-c bn-s3 bn-m3 bn-r2" style="animation-delay:.20s;--o:<?= $nextMonthMissing ? 0 : 3 ?>">
+                    <div class="bn-lbl">Doctors on duty today</div>
+                    <?php if ($dutyDoctors): ?>
+                        <div class="bn-avs" role="list" aria-label="Doctors on duty today">
+                            <?php foreach (array_slice($dutyDoctors, 0, 5) as $i => $doc):
+                                $code = trim((string) ($doc['short_code'] ?: ($doc['dep_code'] ?? '')));
+                                if ($code === '') {
+                                    $code = strtoupper(mb_substr((string) $doc['first_name'], 0, 1) . mb_substr((string) $doc['last_name'], 0, 1));
+                                }
+                                $tipText = 'Dr. ' . $doc['first_name'] . ' ' . $doc['last_name'] . ($doc['department_name'] ? ' · ' . $doc['department_name'] : ''); ?>
+                                <span class="bn-av" role="listitem" tabindex="0" style="background:<?= $avatarColors[$i % count($avatarColors)] ?>" data-t="<?= htmlspecialchars($tipText) ?>" aria-label="<?= htmlspecialchars($tipText) ?>"><?= htmlspecialchars(bn_short($code, 4)) ?></span>
+                            <?php endforeach; ?>
+                            <?php if (count($dutyDoctors) > 5): ?>
+                                <span class="bn-av" role="listitem" style="background:#122B33" aria-label="and <?= count($dutyDoctors) - 5 ?> more">+<?= count($dutyDoctors) - 5 ?></span>
                             <?php endif; ?>
                         </div>
-                        <div class="stat-info">
-                            <span class="stat-value"><?php echo htmlspecialchars($stat['value']); ?></span>
-                            <span class="stat-label"><?php echo htmlspecialchars($stat['label']); ?></span>
-                        </div>
-                    </a>
-                <?php endforeach; ?>
-            </section>
-
-            <!-- Content grid -->
-            <section class="content-grid">
-
-                <!-- Recent Activities -->
-                <div class="card activity-card">
-                    <div class="card-header">
-                        <h2>Recent Activities</h2>
+                    <?php else: ?>
+                        <p class="bn-empty" style="margin:10px 0 6px">No doctors on duty today.</p>
+                    <?php endif; ?>
+                    <a class="bn-sub bn-tlink" href="<?= htmlspecialchars($stats['doctors']['href']) ?>">Active doctors</a>
+                    <div class="bn-row">
+                        <div class="bn-big"<?= bn_count_attr($stats['doctors']['value']) ?>><?= bn_n($stats['doctors']['value']) ?></div>
+                        <a class="bn-pill bn-up" href="<?= htmlspecialchars($onDuty['href']) ?>" title="View doctors scheduled today"><?= bn_n($onDuty['value']) ?> on duty</a>
                     </div>
-                    <ul class="activity-timeline">
-                        <?php foreach ($activity as $item): ?>
-                            <li class="activity-item">
-                                <span class="activity-dot"></span>
-                                <div class="activity-body">
-                                    <p><?php echo htmlspecialchars($item['text']); ?></p>
-                                    <span class="activity-time"><?php echo htmlspecialchars($item['time']); ?></span>
-                                </div>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
+                    <?php if ($nextMonthMissing): ?>
+                        <!-- Next month's schedule reminder (2026-12-08): from the 20th,
+                             active OPD doctors with no duty dates next month
+                             (dc_next_month_missing(), includes/duty_calendar.php). -->
+                        <div class="bn-alert" role="status">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                            <span><b><?= count($nextMonthMissing['doctors']) ?> doctor<?= count($nextMonthMissing['doctors']) === 1 ? '' : 's' ?></b> ha<?= count($nextMonthMissing['doctors']) === 1 ? 's' : 've' ?> no duty dates in <?= htmlspecialchars($nextMonthMissing['label']) ?>, so patients see "No available dates yet": <?= htmlspecialchars(implode(', ', $nextMonthMissing['doctors'])) ?>.</span>
+                        </div>
+                        <div class="bn-push"></div><a class="bn-btn" href="doctor-schedule.php?tab=setup&amp;month=<?= htmlspecialchars($nextMonthMissing['month']) ?>">Set up <?= htmlspecialchars($nextMonthMissing['label']) ?></a>
+                    <?php else: ?>
+                        <div class="bn-push"></div><a class="bn-btn bn-ghost" href="doctor-schedule.php">Doctor schedules</a>
+                    <?php endif; ?>
                 </div>
 
-                <!-- Right column -->
-                <div class="side-column">
-
-                    <!-- Quick Actions -->
-                    <div class="card quick-actions-card">
-                        <div class="card-header">
-                            <h2>Quick Actions</h2>
-                        </div>
-                        <div class="quick-actions-grid">
-                            <button class="quick-action" type="button" data-href="user-management.php?tab=doctors&action=add">
-                                <span class="quick-action-icon">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="8.5" cy="7" r="4"></circle>
-                                        <line x1="20" y1="8" x2="20" y2="14"></line>
-                                        <line x1="23" y1="11" x2="17" y2="11"></line>
-                                    </svg>
-                                </span>
-                                Add Doctor
-                            </button>
-                            <button class="quick-action" type="button" data-href="user-management.php?tab=staff&action=add">
-                                <span class="quick-action-icon">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                                        <circle cx="8.5" cy="7" r="4"></circle>
-                                        <line x1="20" y1="8" x2="20" y2="14"></line>
-                                        <line x1="23" y1="11" x2="17" y2="11"></line>
-                                    </svg>
-                                </span>
-                                Add Staff
-                            </button>
-                            <button class="quick-action" type="button" data-href="reports.php">
-                                <span class="quick-action-icon">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M3 3v18h18"></path>
-                                        <path d="M18 17V9"></path>
-                                        <path d="M13 17V5"></path>
-                                        <path d="M8 17v-3"></path>
-                                    </svg>
-                                </span>
-                                View Reports
-                            </button>
-                            <!-- Was "medicine-catalog.php", which the admin portal doesn't have
-                                 (404). Medicine Stock is the admin's medicine list (2026-10-16). -->
-                            <button class="quick-action" type="button" data-href="inventory.php">
-                                <span class="quick-action-icon">
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M21 8v13H3V8"></path>
-                                        <path d="M1 3h22v5H1z"></path>
-                                        <path d="M10 12h4"></path>
-                                    </svg>
-                                </span>
-                                Medicine Stock
-                            </button>
-                        </div>
-                    </div>
-
+                <!-- Pharmacy alerts: each row opens Medicine Stock with its filter -->
+                <div class="bn-c bn-s3 bn-m3" style="animation-delay:.25s;--o:2">
+                    <div class="bn-lbl">Pharmacy alerts</div>
+                    <?php foreach ([['low', 'Low stock', 'var(--bn-amber)', 'var(--bn-amber-text)'], ['out', 'Out of stock', 'var(--bn-red)', 'var(--bn-red-text)'], ['expired', 'Expired', 'var(--bn-red)', 'var(--bn-red-text)']] as [$k, $label, $fill, $txt]): ?>
+                        <a class="bn-hbar" href="<?= htmlspecialchars($stats[$k]['href']) ?>" title="View <?= strtolower($label) ?> medicines">
+                            <div class="bn-t"><span><?= $label ?></span><b style="color:<?= $txt ?>"><?= bn_n($stats[$k]['value']) ?></b></div>
+                            <div class="bn-track"><div class="bn-fill" style="width:<?= round((int) $stats[$k]['value'] / $alertMax * 100, 1) ?>%;background:<?= $fill ?>"></div></div>
+                        </a>
+                    <?php endforeach; ?>
                 </div>
+
+                <!-- Recent activities -->
+                <div class="bn-c bn-s5 bn-m6 bn-last" style="animation-delay:.30s;--o:9">
+                    <div class="bn-row">
+                        <h2 class="bn-lbl" style="margin:0">Recent activities</h2>
+                        <div class="bn-sp"></div><span class="bn-sub">Latest 8</span>
+                    </div>
+                    <?php if (!$activity): ?>
+                        <p class="bn-empty">No activity yet.</p>
+                    <?php else: ?>
+                        <ul class="bn-list">
+                            <?php foreach ($activity as $item): ?>
+                                <li>
+                                    <span class="bn-dot" style="background:<?= $activityDots[$item['icon']] ?? 'var(--bn-primary)' ?>"></span>
+                                    <span class="bn-txt" data-cut data-t="<?= htmlspecialchars($item['text']) ?>"><?= htmlspecialchars($item['text']) ?></span>
+                                    <span class="bn-sub"><?= htmlspecialchars($item['time']) ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Confined patients -->
+                <a class="bn-c bn-s4 bn-m6" href="<?= htmlspecialchars($stats['confined']['href']) ?>" style="animation-delay:.35s;--o:4" title="View confined patients">
+                    <div class="bn-lbl">Confined patients</div>
+                    <div class="bn-row" style="margin-top:4px">
+                        <div class="bn-big"<?= bn_count_attr($stats['confined']['value']) ?>><?= bn_n($stats['confined']['value']) ?></div>
+                        <?php if ($confineToday && (int) $confineToday['admitted'] > 0): ?><span class="bn-pill bn-up">+<?= (int) $confineToday['admitted'] ?> today</span><?php endif; ?>
+                    </div>
+                    <div class="bn-minis">
+                        <div class="bn-mini bn-mini-sm"><div class="bn-sub">Admitted today</div><b><?= $confineToday ? (int) $confineToday['admitted'] : '—' ?></b></div>
+                        <div class="bn-mini bn-mini-sm"><div class="bn-sub">Discharged today</div><b><?= $confineToday ? (int) $confineToday['discharged'] : '—' ?></b></div>
+                        <div class="bn-mini bn-mini-sm"><div class="bn-sub">Avg stay so far</div><b><?= ($confineToday && $confineToday['avg_stay'] !== null) ? number_format((float) $confineToday['avg_stay'], 1) . ' d' : '—' ?></b></div>
+                    </div>
+                </a>
+
+                <!-- Active staff by role -->
+                <a class="bn-c bn-s3 bn-m3" href="<?= htmlspecialchars($stats['staff']['href']) ?>" style="animation-delay:.40s;--o:8" title="Open User Management">
+                    <div class="bn-lbl">Active staff</div>
+                    <div class="bn-row"><div class="bn-big"<?= bn_count_attr($stats['staff']['value']) ?>><?= bn_n($stats['staff']['value']) ?></div><span class="bn-sub">accounts</span></div>
+                    <div class="bn-drow">
+                        <div class="bn-donut bn-chart" data-size="110" data-parts="<?= bn_json($staffRoles) ?>" data-empty="No staff accounts yet."></div>
+                        <?php if ($staffRoles): ?>
+                            <ul class="bn-list bn-keys">
+                                <?php foreach (array_slice($staffRoles, 0, 4) as [$c, $col, $name]): ?>
+                                    <li><span class="bn-dot" style="background:<?= $col ?>"></span><span class="bn-txt"><?= htmlspecialchars($name) ?></span><b><?= (int) $c ?></b></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        <?php endif; ?>
+                    </div>
+                </a>
             </section>
 
             <footer class="page-footer">
@@ -479,18 +541,7 @@ $current_page = 'dashboard';
         </main>
     </div>
 
-    <script>
-        // Quick action buttons -> navigate to their data-href.
-        // (Small and self-contained here rather than pulling in
-        // doctor-dashboard.js, which also wires up doctor-only queue/
-        // follow-up filters that don't apply to this portal.)
-        document.querySelectorAll('.quick-action').forEach(function(btn) {
-            btn.addEventListener('click', function() {
-                var href = btn.getAttribute('data-href');
-                if (href) window.location.href = href;
-            });
-        });
-    </script>
+    <script src="../assets/js/bento-charts.js?v=<?= $v('assets/js/bento-charts.js') ?>" defer></script>
 </body>
 
 </html>

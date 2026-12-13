@@ -6,8 +6,8 @@
 //
 // COLLAPSIBLE (2026-09): on desktop widths the sidebar collapses to a slim
 // icon rail with the panel button at its top (choice remembered per
-// browser), and its menu scrollbar is hidden. The behaviour, CSS and JS are
-// shared by every portal: see includes/sidebar_collapse.php.
+// browser). Since 2026-12-13 the markup, CSS and JS are shared by every
+// portal: includes/portal_sidebar.php (folding groups, scrolling menu, flyout).
 //
 // USAGE: set $active_page before including this file, so the matching
 // nav item gets highlighted. Example:
@@ -16,6 +16,7 @@
 
 require_once __DIR__ . '/../../includes/notifications.php';
 require_once __DIR__ . '/../../includes/sidebar_collapse.php';
+require_once __DIR__ . '/../../includes/portal_sidebar.php';
 
 if (!isset($active_page)) {
     $active_page = '';
@@ -80,101 +81,34 @@ foreach ($nav_items as $sbItem) {
     $sbNavKeys[$sbItem[2]] = $sbItem[1];
 }
 $sbActive = sidebar_active_key($sbNavKeys, $active_page ?? '', ['appointment-detail' => 'appointment-history', 'lab-result' => 'lab-orders', 'confinement-dashboard' => 'confinement']);
-sidebar_collapse_head('patient'); ?>
-<!-- Mobile-only top bar with hamburger toggle -->
-<header class="mobile-topbar">
-    <div class="mobile-topbar-left">
-        <button class="hamburger-btn" onclick="toggleSidebar()" aria-label="Open menu">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-        </button>
-        <div class="mobile-topbar-logo">
-            <img src="../logo-icon.png" alt="GabayMed logo">
-            <span>GabayMed</span>
-        </div>
-    </div>
-    <button class="bell-btn" onclick="toggleNotifications()" aria-label="Notifications">
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M13.73 21a2 2 0 01-3.46 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <?php if ($unread_count > 0): ?>
-            <span class="bell-badge"><?= $unread_count > 9 ? '9+' : $unread_count ?></span>
-        <?php endif; ?>
-    </button>
-</header>
-
-<!-- Dark overlay shown behind the sidebar when it's open on mobile -->
-<div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
-
-<aside class="sidebar sidebar-dark" id="sidebar">
-    <?php sidebar_collapse_toggle(); ?>
-
-    <div class="sidebar-logo">
-        <img src="../logo-icon.png" alt="GabayMed logo">
-        <span class="brand-text">GabayMed</span>
-        <button class="bell-btn bell-btn-desktop" onclick="toggleNotifications()" aria-label="Notifications">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="M13.73 21a2 2 0 01-3.46 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <?php if ($unread_count > 0): ?>
-                <span class="bell-badge"><?= $unread_count > 9 ? '9+' : $unread_count ?></span>
-            <?php endif; ?>
-        </button>
-    </div>
-
-    <nav class="sidebar-nav">
-        <?php foreach ($nav_items as [$label, $link, $key, $icon]):
-            $is_restricted = $patient_confined && in_array($key, $restricted_while_confined, true);
-        ?>
-            <a href="<?= htmlspecialchars($link) ?>"
-                class="sidebar-link <?= $sbActive === $key ? 'active' : '' ?>" <?= $sbActive === $key ? ' aria-current="page"' : '' ?>
-                title="<?= htmlspecialchars($label) ?>" aria-label="<?= htmlspecialchars($label) ?>"
-                <?php if ($is_restricted): ?>
-                onclick="return showConfinedWarning(event, '<?= htmlspecialchars($label, ENT_QUOTES) ?>')"
-                <?php endif; ?>>
-                <svg class="sidebar-link-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <?= $nav_icons[$icon] ?? '' ?>
-                </svg>
-                <span class="sidebar-link-label"><?= htmlspecialchars($label) ?></span>
-            </a>
-        <?php endforeach; ?>
-    </nav>
-
-    <div class="sidebar-footer">
-        <div class="sidebar-user" title="<?= htmlspecialchars($_SESSION['first_name'] . ' ' . $_SESSION['last_name']) ?>">
-            <div class="sidebar-user-avatar">
-                <?= htmlspecialchars(strtoupper(substr($_SESSION['first_name'], 0, 1))) ?>
-            </div>
-            <div class="sidebar-user-info">
-                <div class="sidebar-user-name"><?= htmlspecialchars($_SESSION['first_name'] . ' ' . $_SESSION['last_name']) ?></div>
-                <div class="sidebar-user-role">Patient</div>
-            </div>
-        </div>
-        <a href="../logout.php" class="sidebar-logout" title="Log Out" aria-label="Log Out">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                <polyline points="16 17 21 12 16 7"></polyline>
-                <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span class="sidebar-logout-label">Log Out</span>
-        </a>
-        <?php // Privacy Notice / Terms of Use line (2026-12-06).
-        require_once __DIR__ . '/../../includes/legal_links.php';
-        render_legal_links(); ?>
-    </div>
-</aside>
-
-<?php
-// Notification bell panel (2026-10-18 redesign) - shared by every portal:
-// includes/notification_panel.php + assets/css/notifications.css.
-require_once __DIR__ . '/../../includes/notification_panel.php';
-render_notification_panel();
+// The sidebar itself: one shared renderer for every portal (2026-12-13,
+// includes/portal_sidebar.php). The patient menu stays a plain list of
+// links ('flat'); a confined patient's Home / Book Appointment show the
+// warning panel below instead of navigating.
+$sbNav = [['title' => '', 'items' => []]];
+foreach ($nav_items as [$label, $link, $key, $icon]) {
+    $item = ['key' => $key, 'label' => $label, 'href' => $link, 'icon' => $icon];
+    if ($patient_confined && in_array($key, $restricted_while_confined, true)) {
+        $item['attrs'] = ['onclick' => "return showConfinedWarning(event, '" . addslashes($label) . "')"];
+    }
+    $sbNav[0]['items'][] = $item;
+}
+render_portal_sidebar([
+    'family'       => 'patient',
+    'portal_name'  => 'GabayMed',
+    'mobile_title' => 'GabayMed',
+    'navigation'   => $sbNav,
+    'icons'        => $nav_icons,
+    'active'       => $sbActive,
+    'unread'       => $unread_count,
+    'flat'         => true,
+    'user'         => [
+        'name'    => $_SESSION['first_name'] . ' ' . $_SESSION['last_name'],
+        'initial' => strtoupper(substr($_SESSION['first_name'], 0, 1)),
+        'role'    => 'Patient',
+    ],
+]);
 ?>
-
-<?php sidebar_collapse_script(); ?>
 
 <?php if ($patient_confined): ?>
     <!-- Warning panel shown instead of navigating, when a confined patient
@@ -265,13 +199,7 @@ render_notification_panel();
     <?php endif; ?>
 </script>
 
-<script>
-    // Toggles the off-canvas sidebar on mobile, and its dark background overlay.
-    function toggleSidebar() {
-        document.getElementById('sidebar').classList.toggle('sidebar-open');
-        document.getElementById('sidebar-overlay').classList.toggle('overlay-visible');
-    }
-</script>
+<?php // The phone menu toggle lives in assets/js/portal-sidebar.js (window.toggleSidebar kept for old callers). ?>
 
 <!-- Red outline on empty / invalid fields in every form (2026-09-30). -->
 <script src="../assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/../../assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message / summary bar (2026-12-12) -->
