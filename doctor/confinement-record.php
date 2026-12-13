@@ -99,10 +99,8 @@ $labSectionData = lab_order_form_section_data($conn);
 // 023_confinement_discharge_medications.sql).
 $medicines = [];
 $medResult = $conn->query(
-    "SELECT im.medicine_id, im.name, im.unit, im.current_stock,
-            md.dose AS d_dose, md.frequency AS d_freq, md.food AS d_food, md.days AS d_days, md.max_per_day AS d_max, md.note AS d_note, md.peds_hint AS d_peds
+    "SELECT im.medicine_id, im.name, im.unit, im.current_stock
      FROM inventory_medicines im
-     LEFT JOIN medicine_dosing md ON md.medicine_id = im.medicine_id
      ORDER BY im.name ASC"
 );
 if ($medResult) {
@@ -113,16 +111,6 @@ if ($medResult) {
             "available" => ((int) $medRow['current_stock']) > 0,
             // unit: worded dose + suggested quantity (assets/js/dosage-builder.js, 2026-10-01)
             "unit" => $medRow['unit'],
-            // Recommended usual dose (048_medicine_dosing.sql, 2026-10-04) - pre-fills the dosage dropdowns.
-            "dosing" => ($medRow['d_note'] === null && $medRow['d_dose'] === null) ? null : [
-                "dose" => $medRow['d_dose'] !== null ? (float) $medRow['d_dose'] : null,
-                "freq" => $medRow['d_freq'],
-                "food" => (string) $medRow['d_food'],
-                "days" => $medRow['d_days'] !== null ? (int) $medRow['d_days'] : null,
-                "max" => $medRow['d_max'] !== null ? (float) $medRow['d_max'] : null,
-                "note" => (string) $medRow['d_note'],
-                "peds" => (string) $medRow['d_peds'],
-            ],
         ];
     }
 }

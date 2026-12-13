@@ -8,9 +8,9 @@
       use what was typed. Sent as diagnosis_ids[] / diagnosis_names[].
    2. Suggestions panel (Prescription section): per chosen diagnosis, the
       guideline note and the medicines usually given - first-line / if needed
-      / alternative - with the recommended dose, stock and Rx mark. "Add" puts
-      the medicine in a prescription row; the dosage dropdowns then fill in
-      its recommended dose. NOTHING is added without the doctor clicking.
+      / alternative - with stock and Rx mark. "Add" puts the medicine in a
+      prescription row; the doctor then picks the dose by hand. NOTHING is
+      added without the doctor clicking.
       Child forms (syrups / drops) for patients under 12, adult forms
       otherwise; out-of-stock ones are dimmed.
    3. "Avoid" list per diagnosis (e.g. dengue: no NSAIDs / aspirin): shown in
@@ -24,7 +24,7 @@
 
    window.gabayDiagnoses = [{id, code, name, terms, note, meds:[{id, role,
    for, note}]}]; window.gabayPatientAge = years or null;
-   window.medicineOptions = [{id, name, available, rx, dosing}]. */
+   window.medicineOptions = [{id, name, available, unit, rx}]. */
 (function () {
     'use strict';
 
@@ -216,10 +216,9 @@
                         if (!o) return '';
                         const added = used.indexOf(String(m.id)) !== -1;
                         const out = o.available === false;
-                        const dose = o.dosing ? (o.dosing.peds ? o.dosing.peds : (o.dosing.note || '')) : '';
                         return '<tr class="' + (out ? 'dim' : '') + '"><td><span class="dx-role ' + m.role + '">' + ROLE[m.role] + '</span></td>' +
                             '<td>' + (o.rx ? '<span class="dx-rx" title="Prescription medicine">&#8478;</span>' : '') + esc(o.name) +
-                            (m.note || dose ? '<small>' + esc([m.note, dose].filter(Boolean).join(' · ')) + '</small>' : '') + '</td>' +
+                            (m.note ? '<small>' + esc(m.note) + '</small>' : '') + '</td>' +
                             '<td><span class="dx-stock' + (out ? ' out' : '') + '">' + (out ? 'Out of stock' : 'In stock') + '</span></td>' +
                             '<td>' + (added ? '<span class="dx-added">&#10003; Added</span>' : '<button type="button" class="dx-add" data-id="' + m.id + '">' + (out ? 'Add anyway' : '+ Add') + '</button>') + '</td></tr>';
                     }).join('') + '</table>';

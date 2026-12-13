@@ -124,7 +124,7 @@ $patientFeatures = [
 // What the staff portals do behind each visit.
 $staffPortals = [
   ['desk',  'Front desk', ['Admit patients by reference number or QR', 'Book walk-in patients', 'Verify new patients\' IDs', 'Rebook patients when a doctor\'s schedule changes']],
-  ['steth', 'Doctors', ['Today\'s patients queue', 'Consultation with diagnosis & medicine suggestions', 'Recommended dosing and printable reseta', 'Lab requests, follow-ups, confinement and discharge']],
+  ['steth', 'Doctors', ['Today\'s patients queue', 'Consultation with diagnosis & medicine suggestions', 'Printable reseta (prescription)', 'Lab requests, follow-ups, confinement and discharge']],
   ['flask', 'Laboratory', ['Requests sorted into lab section queues', 'Medical technologists enter results', 'Pathologist verifies before release', 'Normal ranges and printable result forms']],
   ['pill',  'Pharmacy', ['Prescription queue and dispensing', 'First-to-expire stock goes out first', 'Stock batches, stocktake and expiry tracking', 'Reorder insights and consumption reports']],
   ['box',   'Procurement & inspection', ['Purchase requests and purchase orders', 'Delivery inspection with box scanning for lot & expiry', 'Donated medicines checked before use', 'Inspection & acceptance reports (IAR)']],

@@ -150,10 +150,8 @@ $patient = [
 // (the patient may need to source it elsewhere, or wait for restock).
 $medicines = [];
 $medResult = $conn->query(
-    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.requires_rx,
-            md.dose AS d_dose, md.frequency AS d_freq, md.food AS d_food, md.days AS d_days, md.max_per_day AS d_max, md.note AS d_note, md.peds_hint AS d_peds
+    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.requires_rx
      FROM inventory_medicines im
-     LEFT JOIN medicine_dosing md ON md.medicine_id = im.medicine_id
      ORDER BY im.name ASC"
 );
 if ($medResult) {
@@ -166,16 +164,6 @@ if ($medResult) {
             "unit" => $row['unit'],
             // Rx = prescription-only (047); shown in the diagnosis suggestions.
             "rx" => (int) $row['requires_rx'] === 1,
-            // Recommended usual dose (048_medicine_dosing.sql, 2026-10-04) - pre-fills the dosage dropdowns.
-            "dosing" => ($row['d_note'] === null && $row['d_dose'] === null) ? null : [
-                "dose" => $row['d_dose'] !== null ? (float) $row['d_dose'] : null,
-                "freq" => $row['d_freq'],
-                "food" => (string) $row['d_food'],
-                "days" => $row['d_days'] !== null ? (int) $row['d_days'] : null,
-                "max" => $row['d_max'] !== null ? (float) $row['d_max'] : null,
-                "note" => (string) $row['d_note'],
-                "peds" => (string) $row['d_peds'],
-            ],
         ];
     }
 }
