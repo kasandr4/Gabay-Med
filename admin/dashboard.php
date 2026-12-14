@@ -110,6 +110,13 @@ $countOf = function (string $moduleKey, array $preset) use ($conn, &$modules): a
 // Doctor Schedules). Replaces the old weekly-schedule "coverage gaps" check.
 require_once '../includes/duty_calendar.php';
 $nextMonthMissing = bn_try(fn() => dc_next_month_missing($conn));
+// 2026-12-14: when nothing is missing, the card says "All N OPD doctors have duty
+// dates in <month>" - from dc_next_month_coverage(), the same OPD-doctor set
+// dc_next_month_missing() checks, but without its day-20 gate. The line only
+// shows when NO doctor is missing, so it is never a false "All" before the 20th.
+$nextMonthCoverage = bn_try(fn() => dc_next_month_coverage($conn), null);
+$nextMonthAllSet = !$nextMonthMissing && is_array($nextMonthCoverage)
+    && $nextMonthCoverage['total'] > 0 && !$nextMonthCoverage['doctors'];
 
 
 // ===================== RECENT ACTIVITIES =====================
@@ -317,6 +324,26 @@ $dutyDoctors = bn_try(function () use ($conn) {
     return $rows;
 }, []);
 $avatarColors = ['#0B8FAC', '#1F9D6B', '#7BC1B7', '#C98A0B', '#5B7FD1', '#0C3F4B'];
+// 2026-12-14: one avatar code per on-duty doctor (shared by the avatars and
+// the list rows), and today's duty time for the first 4 (the rows shown),
+// from the same resolver Doctor Records uses. A half day with no times set
+// shows no time.
+$dutyRowsMax = 4;
+foreach ($dutyDoctors as $i => $doc) {
+    $code = trim((string) ($doc['short_code'] ?: ($doc['dep_code'] ?? '')));
+    if ($code === '') {
+        $code = strtoupper(mb_substr((string) $doc['first_name'], 0, 1) . mb_substr((string) $doc['last_name'], 0, 1));
+    }
+    $dutyDoctors[$i]['code'] = bn_short($code, 4);
+    $dutyDoctors[$i]['name'] = 'Dr. ' . trim($doc['first_name'] . ' ' . $doc['last_name']);
+    $dutyDoctors[$i]['time'] = '';
+    if ($i < $dutyRowsMax && function_exists('resolve_effective_schedule')) {
+        $eff = bn_try(fn() => resolve_effective_schedule($conn, (int) $doc['user_id'], date('Y-m-d')), null);
+        if (!empty($eff['start']) && !empty($eff['end'])) {
+            $dutyDoctors[$i]['time'] = date('g:i A', strtotime($eff['start'])) . ' – ' . date('g:i A', strtotime($eff['end']));
+        }
+    }
+}
 
 // Pharmacy alerts: bar widths relative to the three together.
 $alertMax = max(1, (int) $stats['low']['value'] + (int) $stats['out']['value'] + (int) $stats['expired']['value']);
@@ -438,12 +465,8 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                     <?php if ($dutyDoctors): ?>
                         <div class="bn-avs" role="list" aria-label="Doctors on duty today">
                             <?php foreach (array_slice($dutyDoctors, 0, 5) as $i => $doc):
-                                $code = trim((string) ($doc['short_code'] ?: ($doc['dep_code'] ?? '')));
-                                if ($code === '') {
-                                    $code = strtoupper(mb_substr((string) $doc['first_name'], 0, 1) . mb_substr((string) $doc['last_name'], 0, 1));
-                                }
-                                $tipText = 'Dr. ' . $doc['first_name'] . ' ' . $doc['last_name'] . ($doc['department_name'] ? ' · ' . $doc['department_name'] : ''); ?>
-                                <span class="bn-av" role="listitem" tabindex="0" style="background:<?= $avatarColors[$i % count($avatarColors)] ?>" data-t="<?= htmlspecialchars($tipText) ?>" aria-label="<?= htmlspecialchars($tipText) ?>"><?= htmlspecialchars(bn_short($code, 4)) ?></span>
+                                $tipText = $doc['name'] . ($doc['department_name'] ? ' · ' . $doc['department_name'] : ''); ?>
+                                <span class="bn-av" role="listitem" tabindex="0" style="background:<?= $avatarColors[$i % count($avatarColors)] ?>" data-t="<?= htmlspecialchars($tipText) ?>" aria-label="<?= htmlspecialchars($tipText) ?>"><?= htmlspecialchars($doc['code']) ?></span>
                             <?php endforeach; ?>
                             <?php if (count($dutyDoctors) > 5): ?>
                                 <span class="bn-av" role="listitem" style="background:#122B33" aria-label="and <?= count($dutyDoctors) - 5 ?> more">+<?= count($dutyDoctors) - 5 ?></span>
@@ -452,10 +475,32 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                     <?php else: ?>
                         <p class="bn-empty" style="margin:10px 0 6px">No doctors on duty today.</p>
                     <?php endif; ?>
-                    <a class="bn-sub bn-tlink" href="<?= htmlspecialchars($stats['doctors']['href']) ?>">Active doctors</a>
-                    <div class="bn-row">
-                        <div class="bn-big"<?= bn_count_attr($stats['doctors']['value']) ?>><?= bn_n($stats['doctors']['value']) ?></div>
-                        <a class="bn-pill bn-up" href="<?= htmlspecialchars($onDuty['href']) ?>" title="View doctors scheduled today"><?= bn_n($onDuty['value']) ?> on duty</a>
+                    <?php if (!$nextMonthMissing && $dutyDoctors): ?>
+                        <!-- 2026-12-14: who is on duty, with today's duty time (max 4
+                             rows; the rest under Doctor Records > Scheduled today).
+                             Rows tooltip and take keyboard focus like the avatars. -->
+                        <ul class="bn-list bn-duty" aria-label="On duty today, with duty times">
+                            <?php foreach (array_slice($dutyDoctors, 0, $dutyRowsMax) as $i => $doc):
+                                $tipText = $doc['name'] . ($doc['department_name'] ? ' · ' . $doc['department_name'] : '') . ($doc['time'] !== '' ? ' · ' . $doc['time'] : ''); ?>
+                                <li tabindex="0" data-t="<?= htmlspecialchars($tipText) ?>" aria-label="<?= htmlspecialchars($tipText) ?>">
+                                    <span class="bn-av" style="background:<?= $avatarColors[$i % count($avatarColors)] ?>" aria-hidden="true"><?= htmlspecialchars($doc['code']) ?></span>
+                                    <span class="bn-txt" aria-hidden="true"><b><?= htmlspecialchars($doc['name']) ?></b><?php if ($doc['department_name'] || $doc['time'] !== ''): ?><span class="bn-sub"><?= htmlspecialchars((string) $doc['department_name']) ?><?= $doc['department_name'] && $doc['time'] !== '' ? ' · ' : '' ?><?= htmlspecialchars($doc['time']) ?></span><?php endif; ?></span>
+                                </li>
+                            <?php endforeach; ?>
+                            <?php if (count($dutyDoctors) > $dutyRowsMax): ?>
+                                <li class="bn-more"><a class="bn-tlink" href="<?= htmlspecialchars($onDuty['href']) ?>" title="View all doctors scheduled today">+<?= count($dutyDoctors) - $dutyRowsMax ?> more</a></li>
+                            <?php endif; ?>
+                        </ul>
+                    <?php endif; ?>
+                    <!-- 2026-12-14: "Active doctors" + the number work like the other link
+                         cards (hover tint + ↗, no underline). The whole block is the link;
+                         the "on duty" pill stays its own link on top of it. -->
+                    <div class="bn-stat">
+                        <a class="bn-sub bn-stretch" href="<?= htmlspecialchars($stats['doctors']['href']) ?>" title="View active doctors">Active doctors</a>
+                        <div class="bn-row">
+                            <div class="bn-big"<?= bn_count_attr($stats['doctors']['value']) ?>><?= bn_n($stats['doctors']['value']) ?></div>
+                            <a class="bn-pill bn-up" href="<?= htmlspecialchars($onDuty['href']) ?>" title="View doctors scheduled today"><?= bn_n($onDuty['value']) ?> on duty</a>
+                        </div>
                     </div>
                     <?php if ($nextMonthMissing): ?>
                         <!-- Next month's schedule reminder (2026-12-08): from the 20th,
@@ -467,7 +512,11 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                         </div>
                         <div class="bn-push"></div><a class="bn-btn" href="doctor-schedule.php?tab=setup&amp;month=<?= htmlspecialchars($nextMonthMissing['month']) ?>">Set up <?= htmlspecialchars($nextMonthMissing['label']) ?></a>
                     <?php else: ?>
-                        <div class="bn-push"></div><a class="bn-btn bn-ghost" href="doctor-schedule.php">Doctor schedules</a>
+                        <div class="bn-push"></div>
+                        <?php if ($nextMonthAllSet): ?>
+                            <p class="bn-ok" role="status"><span aria-hidden="true">✓</span> All <?= (int) $nextMonthCoverage['total'] ?> OPD doctor<?= (int) $nextMonthCoverage['total'] === 1 ? ' has' : 's have' ?> duty dates in <?= htmlspecialchars($nextMonthCoverage['month_name']) ?></p>
+                        <?php endif; ?>
+                        <a class="bn-btn bn-ghost" href="doctor-schedule.php">Doctor schedules</a>
                     <?php endif; ?>
                 </div>
 

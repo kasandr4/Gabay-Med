@@ -219,11 +219,71 @@ a.bn-mini:focus-visible::after {
 
 .bn-dark .bn-sub { color: #9cc3c8; }
 
-/* Underlined text link inside a card ("Active doctors", "N medicines ...") */
+/* Quiet text link inside a card ("+N more", "N medicines in the catalog").
+   2026-12-14: no underline (matches the draft); an arrow slides in and the
+   text turns teal on hover / keyboard focus, so it still reads as a link. */
 .bn-tlink {
     align-self: flex-start;
-    text-decoration: underline !important;
+    text-decoration: none !important;
+    color: var(--bn-mut);
+    font-weight: 600;
+    transition: color .2s;
 }
+.bn-tlink::after {
+    content: "→";
+    margin-left: 4px;
+    display: inline-block;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity .2s, transform .2s;
+}
+.bn-tlink:hover,
+.bn-tlink:focus-visible { color: var(--bn-primary-dark); }
+.bn-tlink:hover::after,
+.bn-tlink:focus-visible::after { opacity: 1; transform: none; }
+
+/* "Active doctors" + number: a link block with the same hover as the link cards */
+.bn-stat {
+    position: relative;
+    margin: 6px -10px 0;
+    padding: 8px 10px 6px;
+    border-radius: 14px;
+    transition: background .2s;
+}
+.bn-stat:hover,
+.bn-stat:focus-within { background: var(--bn-sage-pale); }
+.bn-stat .bn-big { margin-top: 2px; }
+.bn-stretch { text-decoration: none !important; color: var(--bn-mut); }
+.bn-stretch:focus-visible { outline: none; }
+.bn-stretch::before {            /* makes the whole block clickable */
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+}
+.bn-stat:has(.bn-stretch:focus-visible) { outline: 3px solid var(--bn-sage); outline-offset: 2px; }
+.bn-stat .bn-pill { position: relative; z-index: 2; }   /* the pill stays its own link */
+.bn-stat::after {
+    content: "↗";
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--bn-primary-dark);
+    font-size: 12px;
+    opacity: 0;
+    transform: scale(.7);
+    transition: .2s;
+    pointer-events: none;
+}
+.bn-stat:hover::after,
+.bn-stat:focus-within::after { opacity: 1; transform: scale(1); }
 
 .bn-big {
     margin: 6px 0 2px;
@@ -681,6 +741,40 @@ a.bn-hbar:hover {
 
 .bn-alert svg { flex: none; margin-top: 1px; }
 
+/* Admin Home, "Doctors on duty today" (2026-12-14): who is on duty with
+   today's duty time, and the green "All N doctors have duty dates in
+   <month>" line shown when next month is fully set up. */
+.bn-duty { margin: 0 0 10px; }
+.bn-duty li { padding: 7px 4px; margin: 0 -4px; border-radius: 10px; }
+.bn-duty li:first-child { border-top: 0; }
+.bn-duty .bn-av {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-left: 0;
+    border: 0;
+    font-size: 10px;
+}
+.bn-duty .bn-txt b,
+.bn-duty .bn-txt .bn-sub {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.bn-duty .bn-txt b { font-weight: 700; color: var(--bn-ink); }
+.bn-duty .bn-txt .bn-sub { font-size: 12px; }
+.bn-duty .bn-more { padding: 4px 4px 0; border-top: 0; }
+
+.bn-ok {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--bn-green-l);
+    color: var(--bn-green-text);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
 .bn-legend {
     display: flex;
     flex-wrap: wrap;
@@ -826,6 +920,8 @@ a.bn-hbar:hover {
         min-height: 44px;
         padding: 6px 0;
     }
+    .bn-duty li { padding: 6px 4px; }
+    .bn-duty .bn-av { width: 32px; height: 32px; }
     .bn-keys li {
         min-height: 0;
     }
@@ -859,5 +955,5 @@ a.bn-hbar:hover {
     }
     .bn-draw { animation: none; stroke-dashoffset: 0; }
     a.bn-c:hover { transform: none; }
-    a.bn-c::after, a.bn-mini::after, .bn-tip { transition: none; }
+    a.bn-c::after, a.bn-mini::after, .bn-tip, .bn-stat, .bn-stat::after, .bn-tlink, .bn-tlink::after { transition: none; }
 }
