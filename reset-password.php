@@ -228,7 +228,13 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reset Password - GabayMed</title>
-    <link rel="stylesheet" href="assets/css/auth.css">
+    <link rel="icon" type="image/png" href="logo-icon.png">
+    <meta name="theme-color" content="#0B8FAC">
+    <link rel="stylesheet" href="assets/css/fonts.css?v=<?= @filemtime(__DIR__ . '/assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?>">
+    <!-- The card over the Mindoro picture (2026-12-14, approved design). -->
+    <link rel="stylesheet" href="assets/css/auth-card.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth-card.css') ?>">
+    <script src="assets/js/page-transitions.js?v=<?= @filemtime(__DIR__ . '/assets/js/page-transitions.js') ?>"></script>
     <noscript>
         <style>
             body {
@@ -238,24 +244,10 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
     </noscript>
 </head>
 
-<body>
+<body class="ac">
 
-    <div class="auth-wrapper">
-
-        <div class="auth-brand-panel">
-            <div class="auth-logo">
-                <img src="logo-icon.png" alt="GabayMed logo">
-                GabayMed
-            </div>
-
-            <?php if ($ok): ?>
-                <h1 class="auth-headline">Choose a new <span>password.</span></h1>
-                <p class="auth-subtext">Pick a password you haven't used before.</p>
-            <?php else: ?>
-                <h1 class="auth-headline">Enter your <span>code.</span></h1>
-                <p class="auth-subtext">Type the 6-digit code we sent, then choose a new password.</p>
-            <?php endif; ?>
-        </div>
+    <?php // 2026-12-14: one card (approved design); the forms and their rules are unchanged. ?>
+    <main class="auth-wrapper">
 
         <div class="auth-form-panel">
             <a href="forgot-password.php" class="auth-back-link">&larr; Back</a>
@@ -276,7 +268,7 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
 
                 <?php if (!$ok): ?>
                     <!-- Screen A: the code. No account details here. -->
-                    <h2 class="auth-title">Enter your code</h2>
+                    <h1 class="auth-title">Enter your code</h1>
                     <p class="auth-description">Enter the 6-digit code from your text message or email.</p>
 
                     <form method="POST" action="reset-password.php" autocomplete="off">
@@ -323,7 +315,7 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
 
                 <?php else: ?>
                     <!-- Screen B: new password, after a correct code. -->
-                    <h2 class="auth-title">Choose a new password</h2>
+                    <h1 class="auth-title">Choose a new password</h1>
                     <p class="auth-description">Code accepted.</p>
                     <?php if ($ok['username'] !== ''): ?>
                         <p style="margin: 0 0 16px;">
@@ -379,14 +371,13 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
                     </form>
                 <?php endif; ?>
 
-                <p class="auth-footer-text">Remembered it? <a href="login.php">Sign in</a></p>
+                <p class="auth-footer-text">Remembered it? <a href="login.php" data-wipe="Log in">Log in</a></p>
 
             </div>
         </div>
 
-    </div>
+    </main>
 
-    <script src="assets/js/page-transitions.js"></script>
     <script>
         // "Resend code (in 45s)" counts down (one request a minute).
         (function() {

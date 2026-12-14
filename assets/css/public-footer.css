@@ -1,23 +1,29 @@
 /* assets/css/public-footer.css
-   The shared public footer (includes/public_footer.php), 2026-12-06.
-   Colours are the landing page's (assets/css/style.css :root), written out
-   here so the footer looks the same on login / register / forgot-password,
-   which use auth.css instead. Everything is scoped to .pf. */
+   The shared public footer (includes/public_footer.php).
+   2026-12-14: the approved design (docs/landing-draft): dark teal with the
+   wave background, big "Gabay sa kalusugan." line, Fraunces + Inter
+   (self-hosted, assets/css/fonts.css). Colours are written out here so the
+   footer looks the same on pages that don't load landing.css.
+
+   Two ways it is shown:
+     .pf              a normal block at the end of the page (login, register,
+                      forgot-password, privacy, terms)
+     .pf.pf-reveal    index.php only: fixed UNDER the page, revealed as the
+                      page lifts off it. assets/js/landing.js sets the spacer
+                      height and the fade-in; body.pf-static turns it back
+                      into a normal footer (phones, short screens). */
 
 .pf {
-    --pf-ink: #122B33;
-    --pf-ink-soft: #4D6873;
-    --pf-primary: #0B8FAC;
-    --pf-primary-dark: #086E85;
-    --pf-line: #DDE7E6;
-    --pf-bg: #F1F8F7;
+    --pf-deep: #0C3F4B;
+    --pf-text: #DCEFF0;
+    --pf-soft: #BFDDE0;
+    --pf-mute: #b9d6da;
 
-    border-top: 1px solid var(--pf-line);
-    background: var(--pf-bg);
-    padding: 44px 0 26px;
-    color: var(--pf-ink-soft);
+    position: relative;
+    color: var(--pf-text);
+    background: url(../img/bg-footer.svg) center/cover no-repeat, var(--pf-deep);
     font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    font-size: 14px;
+    font-size: 16px;
     line-height: 1.55;
     text-align: left;
 }
@@ -29,154 +35,172 @@
 }
 
 .pf-wrap {
-    max-width: 1200px;
+    max-width: 1160px;
     margin: 0 auto;
-    padding: 0 32px;
+    padding-left: 24px;
+    padding-right: 24px;
 }
 
 .pf-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 28px 36px;
-    padding-bottom: 28px;
+    grid-template-columns: 1.5fr 1fr 1fr 1fr;
+    gap: 30px;
+    padding-top: 110px;
+    padding-bottom: 26px;
 }
 
-.pf-col {
-    min-width: 0;
+/* The 110px top leaves room for the landing page's curved edge; other
+   pages have no curve above their footer. */
+.pf:not(.pf-reveal) .pf-grid {
+    padding-top: 64px;
+}
+
+/* Pages without the landing page's own columns: hospital, Help, Account. */
+.pf-grid.pf-grid-3 {
+    grid-template-columns: 1.5fr 1fr 1fr;
+}
+
+.pf p {
+    margin: 0 0 6px;
+    font-size: 14.5px;
+    color: var(--pf-soft);
 }
 
 .pf .pf-brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--pf-ink);
-    text-decoration: none;
     font-family: 'Fraunces', Georgia, serif;
-    font-weight: 700;
-    font-size: 19px;
+    font-size: 30px;
+    color: #fff;
+    margin: 0 0 6px;
 }
 
-.pf-brand img {
-    width: 28px;
-    height: 28px;
-}
-
-.pf-name {
-    margin: 12px 0 6px;
-    color: var(--pf-ink);
-    font-weight: 600;
-}
-
-.pf-h,
-.pf .footer-col h5 {
-    margin: 0 0 12px;
+.pf-h {
+    color: #fff;
     font-size: 13px;
     font-weight: 700;
     text-transform: uppercase;
-    font-family: inherit;
-    letter-spacing: .03em;
-    color: var(--pf-ink);
+    letter-spacing: .06em;
+    margin: 4px 0 12px;
 }
 
-.pf-line {
-    margin: 0 0 8px;
-    overflow-wrap: anywhere;
-}
-
-.pf-label {
+.pf-col > a {
     display: block;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--pf-ink-soft);
-    opacity: .85;
+    color: var(--pf-soft);
+    text-decoration: none;
+    font-size: 14.5px;
+    padding: 3px 0;
 }
 
-.pf a {
-    color: var(--pf-primary-dark);
+.pf a:hover {
+    color: #fff;
+}
+
+.pf .pf-inline {
+    color: var(--pf-soft);
     text-decoration: none;
 }
 
-.pf a:not(.pf-brand):hover {
-    color: var(--pf-primary);
-    text-decoration: underline;
-}
-
-.pf-link {
-    display: block;
-    margin-bottom: 8px;
+.pf .pf-muted {
+    color: var(--pf-mute);
     font-weight: 500;
 }
 
 .pf-tbc {
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: #fff3c4;
-    color: #7a5200;
-    font-weight: 600;
-    font-size: 13px;
+    font-style: italic;
+    opacity: .85;
 }
 
-.pf-row {
+.pf .pf-big {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(38px, 6vw, 84px);
+    line-height: 1;
+    color: #fff;
+    opacity: .12;
+    white-space: nowrap;
+    margin: 0;
+    padding-bottom: 10px;
+    letter-spacing: -.02em;
+    overflow: hidden;
+    max-width: 100%;
+}
+
+.pf-bottom {
     display: flex;
-    flex-wrap: wrap;
     justify-content: space-between;
-    align-items: center;
-    gap: 8px 20px;
-    padding-top: 20px;
-    border-top: 1px solid var(--pf-line);
+    gap: 12px;
+    flex-wrap: wrap;
+    border-top: 1px solid rgba(255, 255, 255, .12);
+    padding-top: 16px;
+    padding-bottom: 22px;
     font-size: 13px;
+    font-weight: 500;
+    color: var(--pf-mute);
 }
 
-.pf-row-links {
-    display: inline-flex;
-    gap: 8px;
+.pf-bottom-links a {
+    color: var(--pf-mute);
+    text-decoration: none;
+    margin-left: 16px;
 }
 
-/* The landing page's own columns (quick links, departments) inside .pf */
-.pf .footer-col a,
-.pf .footer-col p {
-    display: block;
-    margin: 0 0 8px;
-    color: var(--pf-ink-soft);
+.pf a:focus-visible {
+    outline: 3px solid #7BC1B7;
+    outline-offset: 3px;
+    border-radius: 4px;
 }
 
-.pf .footer-col a:hover {
-    color: var(--pf-primary);
+/* ---- Reveal mode (index.php) ---- */
+.pf.pf-reveal {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
 }
 
-@media (max-width: 640px) {
-    .pf {
-        padding: 32px 0 22px;
-    }
+.pf-reveal .pf-in {
+    opacity: .25;
+    transform: translateY(40px) scale(.97);
+}
 
-    .pf-wrap {
-        padding: 0 20px;
-    }
+.pf-spacer {
+    height: 0;
+}
 
-    .pf-grid {
+/* Normal footer: phones, short screens, no JavaScript, reduced motion
+   still reveals but without the lift (landing.js). */
+body.pf-static .pf.pf-reveal {
+    position: relative;
+}
+
+body.pf-static .pf-spacer {
+    height: 0 !important;
+}
+
+body.pf-static .pf-reveal .pf-in,
+html:not(.js) .pf-reveal .pf-in {
+    opacity: 1;
+    transform: none;
+}
+
+html:not(.js) .pf.pf-reveal {
+    position: relative;
+}
+
+@media (max-width: 900px) {
+    .pf-grid,
+    .pf-grid.pf-grid-3 {
         grid-template-columns: 1fr 1fr;
-        gap: 22px 20px;
-    }
-
-    .pf-hospital,
-    .pf-contact {
-        grid-column: 1 / -1;
-    }
-
-    .pf-row {
-        flex-direction: column;
-        text-align: center;
     }
 }
 
-@media (max-width: 380px) {
-    .pf-grid {
+@media (max-width: 560px) {
+    .pf-grid,
+    .pf-grid.pf-grid-3 {
         grid-template-columns: 1fr;
+        padding-top: 70px;
     }
-}
 
-@media print {
-    .pf {
-        display: none;
+    .pf-bottom-links a:first-child {
+        margin-left: 0;
     }
 }

@@ -53,6 +53,7 @@ function legal_page_start(string $title, string $current): void
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><?= legal_h($title) ?> — GabayMed, Oriental Mindoro Central District Hospital</title>
+  <link rel="icon" type="image/png" href="logo-icon.png">
   <!-- Self-hosted fonts (assets/css/fonts.css) - no request to Google. -->
   <link rel="stylesheet" href="assets/css/fonts.css" />
   <link rel="stylesheet" href="assets/css/style.css" />

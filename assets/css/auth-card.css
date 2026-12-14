@@ -1,0 +1,523 @@
+/* assets/css/auth-card.css
+   The sign-in / sign-up pages as one white card over the Mindoro picture
+   (2026-12-14, approved design docs/landing-draft).
+
+   Used by: login.php, register.php, register-verify.php, forgot-password.php,
+   reset-password.php - each with <body class="ac ...">. Loaded AFTER auth.css
+   (and register.css), which still give the fields, banners, password eye and
+   checklist their behaviour; this file only changes how they look. Every rule
+   is under body.ac, so change-password.php (auth.css without the class) is
+   not affected.
+
+   Fonts: assets/css/fonts.css (self-hosted Fraunces + Inter). */
+
+body.ac {
+  --ac-bg: #FAFCFC;
+  --ac-ink: #122B33;
+  --ac-soft: #4D6873;
+  --ac-line: #DDE7E6;
+  --ac-sage: #7BC1B7;
+  --ac-sage-pale: #E5F2EF;
+  --ac-display: 'Fraunces', Georgia, serif;
+  --primary: #0B8FAC;
+  --primary-dark: #086E85;
+  --primary-text: #086E85;
+  --text-dark: #122B33;
+  --text-muted: #4D6873;
+  --border-color: #DDE7E6;
+
+  min-height: 100vh;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: var(--ac-ink);
+  background: var(--ac-bg) url(../img/bg-hero.svg) center bottom / cover fixed no-repeat;
+  line-height: 1.5;
+}
+
+body.ac :focus-visible {
+  outline: 3px solid var(--ac-sage);
+  outline-offset: 3px;
+}
+
+/* ---------- page + card ---------- */
+body.ac .auth-wrapper,
+body.ac .ac-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 28px 16px 64px;
+}
+
+body.ac .auth-brand-panel {
+  display: none;
+}
+
+body.ac .auth-form-panel,
+body.ac .ac-card,
+body.ac .reg-card {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  margin: 0 auto;
+  padding: 34px 40px;
+  background: #fff;
+  border: 0;
+  border-radius: 28px;
+  box-shadow: 0 40px 80px rgba(5, 30, 38, .45);
+}
+
+body.ac .reg-card {
+  display: block;
+  width: min(760px, 100%);
+  max-width: none;
+  padding: 30px 40px 26px;
+}
+
+body.ac .reg-card.reg-card-narrow {
+  width: min(480px, 100%);
+  margin-top: 0;
+}
+
+body.ac .reg-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 28px 16px 64px;
+}
+
+body.ac .auth-form-container {
+  max-width: none;
+  margin: 0;
+}
+
+/* "← Back to home" at the top-left of the card */
+body.ac .auth-back-link,
+body.ac .ac-back {
+  position: static;
+  align-self: flex-start;
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+body.ac .auth-back-link:hover,
+body.ac .ac-back:hover {
+  background: none;
+  text-decoration: underline;
+}
+
+body.ac .reg-card .ac-back {
+  display: block;
+  width: max-content;
+  margin: 0 auto 6px 0;
+}
+
+/* ---------- titles ---------- */
+body.ac .auth-title,
+body.ac .reg-done-title {
+  font-family: var(--ac-display);
+  font-weight: 500;
+  font-size: 34px;
+  line-height: 1.15;
+  margin: 0 0 4px;
+  color: var(--ac-ink);
+  text-align: center;
+}
+
+body.ac .auth-description,
+body.ac .reg-lead {
+  color: var(--ac-soft);
+  font-size: 14.5px;
+  margin: 0 0 18px;
+  text-align: center;
+}
+
+body.ac .reg-intro {
+  margin: 0;
+  padding: 0;
+  text-align: center;
+}
+
+body.ac .reg-intro h1 {
+  font-family: var(--ac-display);
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 1.15;
+  margin: 0 0 8px;
+}
+
+body.ac .reg-intro p {
+  margin: 0;
+  color: var(--ac-soft);
+  font-size: 14.5px;
+}
+
+/* ---------- sign-up step indicator (1 Your details · 2 Enter code · 3 ID check) ---------- */
+body.ac .rsteps {
+  list-style: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 0;
+  margin: 4px 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-soft);
+}
+
+body.ac .rsteps li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+body.ac .rsteps li + li::before {
+  content: "";
+  width: 26px;
+  height: 1.5px;
+  background: var(--ac-line);
+  margin-right: 1px;
+}
+
+body.ac .rsteps b {
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  border: 1.5px solid var(--ac-line);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  background: #fff;
+}
+
+body.ac .rsteps li.on {
+  color: var(--primary-dark);
+}
+
+body.ac .rsteps li.on b {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+body.ac .rsteps li.done b {
+  background: var(--ac-sage-pale);
+  border-color: var(--ac-sage);
+  color: var(--primary-dark);
+}
+
+/* ---------- fields ---------- */
+body.ac label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ac-ink);
+}
+
+body.ac .form-group {
+  margin-bottom: 0;
+}
+
+body.ac .form-group > label {
+  margin: 12px 0 6px;
+}
+
+body.ac input[type="text"],
+body.ac input[type="password"],
+body.ac input[type="tel"],
+body.ac input[type="email"],
+body.ac input[type="date"],
+body.ac input[type="number"],
+body.ac select {
+  height: 46px;
+  padding: 0 14px;
+  border: 1.5px solid var(--ac-line);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--ac-ink);
+  background-color: #fbfdfd;
+}
+
+body.ac input:focus,
+body.ac select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(11, 143, 172, .14);
+  background-color: #fff;
+}
+
+body.ac input:focus-visible,
+body.ac select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+body.ac .password-field-wrapper input {
+  padding-right: 44px;
+}
+
+/* the register form uses slightly shorter fields, as in the design */
+body.ac .reg-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body.ac .reg-field select {
+  height: 42px;
+  font-size: 14px;
+}
+
+body.ac .reg-field label {
+  margin: 0 0 5px;
+}
+
+body.ac .input-hint,
+body.ac .reg-hint {
+  font-size: 12px;
+  color: var(--ac-soft);
+  line-height: 1.4;
+}
+
+body.ac .reg-req {
+  color: #d64545;
+}
+
+/* the 6-digit code box */
+body.ac .reg-code {
+  height: 58px;
+  font-size: 28px;
+  letter-spacing: 10px;
+  text-align: center;
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+
+/* ---------- register sections ---------- */
+body.ac .reg-section {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--ac-line);
+}
+
+body.ac .reg-intro + .reg-errors,
+body.ac .reg-intro + .reg-section {
+  margin-top: 18px;
+}
+
+body.ac .reg-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ac-ink);
+}
+
+body.ac .reg-step {
+  width: 26px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 12.5px;
+}
+
+body.ac .reg-address {
+  border: 1.5px solid var(--ac-line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+body.ac .reg-drop {
+  border: 1.5px dashed #c9d8d8;
+  border-radius: 12px;
+  background: #fbfdfd;
+}
+
+body.ac .reg-drop:hover,
+body.ac .reg-drop.drag {
+  border-color: var(--primary);
+  background: #f2fafa;
+}
+
+body.ac .reg-drop-ic {
+  background: var(--ac-sage-pale);
+  color: var(--primary-dark);
+}
+
+body.ac .reg-gated {
+  border: 1.5px dashed var(--ac-line);
+  border-radius: 14px;
+}
+
+body.ac .reg-consent {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ac-ink);
+}
+
+body.ac .reg-consent input {
+  accent-color: var(--primary);
+}
+
+/* ---------- buttons + links ---------- */
+body.ac .btn-primary,
+body.ac .btn-primary.reg-submit {
+  width: 100%;
+  height: 48px;
+  margin-top: 20px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(11, 143, 172, .22);
+  white-space: normal;
+  text-wrap: balance;
+}
+
+body.ac .btn-primary:hover {
+  background: var(--primary-dark);
+  box-shadow: 0 12px 24px rgba(11, 143, 172, .3);
+}
+
+body.ac .btn-primary:disabled {
+  opacity: .5;
+}
+
+body.ac .reg-btn-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+body.ac .reg-change-row .btn-primary {
+  width: auto;
+  height: 46px;
+  margin-top: 0;
+}
+
+body.ac .ac-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  font-size: 13px;
+  margin-top: 10px;
+}
+
+body.ac .ac-row a,
+body.ac .auth-footer-text a,
+body.ac .reg-footer a,
+body.ac .reg-myemail a {
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+body.ac .ac-row a:hover,
+body.ac .auth-footer-text a:hover,
+body.ac .reg-footer a:hover {
+  text-decoration: underline;
+}
+
+body.ac .auth-footer-text,
+body.ac .reg-footer {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--ac-soft);
+  text-align: center;
+}
+
+body.ac .reg-linkbtn {
+  color: var(--primary);
+}
+
+/* ---------- messages ---------- */
+body.ac .error-banner,
+body.ac .success-banner {
+  border-radius: 12px;
+  font-size: 13px;
+  text-align: left;
+}
+
+body.ac .error-banner {
+  background: #fdecec;
+  border-color: #f2c4c4;
+  color: #8f2424;
+}
+
+body.ac .ac-note {
+  border-color: var(--ac-sage);
+  background: var(--ac-sage-pale);
+  color: var(--primary-dark);
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  body.ac .auth-form-panel,
+  body.ac .ac-card,
+  body.ac .reg-card {
+    padding: 26px 20px;
+    border-radius: 22px;
+  }
+
+  body.ac .reg-card {
+    margin: 0 auto;
+  }
+
+  body.ac .auth-title,
+  body.ac .reg-done-title {
+    font-size: 30px;
+  }
+}
+
+@media (max-width: 420px) {
+  body.ac .auth-wrapper,
+  body.ac .ac-page,
+  body.ac .reg-page {
+    padding: 16px 10px 48px;
+  }
+
+  /* the three steps stay on one line at 360px */
+  body.ac .rsteps {
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  body.ac .rsteps li {
+    gap: 5px;
+  }
+
+  body.ac .rsteps li + li::before {
+    width: 8px;
+  }
+
+  body.ac .rsteps b {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.ac .btn-primary:hover {
+    transform: none;
+  }
+}

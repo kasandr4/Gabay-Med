@@ -260,44 +260,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In - GabayMed</title>
-    <link rel="stylesheet" href="assets/css/auth.css">
-    <style>
-        /* "With your account you can" list on the left panel (2026-10-17). */
-        .auth-offers .auth-offers-title {
-            font-style: normal;
-            font-weight: 700;
-            margin-bottom: 10px;
-        }
-
-        .auth-offers ul {
-            list-style: none;
-            margin: 0;
-            padding: 0;
-            display: grid;
-            gap: 8px;
-        }
-
-        .auth-offers li {
-            position: relative;
-            padding-left: 24px;
-            font-size: 14px;
-            line-height: 1.45;
-            color: var(--text-muted, #5b6b70);
-        }
-
-        .auth-offers li::before {
-            content: "";
-            position: absolute;
-            left: 3px;
-            top: 0.35em;
-            width: 10px;
-            height: 6px;
-            border-left: 2px solid var(--primary, #0B8FAC);
-            border-bottom: 2px solid var(--primary, #0B8FAC);
-            transform: rotate(-45deg);
-        }
-    </style>
+    <title>Log in - GabayMed</title>
+    <meta name="theme-color" content="#0B8FAC">
+    <link rel="icon" type="image/png" href="logo-icon.png">
+    <link rel="stylesheet" href="assets/css/fonts.css?v=<?= @filemtime(__DIR__ . '/assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?>">
+    <!-- The card over the Mindoro picture (2026-12-14, approved design). -->
+    <link rel="stylesheet" href="assets/css/auth-card.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth-card.css') ?>">
+    <!-- In the head: a page reached through the side wipe starts covered. -->
+    <script src="assets/js/page-transitions.js?v=<?= @filemtime(__DIR__ . '/assets/js/page-transitions.js') ?>"></script>
     <noscript>
         <style>
             body {
@@ -307,47 +278,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </noscript>
 </head>
 
-<body>
+<body class="ac">
 
-    <div class="auth-wrapper">
-
-        <!-- LEFT: Branding panel -->
-        <div class="auth-brand-panel">
-            <div class="auth-logo">
-                <img src="logo-icon.png" alt="GabayMed logo">
-                GabayMed
-            </div>
-
-            <h1 class="auth-headline">Your health, <span>guided and secured.</span></h1>
-            <p class="auth-subtext">
-                Sign in to manage your appointments, view your medical records,
-                and stay connected with your care team.
-            </p>
-
-            <?php /* 2026-10-17: replaced a made-up patient testimonial ("Maria Santos")
-                     with what an account really lets you do. */ ?>
-            <div class="auth-testimonial auth-offers">
-                <p class="auth-offers-title">With your GabayMed account you can:</p>
-                <ul>
-                    <li>Book a doctor and get a reference number &amp; QR code</li>
-                    <li>See your prescriptions and claim them at the pharmacy</li>
-                    <li>View and print your released lab results</li>
-                    <li>Book visits for your children under 18</li>
-                </ul>
-            </div>
-        </div>
-
-        <!-- RIGHT: Form panel -->
-        <div class="auth-form-panel">
-            <a href="index.php" class="auth-back-link">&larr; Back to Home</a>
+    <?php // 2026-12-14: one card (approved design docs/landing-draft); the form, its checks and messages are unchanged. ?>
+    <main class="ac-page">
+        <div class="ac-card">
+            <a href="index.php" class="ac-back" data-wipe="GabayMed" data-wipe-dir="left">&larr; Back to home</a>
 
             <div class="auth-form-container">
 
-                <h2 class="auth-title">Welcome back</h2>
-                <p class="auth-description">Sign in to access your GabayMed account.</p>
+                <h1 class="auth-title">Welcome back</h1>
+                <p class="auth-description">Log in to see your bookings, results and prescriptions.</p>
 
                 <?php if (!empty($login_success)): ?>
-                    <div class="error-banner" style="border-color: var(--teal, #0B8FAC); background: rgba(11,143,172,0.08); color: var(--teal, #0B8FAC);">
+                    <div class="success-banner" role="status">
                         <div><?= htmlspecialchars($login_success) ?></div>
                     </div>
                 <?php endif; ?>
@@ -391,23 +335,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
                     </div>
 
-                    <p style="text-align: right; margin: -6px 0 18px; font-size: 13px;">
-                        <a href="forgot-password.php" style="color: var(--primary); font-weight: 600; text-decoration: none;">Forgot password?</a>
-                    </p>
+                    <div class="ac-row">
+                        <a href="forgot-password.php">Forgot password?</a>
+                    </div>
 
                     <button type="submit" class="btn-primary" id="submit-btn" <?= $lockout_seconds_remaining > 0 ? 'disabled' : '' ?>>
-                        <?= $lockout_seconds_remaining > 0 ? 'Please wait...' : 'Sign In' ?>
+                        <?= $lockout_seconds_remaining > 0 ? 'Please wait...' : 'Log in' ?>
                     </button>
                 </form>
 
-                <p class="auth-footer-text">Don't have an account? <a href="register.php">Register here</a></p>
+                <p class="auth-footer-text">New to GabayMed? <a href="register.php" data-wipe="Create account">Create an account</a></p>
 
             </div>
         </div>
+    </main>
 
-    </div>
-
-    <script src="assets/js/page-transitions.js"></script>
     <script>
         function togglePassword(fieldId, button) {
             const field = document.getElementById(fieldId);
@@ -441,7 +383,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Re-enable the form so the user can try again immediately,
                     // without needing to manually refresh the page.
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Sign In';
+                    submitBtn.textContent = 'Log in';
                     loginField.disabled = false;
                     passwordField.disabled = false;
 
