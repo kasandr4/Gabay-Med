@@ -39,6 +39,10 @@ if (isset($conn) && isset($_SESSION['user_id'])) {
     $unread_count = get_unread_notification_count($conn, $_SESSION['user_id']);
 }
 
+// Unread landing-page messages (2026-12-14, includes/contact_messages.php).
+require_once __DIR__ . '/../../includes/contact_messages.php';
+$unreadMessages = (isset($conn) && $conn instanceof mysqli) ? cm_unread_count($conn) : 0;
+
 $adminFirstName = $_SESSION['first_name'] ?? 'Admin';
 $adminLastName  = $_SESSION['last_name'] ?? 'User';
 $adminFullName  = trim($adminFirstName . ' ' . $adminLastName);
@@ -52,6 +56,8 @@ $navigation = [
         'title' => 'Main',
         'items' => [
             ['key' => 'dashboard', 'label' => 'Dashboard', 'href' => 'dashboard.php', 'icon' => 'dashboard'],
+            // Questions from the landing page's "Send a message" form (2026-12-14).
+            ['key' => 'messages', 'label' => 'Messages', 'href' => 'messages.php', 'icon' => 'mail', 'badge' => $unreadMessages],
         ],
     ],
     // Records: the searchable/filterable/reportable module pages built on
@@ -101,6 +107,7 @@ $navigation = [
 // SVG icon templates (same stroke-based icon style used across every
 // portal's sidebar, so icons look consistent even though this set is new).
 $icons = [
+    'mail'         => '<rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 6-10 7L2 6"></path>',
     'dashboard'    => '<rect x="3" y="3" width="7" height="9"></rect><rect x="14" y="3" width="7" height="5"></rect><rect x="14" y="12" width="7" height="9"></rect><rect x="3" y="16" width="7" height="5"></rect>',
     'bed'          => '<path d="M2 4v16"></path><path d="M2 8h18a2 2 0 0 1 2 2v10"></path><path d="M2 17h20"></path><path d="M6 8v9"></path>',
     'box'          => '<path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><path d="M10 12h4"></path>',

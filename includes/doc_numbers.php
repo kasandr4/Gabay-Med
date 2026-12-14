@@ -31,6 +31,7 @@ const DOC_NUMBER_MAX_ATTEMPTS = 5;
 const DOC_NUMBER_TARGETS = [
     'purchase_requests' => 'pr_no',
     'restock_batches'   => 'restock_no',
+    'contact_messages'  => 'ref_no', // MSG-2026-0001 (2026-12-14, contact-message.php)
 ];
 
 /**
