@@ -607,7 +607,7 @@ unset($_SESSION['consultation_flash']);
                 </section>
             <?php endif; ?>
 
-            <section class="stats-grid">
+            <section class="stats-grid stats-2up">
                 <?php foreach ($stats as $stat): ?>
                     <a class="stat-card stat-link stat-<?php echo htmlspecialchars($stat['accent']); ?>"
                         href="<?php echo htmlspecialchars($stat['href']); ?>"
