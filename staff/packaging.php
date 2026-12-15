@@ -79,6 +79,12 @@ $current_page = 'packaging';
             color: var(--gm-white);
         }
 
+        @media (max-width: 560px) {
+            .rx-class-bar { padding: 12px 14px; }
+            .rx-class-filter { display: flex; width: 100%; }
+            .rx-class-filter button { flex: 1 1 0; padding: 8px 6px; line-height: 1.25; }
+        }
+
         .rx-class-wrap {
             max-height: 640px;
             overflow: auto;

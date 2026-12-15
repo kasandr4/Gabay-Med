@@ -44,6 +44,8 @@
 /* Search & filter (2026-10-15) */
 .idv-filters { grid-template-columns: 2fr 1fr 1.4fr 1fr 1fr 1.2fr; }
 @media (max-width: 1100px) { .idv-filters { grid-template-columns: 1fr 1fr 1fr; } }
+/* 2026-12-15: same as .insp-filters - 3 columns left 82px per field on phones. */
+@media (max-width: 560px) { .idv-filters { grid-template-columns: 1fr 1fr; } .idv-filters > :first-child { grid-column: 1 / -1; } }
 .idv-filters label { min-width: 0; }
 .idv-filters input, .idv-filters select { width: 100%; min-width: 0; }
 /* 2026-10-18: four cards don't fit side by side on a phone or small tablet. */

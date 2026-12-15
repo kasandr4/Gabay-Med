@@ -25,6 +25,13 @@
 .dm-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
 .dm-list { padding: 14px; position: sticky; top: 16px; max-height: calc(100vh - 32px); max-height: calc(100svh - 32px); overflow: auto; }
 .dm-search { display: flex; gap: 8px; margin-bottom: 8px; }
+/* 2026-12-15: on phones the full-width Scan button squeezed the search box to ~0px.
+   Put the search box on its own line and the Scan button under it. */
+@media (max-width: 560px) {
+    .dm-search { flex-wrap: wrap; }
+    .dm-search .sc-wrap { flex: 1 1 100%; }
+    .dm-search .dm-scan-btn { flex: 1 1 100%; justify-content: center; }
+}
 .dm-search input { flex: 1; min-width: 0; height: 40px; border: 1px solid var(--gm-n-300); border-radius: 10px; padding: 0 10px 0 34px; font: inherit; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ background: var(--gm-white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b7785' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") 11px 12px no-repeat; }
 .dm-scan-btn { height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; white-space: nowrap; }
 .dm-lhint { font-size: 12px; color: var(--dm-muted); margin: 2px 2px 10px; }
