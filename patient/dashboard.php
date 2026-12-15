@@ -305,8 +305,8 @@ $whose = function (int $pid) use ($family, $has_family): string {
                                     text: <?= json_encode($ref) ?>,
                                     width: 110,
                                     height: 110,
-                                    colorDark: "#1F2D2D",
-                                    colorLight: "#ffffff",
+                                    colorDark: "var(--gm-dark-800)",
+                                    colorLight: "var(--gm-white)",
                                     correctLevel: QRCode.CorrectLevel.M
                                 });
                             </script>

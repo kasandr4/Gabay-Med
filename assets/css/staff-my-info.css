@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* Staff My Info page. */
 
 .mi-profile-hero {
@@ -21,7 +22,7 @@
     flex-shrink: 0;
     border-radius: 50%;
     background: var(--teal);
-    color: #ffffff;
+    color: var(--gm-white);
     font-size: 20px;
     font-weight: 700;
 }
@@ -49,19 +50,19 @@
 
 .mi-status-pending {
     background: var(--amber-light);
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
 }
 
 .mi-status-deactivated,
 .mi-status-blocked,
 .mi-status-deceased {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .mi-status-confined {
     background: var(--blue-light);
-    color: var(--blue-text, #1c62eb);
+    color: var(--blue-text, var(--gm-blue));
 }
 
 .mi-grid {
@@ -87,7 +88,7 @@
 
 .mi-details dt {
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.03em;
     text-transform: uppercase;

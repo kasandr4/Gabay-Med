@@ -1,60 +1,61 @@
+@import url("tokens.css");
 
 
 /* ---------- Green accent (doctor-dashboard.css only ships teal/blue/amber/red) ---------- */
 :root {
-    --green: #22a06b;
-    --green-light: #e7f7f0;
+    --green: var(--gm-green);
+    --green-light: var(--gm-green-50);
 }
 
 /* ---------- Medicine stock status pills (reproduced from pharmacist-dashboard.css) ---------- */
 
 .status-normal {
     background: var(--green-light);
-    color: var(--green-text, #1a7d53);
+    color: var(--green-text, var(--gm-green-700));
 }
 
 .status-low-stock {
     background: var(--amber-light);
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
 }
 
 .status-near-expiry {
     background: var(--blue-light);
-    color: var(--blue-text, #1c62eb);
+    color: var(--blue-text, var(--gm-blue));
 }
 
 .status-expired {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .status-out-of-stock {
     background: var(--red);
-    color: #ffffff;
+    color: var(--gm-white);
 }
 
 /* ---------- Reconciliation Match/Mismatch pills (reproduced from pharmacist-dashboard.css) ---------- */
 
 .status-match {
     background: var(--green-light);
-    color: var(--green-text, #1a7d53);
+    color: var(--green-text, var(--gm-green-700));
 }
 
 .status-mismatch {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 /* ---------- On-time / delayed delivery pills (new to this page) ---------- */
 
 .status-on-time {
     background: var(--green-light);
-    color: var(--green-text, #1a7d53);
+    color: var(--green-text, var(--gm-green-700));
 }
 
 .status-delayed {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 /* ---------- Back link to the Hospital Reports hub ---------- */

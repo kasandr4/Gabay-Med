@@ -153,8 +153,8 @@ $current_page = 'doctor-schedule';
             padding: 0 6px;
             margin-left: 4px;
             border-radius: 999px;
-            background: var(--bg, #eef2f2);
-            font-size: 11.5px;
+            background: var(--bg, var(--gm-n-75));
+            font-size:12px;
             font-weight: 700;
             text-align: center;
         }
@@ -165,9 +165,9 @@ $current_page = 'doctor-schedule';
             align-items: flex-start;
             margin: 0 0 18px;
             padding: 12px 16px;
-            border: 1px solid #f3c98b;
-            background: #fff7ea;
-            color: #7a4a06;
+            border: 1px solid var(--gm-amber-200);
+            background: var(--gm-warm-50);
+            color: var(--gm-amber-700);
             border-radius: 12px;
             font-size: 14px;
         }
@@ -178,34 +178,37 @@ $current_page = 'doctor-schedule';
         }
 
         .dc-remind a {
-            color: #0f766e;
+            color: var(--gm-primary-700);
             font-weight: 700;
             white-space: nowrap;
         }
 
         @media (max-width: 760px) {
 
-            /* Every tab visible on a phone - no sideways scrolling. */
+            /* Every tab visible on a phone - no sideways scrolling. The tabs
+               stack full width so no label has to wrap (2026-12-14). */
             .ds-tabs {
                 display: grid !important;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
+                grid-template-columns: minmax(0, 1fr);
                 width: 100%;
                 overflow: visible !important;
             }
 
             .ds-tab-btn {
-                white-space: normal !important;
+                white-space: nowrap !important;
+                justify-content: center;
                 text-align: center;
-                padding: 8px 6px !important;
-                font-size: 12.5px !important;
+                padding: 10px 12px !important;
+                font-size: 13px !important;
                 line-height: 1.25;
+                font-weight: 600;
             }
         }
 
         .ds-editor-hint a,
         .wo-intro-banner a,
         .ds-warning-banner a {
-            color: var(--teal-dark, #0f766e);
+            color: var(--teal-dark, var(--gm-primary-700));
             font-weight: 700;
         }
     </style>
@@ -292,10 +295,10 @@ $current_page = 'doctor-schedule';
                             <div>
                                 <div class="dc-cal" id="dcAllCal"></div>
                                 <div class="dc-legend">
-                                    <span class="k"><span class="dc-dr" style="color:#2a54b5;pointer-events:none"><span class="dot"></span>JB-IM</span> code-department, 8 AM–5 PM (names in the list)</span>
-                                    <span class="k"><span class="dc-dr full" style="color:#2a54b5;pointer-events:none"><span class="dot"></span>JB</span> fully booked</span>
-                                    <span class="k"><span class="dc-dr leave" style="color:#2a54b5;pointer-events:none">JB</span> on leave</span>
-                                    <span class="k"><span style="display:inline-block;width:22px;height:3px;background:#f2a33a"></span> an OPD department (IM, OB, PEDIA, PULMO) has no doctor that day</span>
+                                    <span class="k"><span class="dc-dr" style="color:var(--gm-blue-700);pointer-events:none"><span class="dot"></span>JB-IM</span> code-department, 8 AM–5 PM (names in the list)</span>
+                                    <span class="k"><span class="dc-dr full" style="color:var(--gm-blue-700);pointer-events:none"><span class="dot"></span>JB</span> fully booked</span>
+                                    <span class="k"><span class="dc-dr leave" style="color:var(--gm-blue-700);pointer-events:none">JB</span> on leave</span>
+                                    <span class="k"><span style="display:inline-block;width:22px;height:3px;background:var(--gm-amber-400)"></span> an OPD department (IM, OB, PEDIA, PULMO) has no doctor that day</span>
                                 </div>
                             </div>
                             <aside class="dc-side">
@@ -336,9 +339,9 @@ $current_page = 'doctor-schedule';
                             <div>
                                 <div class="dc-cal dc-ed" id="dcSetupCal"></div>
                                 <div class="dc-legend">
-                                    <span class="k"><i class="sw" style="background:#e9f7f4;box-shadow:inset 0 0 0 2px #14a08f"></i>On duty · 8 AM – 5 PM</span>
-                                    <span class="k"><i class="sw" style="background:#fde8e8"></i>On leave (the doctor's own leave)</span>
-                                    <span class="k"><i class="sw" style="outline:3px solid #f2a33a;outline-offset:-3px"></i>Selected (options on the right)</span>
+                                    <span class="k"><i class="sw" style="background:var(--gm-primary-50);box-shadow:inset 0 0 0 2px var(--gm-primary)"></i>On duty · 8 AM – 5 PM</span>
+                                    <span class="k"><i class="sw" style="background:var(--gm-red-50)"></i>On leave (the doctor's own leave)</span>
+                                    <span class="k"><i class="sw" style="outline:3px solid var(--gm-amber-400);outline-offset:-3px"></i>Selected (options on the right)</span>
                                     <span class="k">Past days are locked once the month is published</span>
                                 </div>
                             </div>
@@ -426,10 +429,10 @@ $current_page = 'doctor-schedule';
                                         <tr>
                                             <td>Dr. <?php echo htmlspecialchars($r['doc_first'] . ' ' . $r['doc_last']); ?></td>
                                             <td><?php echo htmlspecialchars($r['pat_first'] . ' ' . $r['pat_last']); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['old_slot_start']))); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['new_slot_start']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['old_slot_start']))); ?></span></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['new_slot_start']))); ?></span></td>
                                             <td><?php echo htmlspecialchars($r['emergency_reason']); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['changed_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['changed_at']))); ?></span></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>

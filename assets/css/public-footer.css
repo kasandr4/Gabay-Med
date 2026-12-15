@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/public-footer.css
    The shared public footer (includes/public_footer.php).
    2026-12-14: the approved design (docs/landing-draft): dark teal with the
@@ -14,10 +15,10 @@
                       into a normal footer (phones, short screens). */
 
 .pf {
-    --pf-deep: #0C3F4B;
-    --pf-text: #DCEFF0;
-    --pf-soft: #BFDDE0;
-    --pf-mute: #b9d6da;
+    --pf-deep: var(--gm-deep);
+    --pf-text: var(--gm-green-200);
+    --pf-soft: var(--gm-n-300);
+    --pf-mute: var(--gm-n-300);
 
     position: relative;
     color: var(--pf-text);
@@ -69,12 +70,12 @@
 .pf .pf-brand {
     font-family: 'Fraunces', Georgia, serif;
     font-size: 30px;
-    color: #fff;
+    color: var(--gm-white);
     margin: 0 0 6px;
 }
 
 .pf-h {
-    color: #fff;
+    color: var(--gm-white);
     font-size: 13px;
     font-weight: 700;
     text-transform: uppercase;
@@ -91,7 +92,7 @@
 }
 
 .pf a:hover {
-    color: #fff;
+    color: var(--gm-white);
 }
 
 .pf .pf-inline {
@@ -113,7 +114,7 @@
     font-family: 'Fraunces', Georgia, serif;
     font-size: clamp(38px, 6vw, 84px);
     line-height: 1;
-    color: #fff;
+    color: var(--gm-white);
     opacity: .12;
     white-space: nowrap;
     margin: 0;
@@ -143,7 +144,7 @@
 }
 
 .pf a:focus-visible {
-    outline: 3px solid #7BC1B7;
+    outline: 3px solid var(--gm-sage);
     outline-offset: 3px;
     border-radius: 4px;
 }

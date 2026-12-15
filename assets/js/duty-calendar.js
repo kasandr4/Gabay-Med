@@ -607,7 +607,7 @@
         var wd = DOW_LONG[dowOf(day)];
         box.appendChild(el('div', { class: 'dc-selacts' }, [
             el('button', { type: 'button', class: 'dc-btn', onclick: function () { applyWeekday(dowOf(day)); } }, ['Apply to every ' + wd]),
-            el('button', { type: 'button', class: 'dc-btn', style: 'color:#c93b3b', onclick: function () { delete state.set[state.sel]; state.sel = null; setChanged(); } }, ['Remove day'])
+            el('button', { type: 'button', class: 'dc-btn', style: 'color:var(--gm-red-700)', onclick: function () { delete state.set[state.sel]; state.sel = null; setChanged(); } }, ['Remove day'])
         ]));
     }
 

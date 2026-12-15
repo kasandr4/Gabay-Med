@@ -380,7 +380,7 @@ $show_titles = ['' => 'All past visits', 'completed' => 'Completed visits', 'no_
             </div>
 
             <div id="modal-no-consultation" class="outcome-box" hidden>
-                <p style="margin:0; color:var(--text-muted, #666);">No consultation was recorded for this visit.</p>
+                <p style="margin:0; color:var(--text-muted, var(--gm-n-700));">No consultation was recorded for this visit.</p>
             </div>
 
             <div id="modal-consultation-sections" hidden>

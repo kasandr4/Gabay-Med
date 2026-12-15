@@ -72,7 +72,7 @@ $current_page = 'inspection-history';
                             <tbody>
                                 <?php foreach ($rows as $r): [$label, $tone] = INSPECTION_STATUS[$r['status']]; ?>
                                     <tr>
-                                        <td><strong><?php echo htmlspecialchars($r['iar_no']); ?></strong></td>
+                                        <td><strong><span class="num"><?php echo htmlspecialchars($r['iar_no']); ?></span></strong></td>
                                         <td><?php echo $r['type'] === 'po' ? 'PO delivery' : 'Donation'; ?></td>
                                         <td><?php echo htmlspecialchars($r['type'] === 'po' ? ($r['po_no'] ?? '—') : ($r['donation_ref'] ?: '—')); ?></td>
                                         <td><?php echo htmlspecialchars($r['who'] ?? ''); ?></td>

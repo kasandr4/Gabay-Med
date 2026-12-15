@@ -62,7 +62,7 @@ $current_page = 'packaging';
         .rx-class-filter button {
             padding: 8px 12px;
             border: 0;
-            background: #fff;
+            background: var(--gm-white);
             font: inherit;
             font-size: 13px;
             font-weight: 600;
@@ -76,7 +76,7 @@ $current_page = 'packaging';
 
         .rx-class-filter button.active {
             background: var(--teal);
-            color: #fff;
+            color: var(--gm-white);
         }
 
         .rx-class-wrap {
@@ -100,7 +100,7 @@ $current_page = 'packaging';
             border: 1px solid var(--border);
             border-radius: 8px;
             font: inherit;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         #packTable td.pk-means {
@@ -124,9 +124,10 @@ $current_page = 'packaging';
         }
 
         .pk-per-box small {
-            font-size: 11.5px;
+            font-size:12px;
             color: var(--text-muted);
             white-space: nowrap;
+            font-weight: 500;
         }
     </style>
 </head>
@@ -236,7 +237,7 @@ $current_page = 'packaging';
                     const m = means(tr);
                     const cell = tr.querySelector('.pk-means');
                     cell.textContent = m.text;
-                    cell.style.color = m.ok ? '' : '#A32A21';
+                    cell.style.color = m.ok ? '' : 'var(--gm-red-700)';
                     tr.querySelector('.pk-save').disabled = !m.ok;
                 });
                 table.addEventListener('change', function(e) {

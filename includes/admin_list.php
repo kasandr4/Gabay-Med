@@ -672,8 +672,8 @@ function al_cell_html(array $col, array $row): string
 {
     if (($col['type'] ?? '') === 'pack' && ($row[$col['key']] ?? null) !== null) {
         [$pieces, $breakdown] = al_pack_parts((string) $row[$col['key']]);
-        return number_format($pieces) . ($breakdown !== ''
-            ? '<span class="al-pack" style="display:block;font-size:11.5px;color:var(--text-muted,#8a9a9a);white-space:nowrap;">' . htmlspecialchars($breakdown) . '</span>'
+        return '<span class="num">' . number_format($pieces) . '</span>' . ($breakdown !== ''
+            ? '<span class="al-pack" style="display:block;font-size:12px;color:var(--text-muted,var(--gm-n-600));white-space:nowrap;font-weight:500">' . htmlspecialchars($breakdown) . '</span>'
             : '');
     }
     if (($col['type'] ?? '') === 'links') {
@@ -693,7 +693,22 @@ function al_cell_html(array $col, array $row): string
         $tone = $col['pill_map'][$row[$col['key']]][1] ?? 'gray';
         return '<span class="status-pill al-pill al-pill-' . htmlspecialchars($tone) . '">' . $text . '</span>';
     }
+    // .num (2026-12-14, tokens.css): dates, counts, quantities and
+    // reference / lot / batch numbers get the slashed zero and equal-width
+    // digits, so columns line up and 0 / O can't be confused.
+    if ($text !== '' && $text !== '—' && al_cell_is_num($col)) {
+        return '<span class="num">' . $text . '</span>';
+    }
     return $text;
+}
+
+/** True for columns whose values are numbers people read or compare. */
+function al_cell_is_num(array $col): bool
+{
+    if (in_array($col['type'] ?? '', ['date', 'datetime', 'number'], true)) {
+        return true;
+    }
+    return (bool) preg_match('/(^|_)(id|no|ref|lot|batch|qty|stock|units|remaining|total|items|age|expiry|reorder_level|pcs_per_box|boxes_left|received_units)$/', (string) ($col['key'] ?? ''));
 }
 
 /** Human-readable list of what's applied, for chips and the report header. */

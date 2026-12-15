@@ -507,7 +507,7 @@ $v = fn(string $rel) => @filemtime(__DIR__ . '/' . $rel);
               <div class="ct-ref">Reference no. <b id="ctRef"></b></div>
               <button type="button" class="btn btn-ghost" id="ctAgain">Send another message</button>
             </div>
-            <svg class="ct-wipe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="ctWp" d="" /></svg>
+            <div class="ct-wipe" id="ctWipe" aria-hidden="true"><div class="ct-wp-panel"><svg class="ct-wp-bulge" viewBox="0 0 100 11.25" preserveAspectRatio="none"><path d="" /></svg></div></div>
           </div>
         </div>
       </section>

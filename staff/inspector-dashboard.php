@@ -56,7 +56,7 @@ $firstName = $_SESSION['first_name'] ?? '';
             </header>
 
             <?php foreach ($returned as $r): ?>
-                <div class="insp-alert">&#8617; <strong><?php echo htmlspecialchars($r['iar_no']); ?> was returned</strong> by the pharmacist<?php echo $r['return_note'] ? ': "' . htmlspecialchars($r['return_note']) . '"' : ''; ?>
+                <div class="insp-alert">&#8617; <strong><span class="num"><?php echo htmlspecialchars($r['iar_no']); ?></span> was returned</strong> by the pharmacist<?php echo $r['return_note'] ? ': "' . htmlspecialchars($r['return_note']) . '"' : ''; ?>
                     <a class="btn btn-secondary btn-sm" href="inspect-deliveries.php?inspection_id=<?php echo (int) $r['inspection_id']; ?>">Fix it</a>
                 </div>
             <?php endforeach; ?>
@@ -89,7 +89,7 @@ $firstName = $_SESSION['first_name'] ?? '';
                             <tbody>
                                 <?php foreach (array_slice($toInspect, 0, 6) as $r): [$label, $tone] = INSPECTION_STAGE[$r['stage']]; ?>
                                     <tr>
-                                        <td><strong><?php echo htmlspecialchars($r['po_no']); ?></strong></td>
+                                        <td><strong><span class="num"><?php echo htmlspecialchars($r['po_no']); ?></span></strong></td>
                                         <td><?php echo htmlspecialchars($r['supplier'] ?? '—'); ?></td>
                                         <td><span class="insp-pill <?php echo $tone; ?>"><?php echo $label; ?></span></td>
                                     </tr>
@@ -118,7 +118,7 @@ $firstName = $_SESSION['first_name'] ?? '';
                             <tbody>
                                 <?php foreach ($recent as $r): [$label, $tone] = INSPECTION_STATUS[$r['status']]; ?>
                                     <tr>
-                                        <td><strong><?php echo htmlspecialchars($r['iar_no']); ?></strong></td>
+                                        <td><strong><span class="num"><?php echo htmlspecialchars($r['iar_no']); ?></span></strong></td>
                                         <td><?php echo htmlspecialchars($r['who'] ?? '—'); ?><?php echo $r['type'] === 'donation' ? ' <small>(donation)</small>' : ''; ?></td>
                                         <td><span class="insp-pill <?php echo $tone; ?>"><?php echo $label; ?></span></td>
                                     </tr>

@@ -46,67 +46,89 @@
     del: function () { try { sessionStorage.removeItem(KEY); } catch (e) { } }
   };
 
-  /* ---------- the liquid edge (drawn coming in from the RIGHT; mirrored for the left) ---------- */
-  var N = 40;
-  function edgePts(x, t, sag) {
-    var A = Math.sin(Math.PI * t), pts = [];
-    for (var i = 0; i <= N; i++) {
-      var y = i * 100 / N, u = y / 100;
-      pts.push([x + sag * Math.sin(Math.PI * u) * 16 * A, y]);
+  /* ---------- the liquid edge (drawn coming in from the RIGHT; mirrored for the left) ----------
+     Transform-only since 2026-12-15 (CLAUDE.md: animate only transform and
+     opacity). The edge used to be redrawn as an SVG path every frame. Its
+     shape is a straight edge plus a bulge of fixed profile sin(pi*y) whose
+     depth grows and shrinks (sin(pi*t)), so it is now two pieces:
+       - .pt-panel, a flat block that slides (translateX), and
+       - .pt-bulge, the fixed bulge shape on its leading edge, stretched by
+         scaleX from 0 (flat) to 1 (16% of the screen deep).
+     Same path, same timing as the approved design. */
+  var N = 40, BULGE = 0.16;
+  function profile(side) {           // side 1: bulge to the right of its edge, -1: to the left
+    var d = side > 0 ? 'M0 0' : 'M16 0';
+    for (var i = 1; i <= N; i++) {
+      var y = i * 100 / N, x = 16 * Math.sin(Math.PI * y / 100);
+      d += ' L' + (side > 0 ? x : 16 - x).toFixed(2) + ' ' + y.toFixed(2);
     }
-    return pts;
+    return d + (side > 0 ? ' L0 100Z' : ' L16 100Z');
   }
-  function curveThrough(p) {
-    var d = ' L' + p[0][0].toFixed(2) + ' 0';
-    for (var i = 1; i < p.length - 1; i++) {
-      var x = p[i][0], y = p[i][1], nx = p[i + 1][0], ny = p[i + 1][1];
-      d += ' Q' + x.toFixed(2) + ' ' + y.toFixed(2) + ' ' + ((x + nx) / 2).toFixed(2) + ' ' + ((y + ny) / 2).toFixed(2);
-    }
-    var l = p[p.length - 1];
-    return d + ' L' + l[0].toFixed(2) + ' 100';
-  }
-  // cover: a curved edge sweeps in, bulging forward in the middle, until the screen is full
-  var coverPath = function (t) { return 'M120 0' + curveThrough(edgePts(100 - 112 * t, t, -1)) + ' L120 100Z'; };
-  // uncover: the trailing edge keeps sweeping the same way, sagging behind in the middle
-  var uncoverPath = function (t) { return 'M-20 0' + curveThrough(edgePts(112 * (1 - t), t, 1)) + ' L-20 100Z'; };
+
   var dirFor = function (label) { return label === 'Log in' ? 'right' : 'left'; };
 
   /* ---------- styles (this file works on any page, whatever its CSS) ---------- */
   var css =
     '#ptWipe{position:fixed;inset:0;z-index:2147483000;pointer-events:none;visibility:hidden}' +
     '#ptWipe.on{visibility:visible;pointer-events:auto}' +
-    '#ptWipe svg{width:100%;height:100%;display:block}' +
-    '#ptWipe path{fill:#0B8FAC}' +
-    '#ptWipe .pt-lbl{position:absolute;inset:0;display:grid;place-items:center;color:#fff;' +
+    '#ptWipe{overflow:hidden}' +
+    '#ptWipe .pt-flip{position:absolute;inset:0}' +
+    '#ptWipe .pt-panel{position:absolute;top:0;bottom:0;left:0;background:var(--gm-primary);will-change:transform}' +
+    '#ptWipe .pt-bulge{position:absolute;top:0;height:100%;display:block;overflow:visible;will-change:transform}' +
+    '#ptWipe .pt-bulge path{fill:var(--gm-primary)}' +
+    // cover: bulge ahead of the panel (to its left); uncover: trailing behind (to its right)
+    '#ptWipe .pt-cover .pt-bulge{right:100%;margin-right:-1px;transform-origin:100% 50%}' +
+    '#ptWipe .pt-uncover .pt-bulge{left:100%;margin-left:-1px;transform-origin:0 50%}' +
+    '#ptWipe .pt-lbl{position:absolute;inset:0;display:grid;place-items:center;color:var(--gm-white);' +
     "font-family:'Fraunces',Georgia,serif;font-weight:500;font-size:34px;opacity:0;transition:opacity .3s;padding:0 20px;text-align:center}" +
     '#ptWipe.on .pt-lbl.show{opacity:1}' +
     // arriving: everything but the wipe is hidden until it is in place
     'html.pt-arriving body{visibility:hidden}' +
     'html.pt-arriving #ptWipe{visibility:visible}' +
-    'html.pt-arriving{background:#0B8FAC}';
+    'html.pt-arriving{background:var(--gm-primary)}';
   var styleEl = document.createElement('style');
   styleEl.textContent = css;
   (document.head || root).appendChild(styleEl);
 
-  var wipe, wsvg, wpath, wlbl;
+  var wipe, wflip, wpanel, wbulge, wpath, wlbl, W = 0, mode = '';
   function build() {
     if (wipe) return;
     wipe = document.createElement('div');
     wipe.id = 'ptWipe';
     wipe.setAttribute('aria-hidden', 'true');
-    wipe.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d=""/></svg><div class="pt-lbl"></div>';
-    wsvg = wipe.querySelector('svg');
+    wipe.innerHTML = '<div class="pt-flip"><div class="pt-panel"><svg class="pt-bulge" viewBox="0 0 16 100" preserveAspectRatio="none"><path d=""/></svg></div></div><div class="pt-lbl"></div>';
+    wflip = wipe.querySelector('.pt-flip');
+    wpanel = wipe.querySelector('.pt-panel');
+    wbulge = wipe.querySelector('.pt-bulge');
     wpath = wipe.querySelector('path');
     wlbl = wipe.querySelector('.pt-lbl');
     document.body.appendChild(wipe);
   }
-  function setDir(dir) { wsvg.style.transform = dir === 'left' ? 'scaleX(-1)' : ''; }
+  function setDir(dir) { wflip.style.transform = dir === 'left' ? 'scaleX(-1)' : ''; }
+
+  // Place the edge for step t (already eased) of 'cover' or 'uncover'.
+  function draw(m, t) {
+    if (m !== mode) {
+      mode = m;
+      W = wipe.clientWidth || window.innerWidth;
+      wflip.className = 'pt-flip pt-' + m;
+      wpath.setAttribute('d', profile(m === 'cover' ? -1 : 1));   // built once per mode, never animated
+      wpanel.style.width = Math.ceil(W * (m === 'cover' ? 1.3 : 1.4)) + 'px';
+      wbulge.style.width = Math.ceil(W * BULGE) + 'px';
+    }
+    var A = Math.sin(Math.PI * t);
+    // edge position as a share of the width (the old path's numbers / 100)
+    var x = m === 'cover' ? (100 - 112 * t) / 100 * W : 112 * (1 - t) / 100 * W - W * 1.4;
+    wpanel.style.transform = 'translate3d(' + x.toFixed(1) + 'px,0,0)';
+    wbulge.style.transform = 'scaleX(' + A.toFixed(4) + ')';
+  }
   function clear() {
     root.classList.remove('pt-arriving');
     if (!wipe) return;
     wipe.classList.remove('on');
     wlbl.classList.remove('show');
-    wpath.setAttribute('d', '');
+    mode = '';
+    wpanel.style.transform = 'translate3d(-200vw,0,0)';
   }
 
   /* ---------- arriving: start covered, then uncover ---------- */
@@ -133,14 +155,14 @@
     build();
     setDir(arriving.dir === 'left' ? 'left' : 'right');
     wlbl.textContent = String(arriving.label || '').slice(0, 40);
-    wpath.setAttribute('d', coverPath(1));
+    draw('cover', 1);
     wipe.classList.add('on');
     wlbl.classList.add('show');
     root.classList.remove('pt-arriving');
     var wait = Math.max(0, HOLD_MS - (Date.now() - arriving.at));
     setTimeout(function () {
       wlbl.classList.remove('show');
-      tween(UNCOVER_MS, function (t) { wpath.setAttribute('d', uncoverPath(t)); }).then(clear);
+      tween(UNCOVER_MS, function (t) { draw('uncover', t); }).then(clear);
     }, wait);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);
@@ -168,8 +190,9 @@
     build();
     setDir(dir);
     wlbl.textContent = label;
+    draw('cover', 0);
     wipe.classList.add('on');
-    tween(COVER_MS, function (t) { wpath.setAttribute('d', coverPath(t)); }).then(function () {
+    tween(COVER_MS, function (t) { draw('cover', t); }).then(function () {
       wlbl.classList.add('show');
       store.set(JSON.stringify({ label: label, dir: dir, at: Date.now() }));
       location.href = url.href;

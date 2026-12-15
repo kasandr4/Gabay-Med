@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/auth-card.css
    The sign-in / sign-up pages as one white card over the Mindoro picture
    (2026-12-14, approved design docs/landing-draft).
@@ -12,22 +13,24 @@
    Fonts: assets/css/fonts.css (self-hosted Fraunces + Inter). */
 
 body.ac {
-  --ac-bg: #FAFCFC;
-  --ac-ink: #122B33;
-  --ac-soft: #4D6873;
-  --ac-line: #DDE7E6;
-  --ac-sage: #7BC1B7;
-  --ac-sage-pale: #E5F2EF;
+  --ac-bg: var(--gm-n-25);
+  --ac-ink: var(--gm-n-900);
+  --ac-soft: var(--gm-n-700);
+  --ac-line: var(--gm-n-200);
+  --ac-sage: var(--gm-sage);
+  --ac-sage-pale: var(--gm-sage-50);
   --ac-display: 'Fraunces', Georgia, serif;
-  --primary: #0B8FAC;
-  --primary-dark: #086E85;
-  --primary-text: #086E85;
-  --text-dark: #122B33;
-  --text-muted: #4D6873;
-  --border-color: #DDE7E6;
+  --primary: var(--gm-primary);
+  --primary-dark: var(--gm-primary-700);
+  --primary-text: var(--gm-primary-700);
+  --text-dark: var(--gm-n-900);
+  --text-muted: var(--gm-n-700);
+  --border-color: var(--gm-n-200);
 
   min-height: 100vh;
+  min-height: 100svh;
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --gm-font-page: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: var(--ac-ink);
   background: var(--ac-bg) url(../img/bg-hero.svg) center bottom / cover fixed no-repeat;
   line-height: 1.5;
@@ -64,10 +67,10 @@ body.ac .reg-card {
   width: min(440px, 100%);
   margin: 0 auto;
   padding: 34px 40px;
-  background: #fff;
+  background: var(--gm-white);
   border: 0;
   border-radius: 28px;
-  box-shadow: 0 40px 80px rgba(5, 30, 38, .45);
+  box-shadow: var(--gm-shadow-xl);
 }
 
 body.ac .reg-card {
@@ -202,7 +205,8 @@ body.ac .rsteps b {
   display: grid;
   place-items: center;
   font-size: 12px;
-  background: #fff;
+  background: var(--gm-white);
+  font-weight: 500;
 }
 
 body.ac .rsteps li.on {
@@ -212,7 +216,7 @@ body.ac .rsteps li.on {
 body.ac .rsteps li.on b {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--gm-white);
 }
 
 body.ac .rsteps li.done b {
@@ -250,15 +254,15 @@ body.ac select {
   font: inherit;
   font-size: 14.5px;
   color: var(--ac-ink);
-  background-color: #fbfdfd;
+  background-color: var(--gm-n-25);
 }
 
 body.ac input:focus,
 body.ac select:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(11, 143, 172, .14);
-  background-color: #fff;
+  box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / .14);
+  background-color: var(--gm-white);
 }
 
 body.ac input:focus-visible,
@@ -287,10 +291,11 @@ body.ac .reg-hint {
   font-size: 12px;
   color: var(--ac-soft);
   line-height: 1.4;
+  font-weight: 500;
 }
 
 body.ac .reg-req {
-  color: #d64545;
+  color: var(--gm-red-700);
 }
 
 /* the 6-digit code box */
@@ -331,26 +336,27 @@ body.ac .reg-step {
   height: 26px;
   border-radius: 99px;
   background: var(--primary);
-  color: #fff;
+  color: var(--gm-white);
   font-size: 12.5px;
+  font-weight: 500;
 }
 
 body.ac .reg-address {
   border: 1.5px solid var(--ac-line);
   border-radius: 14px;
-  background: #fff;
+  background: var(--gm-white);
 }
 
 body.ac .reg-drop {
-  border: 1.5px dashed #c9d8d8;
+  border: 1.5px dashed var(--gm-n-300);
   border-radius: 12px;
-  background: #fbfdfd;
+  background: var(--gm-n-25);
 }
 
 body.ac .reg-drop:hover,
 body.ac .reg-drop.drag {
   border-color: var(--primary);
-  background: #f2fafa;
+  background: var(--gm-n-50);
 }
 
 body.ac .reg-drop-ic {
@@ -367,6 +373,7 @@ body.ac .reg-consent {
   font-size: 12.5px;
   line-height: 1.4;
   color: var(--ac-ink);
+  font-weight: 500;
 }
 
 body.ac .reg-consent input {
@@ -385,15 +392,15 @@ body.ac .btn-primary.reg-submit {
   font-size: 15px;
   font-weight: 600;
   background: var(--primary);
-  color: #fff;
-  box-shadow: 0 8px 18px rgba(11, 143, 172, .22);
+  color: var(--gm-white);
+  box-shadow: 0 8px 18px rgb(var(--gm-primary-rgb) / .22);
   white-space: normal;
   text-wrap: balance;
 }
 
 body.ac .btn-primary:hover {
   background: var(--primary-dark);
-  box-shadow: 0 12px 24px rgba(11, 143, 172, .3);
+  box-shadow: 0 12px 24px rgb(var(--gm-primary-rgb) / .3);
 }
 
 body.ac .btn-primary:disabled {
@@ -458,9 +465,9 @@ body.ac .success-banner {
 }
 
 body.ac .error-banner {
-  background: #fdecec;
-  border-color: #f2c4c4;
-  color: #8f2424;
+  background: var(--gm-red-50);
+  border-color: var(--gm-red-200);
+  color: var(--gm-red-900);
 }
 
 body.ac .ac-note {
@@ -512,7 +519,8 @@ body.ac .ac-note {
   body.ac .rsteps b {
     width: 20px;
     height: 20px;
-    font-size: 11px;
+    font-size: 12px;
+    font-weight: 500;
   }
 }
 
@@ -520,4 +528,34 @@ body.ac .ac-note {
   body.ac .btn-primary:hover {
     transform: none;
   }
+}
+
+/* Live "Code expires in 4:59" line under a one-time-code box
+   (assets/js/code-timer.js). The words carry the urgency; colour backs them up. */
+body.ac .code-timer {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--gm-n-700);
+  text-align: center;
+}
+body.ac .form-group .code-timer {
+  margin-top: 8px;
+  text-align: left;
+}
+body.ac .code-timer.is-soon {
+  color: var(--gm-amber-700);
+  font-weight: 600;
+}
+body.ac .code-timer.is-expired {
+  color: var(--gm-red-700);
+  font-weight: 600;
+}
+body.ac .code-timer-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

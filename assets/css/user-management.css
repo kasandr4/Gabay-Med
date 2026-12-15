@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* user-management.css
    GabayMed — Admin Portal: User Management page.
    UI ONLY. Loads AFTER doctor-dashboard.css and admin-dashboard.css and
@@ -48,7 +49,7 @@
 
 .um-tabs .tab-btn .um-tab-count {
     margin-left: 6px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-muted);
     background: var(--bg);
@@ -94,20 +95,8 @@
     display: none;
 }
 
-.um-tabs .tabs-nav.um-more-right {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
-}
-
-.um-tabs .tabs-nav.um-more-left {
-    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
-    mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
-}
-
-.um-tabs .tabs-nav.um-more-left.um-more-right {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
-}
+/* The edge fade on this strip comes from assets/js/responsive-fixes.js
+   (.gm-xfade, eased multi-stop mask) like every other sideways strip. */
 
 .um-tabs .tab-btn {
     flex: none;
@@ -217,7 +206,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md, 0 8px 24px rgba(15, 23, 42, 0.12));
+    box-shadow: var(--shadow-md, 0 8px 24px rgb(var(--gm-deep-rgb) / 0.12));
 }
 
 .um-view-item {
@@ -243,7 +232,7 @@
 
 .um-view-item-archived.is-selected {
     background: var(--amber-light);
-    color: #7a5410;
+    color: var(--gm-amber-700);
 }
 
 .um-view-item-label {
@@ -268,8 +257,8 @@
     margin: 0 0 14px;
     padding: 10px 14px;
     background: var(--amber-light);
-    color: #7a5410;
-    border: 1px solid #f0d9a8;
+    color: var(--gm-amber-700);
+    border: 1px solid var(--gm-amber-200);
     border-radius: var(--radius-sm);
     font-size: 13.5px;
 }
@@ -300,10 +289,10 @@
     flex-shrink: 0;
 }
 
-.um-avatar.um-avatar-doctor { background: var(--blue-light); color: var(--blue-text, #1c62eb); }
-.um-avatar.um-avatar-pharmacist { background: var(--green-light); color: var(--green-text, #1a7d53); }
-.um-avatar.um-avatar-admin { background: var(--purple-light); color: var(--purple-text, #7a44f5); }
-.um-avatar.um-avatar-staff { background: var(--amber-light); color: #92650f; }
+.um-avatar.um-avatar-doctor { background: var(--blue-light); color: var(--blue-text, var(--gm-blue)); }
+.um-avatar.um-avatar-pharmacist { background: var(--green-light); color: var(--green-text, var(--gm-green-700)); }
+.um-avatar.um-avatar-admin { background: var(--purple-light); color: var(--purple-text, var(--gm-purple)); }
+.um-avatar.um-avatar-staff { background: var(--amber-light); color: var(--gm-amber-700); }
 
 .um-name-cell strong {
     display: block;
@@ -315,6 +304,7 @@
     display: block;
     font-size: 12px;
     color: var(--text-muted);
+    font-weight: 500;
 }
 
 .um-row {
@@ -329,13 +319,13 @@
 /* ---------- Status badges ---------- */
 
 .status-um-active { background: var(--teal-light); color: var(--teal-dark); }
-.status-um-inactive { background: #eef1f4; color: var(--text-secondary); }
-.status-um-blocked { background: var(--red-light); color: var(--red-text, #c62828); }
-.status-um-pending { background: var(--amber-light); color: #92650f; }
-.status-um-deactivated { background: var(--purple-light); color: var(--purple-text, #7a44f5); }
-.status-um-confined { background: var(--blue-light); color: var(--blue-text, #1c62eb); }
-.status-um-deceased { background: #eef1f4; color: var(--text-secondary); }
-.status-um-archived { background: #eef1f4; color: var(--text-muted); }
+.status-um-inactive { background: var(--gm-n-75); color: var(--text-secondary); }
+.status-um-blocked { background: var(--red-light); color: var(--red-text, var(--gm-red-700)); }
+.status-um-pending { background: var(--amber-light); color: var(--gm-amber-700); }
+.status-um-deactivated { background: var(--purple-light); color: var(--purple-text, var(--gm-purple)); }
+.status-um-confined { background: var(--blue-light); color: var(--blue-text, var(--gm-blue)); }
+.status-um-deceased { background: var(--gm-n-75); color: var(--text-secondary); }
+.status-um-archived { background: var(--gm-n-75); color: var(--text-muted); }
 
 /* ---------- Row actions: two inline buttons + kebab dropdown for the
    rest, since 6 actions is too many to lay out inline in one cell. ---------- */
@@ -390,7 +380,7 @@
 
 .btn-row-action[data-um-action="restore"]:hover {
     background: var(--teal);
-    color: #ffffff;
+    color: var(--gm-white);
 }
 
 .um-kebab-wrap {
@@ -460,7 +450,7 @@
 }
 
 .um-kebab-menu button.um-danger {
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .um-kebab-menu button.um-danger:hover {
@@ -569,6 +559,7 @@
     margin-top: 14px;
     font-size: 12.5px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 .um-donut-legend span {
@@ -622,7 +613,7 @@ body.modal-open {
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(15, 23, 30, 0.52);
+    background: rgb(var(--gm-deep-rgb) / 0.52);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     opacity: 0;
@@ -652,6 +643,7 @@ body.modal-open {
 .um-modal-box {
     width: min(620px, calc(100vw - 48px));
     max-height: 90vh;
+    max-height: 90svh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -798,12 +790,12 @@ body.modal-open {
 
 .um-confirm-icon.um-confirm-danger {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .um-confirm-icon.um-confirm-warn {
     background: var(--amber-light);
-    color: #92650f;
+    color: var(--gm-amber-700);
 }
 
 .um-confirm-user-box {
@@ -867,6 +859,7 @@ body.modal-open {
     margin-top: 2px;
     font-size: 12.5px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 /* ---------- Hover animations ---------- */
@@ -874,7 +867,7 @@ body.modal-open {
 .stat-card,
 .report-category-card,
 .quick-action {
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition: transform 0.15s ease;
 }
 
 .um-row {
@@ -947,35 +940,36 @@ body.modal-open {
 .um-children-note {
     display: inline-block;
     margin-top: 3px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
-    color: #0B6F86;
-    background: #E6F4F7;
+    color: var(--gm-primary-700);
+    background: var(--gm-primary-50);
     border-radius: 999px;
     padding: 1px 8px;
     text-decoration: none;
 }
 
 .um-children-note:hover {
-    background: #D3ECF1;
+    background: var(--gm-n-200);
 }
 
 /* Add / Edit form bits. */
 .um-optional {
-    font-weight: 400;
+    font-weight: 500;
+    font-size: 12px; /* 2026-12-15: was 11.3px (small inside a 13.6px label) */
     color: var(--text-muted);
 }
 
 .um-help {
-    font-size: 11.5px;
-    font-weight: 400;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--text-muted);
     line-height: 1.45;
 }
 
 .um-form-error {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
     border-radius: var(--radius-sm);
     padding: 10px 12px;
     font-size: 13.5px;
@@ -1052,6 +1046,7 @@ body.modal-open {
 .um-cred-grid > span {
     font-size: 12.5px;
     color: var(--text-muted);
+    font-weight: 500;
 }
 
 .um-cred-value {
@@ -1071,7 +1066,7 @@ body.modal-open {
     margin: 12px 0 0;
     padding: 10px 12px;
     background: var(--amber-light);
-    color: #7a5410;
+    color: var(--gm-amber-700);
     border-radius: var(--radius-sm);
     font-size: 13px;
 }
@@ -1086,7 +1081,7 @@ body.modal-open {
 }
 
 .um-cred-mail-ok { color: var(--teal-dark); }
-.um-cred-mail-warn { color: #92650f; }
+.um-cred-mail-warn { color: var(--gm-amber-700); }
 
 /* ---------- Print slip: only when "Print slip" is pressed ---------- */
 
@@ -1102,11 +1097,11 @@ body.modal-open {
     body.um-print-slip > #umSlip.um-slip {
         display: block !important;
         font-family: Arial, Helvetica, sans-serif;
-        color: #000;
+        color: var(--gm-n-900);
         max-width: 520px;
         margin: 0 auto;
         padding: 18px 22px;
-        border: 1.5px dashed #555;
+        border: 1.5px dashed var(--gm-n-700);
     }
 
     body.um-print-slip .um-slip h2 {
@@ -1117,7 +1112,7 @@ body.modal-open {
     .um-slip-sub {
         font-size: 12px;
         margin: 0 0 14px;
-        color: #333;
+        color: var(--gm-deep);
     }
 
     body.um-print-slip .um-slip table {
@@ -1130,7 +1125,7 @@ body.modal-open {
     body.um-print-slip .um-slip td {
         text-align: left;
         padding: 6px 4px;
-        border-bottom: 1px solid #ccc;
+        border-bottom: 1px solid var(--gm-n-300);
         font-size: 13px;
         vertical-align: top;
     }
@@ -1408,8 +1403,8 @@ body.modal-open {
 .um-view-item-closures .um-view-dot { background: var(--red); }
 
 .um-view-item-closures.is-selected {
-    background: var(--red-light, #fef2f2);
-    color: #991b1b;
+    background: var(--red-light, var(--gm-red-50));
+    color: var(--gm-red-700);
 }
 
 .um-closures-heading {
@@ -1418,7 +1413,7 @@ body.modal-open {
     margin: 0;
     padding: 12px 4px;
     font-size: 13.5px;
-    color: var(--text-secondary, #5b6b75);
+    color: var(--text-secondary, var(--gm-n-700));
 }
 
 .um-closures-heading strong {
@@ -1432,16 +1427,16 @@ body.modal-open {
     gap: 8px;
     margin: 12px 0 14px;
     padding: 9px 12px;
-    border: 1px solid #fecaca;
+    border: 1px solid var(--gm-red-200);
     border-radius: var(--radius-sm);
-    background: #fef2f2;
-    color: #991b1b;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
     font-size: 13.5px;
 }
 
 .um-closures-alert a {
     margin-left: auto;
-    color: #991b1b;
+    color: var(--gm-red-700);
     font-weight: 600;
     white-space: nowrap;
 }
@@ -1469,11 +1464,11 @@ body.modal-open {
 .um-incomplete {
     display: inline-block;
     margin-top: 3px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
-    color: var(--amber-text, #9b6207);
-    background: var(--amber-light, #fef3e0);
-    border: 1px solid #f3d29c;
+    color: var(--amber-text, var(--gm-amber-700));
+    background: var(--amber-light, var(--gm-amber-50));
+    border: 1px solid var(--gm-amber-200);
     border-radius: 999px;
     padding: 0 8px;
 }
@@ -1481,19 +1476,20 @@ body.modal-open {
 .um-incomplete-list {
     display: block;
     margin-top: 2px;
-    font-size: 11.5px;
-    color: var(--amber-text, #9b6207);
+    font-size: 12px;
+    color: var(--amber-text, var(--gm-amber-700));
+    font-weight: 500;
 }
 
 /* Doctor code next to the department (2026-12-08). */
 .um-code {
     display: inline-block;
     margin-left: 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: .4px;
-    color: #334155;
-    background: #eef1f4;
+    color: var(--gm-n-800);
+    background: var(--gm-n-75);
     border-radius: 4px;
     padding: 0 5px;
 }

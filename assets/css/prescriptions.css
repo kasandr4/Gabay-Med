@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* prescriptions.css
    GabayMed — Patient Prescriptions
    Additive styles only. Reuses the design tokens already defined in
@@ -52,12 +53,12 @@
    the two variants this page needs, matching the same visual language as
    .status-chip-pending / .status-chip-confirmed. */
 .status-chip-discharged {
-    background: #EAF7F2;
-    color: #1F6F5C;
+    background: var(--gm-green-50);
+    color: var(--gm-green-700);
 }
 
 .status-chip-confined {
-    background: rgba(11, 143, 172, 0.12);
+    background: rgb(var(--gm-primary-rgb) / 0.12);
     color: var(--primary-dark);
 }
 
@@ -67,38 +68,38 @@
    -dispensed/-void below, so the table and the "View Details" modal read
    as the same status language. */
 .status-chip-pending {
-    background: #FFF7E6;
-    color: #92610A;
+    background: var(--gm-amber-50);
+    color: var(--gm-amber-700);
 }
 
 .status-chip-dispensed {
-    background: #EAF7F2;
-    color: #1F6F5C;
+    background: var(--gm-green-50);
+    color: var(--gm-green-700);
 }
 
 .status-chip-void {
-    background: #FCEBEA;
-    color: #A32A21;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
 }
 
 .btn-view-rx {
     padding: 8px 14px;
     border-radius: 8px;
     border: 1px solid var(--primary);
-    background: #fff;
+    background: var(--gm-white);
     color: var(--primary-dark);
     font-weight: 600;
     font-size: 13px;
     font-family: inherit;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 }
 
 /* Hover - becomes a filled button, same interaction as Mark Completed / Cancel */
 .btn-view-rx:hover {
     background: var(--primary);
     border-color: var(--primary);
-    color: #fff;
+    color: var(--gm-white);
 }
 
 /* Click effect */
@@ -110,9 +111,9 @@
 
 /* Disabled */
 .btn-view-rx:disabled {
-    background: #f3f4f6;
-    border-color: #d1d5db;
-    color: #9ca3af;
+    background: var(--gm-n-75);
+    border-color: var(--gm-n-300);
+    color: var(--gm-n-500);
     cursor: not-allowed;
     transform: none;
 }
@@ -123,7 +124,7 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(31, 45, 45, 0.5);
+    background: rgb(var(--gm-deep-rgb) / 0.5);
     align-items: center;
     justify-content: center;
     padding: 20px;
@@ -137,10 +138,11 @@
 .rx-modal {
     background: var(--white);
     border-radius: 16px;
-    box-shadow: 0 20px 48px rgba(31, 45, 45, 0.18);
+    box-shadow: var(--gm-shadow-xl);
     width: 100%;
     max-width: 740px;
     max-height: 88vh;
+    max-height: 88svh;
     overflow-y: auto;
 }
 
@@ -170,7 +172,7 @@
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    background: rgba(11, 143, 172, 0.1);
+    background: rgb(var(--gm-primary-rgb) / 0.1);
     color: var(--primary-dark);
     flex-shrink: 0;
 }
@@ -197,7 +199,7 @@
 }
 
 .rx-modal-close:hover {
-    background: #EAF0F0;
+    background: var(--gm-n-100);
     color: var(--text-dark);
 }
 
@@ -254,7 +256,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--text-muted);
     text-transform: uppercase;
@@ -271,8 +273,8 @@
 .rx-diagnosis-card {
     padding: 14px 16px;
     border-radius: 12px;
-    background: rgba(11, 143, 172, 0.06);
-    border: 1px solid rgba(11, 143, 172, 0.18);
+    background: rgb(var(--gm-primary-rgb) / 0.06);
+    border: 1px solid rgb(var(--gm-primary-rgb) / 0.18);
     border-left: 4px solid var(--primary);
 }
 
@@ -293,8 +295,8 @@
 .rx-notes-card {
     padding: 14px 16px;
     border-radius: 12px;
-    background: rgba(11, 143, 172, 0.06);
-    border: 1px solid rgba(11, 143, 172, 0.18);
+    background: rgb(var(--gm-primary-rgb) / 0.06);
+    border: 1px solid rgb(var(--gm-primary-rgb) / 0.18);
     border-left: 4px solid var(--primary);
 }
 
@@ -343,12 +345,12 @@
     border: 1px solid var(--border-color);
     border-radius: 12px;
     background: var(--white);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease;
 }
 
 .rx-medicine-card:hover {
     border-color: var(--primary);
-    box-shadow: 0 4px 14px rgba(31, 45, 45, 0.08);
+    box-shadow: var(--gm-shadow-md);
 }
 
 .rx-medicine-card-header {
@@ -365,7 +367,7 @@
     width: 30px;
     height: 30px;
     border-radius: 8px;
-    background: rgba(123, 193, 183, 0.2);
+    background: rgb(var(--gm-sage-rgb) / 0.2);
     color: var(--primary-dark);
     flex-shrink: 0;
 }
@@ -392,13 +394,14 @@
     border: 1px solid var(--border-color);
     font-size: 12.5px;
     color: var(--text-dark);
+    font-weight: 500;
 }
 
 .rx-chip-label {
     font-weight: 700;
     color: var(--text-muted);
     text-transform: uppercase;
-    font-size: 10.5px;
+    font-size: 12px;
     letter-spacing: 0.03em;
 }
 
@@ -407,36 +410,36 @@
    using the .rx-chip base instead since these live inside the medicine
    card, not the outer table. */
 .rx-chip-pending {
-    background: #FFF7E6;
-    color: #92610A;
-    border-color: #F5D998;
+    background: var(--gm-amber-50);
+    color: var(--gm-amber-700);
+    border-color: var(--gm-amber-200);
 }
 
 .rx-chip-dispensed {
-    background: #EAF7F2;
-    color: #1F6F5C;
-    border-color: #BEE6D6;
+    background: var(--gm-green-50);
+    color: var(--gm-green-700);
+    border-color: var(--gm-green-200);
 }
 
 .rx-chip-void {
-    background: #FCEBEA;
-    color: #A32A21;
-    border-color: #F3C6C2;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
+    border-color: var(--gm-red-200);
 }
 
 /* Lab-order-specific statuses (2026-09-17 - see
    025_lab_order_queue_and_lab_staff_type.sql). .rx-chip-pending above is
    shared as-is (same meaning, same color); these two are lab-only. */
 .rx-chip-accepted {
-    background: #E6F1FB;
-    color: #0C447C;
-    border-color: #B5D4F4;
+    background: var(--gm-blue-50);
+    color: var(--gm-blue-700);
+    border-color: var(--gm-blue-200);
 }
 
 .rx-chip-completed {
-    background: #EAF7F2;
-    color: #1F6F5C;
-    border-color: #BEE6D6;
+    background: var(--gm-green-50);
+    color: var(--gm-green-700);
+    border-color: var(--gm-green-200);
 }
 
 @media (max-width: 640px) {

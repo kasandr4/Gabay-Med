@@ -36,17 +36,17 @@
         var css =
             '.list-search{display:flex;align-items:center;gap:10px;margin:0 0 14px;flex-wrap:wrap}' +
             '.list-search.list-search-inset{padding:14px 16px 0}' +
-            '.list-search input[type=search],.list-search input[data-search-box]{flex:1 1 240px;max-width:380px;height:40px;padding:0 12px 0 36px;border:1px solid var(--border,#dce6e6);border-radius:10px;font:inherit;font-size:14px;background:#fff url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%238a9a9a\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Ccircle cx=\'11\' cy=\'11\' r=\'8\'/%3E%3Cline x1=\'21\' y1=\'21\' x2=\'16.65\' y2=\'16.65\'/%3E%3C/svg%3E") no-repeat 12px center}' +
-            '.list-search select,.list-search input[type=date]{height:40px;padding:0 10px;border:1px solid var(--border,#dce6e6);border-radius:10px;font:inherit;font-size:13.5px;background:#fff;color:inherit;max-width:220px}' +
-            '.list-search input:focus,.list-search select:focus{outline:none;border-color:var(--teal,#14b8a6);box-shadow:0 0 0 3px rgba(20,184,166,.12)}' +
-            '.list-search .ls-range{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-muted,#7a8a8a)}' +
-            '.list-search .ls-clear{height:40px;padding:0 14px;border:1px solid var(--border,#dce6e6);border-radius:10px;background:#fff;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;color:inherit}' +
-            '.list-search .ls-clear:hover{background:#f4f8f8}' +
-            '.list-search-count{font-size:12.5px;color:var(--text-muted,#7a8a8a)}' +
-            '.list-search-empty{padding:18px 4px;text-align:center;font-size:14px;color:var(--text-muted,#7a8a8a)}' +
+            '.list-search input[type=search],.list-search input[data-search-box]{flex:1 1 240px;max-width:380px;height:40px;padding:0 12px 0 36px;border:1px solid var(--border,var(--gm-n-200));border-radius:10px;font:inherit;font-size:14px;background:var(--gm-white) url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'16\' height=\'16\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%238a9a9a\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'%3E%3Ccircle cx=\'11\' cy=\'11\' r=\'8\'/%3E%3Cline x1=\'21\' y1=\'21\' x2=\'16.65\' y2=\'16.65\'/%3E%3C/svg%3E") no-repeat 12px center}' +
+            '.list-search select,.list-search input[type=date]{height:40px;padding:0 10px;border:1px solid var(--border,var(--gm-n-200));border-radius:10px;font:inherit;font-size:13.5px;background:var(--gm-white);color:inherit;max-width:220px}' +
+            '.list-search input:focus,.list-search select:focus{outline:none;border-color:var(--teal,var(--gm-primary));box-shadow:0 0 0 3px rgb(var(--gm-primary-rgb) / .12)}' +
+            '.list-search .ls-range{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-muted,var(--gm-n-600));font-weight:500}' +
+            '.list-search .ls-clear{height:40px;padding:0 14px;border:1px solid var(--border,var(--gm-n-200));border-radius:10px;background:var(--gm-white);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;color:inherit}' +
+            '.list-search .ls-clear:hover{background:var(--gm-n-50)}' +
+            '.list-search-count{font-size:12.5px;color:var(--text-muted,var(--gm-n-600));font-weight:500}' +
+            '.list-search-empty{padding:18px 4px;text-align:center;font-size:14px;color:var(--text-muted,var(--gm-n-600))}' +
             // Phone (2026-10-16): the From / To boxes used to run past the
             // right edge (cut off) - now they share one full-width row.
-            '@media (max-width:640px){.list-search .ls-range{display:flex;width:100%}.list-search .ls-range input[type=date]{flex:1 1 0;min-width:0;max-width:none}.list-search select{flex:1 1 calc(50% - 5px);max-width:none}.list-search input[type=search],.list-search input[data-search-box]{max-width:none}}';
+            '@media (max-width:640px){.list-search .ls-range{display:flex;width:100%}.list-search .ls-range{flex-wrap:wrap}.list-search .ls-range input[type=date]{flex:1 1 130px;min-width:0;max-width:none}.list-search select{flex:1 1 calc(50% - 5px);max-width:none}.list-search input[type=search],.list-search input[data-search-box]{max-width:none}}';
         var style = document.createElement('style');
         style.id = 'list-search-styles';
         style.textContent = css;

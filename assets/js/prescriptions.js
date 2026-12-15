@@ -88,7 +88,7 @@
             var stockCell = document.createElement("td");
             if (line.blocked_reason) {
                 var span = document.createElement("span");
-                span.style.color = "#b91c1c";
+                span.style.color = "var(--gm-red-700)";
                 span.textContent = line.blocked_reason;
                 stockCell.appendChild(span);
             } else {

@@ -41,6 +41,7 @@ if ($status !== 'blocked') {
             align-items: center;
             justify-content: center;
             min-height: 100vh;
+            min-height: 100svh;
             background: var(--bg-light);
         }
 
@@ -57,7 +58,7 @@ if ($status !== 'blocked') {
             width: 48px;
             height: 48px;
             margin: 0 auto 18px;
-            color: var(--amber-text, #9b6207);
+            color: var(--amber-text, var(--gm-amber-700));
         }
 
         .blocked-title {

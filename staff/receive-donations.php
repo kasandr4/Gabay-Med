@@ -173,7 +173,7 @@ $current_page = 'receive-donations';
                         <tbody>
                             <?php foreach ($open as $o): [$label, $tone] = INSPECTION_STATUS[$o['status']]; ?>
                                 <tr>
-                                    <td><strong><?php echo htmlspecialchars($o['iar_no']); ?></strong></td>
+                                    <td><strong><span class="num"><?php echo htmlspecialchars($o['iar_no']); ?></span></strong></td>
                                     <td><?php echo htmlspecialchars($o['donor_name'] ?? ''); ?></td>
                                     <td><?php echo htmlspecialchars($o['donation_ref'] ?: '—'); ?></td>
                                     <td><span class="insp-pill <?php echo $tone; ?>"><?php echo $label; ?></span><?php if ($o['return_note']): ?><small>"<?php echo htmlspecialchars($o['return_note']); ?>"</small><?php endif; ?></td>
@@ -235,7 +235,7 @@ $current_page = 'receive-donations';
                         <div class="exp-scan-main">
                             <b>Scan a box</b><small>Scan the barcode or the square 2D code on each box with the USB scanner (or <b>Use camera</b>): its medicine row is added (or filled). A 2D code also fills the lot no. and expiry; for a plain barcode, pick the month and year printed on the box. A box the catalog doesn't know yet asks which medicine it is. Nothing to scan? Tick the medicine on the left.</small>
                             <!-- 2026-12-09: a form, so Enter, a phone keyboard's Go / Done and the Add button all submit it (expiry-scan.js). -->
-                            <form class="exp-scan-row" id="scanForm" method="post" action="#" novalidate data-no-validate autocomplete="off" role="search" aria-label="Scan or type a barcode"><input type="text" id="scanIn" name="scan" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan here… or type the number under the barcode" aria-label="Scan a box, or type the number under the barcode"><button type="submit" class="btn btn-primary" id="scanAdd">Add</button><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></form>
+                            <form class="exp-scan-row" id="scanForm" method="post" action="#" novalidate data-no-validate autocomplete="off" role="search" aria-label="Scan or type a barcode"><input type="text" id="scanIn" name="scan" inputmode="numeric" enterkeyhint="go" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan here… or type the number under the barcode" aria-label="Scan a box, or type the number under the barcode"><button type="submit" class="btn btn-tint" id="scanAdd">Add</button><button type="button" class="btn btn-secondary" id="camBtn">Use camera</button></form>
                         </div>
                     </div>
                     <div id="scanMsg" class="exp-toast" hidden aria-live="polite"></div>

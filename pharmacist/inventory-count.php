@@ -255,7 +255,7 @@ $current_page = 'inventory-count';
                                         <td><strong><?php echo htmlspecialchars($expiry['medicine']); ?></strong></td>
                                         <td><?php echo htmlspecialchars($expiry['batch_no'] ?: 'Batch-' . $expiry['batch_id']); ?></td>
                                         <td><?php echo number_format((int) $expiry['units_remaining']) . ' ' . htmlspecialchars(pack_unit_word((int) $expiry['units_remaining'], (string) $expiry['unit'])); /* not "31 PCSs" (2026-10-16) */ ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y', strtotime($expiry['expiry_date']))); ?></td>
+                                        <td><span class="num"><?php echo htmlspecialchars(date('M j, Y', strtotime($expiry['expiry_date']))); ?></span></td>
                                         <td><span class="ic-expiry-days<?php echo (int) $expiry['days_remaining'] <= 7 ? ' is-critical' : ''; ?>"><?php echo (int) $expiry['days_remaining']; ?> days</span></td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -293,7 +293,7 @@ $current_page = 'inventory-count';
                                         <td><strong><?php echo htmlspecialchars($rb['number']); ?></strong></td>
                                         <td><?php echo htmlspecialchars($rb['staff_name']); ?></td>
                                         <td><?php echo $rb['recount_item_count'] !== null ? $rb['recount_item_count'] : '—'; ?></td>
-                                        <td><?php echo $rb['assigned_at']; ?></td>
+                                        <td><span class="num"><?php echo $rb['assigned_at']; ?></span></td>
                                         <td><?php echo $rb['due_date']; ?></td>
                                         <td>
                                             <button type="button" class="btn btn-secondary btn-sm" data-view-batch="<?php echo $rb['id']; ?>">View</button>
@@ -338,7 +338,7 @@ $current_page = 'inventory-count';
                                         <td><?php echo htmlspecialchars($b['staff_name']); ?></td>
                                         <td><?php echo $b['total_items']; ?></td>
                                         <td><?php echo $b['counted_items']; ?> / <?php echo $b['total_items']; ?> counted</td>
-                                        <td><?php echo $b['assigned_at']; ?></td>
+                                        <td><span class="num"><?php echo $b['assigned_at']; ?></span></td>
                                         <td><?php echo $b['due_date']; ?></td>
                                         <td><span class="status-pill status-ic-<?php echo $b['state']; ?>"><?php echo $statusLabels[$b['state']]; ?></span></td>
                                         <td>

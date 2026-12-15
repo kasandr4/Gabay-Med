@@ -158,7 +158,7 @@ render_portal_sidebar([
             width: 40px;
             height: 40px;
             margin: 0 auto 14px;
-            color: var(--amber-text, #9b6207);
+            color: var(--amber-text, var(--gm-amber-700));
         }
 
         .confined-warning-title {

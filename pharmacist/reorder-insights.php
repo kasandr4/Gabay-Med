@@ -316,9 +316,9 @@ $current_page = 'reorder-insights';
                                     </td>
                                     <?php $rPack = pack_of($r); /* boxes + pieces (2026-10-06; strips removed 2026-12-03) */ ?>
                                     <td class="cell-current-stock">
-                                        <?php echo number_format((int) $r['current_stock']); ?> <?php echo htmlspecialchars(pack_unit_word((int) $r['current_stock'], (string) $r['unit'])); ?>
+                                        <span class="num"><?php echo number_format((int) $r['current_stock']); ?></span> <span class="num"><?php echo htmlspecialchars(pack_unit_word((int) $r['current_stock'], (string) $r['unit'])); ?></span>
                                         <?php if ($rPack['box'] && (int) $r['current_stock'] > 0): ?>
-                                            <div class="restock-revision-note"><?php echo htmlspecialchars(pack_breakdown((int) $r['current_stock'], $rPack)); ?></div>
+                                            <div class="restock-revision-note"><span class="num"><?php echo htmlspecialchars(pack_breakdown((int) $r['current_stock'], $rPack)); ?></span></div>
                                         <?php endif; ?>
                                     </td>
                                     <td class="cell-avg-usage"><?php echo round((float) $r['avg_daily_usage'], 1); ?> / day</td>

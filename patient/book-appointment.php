@@ -561,7 +561,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
             <?php endif; ?>
 
             <?php if ($sex_missing): ?>
-                <div class="policy-card" style="border-color:#F5DFA0;">
+                <div class="policy-card" style="border-color:var(--gm-amber-200);">
                     <span class="policy-card-icon">👤</span>
                     <div class="policy-card-text">
                         <strong>Please set your sex in My Profile before booking.</strong>
@@ -810,7 +810,7 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                 <p id="cancel-modal-text">
                     You're about to cancel this appointment. This can't be undone.
                 </p>
-                <p id="cancel-modal-late-warning" style="display:none; margin-top:12px; padding:12px; background:#FEF3E2; border-radius:8px; color:#8A5A00; font-size:14px;">
+                <p id="cancel-modal-late-warning" style="display:none; margin-top:12px; padding:12px; background:var(--gm-amber-50); border-radius:8px; color:var(--gm-amber-700); font-size:14px;">
                     This is within <?= htmlspecialchars(late_cancellation_window_text($conn)) ?> of your scheduled time — it will be logged as a late cancellation.
                 </p>
                 <div class="form-group" style="text-align:left; margin-top:16px;">

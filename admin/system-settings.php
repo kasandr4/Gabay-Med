@@ -219,26 +219,28 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         .settings-field label {
             font-size: 13px;
             font-weight: 600;
-            color: var(--text-primary, #1a1a1a);
+            color: var(--text-primary, var(--gm-dark-900));
         }
 
         .settings-field input[type="number"] {
             width: 140px;
             padding: 8px 10px;
-            border: 1px solid #d9dde3;
+            border: 1px solid var(--gm-n-200);
             border-radius: 8px;
             font-size: 14px;
         }
 
         .settings-field .settings-help {
             font-size: 12px;
-            color: #6b7280;
+            color: var(--gm-n-600);
             max-width: 420px;
+            font-weight: 500;
         }
 
         .settings-field .settings-bounds {
-            font-size: 11px;
-            color: #6e7580;
+            font-size:12px;
+            color: var(--gm-n-600);
+            font-weight: 500;
         }
 
         .settings-field.settings-field-months {
@@ -258,7 +260,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             align-items: center;
             gap: 8px;
             padding: 8px 10px;
-            border: 1px solid #d9dde3;
+            border: 1px solid var(--gm-n-200);
             border-radius: 8px;
             font-size: 13.5px;
             cursor: pointer;
@@ -273,7 +275,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .settings-month:has(input:checked) {
             border-color: var(--teal);
-            background: var(--teal-light, #E8F7F5);
+            background: var(--teal-light, var(--gm-primary-50));
         }
 
         .settings-card-footer {
@@ -301,33 +303,33 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 
         .settings-current {
             flex: 0 0 220px;
-            border: 1px dashed #c7ccd3;
+            border: 1px dashed var(--gm-n-300);
             border-radius: 8px;
-            background: #f1f3f5;
+            background: var(--gm-n-75);
             padding: 12px 14px;
             cursor: default;
         }
 
         .settings-current-label {
             display: block;
-            font-size: 11.5px;
+            font-size:12px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.04em;
-            color: #6b7280;
+            color: var(--gm-n-600);
             margin-bottom: 8px;
         }
 
         .settings-current-value {
             font-size: 14px;
             font-weight: 600;
-            color: var(--text-primary, #1a1a1a);
+            color: var(--text-primary, var(--gm-dark-900));
             user-select: none;
         }
 
         .settings-current-empty {
             font-size: 13px;
-            color: #6e7580;
+            color: var(--gm-n-600);
             font-style: italic;
         }
 
@@ -352,13 +354,13 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .settings-toast {
-            background: var(--surface, #fff);
-            border-left: 4px solid var(--teal, #14b8a6);
-            box-shadow: var(--shadow-lg, 0 10px 30px rgba(16, 24, 40, 0.08));
+            background: var(--surface, var(--gm-white));
+            border-left: 4px solid var(--teal, var(--gm-primary));
+            box-shadow: var(--shadow-lg, 0 10px 30px rgb(var(--gm-deep-rgb) / 0.08));
             border-radius: var(--radius-sm, 10px);
             padding: 12px 16px;
             font-size: 13.5px;
-            color: var(--text-primary, #1c2733);
+            color: var(--text-primary, var(--gm-n-900));
             opacity: 0;
             transform: translateX(20px);
             transition: opacity 0.2s ease, transform 0.2s ease;
@@ -370,7 +372,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .settings-toast.settings-toast-error {
-            border-left-color: var(--red, #ef4444);
+            border-left-color: var(--red, var(--gm-red));
         }
 
         /* Tabs layout (2026-10-16) */
@@ -396,14 +398,14 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             padding: 12px 14px;
             border-radius: 12px;
             border: 2px solid transparent;
-            background: var(--surface, #fff);
+            background: var(--surface, var(--gm-white));
             text-decoration: none;
             color: inherit;
             box-shadow: var(--shadow-md);
         }
 
         .st-nav-item:hover {
-            border-color: var(--teal-light, #ccefea);
+            border-color: var(--teal-light, var(--gm-n-200));
         }
 
         .st-nav-item.is-on {
@@ -414,8 +416,8 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             width: 38px;
             height: 38px;
             border-radius: 10px;
-            background: var(--teal-light, #e6f6f5);
-            color: var(--teal-dark, #0f766e);
+            background: var(--teal-light, var(--gm-primary-50));
+            color: var(--teal-dark, var(--gm-primary-700));
             display: flex;
             align-items: center;
             justify-content: center;
@@ -430,6 +432,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         .st-nav-txt small {
             font-size: 12px;
             color: var(--text-secondary);
+            font-weight: 500;
         }
 
         .st-pane {
@@ -474,7 +477,8 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .st-row.is-changed {
-            background: linear-gradient(90deg, rgba(245, 158, 11, .07), transparent 60%);
+            /* eased fade (multi-stop), amber = changed, not saved yet */
+            background: linear-gradient(90deg, rgb(var(--gm-amber-rgb) / .07) 0, rgb(var(--gm-amber-rgb) / .043) 15%, rgb(var(--gm-amber-rgb) / .021) 30%, rgb(var(--gm-amber-rgb) / .008) 42%, rgb(var(--gm-amber-rgb) / .003) 51%, rgb(var(--gm-amber-rgb) / 0) 60%);
         }
 
         .st-row-info b {
@@ -492,29 +496,30 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         .st-used {
             display: block;
             font-size: 12px;
-            color: var(--teal-dark, #0f766e);
+            color: var(--teal-dark, var(--gm-primary-700));
             font-weight: 600;
         }
 
         .st-changed {
             display: block;
-            font-size: 11.5px;
-            color: #6e7580;
+            font-size:12px;
+            color: var(--gm-n-600);
             margin-top: 2px;
+            font-weight: 500;
         }
 
         .st-num {
             display: flex;
             align-items: center;
-            border: 1px solid #d9dde3;
+            border: 1px solid var(--gm-n-200);
             border-radius: 10px;
             overflow: hidden;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .st-num:focus-within {
             border-color: var(--teal);
-            box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+            box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / .12);
         }
 
         .st-num input {
@@ -532,18 +537,19 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             padding: 0 12px;
             font-size: 13px;
             color: var(--text-secondary);
-            background: #f5f7f8;
+            background: var(--gm-n-50);
             align-self: stretch;
             display: flex;
             align-items: center;
-            border-left: 1px solid #e4e8eb;
+            border-left: 1px solid var(--gm-n-200);
         }
 
         .st-range {
             display: block;
-            font-size: 11.5px;
-            color: #6e7580;
+            font-size:12px;
+            color: var(--gm-n-600);
             margin-top: 6px;
+            font-weight: 500;
         }
 
         .st-row.is-wide .settings-months {
@@ -556,6 +562,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             font-size: 12.5px;
             color: var(--text-secondary);
             margin-top: 8px;
+            font-weight: 500;
         }
 
         .st-foot {
@@ -565,7 +572,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             gap: 10px;
             padding: 14px 24px;
             border-top: 1px solid var(--border);
-            background: #fafcfc;
+            background: var(--gm-n-25);
             border-radius: 0 0 var(--radius-lg, 16px) var(--radius-lg, 16px);
             position: sticky;
             bottom: 0;
@@ -579,7 +586,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             margin-right: auto;
             font-size: 13px;
             font-weight: 600;
-            color: #b45309;
+            color: var(--gm-amber-700);
         }
 
         .st-foot .btn:disabled {
@@ -640,7 +647,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .settings-toast.settings-toast-warning {
-            border-left-color: #C98A00;
+            border-left-color: var(--gm-amber);
         }
 
         /* SMS tab (2026-12-06) */
@@ -700,13 +707,13 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .sms-pill.is-on {
-            background: #e3f6ec;
-            color: #157d3c;
+            background: var(--gm-green-50);
+            color: var(--gm-green-700);
         }
 
         .sms-pill.is-off {
-            background: #eef0f2;
-            color: #656c79;
+            background: var(--gm-n-75);
+            color: var(--gm-n-600);
         }
 
         .sms-credits b {
@@ -723,8 +730,8 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             margin-top: 8px;
             padding: 8px 10px;
             border-radius: 8px;
-            background: #fff7e6;
-            color: #92400e;
+            background: var(--gm-amber-50);
+            color: var(--gm-amber-700);
             font-size: 12.5px;
             font-weight: 600;
         }
@@ -733,6 +740,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             margin: 8px 0 10px;
             font-size: 12.5px;
             color: var(--text-secondary);
+            font-weight: 500;
         }
 
         .sms-empty {
@@ -743,9 +751,9 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             margin: 14px 24px 0;
             padding: 10px 12px;
             border-radius: 10px;
-            background: #fff7e6;
-            border: 1px solid #f5d9a3;
-            color: #92400e;
+            background: var(--gm-amber-50);
+            border: 1px solid var(--gm-amber-200);
+            color: var(--gm-amber-700);
             font-size: 13px;
             line-height: 1.45;
         }
@@ -754,21 +762,21 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             width: 100%;
             box-sizing: border-box;
             padding: 10px 12px;
-            border: 1px solid #d9dde3;
+            border: 1px solid var(--gm-n-200);
             border-radius: 10px;
             font: inherit;
             font-size: 14px;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .sms-input:focus {
             outline: none;
             border-color: var(--teal);
-            box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+            box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / .12);
         }
 
         .sms-input:disabled {
-            background: #f3f4f6;
+            background: var(--gm-n-75);
             cursor: not-allowed;
         }
 
@@ -782,7 +790,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .sms-check input {
-            accent-color: var(--red, #ef4444);
+            accent-color: var(--red, var(--gm-red));
         }
 
         .sms-switch {
@@ -805,7 +813,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             width: 46px;
             height: 26px;
             border-radius: 999px;
-            background: #cfd4da;
+            background: var(--gm-n-300);
             transition: background .15s;
         }
 
@@ -817,8 +825,8 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
             width: 20px;
             height: 20px;
             border-radius: 50%;
-            background: #fff;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+            background: var(--gm-white);
+            box-shadow: 0 1px 3px rgb(var(--gm-deep-rgb) / .2);
             transition: transform .15s;
         }
 
@@ -831,7 +839,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .sms-switch input:focus-visible+.sms-switch-track {
-            box-shadow: 0 0 0 3px rgba(20, 184, 166, .25);
+            box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / .25);
         }
 
         .sms-switch-txt {
@@ -860,11 +868,11 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .sms-test-ok {
-            color: #15803d;
+            color: var(--gm-green-700);
         }
 
         .sms-test-err {
-            color: #b91c1c;
+            color: var(--gm-red-700);
         }
 
         .sms-table-wrap {
@@ -908,19 +916,19 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
         }
 
         .sms-st-sent {
-            background: #e3f6ec;
-            color: #157d3c;
+            background: var(--gm-green-50);
+            color: var(--gm-green-700);
         }
 
         .sms-st-failed {
-            background: #fde8e8;
-            color: #b91c1c;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
             cursor: help;
         }
 
         .sms-st-test {
-            background: #eef0f2;
-            color: #656c79;
+            background: var(--gm-n-75);
+            color: var(--gm-n-600);
         }
 
         @media (max-width: 1200px) {
@@ -1104,7 +1112,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
                                     <tbody>
                                         <?php foreach ($smsRecent as $m): ?>
                                             <tr>
-                                                <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($m['created_at']))); ?></td>
+                                                <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($m['created_at']))); ?></span></td>
                                                 <td><?php echo htmlspecialchars(SMS_PURPOSE_LABELS[$m['purpose']] ?? ucfirst($m['purpose'])); ?></td>
                                                 <td><?php echo htmlspecialchars(sms_mask_tail((string) $m['phone_tail'])); ?></td>
                                                 <td><span class="sms-st sms-st-<?php echo htmlspecialchars($m['status']); ?>" <?php echo ($m['status'] === 'failed' && $m['error']) ? 'title="' . htmlspecialchars($m['error']) . '"' : ''; ?>><?php echo ['sent' => 'Sent', 'failed' => 'Failed', 'test' => 'Test'][$m['status']] ?? htmlspecialchars($m['status']); ?></span></td>

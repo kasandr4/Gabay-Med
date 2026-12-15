@@ -285,7 +285,7 @@ $fd_today = date('Y-m-d');
                                         <?php endif; ?>
                                         <details class="adm-ph-fix" <?php echo $phOnFile ? '' : 'open'; ?>>
                                             <summary><?php echo $phOnFile ? 'Correct number' : 'Type the number from the card or MDR'; ?></summary>
-                                            <input type="text" name="philhealth_id" class="form-input adm-ph-fixnum" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" aria-label="PhilHealth number from the card or MDR">
+                                            <input type="text" name="philhealth_id" class="form-input adm-ph-fixnum num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" aria-label="PhilHealth number from the card or MDR">
                                             <small>Saved and logged (old and new last 4 digits).</small>
                                         </details>
                                         <button type="submit" class="btn btn-secondary btn-sm adm-ph-btn" disabled>Mark PhilHealth verified</button>
@@ -345,7 +345,7 @@ $fd_today = date('Y-m-d');
                                         <tbody>
                                             <?php foreach ($searchResults as $row): $isToday = date('Y-m-d', strtotime($row['slot_start'])) === $fd_today; ?>
                                                 <tr>
-                                                    <td class="fd-time"><strong><?php echo htmlspecialchars($isToday ? 'Today' : date('D, M j', strtotime($row['slot_start']))); ?></strong><span class="fd-meta"><?php echo htmlspecialchars(date('g:i A', strtotime($row['slot_start']))); ?></span></td>
+                                                    <td class="fd-time"><strong><?php echo htmlspecialchars($isToday ? 'Today' : date('D, M j', strtotime($row['slot_start']))); ?></strong><span class="fd-meta"><span class="num"><?php echo htmlspecialchars(date('g:i A', strtotime($row['slot_start']))); ?></span></span></td>
                                                     <td><strong><?php echo htmlspecialchars($row['name']); ?></strong><?php if (!empty($row['guardian_id'])): ?> <span class="adm-tag">Child</span><?php endif; ?><span class="fd-meta fd-ref"><?php echo htmlspecialchars($row['reference']); ?></span></td>
                                                     <td class="fd-doc"><?php echo htmlspecialchars($row['doctor']); ?><span class="fd-meta"><?php echo htmlspecialchars($row['department_name']); ?></span></td>
                                                     <td class="adm-row-act">
@@ -394,7 +394,7 @@ $fd_today = date('Y-m-d');
                                     <tbody>
                                         <?php foreach ($listRows as $row): ?>
                                             <tr>
-                                                <td class="fd-time"><strong><?php echo htmlspecialchars(date('g:i A', strtotime($row['slot_start']))); ?></strong></td>
+                                                <td class="fd-time"><strong><span class="num"><?php echo htmlspecialchars(date('g:i A', strtotime($row['slot_start']))); ?></span></strong></td>
                                                 <td>
                                                     <strong><?php echo htmlspecialchars($row['name']); ?></strong>
                                                     <span class="fd-meta fd-ref"><?php echo htmlspecialchars($row['reference']); ?></span>
@@ -452,7 +452,7 @@ $fd_today = date('Y-m-d');
                                     <tbody>
                                         <?php foreach ($checkedInToday as $row): ?>
                                             <tr>
-                                                <td class="fd-time"><strong><?php echo htmlspecialchars(date("g:i A", strtotime($row['checked_in_at']))); ?></strong></td>
+                                                <td class="fd-time"><strong><span class="num"><?php echo htmlspecialchars(date("g:i A", strtotime($row['checked_in_at']))); ?></span></strong></td>
                                                 <td>
                                                     <strong><?php echo htmlspecialchars($row['name']); ?></strong>
                                                     <span class="fd-meta fd-ref"><?php echo htmlspecialchars($row['reference']); ?></span>

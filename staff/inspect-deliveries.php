@@ -136,7 +136,7 @@ $current_page = 'inspect-deliveries';
                 <section class="card" id="inspectForm">
                     <div class="card-header">
                         <div>
-                            <h2>Inspecting the delivery of <?php echo htmlspecialchars($po['pr_no']); ?></h2>
+                            <h2>Inspecting the delivery of <span class="num"><?php echo htmlspecialchars($po['pr_no']); ?></span></h2>
                             <span class="card-subtitle">Requested by <?php echo htmlspecialchars(inspection_person($po['first_name'], $po['last_name'])); ?>. Count what arrived against the hardcopy PO and the delivery receipt. Lines in good condition go into stock once the pharmacist confirms.</span>
                         </div>
                         <a class="btn btn-secondary btn-sm" href="inspect-deliveries.php">Back to list</a>
@@ -233,7 +233,7 @@ $current_page = 'inspect-deliveries';
                             <span><i class="exp-src src-scan">Scanned</i> read from the box's 2D code</span>
                             <span><i class="exp-src src-pick">Picked from label</i> month / year chosen from the box (saved as the month's last day)</span>
                             <span><i class="exp-src src-none">Not set</i> scan or pick before sending</span>
-                            <span>The <b>Batch no.</b> (<?php echo htmlspecialchars($po['pr_no']); ?>-01&hellip;) is given by GabayMed when the pharmacist confirms; the <b>Lot no.</b> is the manufacturer's.</span>
+                            <span>The <b>Batch no.</b> (<span class="num"><?php echo htmlspecialchars($po['pr_no']); ?></span>-01&hellip;) is given by GabayMed when the pharmacist confirms; the <b>Lot no.</b> is the manufacturer's.</span>
                         </div>
                         <div class="exp-block" id="expBlock" hidden></div>
                         <div class="insp-bottom">
@@ -282,9 +282,9 @@ $current_page = 'inspect-deliveries';
                         <tbody>
                             <?php foreach ($tracker as $r): [$label, $tone] = INSPECTION_STAGE[$r['stage']]; ?>
                                 <tr>
-                                    <td><strong><?php echo htmlspecialchars($r['pr_no']); ?></strong><small><?php echo $r['items']; ?> item<?php echo $r['items'] === 1 ? '' : 's'; ?></small></td>
+                                    <td><strong><span class="num"><?php echo htmlspecialchars($r['pr_no']); ?></span></strong><small><?php echo $r['items']; ?> item<?php echo $r['items'] === 1 ? '' : 's'; ?></small></td>
                                     <td data-label="Requested by"><?php echo htmlspecialchars($r['requested_by']); ?></td>
-                                    <td data-label="Approved by"><?php echo htmlspecialchars($r['approved_by']); ?><?php if ($r['approved_at']): ?><small><?php echo date('M j, Y', strtotime($r['approved_at'])); ?></small><?php endif; ?></td>
+                                    <td data-label="Approved by"><?php echo htmlspecialchars($r['approved_by']); ?><?php if ($r['approved_at']): ?><small><span class="num"><?php echo date('M j, Y', strtotime($r['approved_at'])); ?></span></small><?php endif; ?></td>
                                     <td data-label="PO"><?php echo htmlspecialchars($r['po_no'] ?? '—'); ?><?php if (!$r['po_no']): ?><small>typed when inspected</small><?php endif; ?></td>
                                     <td data-label="Supplier"><?php echo htmlspecialchars($r['supplier'] ?? '—'); ?></td>
                                     <td data-label="Stage"><span class="insp-pill <?php echo $tone; ?>"><?php echo $label; ?></span></td>
@@ -526,7 +526,7 @@ $current_page = 'inspect-deliveries';
                         '<div class="exp-link-row">' + list.map(function(tr) {
                             return '<button type="button" data-row="' + rows.indexOf(tr) + '">' + ES.esc(tr.dataset.name) + '</button>';
                         }).join('') + '</div>' +
-                        '<div style="margin-top:6px;font-size:12px">The code is saved to that medicine, so the next box is found by itself. Not on this delivery? Set its line\'s condition to "Wrong item".</div>');
+                        '<div style="margin-top:6px;font-size:12px;font-weight:500">The code is saved to that medicine, so the next box is found by itself. Not on this delivery? Set its line\'s condition to "Wrong item".</div>');
                     toast.querySelectorAll('[data-row]').forEach(function(b) {
                         b.addEventListener('click', function() {
                             const tr = rows[+b.dataset.row];

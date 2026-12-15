@@ -451,7 +451,7 @@ function my_account_duty_card(mysqli $conn, int $doctorId): void
                 $s = resolve_effective_schedule($conn, $doctorId, $d);
                 $hours = $s['start'] && $s['end'] ? date('g:i A', strtotime($s['start'])) . ' – ' . date('g:i A', strtotime($s['end'])) : ''; ?>
                 <tr>
-                    <td><?= $i === 0 ? 'Today, ' : '' ?><?= htmlspecialchars(date('D, M j', strtotime($d))) ?></td>
+                    <td><?= $i === 0 ? 'Today, ' : '' ?><span class="num"><?= htmlspecialchars(date('D, M j', strtotime($d))) ?></span></td>
                     <td>
                         <?php if ($s['on_duty']): ?>
                             <?= htmlspecialchars($hours) ?>

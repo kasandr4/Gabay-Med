@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/legal.css
    Privacy Notice (privacy.php) and Terms of Use (terms.php), 2026-12-06.
    Builds on the landing page's assets/css/style.css (header, nav, buttons,
@@ -135,17 +136,17 @@
 .lg-emergency {
     margin: 22px 0 0;
     padding: 14px 16px;
-    border: 1px solid #f5c2c2;
-    border-left: 4px solid #c62828;
+    border: 1px solid var(--gm-red-200);
+    border-left: 4px solid var(--gm-red-700);
     border-radius: 12px;
-    background: #fff5f5;
-    color: #7f1d1d;
+    background: var(--gm-n-50);
+    color: var(--gm-red-900);
     font-size: 16px;
     line-height: 1.55;
 }
 
 .lg-emergency a {
-    color: #b71c1c;
+    color: var(--gm-red-700);
 }
 
 /* Name / email / phone lines */
@@ -180,8 +181,8 @@
 .lg-tbc {
     padding: 1px 6px;
     border-radius: 6px;
-    background: #fff3c4;
-    color: #7a5200;
+    background: var(--gm-amber-50);
+    color: var(--gm-amber-700);
     font-weight: 600;
     font-size: .95em;
 }

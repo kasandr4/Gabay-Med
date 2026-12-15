@@ -511,7 +511,7 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
         . "<p>Sign in with your username <b>" . htmlspecialchars($r['username']) . "</b> or this email address.</p>"
         . ($guestId !== null ? "<p>We found your existing hospital record (same mobile number) and connected it to your online account.</p>" : '')
         . ($lane !== null ? "<p>Your " . ($lane === 'senior' ? 'Senior Citizen' : 'PWD') . " classification was verified from your ID too.</p>" : '')
-        . "<p><a href=\"{$login}\" style=\"display:inline-block;background:#14b8a6;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;\">Sign in to GabayMed</a></p>"
+        . "<p><a href=\"{$login}\" style=\"display:inline-block;background:#0B8FAC;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;\">Sign in to GabayMed</a></p>"
         . "<p>- GabayMed, Oriental Mindoro Central District Hospital</p>";
     send_email($r['email'], $r['first_name'], 'Your GabayMed account is ready', $body);
     return ['ok' => true, 'error' => '', 'linked' => $guestId !== null, 'user_id' => $userId, 'request' => $r, 'philhealth_verified' => $phVerified];

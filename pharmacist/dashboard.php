@@ -346,7 +346,7 @@ $countRingPct = $countPercent($submittedCount);
                         <div class="bn-sp"></div>
                         <?php if ($dispenseChange): ?><span class="bn-pill bn-pill-corner <?= $dispenseChange['tone'] ?>"><?= htmlspecialchars($dispenseChange['text']) ?></span><?php endif; ?>
                     </div>
-                    <div class="bn-area bn-chart" style="margin-top:10px" data-title="pcs dispensed, last 14 days" data-values="<?= bn_json($dispenseSeries) ?>" data-labels="<?= bn_json(bn_day_labels($days14)) ?>" data-color="#0B8FAC" data-h="90" data-unit="pcs" data-empty="Nothing dispensed in the last 14 days."></div>
+                    <div class="bn-area bn-chart" style="margin-top:10px" data-title="pcs dispensed, last 14 days" data-values="<?= bn_json($dispenseSeries) ?>" data-labels="<?= bn_json(bn_day_labels($days14)) ?>" data-color="var(--gm-primary)" data-h="90" data-unit="pcs" data-empty="Nothing dispensed in the last 14 days."></div>
                     <div class="bn-sub" style="margin-top:4px">Last 14 days</div>
                 </a>
 
@@ -368,7 +368,7 @@ $countRingPct = $countPercent($submittedCount);
                     <div class="bn-lbl">Count progress</div>
                     <div class="bn-sub">Blind count · this month</div>
                     <?php if ($totalAssigned): ?>
-                        <div class="bn-ring-wrap"><div class="bn-ring bn-chart" data-pct="<?= $countRingPct ?>" data-label="submitted" data-color="#0B8FAC" data-size="150"></div></div>
+                        <div class="bn-ring-wrap"><div class="bn-ring bn-chart" data-pct="<?= $countRingPct ?>" data-label="submitted" data-color="var(--gm-primary)" data-size="150"></div></div>
                     <?php else: ?>
                         <p class="bn-empty" style="margin:16px 0">No counts assigned yet this month.</p>
                     <?php endif; ?>
@@ -397,7 +397,7 @@ $countRingPct = $countPercent($submittedCount);
                     <div class="bn-split">
                         <div class="bn-mini" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0">
                             <?php $ok = $stockStatus ? (int) $stockStatus['ok_count'] : 0; $lo = $stockStatus ? (int) $stockStatus['low_count'] : 0; $ou = $stockStatus ? (int) $stockStatus['out_count'] : 0; ?>
-                            <div class="bn-donut bn-chart" data-size="180" data-parts="<?= bn_json([[$ok, '#0B8FAC', 'OK'], [$lo, '#C98A0B', 'Low stock'], [$ou, '#D64545', 'Out of stock']]) ?>" data-empty="No medicines in the catalog yet."></div>
+                            <div class="bn-donut bn-chart" data-size="180" data-parts="<?= bn_json([[$ok, 'var(--gm-primary)', 'OK'], [$lo, 'var(--gm-amber)', 'Low stock'], [$ou, 'var(--gm-red)', 'Out of stock']]) ?>" data-empty="No medicines in the catalog yet."></div>
                             <?php if ($stockStatus): ?>
                                 <div class="bn-legend">
                                     <span><span class="bn-dot" style="background:var(--bn-primary)"></span>OK <?= number_format($ok) ?></span>
@@ -505,7 +505,7 @@ $countRingPct = $countPercent($submittedCount);
                 <div class="bn-c bn-dark bn-s3 bn-m3" style="animation-delay:.35s;--o:5">
                     <div class="bn-lbl">Restock</div>
                     <div class="bn-row" style="margin-top:4px">
-                        <div class="bn-big" style="color:#fff"<?= bn_count_attr($prOpen) ?>><?= bn_n($prOpen) ?></div>
+                        <div class="bn-big" style="color:var(--gm-white)"<?= bn_count_attr($prOpen) ?>><?= bn_n($prOpen) ?></div>
                         <span class="bn-sub">purchase request<?= $prOpen === 1 ? '' : 's' ?> waiting for review</span>
                     </div>
                     <div class="bn-push"></div>

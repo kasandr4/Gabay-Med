@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/address-picker.css
    GabayMed — the address picker on My Profile and Walk-In registration
    (includes/address.php -> render_address_picker(); behaviour in
@@ -6,9 +7,9 @@
 
 .addr-picker {
     padding: 14px;
-    border: 1px solid var(--border, #dce6e6);
+    border: 1px solid var(--border, var(--gm-n-200));
     border-radius: 12px;
-    background: #FAFDFD;
+    background: var(--gm-n-25);
 }
 
 .addr-picker-head:empty,
@@ -22,11 +23,12 @@
 
 .addr-hint {
     font-size: 12.5px;
-    color: var(--text-muted, #7a8a8a);
+    color: var(--text-muted, var(--gm-n-600));
+    font-weight: 500;
 }
 
 .addr-status.is-error {
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .addr-grid {
@@ -53,12 +55,12 @@
     margin-bottom: 6px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--text-primary, #1f2d2d);
+    color: var(--text-primary, var(--gm-n-900));
 }
 
 .addr-req {
     margin-left: 2px;
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .addr-field select,
@@ -67,9 +69,9 @@
     box-sizing: border-box;
     height: 42px;
     padding: 0 12px;
-    border: 1px solid var(--border, #dce6e6);
+    border: 1px solid var(--border, var(--gm-n-200));
     border-radius: 10px;
-    background: #fff;
+    background: var(--gm-white);
     font: inherit;
     font-size: 14px;
     color: inherit;
@@ -78,14 +80,14 @@
 .addr-field select:focus,
 .addr-field input[type="text"]:focus {
     outline: none;
-    border-color: var(--teal, #14b8a6);
-    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.12);
+    border-color: var(--teal, var(--gm-primary));
+    box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / 0.12);
 }
 
 .addr-field select:disabled,
 .addr-field input:disabled {
-    background: #F1F5F5;
-    color: #9AAAAA;
+    background: var(--gm-n-75);
+    color: var(--gm-n-500);
     cursor: not-allowed;
 }
 

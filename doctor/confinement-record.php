@@ -267,7 +267,7 @@ $surgeonCount = count(get_surgeons($conn));
         .btn-table-link:hover {
             background: var(--teal);
             border-color: var(--teal);
-            color: #ffffff;
+            color: var(--gm-white);
         }
     </style>
 </head>
@@ -537,7 +537,7 @@ $surgeonCount = count(get_surgeons($conn));
                                         <tr>
                                             <td><?php echo htmlspecialchars($orderTypeLabels[$order['order_type']] ?? ucfirst($order['order_type'])); ?></td>
                                             <td><?php echo htmlspecialchars($order['description']); ?></td>
-                                            <td><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($order['created_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($order['created_at']))); ?></span></td>
                                             <td>
                                                 <?php if ($order['status'] === 'active'): ?>
                                                     <span class="status-pill status-stable">Active</span>
@@ -606,7 +606,7 @@ $surgeonCount = count(get_surgeons($conn));
                                         <tr>
                                             <td><?php echo htmlspecialchars($ref['referred_to']); ?></td>
                                             <td><?php echo htmlspecialchars($ref['reason']); ?></td>
-                                            <td><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($ref['created_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($ref['created_at']))); ?></span></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>
@@ -681,7 +681,7 @@ $surgeonCount = count(get_surgeons($conn));
                         <!-- Warn, don't block (2026-09-23): discharge stays allowed
                              with a surgery still scheduled; the surgeon is notified
                              by confinement-discharge-process.php. -->
-                        <p style="margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: #FEF3E2; color: #8A5A00; font-size: 13.5px;">
+                        <p style="margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: var(--gm-amber-50); color: var(--gm-amber-700); font-size: 13.5px;">
                             This patient still has <?php echo $scheduledSurgeryCount === 1 ? 'a surgery' : $scheduledSurgeryCount . ' surgeries'; ?> requested or scheduled (see Surgeries below).
                             Discharging won't cancel <?php echo $scheduledSurgeryCount === 1 ? 'it' : 'them'; ?> - the surgeon will be notified to review.
                         </p>
@@ -742,7 +742,7 @@ $surgeonCount = count(get_surgeons($conn));
                 <?php if (count($notes) > 0): ?>
                     <div class="notes-list">
                         <?php foreach ($notes as $note): ?>
-                            <div class="note-item" style="padding: 12px 0; border-bottom: 1px solid var(--border-color, #e5e7eb);">
+                            <div class="note-item" style="padding: 12px 0; border-bottom: 1px solid var(--border-color, var(--gm-n-200));">
                                 <div style="display:flex; justify-content: space-between; margin-bottom: 4px;">
                                     <span class="info-label">Dr. <?php echo htmlspecialchars(trim($note['first_name'] . ' ' . $note['last_name'])); ?></span>
                                     <span class="info-label"><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($note['created_at']))); ?></span>
@@ -783,7 +783,7 @@ $surgeonCount = count(get_surgeons($conn));
                                     <tr>
                                         <td><?php echo htmlspecialchars($lab['test_name']); ?></td>
                                         <td><?php echo htmlspecialchars($lab['notes'] ?? '—'); ?></td>
-                                        <td><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($lab['created_at']))); ?></td>
+                                        <td><span class="num"><?php echo htmlspecialchars(date("M j, Y g:i A", strtotime($lab['created_at']))); ?></span></td>
                                         <td><?php echo htmlspecialchars(get_lab_status_labels()[$lab['status']] ?? ucfirst($lab['status'])); ?></td>
                                         <td>
                                             <a href="print-lab-order.php?confinement_id=<?php echo (int) $confinementId; ?>&ids=<?php echo (int) $lab['lab_order_id']; ?>" target="_blank" class="btn-table-link">Print</a>
@@ -864,7 +864,7 @@ $surgeonCount = count(get_surgeons($conn));
             <h3 id="dischargeConfirmTitle">Discharge this patient?</h3>
             <p>This closes out the confinement record and cannot be undone from this page. Make sure the outcome you selected is correct before continuing.</p>
             <?php if ($scheduledSurgeryCount > 0): ?>
-                <p style="color: #8A5A00;"><strong>This patient still has a surgery requested or scheduled.</strong> It will stay on the surgeon's schedule and the surgeon will be notified to review it.</p>
+                <p style="color: var(--gm-amber-700);"><strong>This patient still has a surgery requested or scheduled.</strong> It will stay on the surgeon's schedule and the surgeon will be notified to review it.</p>
             <?php endif; ?>
             <div class="confirm-modal-actions">
                 <button type="button" class="btn btn-secondary" id="dischargeConfirmCancel">Cancel</button>

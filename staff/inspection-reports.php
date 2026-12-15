@@ -55,7 +55,7 @@ $panelLink = fn(string $q) => 'inspection-reports.php?' . insp_query(array_merge
                 <?php echo stat_panel($panelLink('all'), 'teal', 'clipboard', $panel['all'], 'Inspections', $active === 'all'); ?>
                 <?php echo stat_panel($panelLink('complete'), 'green', 'check', $panel['complete'], 'Complete', $active === 'complete'); ?>
                 <?php echo stat_panel($panelLink('partial'), 'amber', 'split', $panel['partial'], 'Partial / with rejects', $active === 'partial'); ?>
-                <?php echo stat_panel($panelLink('problems') . '#problemsCard', 'red', 'alert', number_format($panel['qty']), 'Not accepted, short or excess', $active === 'problems'); ?>
+                <span class="num"><?php echo stat_panel($panelLink('problems') . '#problemsCard', 'red', 'alert', number_format($panel['qty']), 'Not accepted, short or excess', $active === 'problems'); ?></span>
             </section>
             <section class="card">
                 <form id="inspFilters" method="GET" class="insp-filters">
@@ -115,7 +115,7 @@ $panelLink = fn(string $q) => 'inspection-reports.php?' . insp_query(array_merge
                                 <?php foreach ($rows as $r): ?>
                                     <tr>
                                         <td><?php echo $r['inspected_at'] ? date('M j, Y', strtotime($r['inspected_at'])) : '—'; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['iar_no']); ?></strong></td>
+                                        <td><strong><span class="num"><?php echo htmlspecialchars($r['iar_no']); ?></span></strong></td>
                                         <td><?php echo htmlspecialchars($r['type'] === 'po' ? ($r['po_no'] ?? '—') : ($r['donation_ref'] ?: '—')); ?><small><?php echo $r['type'] === 'po' ? 'PO delivery' : 'Donation'; ?></small></td>
                                         <td><?php echo htmlspecialchars($r['who'] ?? ''); ?></td>
                                         <td><?php echo number_format((int) $r['delivered']); ?></td>
@@ -154,14 +154,14 @@ $panelLink = fn(string $q) => 'inspection-reports.php?' . insp_query(array_merge
                             <tbody>
                                 <?php foreach ($problems as $p): ?>
                                     <tr>
-                                        <td><?php echo date('M j, Y', strtotime($p['day'])); ?></td>
-                                        <td><?php echo htmlspecialchars($p['iar_no']); ?></td>
+                                        <td><span class="num"><?php echo date('M j, Y', strtotime($p['day'])); ?></span></td>
+                                        <td><span class="num"><?php echo htmlspecialchars($p['iar_no']); ?></span></td>
                                         <td><?php echo htmlspecialchars($p['is_po'] ? ($p['po_no'] ?? '—') : ($p['donation_ref'] ?: '—')); ?></td>
                                         <td><?php echo htmlspecialchars($p['who'] ?? ''); ?></td>
                                         <td><?php echo htmlspecialchars($p['medicine']); ?></td>
                                         <td><?php echo htmlspecialchars($p['lot_no'] ?: '—'); ?></td>
                                         <td><?php echo htmlspecialchars($p['problem_label']); ?><?php if ($p['problem_note'] && !$p['is_po']): ?><small><?php echo htmlspecialchars($p['problem_note']); ?></small><?php endif; ?></td>
-                                        <td><?php echo number_format($p['qty']); ?> <?php echo htmlspecialchars(unit_label($p['unit'])); ?></td>
+                                        <td><span class="num"><?php echo number_format($p['qty']); ?></span> <?php echo htmlspecialchars(unit_label($p['unit'])); ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

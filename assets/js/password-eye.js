@@ -19,9 +19,9 @@
         '.gm-pw-wrap{position:relative;display:block}' +
         '.gm-pw-wrap>input{width:100%;box-sizing:border-box;padding-right:44px !important}' +
         '.gm-pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;' +
-        'padding:6px;border:0;border-radius:6px;background:none;cursor:pointer;color:var(--text-muted,#8a9a9a)}' +
-        '.gm-pw-eye:hover,.gm-pw-eye.is-visible{color:var(--primary,var(--teal,#14b8a6))}' +
-        '.gm-pw-eye:focus-visible{outline:2px solid var(--primary,var(--teal,#14b8a6));outline-offset:1px}' +
+        'padding:6px;border:0;border-radius:6px;background:none;cursor:pointer;color:var(--text-muted,var(--gm-n-600))}' +
+        '.gm-pw-eye:hover,.gm-pw-eye.is-visible{color:var(--primary,var(--teal,var(--gm-primary)))}' +
+        '.gm-pw-eye:focus-visible{outline:2px solid var(--primary,var(--teal,var(--gm-primary)));outline-offset:1px}' +
         '.gm-eye-icon{width:20px;height:20px}' +
         'input[type="password"]::-ms-reveal,input[type="password"]::-ms-clear{display:none}';
     document.head.appendChild(css);

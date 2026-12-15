@@ -277,12 +277,12 @@ $current_page = 'receipts-to-confirm';
                     <ol>
                         <li><a href="dashboard.php">Home</a></li>
                         <li><a href="<?php echo htmlspecialchars($listUrl()); ?>" data-back>Incoming Stock</a></li>
-                        <li><span aria-current="page"><?php echo htmlspecialchars($detail['iar_no']); ?></span></li>
+                        <li><span aria-current="page"><span class="num"><?php echo htmlspecialchars($detail['iar_no']); ?></span></span></li>
                     </ol>
                 </nav>
                 <header class="page-header rc-review-head">
                     <div class="rc-review-title">
-                        <h1><?php echo htmlspecialchars($detail['iar_no']); ?> — <?php echo htmlspecialchars($from); ?></h1>
+                        <h1><span class="num"><?php echo htmlspecialchars($detail['iar_no']); ?></span> — <?php echo htmlspecialchars($from); ?></h1>
                         <p class="page-subtitle">
                             Inspected by <?php echo htmlspecialchars($detail['inspector'] ?: '—'); ?><?php echo $detail['inspected_at'] ? ' on ' . date('M j, Y g:i A', strtotime($detail['inspected_at'])) : ''; ?>
                             · <?php echo htmlspecialchars(implode(' · ', $refs)); ?>
@@ -358,7 +358,7 @@ $current_page = 'receipts-to-confirm';
                                                 <?php if ($it['unresolved']): ?><small class="warn-t">Add to the catalog or match it below</small>
                                                 <?php elseif ($it['is_new'] && $it['new_resolution'] === 'added'): ?><span class="rc-done">&#10003; Added to the catalog</span>
                                                 <?php elseif ($it['is_new'] && $it['new_resolution'] === 'matched'): ?><span class="rc-done">&#10003; Matched to an existing medicine (typed: <?php echo htmlspecialchars(new_med_display_name((string) $it['new_medicine_name'], $it['new_strength'], $it['new_form'])); ?>)</span><?php endif; ?>
-                                                <?php if ($it['is_new'] && $it['gtin']): ?><small>Product code <?php echo htmlspecialchars($it['gtin']); ?></small><?php endif; ?></td>
+                                                <?php if ($it['is_new'] && $it['gtin']): ?><small>Product code <span class="num"><?php echo htmlspecialchars($it['gtin']); ?></span></small><?php endif; ?></td>
                                             <td><?php echo number_format((int) $it['qty_delivered']); ?> <?php echo htmlspecialchars(unit_label($it['med_unit'])); ?></td>
                                             <td><?php echo $batchCell($it); ?></td>
                                             <td><?php echo $lotCell($it); ?></td>
@@ -485,13 +485,13 @@ $current_page = 'receipts-to-confirm';
                                 <tbody>
                                     <?php foreach ($receipts as $w): [$label, $tone] = INSPECTION_STATUS[$w['status']]; ?>
                                         <tr class="<?php echo $w['status'] === 'waiting' ? 'rc-wait' : ''; ?>">
-                                            <td><strong><?php echo htmlspecialchars($w['iar_no']); ?></strong></td>
+                                            <td><strong><span class="num"><?php echo htmlspecialchars($w['iar_no']); ?></span></strong></td>
                                             <td><?php if ($w['type'] === 'po'): ?>Delivery · <?php echo htmlspecialchars($w['pr_no'] ?? ''); ?><small><?php echo $w['po_no'] ? 'PO ' . htmlspecialchars($w['po_no']) : ''; ?><?php echo $w['dr_no'] ? ' · DR ' . htmlspecialchars($w['dr_no']) : ''; ?></small><?php else: ?>Donation<small>Ref. <?php echo htmlspecialchars($w['donation_ref'] ?: '—'); ?></small><?php endif; ?></td>
                                             <td><?php echo htmlspecialchars($w['who'] ?? ''); ?></td>
                                             <td><?php echo (int) $w['items']; ?><?php if ((int) $w['not_added'] > 0): ?><small class="bad-t"><?php echo (int) $w['not_added']; ?> not added</small><?php endif; ?></td>
                                             <td><span class="insp-pill <?php echo $w['result'] === 'complete' ? 'ok' : 'warn'; ?>"><?php echo $w['result'] === 'complete' ? 'Complete' : 'Partial'; ?></span></td>
                                             <td><?php echo htmlspecialchars(inspection_person($w['first_name'], $w['last_name'])); ?><small><?php echo $w['inspected_at'] ? date('M j, g:i A', strtotime($w['inspected_at'])) : ''; ?></small></td>
-                                            <td><span class="insp-pill <?php echo $tone; ?>"><?php echo $w['status'] === 'waiting' ? 'Waiting for you' : $label; ?></span><?php if ($w['status'] !== 'waiting' && $w['decided_at']): ?><small><?php echo date('M j, g:i A', strtotime($w['decided_at'])); ?><?php echo $w['status'] === 'returned' && $w['return_note'] ? ' · "' . htmlspecialchars($w['return_note']) . '"' : ''; ?></small><?php endif; ?></td>
+                                            <td><span class="insp-pill <?php echo $tone; ?>"><?php echo $w['status'] === 'waiting' ? 'Waiting for you' : $label; ?></span><?php if ($w['status'] !== 'waiting' && $w['decided_at']): ?><small><span class="num"><?php echo date('M j, g:i A', strtotime($w['decided_at'])); ?></span><?php echo $w['status'] === 'returned' && $w['return_note'] ? ' · "' . htmlspecialchars($w['return_note']) . '"' : ''; ?></small><?php endif; ?></td>
                                             <td class="insp-act">
                                                 <?php if ($w['status'] === 'waiting'): ?>
                                                     <a class="btn btn-primary btn-sm" href="<?php echo htmlspecialchars($reviewHref((int) $w['inspection_id'])); ?>">Review</a>

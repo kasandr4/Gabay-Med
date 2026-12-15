@@ -143,8 +143,8 @@ $current_page = 'medicine-catalog';
         }
 
         .exp-toast.info {
-            background: #F1F5F9;
-            color: #334155;
+            background: var(--gm-n-75);
+            color: var(--gm-n-800);
         }
 
         .bc-unlink {
@@ -158,8 +158,8 @@ $current_page = 'medicine-catalog';
         }
 
         .bc-pick {
-            border: 2px solid #FDBA74;
-            background: #FFFBF5;
+            border: 2px solid var(--gm-amber-400);
+            background: var(--gm-n-25);
             border-radius: 12px;
             padding: 12px 14px;
             margin: 0 0 14px;
@@ -183,7 +183,7 @@ $current_page = 'medicine-catalog';
             flex: 1;
             min-width: 0;
             height: 40px;
-            border: 1px solid #FDBA74;
+            border: 1px solid var(--gm-amber-400);
             border-radius: 9px;
             padding: 0 12px;
             font: inherit;
@@ -210,13 +210,13 @@ $current_page = 'medicine-catalog';
         }
 
         .bc-pick-list li.bc-active {
-            background: #CCFBF1;
-            outline: 2px solid #2DD4BF;
+            background: var(--gm-green-50);
+            outline: 2px solid var(--gm-sage);
         }
 
         .bc-pick-list li.bc-blocked {
             cursor: not-allowed;
-            color: #64748b;
+            color: var(--gm-n-600);
         }
 
         .bc-pick-list li.bc-none {
@@ -231,19 +231,20 @@ $current_page = 'medicine-catalog';
         .bc-opt-meta {
             font-size: 12.5px;
             color: var(--text-muted);
+            font-weight: 500;
         }
 
         .bc-opt-has {
             font-size: 12.5px;
             font-weight: 600;
-            color: #92400E;
-            background: #FEF3C7;
+            color: var(--gm-amber-700);
+            background: var(--gm-amber-50);
             border-radius: 999px;
             padding: 0 8px;
         }
 
         .bc-err {
-            color: #A32A21;
+            color: var(--gm-red-700);
             font-size: 14px;
             font-weight: 600;
             margin: 8px 0 0;
@@ -305,6 +306,7 @@ $current_page = 'medicine-catalog';
         .bc-sum .insp-pill {
             font-size: 12.5px;
             padding: 3px 10px;
+            font-weight: 500;
         }
 
         .bc-prev-wrap {
@@ -326,6 +328,7 @@ $current_page = 'medicine-catalog';
             font-size: 12.5px;
             color: var(--text-muted);
             margin-top: 2px;
+            font-weight: 500;
         }
 
         .bc-apply-row {
@@ -337,8 +340,8 @@ $current_page = 'medicine-catalog';
         }
 
         .bc-done {
-            background: #E8F7F1;
-            color: #14532d;
+            background: var(--gm-green-50);
+            color: var(--gm-green-900);
             border-radius: 10px;
             padding: 10px 12px;
             font-size: 14px;
@@ -346,7 +349,7 @@ $current_page = 'medicine-catalog';
 
         .bc-wait {
             font-size: 14px;
-            color: #075985;
+            color: var(--gm-primary-800);
         }
 
         .bc-prev td,
@@ -379,9 +382,9 @@ $current_page = 'medicine-catalog';
         }
 
         .mc-legend-item.mc-nocode[aria-pressed='true'] {
-            background: #FEF3C7;
-            border-color: #F59E0B;
-            color: #92400E;
+            background: var(--gm-amber-50);
+            border-color: var(--gm-amber-400);
+            color: var(--gm-amber-700);
         }
     </style>
     <style>
@@ -415,7 +418,7 @@ $current_page = 'medicine-catalog';
         .rx-class-filter button {
             padding: 8px 12px;
             border: 0;
-            background: #fff;
+            background: var(--gm-white);
             font: inherit;
             font-size: 13px;
             font-weight: 600;
@@ -429,7 +432,7 @@ $current_page = 'medicine-catalog';
 
         .rx-class-filter button.active {
             background: var(--teal);
-            color: #fff;
+            color: var(--gm-white);
         }
 
         .rx-class-wrap {
@@ -448,7 +451,7 @@ $current_page = 'medicine-catalog';
         .rx-toggle button {
             padding: 5px 12px;
             border: 0;
-            background: #fff;
+            background: var(--gm-white);
             font: inherit;
             font-size: 12.5px;
             font-weight: 700;
@@ -457,13 +460,13 @@ $current_page = 'medicine-catalog';
         }
 
         .rx-toggle button.on[data-set='1'] {
-            background: #FDECEC;
-            color: #A32A21;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
         }
 
         .rx-toggle button.on[data-set='0'] {
-            background: #E8F7F1;
-            color: #14532d;
+            background: var(--gm-green-50);
+            color: var(--gm-green-900);
         }
 
         #rxClassTable td.rx-note {
@@ -472,7 +475,7 @@ $current_page = 'medicine-catalog';
         }
 
         #rxClassTable tr[data-confirm='1'] td.rx-note {
-            color: #92400E;
+            color: var(--gm-amber-700);
             font-weight: 600;
         }
     </style>
@@ -505,7 +508,7 @@ $current_page = 'medicine-catalog';
         }
 
         .mc-tabs button.active {
-            color: var(--teal-text, #0e7d71);
+            color: var(--teal-text, var(--gm-primary-600));
             border-bottom-color: var(--teal);
         }
 
@@ -515,11 +518,12 @@ $current_page = 'medicine-catalog';
             padding: 0 6px;
             margin-left: 4px;
             border-radius: 999px;
-            background: #FEF3C7;
-            color: #92400E;
-            font-size: 11px;
+            background: var(--gm-amber-50);
+            color: var(--gm-amber-700);
+            font-size:12px;
             line-height: 18px;
             text-align: center;
+            font-weight: 500;
         }
 
         .mc-tab-panel[hidden] {
@@ -563,11 +567,11 @@ $current_page = 'medicine-catalog';
         }
 
         #shelfTable .shelf-state.ok {
-            color: #15803d;
+            color: var(--gm-green-700);
         }
 
         #shelfTable .shelf-state.bad {
-            color: #A32A21;
+            color: var(--gm-red-700);
         }
 
         .shelf-note {
@@ -575,6 +579,7 @@ $current_page = 'medicine-catalog';
             color: var(--text-muted);
             margin: 0;
             padding: 0 20px 16px;
+            font-weight: 500;
         }
     </style>
 </head>

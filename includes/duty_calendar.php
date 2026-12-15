@@ -20,13 +20,14 @@ require_once __DIR__ . '/slot_grid.php'; // bookable_department_ids()
 // short code (departments.short_code, 2026-12-08 - the label shown on the
 // calendar: IM, OB, PEDIA, PULMO, SURG, ANES). Also the order departments
 // are listed in.
+// Colours are tokens (assets/css/tokens.css, --gm-dept-*), 2026-12-14.
 const DC_DEPT_COLORS = [
-    'IM'    => '#2a54b5',
-    'OB'    => '#c2255c',
-    'PEDIA' => '#7b3fc4',
-    'PULMO' => '#d4880f',
-    'SURG'  => '#1f2933',
-    'ANES'  => '#0e7490',
+    'IM'    => 'var(--gm-dept-im)',
+    'OB'    => 'var(--gm-dept-ob)',
+    'PEDIA' => 'var(--gm-dept-pedia)',
+    'PULMO' => 'var(--gm-dept-pulmo)',
+    'SURG'  => 'var(--gm-dept-surg)',
+    'ANES'  => 'var(--gm-dept-anes)',
 ];
 const DC_LEAVE_LABELS = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
 
@@ -37,7 +38,7 @@ function dc_dept_style(string $name, ?string $shortCode = null): array
     if ($abbr === '') {
         $abbr = strtoupper(preg_replace('/[^A-Za-z].*$/', '', $name) ?: 'DR');
     }
-    return [$abbr, DC_DEPT_COLORS[$abbr] ?? '#475569'];
+    return [$abbr, DC_DEPT_COLORS[$abbr] ?? 'var(--gm-dept-other)'];
 }
 
 /** 'YYYY-MM' -> first day 'YYYY-MM-01', or null when invalid / out of range. */

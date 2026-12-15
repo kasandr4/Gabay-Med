@@ -339,7 +339,7 @@ $current_page = 'id-verification';
                 <section id="review">
                     <div class="idv-head">
                         <div>
-                            <h2><?php echo $isWaiting ? 'Review ' : ''; ?><?php echo htmlspecialchars($d['request_no']); ?> <span class="insp-pill <?php echo $stTone; ?>"><?php echo $stLabel; ?></span></h2>
+                            <h2><?php echo $isWaiting ? 'Review ' : ''; ?><span class="num"><?php echo htmlspecialchars($d['request_no']); ?></span> <span class="insp-pill <?php echo $stTone; ?>"><?php echo $stLabel; ?></span></h2>
                             <span class="card-subtitle"><?php echo htmlspecialchars($fullName($d)); ?> &middot; signed up <?php echo date('M j, Y g:i A', strtotime($d['created_at'])); ?> &middot; email verified <?php echo date('M j, g:i A', strtotime($d['email_verified_at'])); ?></span>
                         </div>
                         <a class="btn btn-secondary btn-sm" href="<?php echo htmlspecialchars($href(['id' => null])); ?>">Back to list</a>
@@ -387,7 +387,7 @@ $current_page = 'id-verification';
                                         <input type="hidden" name="request_id" value="<?php echo $rid; ?>">
                                         <label for="phFix">The number printed on the <?php echo $d['philhealth_doc_type'] === 'mdr' ? 'MDR' : 'card'; ?></label>
                                         <div class="idv-fix-row">
-                                            <input type="text" id="phFix" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" required pattern="\d{2}-?\d{9}-?\d" title="12 digits, e.g. 12-345678901-2">
+                                            <input type="text" id="phFix" name="philhealth_id" class="num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" required pattern="\d{2}-?\d{9}-?\d" title="12 digits, e.g. 12-345678901-2">
                                             <button type="submit" class="btn btn-primary btn-sm">Save number</button>
                                         </div>
                                         <small>Saved straight away and logged (old and new last 4 digits). The check below then counts as ticked.</small>
@@ -441,10 +441,10 @@ $current_page = 'id-verification';
                                     </tr>
                                     <tr>
                                         <td>Birthdate</td>
-                                        <td><strong><?php echo date('M j, Y', strtotime($d['birthdate'])); ?></strong> (<?php echo $age($d['birthdate']); ?>)</td>
+                                        <td><strong><span class="num"><?php echo date('M j, Y', strtotime($d['birthdate'])); ?></span></strong> (<?php echo $age($d['birthdate']); ?>)</td>
                                     </tr>
                                     <tr class="idv-big-row">
-                                        <td colspan="2"><span>ID number</span><strong class="idv-big"><?php echo htmlspecialchars($d['id_number']); ?></strong></td>
+                                        <td colspan="2"><span>ID number</span><strong class="idv-big"><span class="num"><?php echo htmlspecialchars($d['id_number']); ?></span></strong></td>
                                     </tr>
                                     <tr>
                                         <td>Sex</td>
@@ -479,7 +479,7 @@ $current_page = 'id-verification';
                                     <?php else: ?>
                                         <tr>
                                             <td>Decision</td>
-                                            <td><?php echo $d['status'] === 'approved' ? 'Approved' : 'Rejected'; ?> by <?php echo htmlspecialchars($d['reviewer'] ?? ''); ?> on <?php echo date('M j, Y g:i A', strtotime($d['reviewed_at'])); ?>
+                                            <td><?php echo $d['status'] === 'approved' ? 'Approved' : 'Rejected'; ?> by <?php echo htmlspecialchars($d['reviewer'] ?? ''); ?> on <span class="num"><?php echo date('M j, Y g:i A', strtotime($d['reviewed_at'])); ?></span>
                                                 <?php if ($d['status'] === 'approved'): ?><small><?php echo $d['guest_user_id'] ? 'Linked to the walk-in record.' : 'New patient record created.'; ?><?php echo $d['priority_verified'] ? ' Priority lane verified from this ID.' : ''; ?></small><?php endif; ?>
                                                 <?php if ($d['reject_reason']): ?><small class="bad-t">"<?php echo htmlspecialchars($d['reject_reason']); ?>"</small><?php endif; ?>
                                             </td>
@@ -502,7 +502,7 @@ $current_page = 'id-verification';
                                             <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_selfie" value="1" required> The selfie shows the same person as the ID photo</label>
                                         <?php endif; ?>
                                         <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_name" value="1" required> Name and birthdate match the form (and the sex on the ID)</label>
-                                        <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_idnum" value="1" required> The ID number matches the card (<?php echo htmlspecialchars($d['id_number']); ?>)</label>
+                                        <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_idnum" value="1" required> The ID number matches the card (<span class="num"><?php echo htmlspecialchars($d['id_number']); ?></span>)</label>
                                         <?php if ($hasPhDoc): ?>
                                             <p class="idv-chk-part">PhilHealth</p>
                                             <label class="idv-chk"><input type="checkbox" class="idv-must" name="chk_ph" value="1" required <?php echo $phCorrected ? 'checked' : ''; ?>> The PhilHealth number matches the <?php echo $d['philhealth_doc_type'] === 'mdr' ? 'MDR' : 'card'; ?> (<?php echo htmlspecialchars(ph_format($d['philhealth_id'])); ?>)<?php if ($phCorrected): ?> <small>&mdash; corrected from the document</small><?php endif; ?></label>
@@ -581,7 +581,7 @@ $current_page = 'id-verification';
                                             <details class="idv-fix-inline">
                                                 <summary>Correct number</summary>
                                                 <label for="phc<?php echo $pid; ?>">The number printed on the document</label>
-                                                <input type="text" id="phc<?php echo $pid; ?>" name="philhealth_id" class="idv-ph-fixnum" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" pattern="\d{2}-?\d{9}-?\d" title="12 digits, e.g. 12-345678901-2">
+                                                <input type="text" id="phc<?php echo $pid; ?>" name="philhealth_id" class="idv-ph-fixnum num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" pattern="\d{2}-?\d{9}-?\d" title="12 digits, e.g. 12-345678901-2">
                                                 <small>Saved with the verification and logged (old and new last 4 digits); counts as the check.</small>
                                             </details>
                                             <button type="submit" class="btn btn-primary" disabled>Mark verified</button>
@@ -632,7 +632,7 @@ $current_page = 'id-verification';
                                         <td><span class="insp-pill <?php echo $p['philhealth_status'] === 'verified' ? 'ok' : 'bad'; ?>"><?php echo $p['philhealth_status'] === 'verified' ? 'Verified' : 'Not verified'; ?></span>
                                             <?php if ($p['philhealth_status'] === 'verified' && $p['rv_first']): ?><small>by <?php echo htmlspecialchars(trim($p['rv_first'] . ' ' . $p['rv_last'])); ?></small><?php endif; ?>
                                             <?php if ($p['philhealth_reject_reason'] && $p['philhealth_status'] !== 'verified'): ?><small>"<?php echo htmlspecialchars(mb_strimwidth($p['philhealth_reject_reason'], 0, 60, '…')); ?>"</small><?php endif; ?></td>
-                                        <td><?php echo date('M j, Y g:i A', strtotime($p['philhealth_reviewed_at'])); ?></td>
+                                        <td><span class="num"><?php echo date('M j, Y g:i A', strtotime($p['philhealth_reviewed_at'])); ?></span></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -737,7 +737,7 @@ $current_page = 'id-verification';
                                         <td><span class="insp-pill <?php echo $p['status'] === 'approved' ? 'ok' : 'bad'; ?>"><?php echo $p['status'] === 'approved' ? 'Approved' : 'Rejected'; ?></span>
                                             <?php if ($p['reject_reason']): ?><small>"<?php echo htmlspecialchars(mb_strimwidth($p['reject_reason'], 0, 60, '…')); ?>"</small><?php endif; ?></td>
                                         <td><?php echo htmlspecialchars(trim(($p['rv_first'] ?? '') . ' ' . ($p['rv_last'] ?? ''))); ?></td>
-                                        <td><?php echo date('M j, Y g:i A', strtotime($p['reviewed_at'])); ?></td>
+                                        <td><span class="num"><?php echo date('M j, Y g:i A', strtotime($p['reviewed_at'])); ?></span></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -811,9 +811,9 @@ $current_page = 'id-verification';
                             <tbody>
                                 <?php foreach ($rows as $r): [$label, $tone] = REG_STATUS[$r['status']]; ?>
                                     <tr class="<?php echo $r['status'] === 'id_pending' ? 'rc-wait' : ''; ?>">
-                                        <td><strong><?php echo htmlspecialchars($r['request_no']); ?></strong></td>
+                                        <td><strong><span class="num"><?php echo htmlspecialchars($r['request_no']); ?></span></strong></td>
                                         <td><?php echo htmlspecialchars($fullName($r)); ?><small><?php echo htmlspecialchars($r['username']); ?> &middot; <?php echo htmlspecialchars($r['phone_number']); ?></small></td>
-                                        <td><?php echo date('M j, Y', strtotime($r['birthdate'])); ?><small><?php echo ucfirst($r['sex']); ?> &middot; <?php echo $age($r['birthdate']); ?> yrs</small></td>
+                                        <td><span class="num"><?php echo date('M j, Y', strtotime($r['birthdate'])); ?></span><small><?php echo ucfirst($r['sex']); ?> &middot; <?php echo $age($r['birthdate']); ?> yrs</small></td>
                                         <td><?php echo htmlspecialchars(reg_id_label($r['id_type'])); ?><small><?php echo $r['id_files_deleted_at'] ? 'files deleted' : ($r['id_back_path'] ? 'front + back' : 'front'); ?></small></td>
                                         <td><span class="idv-ok">&#10003; verified</span></td>
                                         <td><?php echo $r['status'] === 'id_pending' ? $waitedFor($r['email_verified_at']) : '—'; ?></td>

@@ -116,6 +116,7 @@ $autoprint = ($_GET['autoprint'] ?? '') === '1';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo $h($fileTitle); ?></title>
+    <link rel="stylesheet" href="../assets/css/tokens.css">
     <link rel="stylesheet" href="../assets/css/duty-calendar-print.css?v=20261208d">
     <style>
         <?php echo report_letterhead_css(); ?>

@@ -52,27 +52,27 @@
         if (document.getElementById('pack-qty-styles')) return;
         const css = [
             '.pq{display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
-            '.pq input{width:74px;min-width:0;height:36px;padding:0 8px;border:1px solid var(--border,#dce6e6);border-radius:8px;font:inherit;font-size:13.5px;background:#fff}',
-            '.pq input:focus{outline:none;border-color:var(--teal,#14b8a6);box-shadow:0 0 0 3px rgba(20,184,166,.12)}',
-            '.pq span{font-size:12.5px;color:var(--text-secondary,#55666b);white-space:nowrap}',
-            '.pq-total{flex-basis:100%;font-size:12.5px;font-weight:700;color:#0f766e}',
-            '.pq-round{flex-basis:100%;font-size:12px;color:#92400E;background:#FFF8E6;border:1px solid #F5DFA0;border-radius:8px;padding:5px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+            '.pq input{width:74px;min-width:0;height:36px;padding:0 8px;border:1px solid var(--border,var(--gm-n-200));border-radius:8px;font:inherit;font-size:13.5px;background:var(--gm-white)}',
+            '.pq input:focus{outline:none;border-color:var(--teal,var(--gm-primary));box-shadow:0 0 0 3px rgb(var(--gm-primary-rgb) / .12)}',
+            '.pq span{font-size:12.5px;color:var(--text-secondary,var(--gm-n-700));white-space:nowrap;font-weight:500}',
+            '.pq-total{flex-basis:100%;font-size:12.5px;font-weight:700;color:var(--gm-primary-700)}',
+            '.pq-round{flex-basis:100%;font-size:12px;color:var(--gm-amber-700);background:var(--gm-amber-50);border:1px solid var(--gm-amber-200);border-radius:8px;padding:5px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:500}',
             // [hidden] must win over display:flex above.
             '.pq-round[hidden],.pq [hidden]{display:none!important}',
-            '.pq-round button{border:1px solid #e0b64a;background:#fff;border-radius:6px;padding:2px 8px;font:inherit;font-size:12px;font-weight:700;color:#92400E;cursor:pointer}',
+            '.pq-round button{border:1px solid var(--gm-amber-400);background:var(--gm-white);border-radius:6px;padding:2px 8px;font:inherit;font-size:12px;font-weight:700;color:var(--gm-amber-700);cursor:pointer}',
             '.pq-hidden-pieces{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important}',
             // Inside table cells: one tight line + the total under it.
             'td.pq-cell{min-width:250px}',
             // Each input stays on one line with its label ("[5] boxes").
             '.pq-pair{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}',
-            '.pq-plus{color:#9aaaaa}',
+            '.pq-plus{color:var(--gm-n-600)}',
             '.pq.pq-line{flex-wrap:nowrap;gap:6px}',
             '.pq.pq-line .pq-total{flex-basis:auto;margin-left:8px}',
             '.pq.pq-compact{display:grid;grid-template-columns:auto;gap:4px;justify-items:start}',
             '.pq.pq-compact .pq-plus{display:none}',
             '.pq.pq-compact input{width:58px;height:32px;padding:0 6px;font-size:13px}',
-            '.pq.pq-compact span{font-size:12px}',
-            '.pq.pq-compact .pq-total,.pq.pq-compact .pq-round{font-size:11.5px}'
+            '.pq.pq-compact span{font-size:12px;font-weight:500}',
+            '.pq.pq-compact .pq-total,.pq.pq-compact .pq-round{font-size:12px;font-weight:500}'
         ].join('');
         const st = document.createElement('style');
         st.id = 'pack-qty-styles';

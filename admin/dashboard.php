@@ -286,7 +286,7 @@ $staffRoles = bn_try(function () use ($conn) {
         'staff:storage_inspector' => 'Storage inspector', 'laboratory:' => 'Laboratory',
         'pharmacist:' => 'Head pharmacist', 'admin:' => 'Admin',
     ];
-    $colors = ['Front desk' => '#0B8FAC', 'Pharmacy staff' => '#7BC1B7', 'Laboratory' => '#1F9D6B', 'Storage inspector' => '#C98A0B', 'Head pharmacist' => '#5B7FD1', 'Admin' => '#122B33'];
+    $colors = ['Front desk' => 'var(--gm-primary)', 'Pharmacy staff' => 'var(--gm-sage)', 'Laboratory' => 'var(--gm-green)', 'Storage inspector' => 'var(--gm-amber)', 'Head pharmacist' => 'var(--gm-blue)', 'Admin' => 'var(--gm-n-900)'];
     $out = [];
     while ($r = $res->fetch_assoc()) {
         $k = $r['role'] . ':' . ($r['role'] === 'staff' ? ($r['staff_type'] ?: 'front_desk') : '');
@@ -296,7 +296,7 @@ $staffRoles = bn_try(function () use ($conn) {
     arsort($out);
     $parts = [];
     foreach ($out as $name => $c) {
-        $parts[] = [$c, $colors[$name] ?? '#7D939B', $name];
+        $parts[] = [$c, $colors[$name] ?? 'var(--gm-n-500)', $name];
     }
     return $parts;
 }, []);
@@ -323,7 +323,7 @@ $dutyDoctors = bn_try(function () use ($conn) {
     $st->close();
     return $rows;
 }, []);
-$avatarColors = ['#0B8FAC', '#1F9D6B', '#7BC1B7', '#C98A0B', '#5B7FD1', '#0C3F4B'];
+$avatarColors = ['var(--gm-primary)', 'var(--gm-green)', 'var(--gm-sage)', 'var(--gm-amber)', 'var(--gm-blue)', 'var(--gm-deep)'];
 // 2026-12-14: one avatar code per on-duty doctor (shared by the avatars and
 // the list rows), and today's duty time for the first 4 (the rows shown),
 // from the same resolver Doctor Records uses. A half day with no times set
@@ -348,7 +348,7 @@ foreach ($dutyDoctors as $i => $doc) {
 // Pharmacy alerts: bar widths relative to the three together.
 $alertMax = max(1, (int) $stats['low']['value'] + (int) $stats['out']['value'] + (int) $stats['expired']['value']);
 
-$activityDots = ['user-plus' => 'var(--bn-primary)', 'box' => 'var(--bn-green)', 'log-in' => 'var(--bn-sage)', 'log-out' => '#A9BABE'];
+$activityDots = ['user-plus' => 'var(--bn-primary)', 'box' => 'var(--bn-green)', 'log-in' => 'var(--bn-sage)', 'log-out' => 'var(--gm-n-400)'];
 
 $current_page = 'dashboard';
 $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
@@ -389,7 +389,7 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                 <a class="bn-c bn-warm bn-s3 bn-m3 bn-r2" href="<?= htmlspecialchars($stats['appts_today']['href']) ?>" style="animation-delay:.00s;--o:1" title="View appointments today">
                     <div class="bn-lbl">Appointments today</div>
                     <div class="bn-sub">Admitted at the front desk</div>
-                    <div class="bn-ring-wrap"><div class="bn-ring bn-chart" data-pct="<?= $apptPct ?>" data-label="admitted" data-color="#0B8FAC" data-size="170"></div></div>
+                    <div class="bn-ring-wrap"><div class="bn-ring bn-chart" data-pct="<?= $apptPct ?>" data-label="admitted" data-color="var(--gm-primary)" data-size="170"></div></div>
                     <div style="text-align:center">
                         <div class="bn-big"<?= bn_count_attr($apptTotal) ?>><?= bn_n($apptTotal) ?></div>
                         <div class="bn-sub"><?= bn_n($apptAdmitted) ?> admitted · <?= bn_n($apptWaiting) ?> waiting · <?= bn_n($apptCancelled) ?> cancelled</div>
@@ -403,7 +403,7 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                     <div class="bn-row bn-vrow">
                         <?php if ($visitsChange): ?><span class="bn-pill <?= $visitsChange['tone'] ?>"><?= htmlspecialchars($visitsChange['text']) ?></span><?php endif; ?>
                         <div class="bn-sp"></div>
-                        <div class="bn-area bn-chart bn-vchart" data-title="Patient visits, last 30 days" data-values="<?= bn_json($visitsSeries) ?>" data-labels="<?= bn_json(bn_day_labels($days30)) ?>" data-color="#1F9D6B" data-h="80" data-unit="visits" data-empty="No visits in the last 30 days yet."></div>
+                        <div class="bn-area bn-chart bn-vchart" data-title="Patient visits, last 30 days" data-values="<?= bn_json($visitsSeries) ?>" data-labels="<?= bn_json(bn_day_labels($days30)) ?>" data-color="var(--gm-green)" data-h="80" data-unit="visits" data-empty="No visits in the last 30 days yet."></div>
                     </div>
                 </a>
 
@@ -448,7 +448,7 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                                 <div class="bn-lbl" style="font-size:13px">Pending lab requests</div>
                                 <div class="bn-mid"<?= bn_count_attr($stats['lab_pending']['value']) ?>><?= bn_n($stats['lab_pending']['value']) ?></div>
                                 <div class="bn-sub">Still pending, by day ordered</div>
-                                <div class="bn-area bn-chart" style="margin-top:6px" data-title="Lab orders still pending, by day ordered" data-values="<?= bn_json($labSeries) ?>" data-labels="<?= bn_json($labLabels) ?>" data-color="#C98A0B" data-h="40" data-unit="pending" data-empty="Nothing ordered in the last 7 days is still pending."></div>
+                                <div class="bn-area bn-chart" style="margin-top:6px" data-title="Lab orders still pending, by day ordered" data-values="<?= bn_json($labSeries) ?>" data-labels="<?= bn_json($labLabels) ?>" data-color="var(--gm-amber)" data-h="40" data-unit="pending" data-empty="Nothing ordered in the last 7 days is still pending."></div>
                             </a>
                             <a class="bn-mini" href="<?= htmlspecialchars($stats['batches']['href']) ?>" title="View stock batches recorded today">
                                 <div class="bn-lbl" style="font-size:13px">Stock batches today</div>
@@ -469,7 +469,7 @@ $v = static fn(string $f) => @filemtime(__DIR__ . '/../' . $f) ?: time();
                                 <span class="bn-av" role="listitem" tabindex="0" style="background:<?= $avatarColors[$i % count($avatarColors)] ?>" data-t="<?= htmlspecialchars($tipText) ?>" aria-label="<?= htmlspecialchars($tipText) ?>"><?= htmlspecialchars($doc['code']) ?></span>
                             <?php endforeach; ?>
                             <?php if (count($dutyDoctors) > 5): ?>
-                                <span class="bn-av" role="listitem" style="background:#122B33" aria-label="and <?= count($dutyDoctors) - 5 ?> more">+<?= count($dutyDoctors) - 5 ?></span>
+                                <span class="bn-av" role="listitem" style="background:var(--gm-n-900)" aria-label="and <?= count($dutyDoctors) - 5 ?> more">+<?= count($dutyDoctors) - 5 ?></span>
                             <?php endif; ?>
                         </div>
                     <?php else: ?>

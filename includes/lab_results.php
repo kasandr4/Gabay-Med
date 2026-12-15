@@ -868,7 +868,10 @@ function lab_value_html(array $r, bool $withUnit = false): string
     if ($v === '') {
         return '<span class="lab-muted">—</span>';
     }
-    $cls = in_array($r['flag'], ['H', 'HH', 'A'], true) ? ' class="lab-val-hi"' : (in_array($r['flag'], ['L', 'LL'], true) ? ' class="lab-val-lo"' : '');
+    // .num (2026-12-14): numeric results get the slashed zero + equal-width digits.
+    $num = preg_match('/^[<>≤≥]?\s*-?[0-9][0-9.,]*/u', $v) ? 'num ' : '';
+    $tone = in_array($r['flag'], ['H', 'HH', 'A'], true) ? 'lab-val-hi' : (in_array($r['flag'], ['L', 'LL'], true) ? 'lab-val-lo' : '');
+    $cls = trim($num . $tone) !== '' ? ' class="' . trim($num . $tone) . '"' : '';
     $html = $r['input_type'] === 'longtext' ? nl2br(htmlspecialchars($v)) : htmlspecialchars($v);
     if ($r['input_type'] === 'longtext') {
         return '<div class="lab-longtext">' . $html . '</div>';

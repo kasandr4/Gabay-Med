@@ -157,7 +157,7 @@ if ($visit) {
                                 <?php foreach ($prescriptions as $p): ?>
                                     <li>
                                         <?php echo htmlspecialchars($p['medicine_name']); ?>
-                                        <?php if ($p['quantity']): ?> — <?php echo htmlspecialchars($p['quantity']); ?><?php endif; ?>
+                                        <?php if ($p['quantity']): ?> — <span class="num"><?php echo htmlspecialchars($p['quantity']); ?></span><?php endif; ?>
                                             <?php if ($p['instructions']): ?><br><span class="form-hint"><?php echo htmlspecialchars($p['instructions']); ?></span><?php endif; ?>
                                     </li>
                                 <?php endforeach; ?>

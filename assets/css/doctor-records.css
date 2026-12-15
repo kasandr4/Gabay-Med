@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* doctor-records.css
    GabayMed — Doctor Portal: Patient Records + Appointment History
    (2026-09-23).
@@ -11,20 +12,20 @@
    Load AFTER doctor-dashboard.css and admin-list.css. */
 
 :root {
-    --purple: #8b5cf6;
-    --purple-light: #f2edfe;
-    --green: #22a06b;
-    --green-light: #e7f7f0;
+    --purple: var(--gm-purple);
+    --purple-light: var(--gm-purple-50);
+    --green: var(--gm-green);
+    --green-light: var(--gm-green-50);
 }
 
 .stat-purple .stat-icon {
     background: var(--purple-light);
-    color: var(--purple-text, #7a44f5);
+    color: var(--purple-text, var(--gm-purple));
 }
 
 .stat-green .stat-icon {
     background: var(--green-light);
-    color: var(--green-text, #1a7d53);
+    color: var(--green-text, var(--gm-green-700));
 }
 
 /* Appointment History tabs (My Patients / All Visits, 2026-09-25): the

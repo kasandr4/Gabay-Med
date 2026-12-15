@@ -69,7 +69,7 @@
 
     function injectStyles() {
         if (document.getElementById('form-validate-styles')) return;
-        var red = 'var(--error, var(--red, #D64545))';
+        var red = 'var(--error, var(--red, var(--gm-red)))';
         var css =
             'input.is-invalid,select.is-invalid,textarea.is-invalid{border-color:' + red + ' !important;box-shadow:0 0 0 3px rgba(214,69,69,.12) !important}' +
             'input.is-invalid:focus,select.is-invalid:focus,textarea.is-invalid:focus{box-shadow:0 0 0 3px rgba(214,69,69,.2) !important}' +

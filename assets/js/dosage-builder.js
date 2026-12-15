@@ -68,33 +68,33 @@
             R + '>.medicine-remove-btn{width:40px;height:40px;padding:0;margin-top:22px}',
             // One line: starts under the Quantity input and, when longer
             // (liquids), grows to the left under Medicine - never wraps.
-            R + ' .dz-qty-hint{display:block;align-self:flex-end;margin-right:-54px;min-width:calc(100% + 54px);width:max-content;max-width:480px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--text-muted,#8a9a9a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            R + ' .dz-qty-hint{display:block;align-self:flex-end;margin-right:-54px;min-width:calc(100% + 54px);width:max-content;max-width:480px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--text-muted,var(--gm-n-600));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}',
             R + ' .dz-qty-hint:empty{display:none}',
 
             // Rows 2-5: one 4-column grid.
-            R + '>.dz{grid-column:1/-1;display:grid !important;flex-direction:initial;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;padding-top:14px;border-top:1px dashed var(--border,#dce6e6)}',
+            R + '>.dz{grid-column:1/-1;display:grid !important;flex-direction:initial;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;padding-top:14px;border-top:1px dashed var(--border,var(--gm-n-200))}',
             '.dz .dz-f{display:flex;flex-direction:column;gap:6px;min-width:0}',
             '.dz .dz-f>label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-            '.dz .dz-f>label small{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted,#8a9a9a)}',
+            '.dz .dz-f>label small{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted,var(--gm-n-600))}',
             '.dz .dz-wide{grid-column:span 2}.dz .dz-full{grid-column:1/-1}',
-            '.dz select,.dz input[type=number],.dz input[type=text]{width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;border:1px solid var(--border,#dce6e6);border-radius:8px;font:inherit;font-size:14px;background:#fff;color:var(--text-primary,#1f2d2d)}',
-            '.dz select:disabled,.dz input:disabled{background:#f1f4f4;color:#9aa8a8;cursor:not-allowed}',
+            '.dz select,.dz input[type=number],.dz input[type=text]{width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;border:1px solid var(--border,var(--gm-n-200));border-radius:8px;font:inherit;font-size:14px;background:var(--gm-white);color:var(--text-primary,var(--gm-n-900))}',
+            '.dz select:disabled,.dz input:disabled{background:var(--gm-n-75);color:var(--gm-n-600);cursor:not-allowed}',
             '.dz .dz-dose{display:flex;gap:8px;align-items:center}.dz .dz-dose input{max-width:90px}',
-            '.dz .dz-unit{font-size:14px;color:var(--text-secondary,#55666b);white-space:nowrap}',
+            '.dz .dz-unit{font-size:14px;color:var(--text-secondary,var(--gm-n-700));white-space:nowrap}',
 
             // When chips (keep the dimmed look for hourly frequencies).
             '.dz .dz-chips{display:flex;flex-wrap:wrap;gap:6px}',
-            '.dz .dz-chips label{display:inline-flex;align-items:center;gap:6px;height:40px;margin:0;padding:0 12px;border:1px solid var(--border,#dce6e6);border-radius:999px;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;line-height:1;cursor:pointer;background:#fff;color:var(--text-primary,#1f2d2d)}',
-            '.dz .dz-chips input{margin:0;padding:0;width:auto;height:auto;accent-color:var(--teal,#14b8a6)}',
-            '.dz .dz-chips label:has(input:checked){background:#E8F6F3;border-color:var(--teal,#14b8a6)}',
+            '.dz .dz-chips label{display:inline-flex;align-items:center;gap:6px;height:40px;margin:0;padding:0 12px;border:1px solid var(--border,var(--gm-n-200));border-radius:999px;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;line-height:1;cursor:pointer;background:var(--gm-white);color:var(--text-primary,var(--gm-n-900))}',
+            '.dz .dz-chips input{margin:0;padding:0;width:auto;height:auto;accent-color:var(--teal,var(--gm-primary))}',
+            '.dz .dz-chips label:has(input:checked){background:var(--gm-primary-50);border-color:var(--teal,var(--gm-primary))}',
             '.dz .dz-chips.is-off{opacity:.45;pointer-events:none}',
             '.dz .dz-days{display:flex;gap:6px}',
             '.dz .dz-days select.dz-week{max-width:150px}',
 
             // Instructions (Sig) preview.
-            '.dz .dz-sig>label .dz-sub{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text-muted,#8a9a9a)}',
-            '.dz-preview{min-height:40px;box-sizing:border-box;padding:10px 12px;border:1px solid #cfe9e4;border-radius:8px;background:#F0FAF8;font-size:14px;line-height:1.4;color:var(--text-primary,#1f2d2d)}',
-            '.dz-preview.is-empty{color:var(--text-muted,#8a9a9a);font-style:italic;background:#f7f9f9;border-color:var(--border,#dce6e6)}',
+            '.dz .dz-sig>label .dz-sub{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text-muted,var(--gm-n-600))}',
+            '.dz-preview{min-height:40px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--gm-n-200);border-radius:8px;background:var(--gm-n-50);font-size:14px;line-height:1.4;color:var(--text-primary,var(--gm-n-900))}',
+            '.dz-preview.is-empty{color:var(--text-muted,var(--gm-n-600));font-style:italic;background:var(--gm-n-50);border-color:var(--border,var(--gm-n-200))}',
 
             '@media (max-width:860px){' + R + '>.dz{grid-template-columns:repeat(2,minmax(0,1fr))}.dz .dz-wide{grid-column:1/-1}}',
             '@media (max-width:480px){' +

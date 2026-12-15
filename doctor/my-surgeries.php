@@ -119,7 +119,7 @@ $doctorName = 'Dr. ' . trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['
                                 $btn = $s['status'] === 'scheduled' ? ['Evaluate', 'sx-btn-anes'] : ($s['status'] === 'on_hold' ? ['Re-evaluate', 'btn-secondary'] : ['View', 'btn-secondary']);
                             ?>
                                 <tr>
-                                    <td><b><?= $h(date('M j, g:i A', strtotime($s['scheduled_start']))) ?></b><small>~<?= $h(format_surgery_duration((int) $s['duration_minutes'])) ?></small></td>
+                                    <td><b><span class="num"><?= $h(date('M j, g:i A', strtotime($s['scheduled_start']))) ?></span></b><small>~<?= $h(format_surgery_duration((int) $s['duration_minutes'])) ?></small></td>
                                     <td><?= $h($s['patient_name']) ?><small><?= $h($ageSex($s)) ?></small></td>
                                     <td><?= $h($s['procedure_name']) ?><small><?= $h($s['surgeon_name']) ?> · <?= $h(SURGERY_URGENCY_LABELS[$s['urgency']]) ?></small></td>
                                     <td><?= $evalPill($s, $e) ?></td>
@@ -152,7 +152,7 @@ $doctorName = 'Dr. ' . trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['
                         <tbody>
                             <?php foreach (array_slice($past, 0, 50) as $s): $e = $evals[(int) $s['surgery_id']] ?? null; ?>
                                 <tr>
-                                    <td><b><?= $h(date('M j, Y g:i A', strtotime($s['scheduled_start']))) ?></b></td>
+                                    <td><b><span class="num"><?= $h(date('M j, Y g:i A', strtotime($s['scheduled_start']))) ?></span></b></td>
                                     <td><?= $h($s['patient_name']) ?><small><?= $h($ageSex($s)) ?></small></td>
                                     <td><?= $h($s['procedure_name']) ?><small><?= $h($s['surgeon_name']) ?></small></td>
                                     <td><?= surgery_status_pill($s['status']) ?><?php if ($e): ?><small><?= $h(anesthesia_evaluation_summary($e, $e['result'])) ?></small><?php endif; ?>

@@ -326,9 +326,9 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
             margin: 10px 0 0;
             padding: 8px 12px;
             border-radius: 8px;
-            background: #EEF6FF;
-            border: 1px solid #cfe0f5;
-            color: #1e3a5f;
+            background: var(--gm-primary-50);
+            border: 1px solid var(--gm-n-200);
+            color: var(--gm-deep);
             font-size: 13px;
         }
 
@@ -386,10 +386,10 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
                         <span class="info-value">
                             <?php echo htmlspecialchars($patient['name']); ?>
                             <?php if ($appointment['booking_source'] === 'walk_in'): ?>
-                                <span style="display:inline-block; margin-left:8px; padding:2px 8px; font-size:11px; font-weight:600; border-radius:999px; background:var(--teal-light, #e0f2f1); color:var(--teal, #00695c);">Walk-in</span>
+                                <span style="display:inline-block; margin-left:8px; padding:2px 8px; font-size:12px; font-weight:600; border-radius:999px; background:var(--teal-light, var(--gm-sage-50)); color:var(--teal, var(--gm-green-700));">Walk-in</span>
                             <?php endif; ?>
                             <?php if (family_is_minor($appointment['birthdate'] ?? null)): ?>
-                                <span style="display:inline-block; margin-left:6px; padding:2px 8px; font-size:11px; font-weight:600; border-radius:999px; background:#eaf1ff; color:#2f6fed;">Minor</span>
+                                <span style="display:inline-block; margin-left:6px; padding:2px 8px; font-size:12px; font-weight:600; border-radius:999px; background:var(--gm-blue-50); color:var(--gm-blue);">Minor</span>
                             <?php endif; ?>
                         </span>
                     </div>

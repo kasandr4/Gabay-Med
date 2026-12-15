@@ -157,6 +157,9 @@ if (in_array($status, ['approved', 'rejected'], true)) {
     unset($_SESSION['reg_request_id'], $_SESSION['reg_last']);
 }
 $step = $status === 'email_pending' ? 2 : 3;
+// Seconds the current code has left, for the live 'Code expires in 9:59' line.
+$codeLeft = ($status === 'email_pending' && !empty($req['email_code_expires_at']))
+    ? max(0, strtotime($req['email_code_expires_at']) - time()) : null;
 
 // What the code screen says.
 $channel = 'email';
@@ -231,7 +234,7 @@ if ($req && $status === 'email_pending') {
                 <?php if ($smsFailed): ?>
                     <p class="reg-lead">Your code couldn't be sent to <strong><?= htmlspecialchars($sentTo) ?></strong>.</p>
                 <?php else: ?>
-                    <p class="reg-lead">We sent a 6-digit code to <strong><?= htmlspecialchars($sentTo) ?></strong>. It expires in <?= REG_CODE_MINUTES ?> minutes.</p>
+                    <p class="reg-lead">We sent a 6-digit code to <strong><?= htmlspecialchars($sentTo) ?></strong>. </p>
                 <?php endif; ?>
                 <?php if ($channel === 'sms'): ?>
                     <!-- The email isn't checked when the code goes by SMS: show it so a typo can be fixed now. -->
@@ -261,9 +264,12 @@ if ($req && $status === 'email_pending') {
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="verify">
                     <label for="code" class="reg-sr">6-digit code</label>
-                    <input type="text" id="code" name="code" class="reg-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus data-ff-msg="Enter the 6-digit code we sent you.">
+                    <input type="text" id="code" name="code" class="reg-code num" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus data-ff-msg="Enter the 6-digit code we sent you.">
                     <button type="submit" class="btn-primary reg-submit">Verify</button>
                 </form>
+                <?php if ($codeLeft !== null && !$smsFailed): ?>
+                    <p class="code-timer<?= $codeLeft <= 0 ? ' is-expired' : ($codeLeft <= 60 ? ' is-soon' : '') ?>" data-expires-in="<?= (int) $codeLeft ?>"><?= $codeLeft > 0 ? 'Code expires in <span class="num">' . intdiv($codeLeft, 60) . ':' . str_pad((string) ($codeLeft % 60), 2, '0', STR_PAD_LEFT) . '</span>' : 'This code has expired. Send a new code below.' ?></p>
+                <?php endif; ?>
                 <div class="reg-code-more">
                     Didn't get it? <?= $channel === 'email' ? 'Check your spam folder, or' : '' ?>
                     <form method="POST" action="register-verify.php" class="reg-inline">
@@ -301,7 +307,7 @@ if ($req && $status === 'email_pending') {
                 <?= $acBack ?><?= $acSteps ?>
                 <div class="reg-big-ic reg-ic-amber" aria-hidden="true">&#9203;</div>
                 <h1 class="reg-done-title">Code verified &mdash; now we check your ID</h1>
-                <div class="success-banner reg-left">Your sign-up request <strong><?= htmlspecialchars($req['request_no']) ?></strong> is with the OMCDH front desk. They'll compare your <?= htmlspecialchars(reg_id_label($req['id_type'])) ?> with the details you gave.</div>
+                <div class="success-banner reg-left">Your sign-up request <strong><span class="num"><?= htmlspecialchars($req['request_no']) ?></span></strong> is with the OMCDH front desk. They'll compare your <?= htmlspecialchars(reg_id_label($req['id_type'])) ?> with the details you gave.</div>
                 <ul class="reg-list">
                     <li>Usually checked within <strong>1 working day</strong> (Monday to Friday, 8 AM &ndash; 5 PM).</li>
                     <li>We'll email <strong><?= htmlspecialchars(reg_mask_email($req['email'])) ?></strong> when your account is ready &mdash; then sign in with <strong><?= htmlspecialchars($req['username']) ?></strong>.</li>
@@ -339,6 +345,7 @@ if ($req && $status === 'email_pending') {
     </script>
     <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script>
     <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
+    <script src="assets/js/code-timer.js?v=<?= @filemtime(__DIR__ . '/assets/js/code-timer.js') ?>" defer></script>
     <script>
         (function() {
             const btn = document.getElementById('changeEmailBtn');

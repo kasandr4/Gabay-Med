@@ -266,7 +266,7 @@ $current_page = 'consumption-report';
             border: 1px solid var(--border);
             border-radius: 10px;
             overflow: hidden;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .cr-tabs a {
@@ -283,7 +283,7 @@ $current_page = 'consumption-report';
 
         .cr-tabs a.active {
             background: var(--teal);
-            color: #fff;
+            color: var(--gm-white);
         }
 
         .cr-controls form {
@@ -301,7 +301,7 @@ $current_page = 'consumption-report';
             border-radius: 10px;
             font: inherit;
             font-size: 14px;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .cr-step {
@@ -317,7 +317,7 @@ $current_page = 'consumption-report';
             height: 40px;
             border: 1px solid var(--border);
             border-radius: 10px;
-            background: #fff;
+            background: var(--gm-white);
             color: var(--text-primary);
             text-decoration: none;
             font-weight: 700;
@@ -347,7 +347,7 @@ $current_page = 'consumption-report';
 
         .cr-table th {
             text-align: left;
-            font-size: 11.5px;
+            font-size:12px;
             text-transform: uppercase;
             letter-spacing: .04em;
             color: var(--text-muted);
@@ -370,7 +370,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table td.zero {
-            color: #667878;
+            color: var(--gm-n-600);
         }
 
         .cr-table td.total {
@@ -383,7 +383,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table th a:hover {
-            color: var(--teal-text, #0e7d71);
+            color: var(--teal-text, var(--gm-primary-600));
         }
 
         .cr-name {
@@ -411,6 +411,7 @@ $current_page = 'consumption-report';
             margin-top: 12px;
             font-size: 12.5px;
             color: var(--text-muted);
+            font-weight: 500;
         }
 
         @media print {
@@ -436,11 +437,11 @@ $current_page = 'consumption-report';
 
             .card {
                 box-shadow: none !important;
-                border: 1px solid #ccc !important;
+                border: 1px solid var(--gm-n-300) !important;
             }
 
             .cr-table {
-                font-size: 11px;
+                font-size:12px;
             }
         }
 
@@ -609,7 +610,7 @@ $current_page = 'consumption-report';
                                             <td class="num total"><?php echo number_format($m['total']); ?></td>
                                             <td class="num"><?php echo count($m['days']); ?></td>
                                             <td class="num"><?php echo cr_avg($m['total'], $elapsedDays); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j', strtotime($busyDay))); ?> &middot; <?php echo number_format($m['days'][$busyDay]); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j', strtotime($busyDay))); ?></span> &middot; <?php echo number_format($m['days'][$busyDay]); ?></td>
                                             <td>
                                                 <svg class="cr-spark" width="<?php echo $daysInMonth * 5; ?>" height="26" viewBox="0 0 <?php echo $daysInMonth * 5; ?> 26" role="img" aria-label="Daily amounts">
                                                     <?php for ($d = 1; $d <= $daysInMonth; $d++):
@@ -617,7 +618,7 @@ $current_page = 'consumption-report';
                                                         $q = $m['days'][$key] ?? 0;
                                                         $h = $q ? max(2, round($q / $peak * 24)) : 1;
                                                     ?>
-                                                        <rect x="<?php echo ($d - 1) * 5; ?>" y="<?php echo 26 - $h; ?>" width="4" height="<?php echo $h; ?>" rx="1" fill="<?php echo $q ? '#14b8a6' : '#e3eaea'; ?>">
+                                                        <rect x="<?php echo ($d - 1) * 5; ?>" y="<?php echo 26 - $h; ?>" width="4" height="<?php echo $h; ?>" rx="1" style="fill:<?php echo $q ? 'var(--gm-primary)' : 'var(--gm-n-200)'; ?>">
                                                             <title><?php echo date('M j', strtotime($key)) . ': ' . $q; ?></title>
                                                         </rect>
                                                     <?php endfor; ?>

@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/doctor-schedule.css
    Admin Portal — Doctor Schedule Management (UI ONLY, monthly calendar).
    Layered on top of doctor-dashboard.css (base app-shell/card/stat-card/
@@ -23,7 +24,7 @@
     border: 1px solid var(--border);
     background: var(--surface);
     text-decoration: none;
-    transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+    transition: transform 0.12s ease, border-color 0.12s ease;
 }
 
 .ds-doctor-card:hover {
@@ -69,10 +70,11 @@
 .ds-doctor-dept {
     font-size: 12px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 .ds-status-active { background: var(--teal-light); color: var(--teal-dark); }
-.ds-status-pending { background: var(--amber-light); color: #92650f; }
+.ds-status-pending { background: var(--amber-light); color: var(--gm-amber-700); }
 .ds-status-deactivated { background: var(--bg); color: var(--text-muted); }
 
 /* ---- Deactivated-doctor warning banner -------------------------------- */
@@ -85,7 +87,7 @@
     margin-bottom: 20px;
     border-radius: var(--radius-md);
     background: var(--amber-light);
-    color: #92650f;
+    color: var(--gm-amber-700);
     font-size: 13.5px;
     font-weight: 500;
 }
@@ -156,7 +158,7 @@
 
 .ds-calendar-weekdays span {
     text-align: center;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -189,7 +191,7 @@
     text-align: left;
     cursor: pointer;
     font-family: inherit;
-    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    transition: transform 0.12s ease;
 }
 
 .ds-calendar-cell:not(:disabled):hover {
@@ -215,8 +217,9 @@
     position: absolute;
     top: -9px;
     right: 10px;
-    font-size: 9.5px;
+    font-size: 12px;
     padding: 2px 7px;
+    font-weight: 500;
 }
 
 .ds-cell-daynum {
@@ -226,7 +229,7 @@
 }
 
 .ds-cell-shift {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--text-secondary);
 }
@@ -240,21 +243,23 @@
 
 .ds-status-pill-available { background: var(--teal-light); color: var(--teal-dark); }
 .ds-status-pill-off_duty { background: var(--bg); color: var(--text-muted); }
-.ds-status-pill-leave { background: var(--red-light); color: var(--red-text, #c62828); }
-.ds-status-pill-half_day { background: var(--amber-light); color: #92650f; }
+.ds-status-pill-leave { background: var(--red-light); color: var(--red-text, var(--gm-red-700)); }
+.ds-status-pill-half_day { background: var(--amber-light); color: var(--gm-amber-700); }
 
 .ds-status-pill-available,
 .ds-status-pill-off_duty,
 .ds-status-pill-leave,
 .ds-status-pill-half_day {
-    font-size: 10.5px;
+    font-size: 12px;
     padding: 2px 8px;
+    font-weight: 500;
 }
 
 .ds-editor-hint {
     font-size: 12.5px;
     color: var(--text-muted);
     margin: 4px 2px 0;
+    font-weight: 500;
 }
 
 /* ---- Day detail panel (reuses the .modal-backdrop/.modal-box pattern
@@ -270,7 +275,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(15, 23, 30, 0.52);
+    background: rgb(var(--gm-deep-rgb) / 0.52);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     opacity: 0;
@@ -307,6 +312,7 @@
 .ds-modal-box {
     width: min(440px, 100vw);
     height: 100vh;
+    height: 100svh;
     border-radius: 0;
     display: flex;
     flex-direction: column;
@@ -431,7 +437,7 @@
 
 .ds-toast {
     background: var(--sidebar-bg);
-    color: #fff;
+    color: var(--gm-white);
     padding: 12px 18px;
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-lg);
@@ -451,7 +457,8 @@
 
 @media (max-width: 900px) {
     .ds-calendar-weekdays span:nth-child(n) {
-        font-size: 10px;
+        font-size: 12px;
+        font-weight: 500;
     }
 
     .ds-calendar-cell {
@@ -482,8 +489,9 @@
     .ds-status-pill-off_duty,
     .ds-status-pill-leave,
     .ds-status-pill-half_day {
-        font-size: 9px;
+        font-size: 12px;
         padding: 1px 6px;
+        font-weight: 500;
     }
 
     .ds-modal-box {
@@ -516,7 +524,7 @@
     color: var(--text-secondary);
     text-decoration: none;
     white-space: nowrap;
-    transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+    transition: background 0.12s ease, color 0.12s ease;
 }
 
 .ds-tab-btn:hover {
@@ -617,6 +625,7 @@
 .wo-legend-dot {
     font-size: 12px;
     line-height: 1;
+    font-weight: 500;
 }
 
 /* ---- Table -------------------------------------------------------------- */
@@ -636,7 +645,7 @@
 
 .wo-table thead th {
     text-align: left;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -671,10 +680,11 @@
 }
 
 .wo-today-badge {
-    font-size: 9.5px;
+    font-size: 12px;
     padding: 2px 7px;
     background: var(--teal-light);
     color: var(--teal-dark);
+    font-weight: 500;
 }
 
 .wo-original-cell {
@@ -698,6 +708,7 @@
 .wo-action-cell .btn {
     padding: 6px 12px;
     font-size: 12.5px;
+    font-weight: 500;
 }
 
 /* ---- Status pills for override statuses --------------------------------
@@ -707,11 +718,11 @@
 
 .wo-status-pill-no_change { background: var(--bg); color: var(--text-muted); }
 .wo-status-pill-available { background: var(--teal-light); color: var(--teal-dark); }
-.wo-status-pill-half_day { background: var(--amber-light); color: #92650f; }
-.wo-status-pill-emergency_leave { background: var(--red-light); color: var(--red-text, #c62828); }
-.wo-status-pill-training { background: #e5edfd; color: #2f5fd6; }
-.wo-status-pill-meeting { background: #f0e9f9; color: #7c4fc7; }
-.wo-status-pill-unavailable { background: var(--sidebar-bg); color: #fff; }
+.wo-status-pill-half_day { background: var(--amber-light); color: var(--gm-amber-700); }
+.wo-status-pill-emergency_leave { background: var(--red-light); color: var(--red-text, var(--gm-red-700)); }
+.wo-status-pill-training { background: var(--gm-blue-50); color: var(--gm-blue); }
+.wo-status-pill-meeting { background: var(--gm-purple-50); color: var(--gm-purple); }
+.wo-status-pill-unavailable { background: var(--sidebar-bg); color: var(--gm-white); }
 
 .wo-status-pill-no_change,
 .wo-status-pill-available,
@@ -720,8 +731,9 @@
 .wo-status-pill-training,
 .wo-status-pill-meeting,
 .wo-status-pill-unavailable {
-    font-size: 11px;
+    font-size: 12px;
     padding: 3px 9px;
+    font-weight: 500;
 }
 
 /* ---- Status pills for the 4-bucket calendar_status
@@ -730,23 +742,24 @@
    amber/red language) but keyed to resolve_effective_schedule()'s
    simpler on_duty summary rather than the raw override enum. */
 .da-status-pill-available { background: var(--teal-light); color: var(--teal-dark); }
-.da-status-pill-half_day { background: var(--amber-light); color: #92650f; }
-.da-status-pill-leave { background: var(--red-light); color: var(--red-text, #c62828); }
+.da-status-pill-half_day { background: var(--amber-light); color: var(--gm-amber-700); }
+.da-status-pill-leave { background: var(--red-light); color: var(--red-text, var(--gm-red-700)); }
 .da-status-pill-off_duty { background: var(--bg); color: var(--text-muted); }
 
 .da-status-pill-available,
 .da-status-pill-half_day,
 .da-status-pill-leave,
 .da-status-pill-off_duty {
-    font-size: 11px;
+    font-size: 12px;
     padding: 3px 9px;
+    font-weight: 500;
 }
 
 /* Left accent on the row so overridden days scan quickly down the table. */
 .wo-row-half_day { box-shadow: inset 3px 0 0 var(--amber); }
 .wo-row-emergency_leave { box-shadow: inset 3px 0 0 var(--red); }
-.wo-row-training { box-shadow: inset 3px 0 0 #2f5fd6; }
-.wo-row-meeting { box-shadow: inset 3px 0 0 #7c4fc7; }
+.wo-row-training { box-shadow: inset 3px 0 0 var(--gm-blue); }
+.wo-row-meeting { box-shadow: inset 3px 0 0 var(--gm-purple); }
 .wo-row-unavailable { box-shadow: inset 3px 0 0 var(--sidebar-bg); }
 
 /* ---- Create/Edit Override modal (centered, reuses .modal-backdrop /
@@ -757,6 +770,7 @@
 .ds-modal-box-centered {
     width: min(480px, 100%);
     max-height: 88vh;
+    max-height: 88svh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -800,25 +814,25 @@
 }
 
 .rs-btn-danger {
-    background: #fef2f2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
+    border: 1px solid var(--gm-red-200);
 }
 
 .rs-btn-danger:hover {
-    background: #fee2e2;
+    background: var(--gm-red-50);
 }
 
 .rs-empty-text {
-    color: var(--text-secondary, #6b7280);
+    color: var(--text-secondary, var(--gm-n-600));
     padding: 12px 4px;
 }
 
 .rs-modal-error {
     display: none;
-    background: #fef2f2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
+    border: 1px solid var(--gm-red-200);
     border-radius: 8px;
     padding: 10px 12px;
     margin: 0 2px 14px;
@@ -1001,7 +1015,7 @@
 .rs-period-range {
     font-size: 14px;
     font-weight: 700;
-    color: var(--text-dark, #1f2937);
+    color: var(--text-dark, var(--gm-n-900));
 }
 
 .rs-period-badge {
@@ -1009,7 +1023,7 @@
     align-items: center;
     padding: 2px 10px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;

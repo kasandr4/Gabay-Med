@@ -149,7 +149,7 @@ function initDischargeMedicineRows() {
             var style = "";
             if (!med.available) {
                 label += " \u2014 Not available in pharmacy";
-                style = ' style="color:#b91c1c;"';
+                style = ' style="color:var(--gm-red-700);"';
             }
             optionsHtml += '<option value="' + med.id + '"' + style + ">" + label + "</option>";
         });

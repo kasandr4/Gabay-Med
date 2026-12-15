@@ -131,7 +131,7 @@ function al_render_toolbar(mysqli $conn, array $module, array $state): string
     }
 
     $h .= '<div class="al-toolbar-actions">'
-        . '<button type="submit" class="btn btn-primary">Apply</button>'
+        . '<button type="submit" class="btn btn-tint">Apply</button>'
         . '<a class="btn btn-secondary" href="' . al_h(al_page_url($module)) . '">Reset</a>'
         . '</div>';
 
@@ -159,7 +159,7 @@ function al_render_toolbar_grid(mysqli $conn, array $module, array $state): stri
         . ' placeholder="' . al_h($module['search']['placeholder'] ?? 'Search...') . '" aria-label="Search ' . al_h($module['title']) . '"></div></div>'
         . '<div class="al-toolbar-actions">'
         . '<a class="btn btn-secondary" href="' . al_h(al_page_url($module)) . '">Reset</a>'
-        . '<button type="submit" class="btn btn-primary">Apply</button>'
+        . '<button type="submit" class="btn btn-tint">Apply</button>'
         . '</div></div>';
 
     $cells = [];
@@ -308,7 +308,9 @@ function al_render_result_bar(mysqli $conn, array $module, array $state, int $to
         $h .= '<div class="al-report-actions">'
             . '<a class="btn btn-secondary" target="_blank" rel="noopener" href="' . al_h(al_url('report-print.php', $reportParams)) . '">'
             . al_icon('file', 16) . ' Generate Report</a>'
-            . '<a class="btn btn-primary" target="_blank" rel="noopener" href="' . al_h(al_url('report-print.php', $reportParams + ['autoprint' => 1])) . '">'
+            // 'report_secondary': the page has its own primary action (User Management's
+            // Add User), so Export PDF steps back to the tinted style.
+            . '<a class="btn ' . (empty($module['report_secondary']) ? 'btn-primary' : 'btn-tint') . '" target="_blank" rel="noopener" href="' . al_h(al_url('report-print.php', $reportParams + ['autoprint' => 1])) . '">'
             . al_icon('download', 16) . ' Export PDF</a>'
             . '</div>';
     }

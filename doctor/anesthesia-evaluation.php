@@ -270,7 +270,7 @@ $current_page = 'my-surgeries';
                         <div class="sx-kv"><span>Latest vitals</span><b>
                                 <?php if ($vitalBits): ?>
                                     <?= $h(implode(' · ', $vitalBits)) ?>
-                                    <small style="display:block; font-weight:400; color:#64748b;"><?= $h(date('M j, Y g:i A', strtotime($vitals['taken_at']))) ?></small>
+                                    <small style="display:block; font-weight:400; color:var(--gm-n-600);"><?= $h(date('M j, Y g:i A', strtotime($vitals['taken_at']))) ?></small>
                                     <?php if ($vitalFlags): ?><span class="sx-flag" style="display:block;"><?= $h(implode(' · ', $vitalFlags)) ?></span><?php endif; ?>
                                 <?php else: ?>None recorded<?php endif; ?>
                             </b></div>
@@ -296,7 +296,7 @@ $current_page = 'my-surgeries';
                         <h2 style="margin:16px 0 8px; font-size:15px;">Evaluations</h2>
                         <?php foreach ($history as $i => $ev): ?>
                             <div class="sx-kv"><span><?= $h(date('M j, g:i A', strtotime($ev['evaluated_at']))) ?><?= $i === 0 ? ' (counts)' : '' ?></span>
-                                <b><?= $h(anesthesia_evaluation_summary($ev, $ev['result'])) ?><small style="display:block; font-weight:400; color:#64748b;"><?= $h($ev['anesthesiologist_name']) ?></small></b></div>
+                                <b><?= $h(anesthesia_evaluation_summary($ev, $ev['result'])) ?><small style="display:block; font-weight:400; color:var(--gm-n-600);"><?= $h($ev['anesthesiologist_name']) ?></small></b></div>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </section>

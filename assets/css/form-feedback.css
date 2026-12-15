@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/form-feedback.css
    The look of a wrong field (2026-12-12, docs/shake-dissolve-draft.html).
    Loaded by assets/js/form-feedback.js; the classes are set by
@@ -15,17 +16,17 @@ input.is-invalid,
 select.is-invalid,
 textarea.is-invalid,
 input.ig-mismatch {
-    background-color: #fffafa !important;
+    background-color: var(--gm-n-25) !important;
 }
 label.ff-label-err,
 .ff-label-err {
-    color: #a12a2a !important;
+    color: var(--gm-red-700) !important;
 }
 
 /* The message slides open under the field. */
 .field-error,
 .ig-match.bad {
-    color: #d64545;
+    color: var(--gm-red-700);
     font-size: 12.5px;
     font-weight: 600;
     line-height: 1.4;
@@ -36,26 +37,27 @@ label.ff-label-err,
 /* Consultation's Chief Complaint & Vital Signs card checks itself
    (assets/js/consultation-vitals.js): same red box and sliding message. */
 .vbox.has-error {
-    background-color: #fffafa;
+    background-color: var(--gm-n-25);
 }
 .verr:not(:empty) {
     overflow: hidden;
     animation: ffMsgIn .2s ease both;
 }
 @keyframes ffMsgIn {
-    from { opacity: 0; max-height: 0; margin-top: 0; transform: translateY(-3px); }
-    to { opacity: 1; max-height: 80px; transform: none; }
+    from { opacity: 0; transform: translateY(-3px); }   /* transform + opacity only */
+    to { opacity: 1; transform: none; }
 }
 
 /* A checkbox row / radio group: red border around the row. */
 .ff-row-err {
-    outline: 1.5px solid #d64545 !important;
+    outline: 1.5px solid var(--gm-red) !important;
     outline-offset: 4px;
     border-radius: 10px;
-    background-color: #fffafa;
+    background-color: var(--gm-n-25);
 }
-.ff-row-err input[type=checkbox].is-invalid,
-.ff-row-err input[type=radio].is-invalid {
+/* The red row is the error cue; the box itself keeps its keyboard focus ring. */
+.ff-row-err input[type=checkbox].is-invalid:not(:focus-visible),
+.ff-row-err input[type=radio].is-invalid:not(:focus-visible) {
     outline: none !important;
 }
 
@@ -77,16 +79,16 @@ label.ff-label-err,
 button[type=submit].ff-shake,
 input[type=submit].ff-shake,
 button:not([type]).ff-shake {
-    background-color: #d64545 !important;
-    border-color: #d64545 !important;
-    color: #fff !important;
+    background-color: var(--gm-red) !important;
+    border-color: var(--gm-red) !important;
+    color: var(--gm-white) !important;
 }
 
 /* ---- "Please fix N fields marked in red." ---- */
 .ff-summary {
-    background: #fdecec;
-    color: #8f2424;
-    border: 1px solid #f3c6c6;
+    background: var(--gm-red-50);
+    color: var(--gm-red-900);
+    border: 1px solid var(--gm-red-200);
     border-radius: 10px;
     padding: 10px 12px;
     font-size: 13.5px;

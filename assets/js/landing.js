@@ -33,13 +33,16 @@
 
   /* ---------- REVEAL FOOTER ---------- */
   var footer = $('pfFooter'), spacer = $('pfSpacer'), fin = $('pfIn'), pc = $('pc');
+  var pcSvg = pc ? pc.ownerSVGElement : null;
+  if (pc) pc.setAttribute('d', 'M0 0 L100 0 Q50 10 0 0Z');   // full depth; scaled below
   function revealProgress() {
     if (!footer || !spacer || document.body.classList.contains('pf-static')) return;
     var fh = footer.offsetHeight;
     var left = document.documentElement.scrollHeight - innerHeight - scrollY; // px still to scroll
     var p = Math.max(0, Math.min(1, 1 - left / fh));                           // 0 hidden, 1 fully shown
     // the bottom edge of the page bulges down, then flattens as it lifts off the footer
-    if (pc) pc.setAttribute('d', 'M0 0 L100 0 Q50 ' + (reduced() ? 5 : (10 * (1 - p)).toFixed(2)) + ' 0 0Z');
+    // (transform only: the hump's path is fixed; scaleY sets its depth)
+    if (pcSvg) pcSvg.style.transform = 'scaleY(' + (reduced() ? .5 : (1 - p)).toFixed(3) + ')';
     if (!fin) return;
     if (reduced()) { fin.style.opacity = 1; fin.style.transform = 'none'; return; }
     fin.style.opacity = (.25 + .75 * p).toFixed(3);
@@ -58,15 +61,21 @@
   addEventListener('resize', sizeFooter);
 
   /* ---------- CURVES FLATTEN AS SECTIONS SCROLL IN ---------- */
+  // Transform only (2026-12-15): each hump is drawn once at full height and
+  // scaleY(k) flattens it, instead of rewriting the path on every scroll frame.
   var curves = [].slice.call(document.querySelectorAll('.curved'));
+  curves.forEach(function (s) {
+    var path = s.querySelector('.curve path');
+    if (path) path.setAttribute('d', 'M0 10 Q50 -9 100 10Z');
+  });
   function curvesUpdate() {
     curves.forEach(function (s) {
-      var path = s.querySelector('.curve path');
-      if (!path) return;
+      var svg = s.querySelector('.curve');
+      if (!svg) return;
       var top = s.getBoundingClientRect().top;
       // k = 1 when the section's top is at the bottom of the screen, 0 at 35% from the top
       var k = reduced() ? .5 : Math.max(0, Math.min(1, (top - innerHeight * .35) / (innerHeight * .65)));
-      path.setAttribute('d', 'M0 10 Q50 ' + (10 - 10 * k * 1.9).toFixed(2) + ' 100 10Z');
+      svg.style.transform = 'scaleY(' + k.toFixed(3) + ')';
     });
   }
   var ticking = false;
@@ -199,7 +208,7 @@
 
   /* ---------- CONTACT FORM ---------- */
   (function () {
-    var f = $('ctForm'), done = $('ctDone'), send = $('cfSend'), wp = $('ctWp'), fail = $('ctFail');
+    var f = $('ctForm'), done = $('ctDone'), send = $('cfSend'), fail = $('ctFail');
     if (!f || !done || !send) return;
     var sel = $('cfAbout'), msg = $('cfMsg'), cnt = $('cfCnt'), ph = $('cfPhone'), agree = $('cfAgree');
     if (sel) sel.addEventListener('change', function () { sel.parentElement.classList.toggle('filled', !!sel.value); });
@@ -251,9 +260,26 @@
       }
       fail.hidden = false;
     }
-    var cover = function (t) { var y = 100 - 100 * t, b = Math.sin(Math.PI * t) * 18; return 'M0 ' + (y + b * .25) + ' Q50 ' + (y - b) + ' 100 ' + (y + b * .25) + ' L100 100 L0 100Z'; };
-    var uncover = function (t) { var y = 100 - 100 * t, b = Math.sin(Math.PI * t) * 18; return 'M0 0 L100 0 L100 ' + (y - b * .25) + ' Q50 ' + (y + b) + ' 0 ' + (y - b * .25) + 'Z'; };
-    var setWipe = function (d) { if (wp) wp.setAttribute('d', d); };
+    // The in-card wipe, transform only (2026-12-15). The edge is a flat line
+    // that slides (y) with a parabola bulge whose depth is b; the bulge is a
+    // fixed shape stretched by scaleY(b / 18). Same path as the old redrawn SVG.
+    var wBox = $('ctWipe'), wPanel = wBox && wBox.querySelector('.ct-wp-panel'), wBulge = wBox && wBox.querySelector('.ct-wp-bulge'), wMode = '';
+    var cover = function (t) { return ['cover', t]; };
+    var uncover = function (t) { return ['uncover', t]; };
+    var setWipe = function (st) {
+      if (!wBox) return;
+      if (!st) { wMode = ''; wBox.className = 'ct-wipe'; return; }
+      var m = st[0], t = st[1], H = wBox.clientHeight, y = 100 - 100 * t, b = Math.sin(Math.PI * t) * 18;
+      if (m !== wMode) {
+        wMode = m;
+        wBox.className = 'ct-wipe on ct-' + m;
+        wBulge.querySelector('path').setAttribute('d', m === 'cover' ? 'M0 11.25 Q50 -11.25 100 11.25Z' : 'M0 0 Q50 22.5 100 0Z');
+      }
+      // edge line: y + b/4 (cover) or y - b/4 (uncover), in % of the card height
+      var edge = (m === 'cover' ? y + b * .25 : y - b * .25) / 100 * H;
+      wPanel.style.transform = 'translate3d(0,' + (m === 'cover' ? edge : edge - H * 1.3).toFixed(1) + 'px,0)';
+      wBulge.style.transform = 'scaleY(' + (b / 18).toFixed(4) + ')';
+    };
 
     f.addEventListener('submit', function (e) {
       e.preventDefault();

@@ -252,7 +252,7 @@ $current_page = 'reports';
                         <h3 class="report-card-title"><?php echo htmlspecialchars($rc['title']); ?></h3>
                         <p class="report-card-desc"><?php echo htmlspecialchars($rc['desc']); ?></p>
                         <div class="report-card-actions">
-                            <button type="button" class="btn btn-primary btn-sm" data-action="view">View</button>
+                            <button type="button" class="btn btn-tint btn-sm" data-action="view">View</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-action="print">Print</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-action="export">Export PDF</button>
                         </div>
@@ -395,15 +395,15 @@ $current_page = 'reports';
         // status-source-* for Stock Received Report's funding-source
         // badges — same 5 values as $sourceLabels above.
         const PDF_STATUS_PILL_CSS = `
-            .status-pill { display:inline-block; padding:4px 11px; border-radius:999px; font-size:11.5px; font-weight:600; }
-            .status-normal, .status-match, .status-on-time { background:#e7f7f0; color:#22a06b; }
-            .status-low-stock { background:#fef3e0; color:#f5a524; }
-            .status-near-expiry { background:#eaf1ff; color:#2f6fed; }
-            .status-expired, .status-mismatch, .status-delayed { background:#fdeaea; color:#ef4444; }
-            .status-out-of-stock { background:#ef4444; color:#ffffff; }
-            .status-source-maip, .status-source-philhealth, .status-source-pho { background:#eaf1ff; color:#2f6fed; }
-            .status-source-purchase_order { background:#fef3e0; color:#f5a524; }
-            .status-source-donated { background:#e7f7f0; color:#22a06b; }
+            .status-pill { display:inline-block; padding:4px 11px; border-radius:999px; font-size:12px; font-weight:600; }
+            .status-normal, .status-match, .status-on-time { background:var(--gm-green-50); color:var(--gm-green-700); }
+            .status-low-stock { background:var(--gm-amber-50); color:var(--gm-amber-400); }
+            .status-near-expiry { background:var(--gm-blue-50); color:var(--gm-blue); }
+            .status-expired, .status-mismatch, .status-delayed { background:var(--gm-red-50); color:var(--gm-red-700); }
+            .status-out-of-stock { background:var(--gm-red); color:var(--gm-white); }
+            .status-source-maip, .status-source-philhealth, .status-source-pho { background:var(--gm-blue-50); color:var(--gm-blue); }
+            .status-source-purchase_order { background:var(--gm-amber-50); color:var(--gm-amber-400); }
+            .status-source-donated { background:var(--gm-green-50); color:var(--gm-green-700); }
         `;
 
         // Shared report letterhead (includes/report_header.php, 2026-12-08):
@@ -441,7 +441,7 @@ $current_page = 'reports';
     body { font-family: "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, sans-serif; color:#1c2733; margin:0; padding:36px; }
     ${RH_CSS}
     .rh-letterhead { margin-bottom: 18px; }
-    table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    table { width:100%; border-collapse:collapse; font-size:12.5px; font-weight: 500; }
     th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #e7eaee; }
     th { background:#e6fbf8; color:#0c7e72; font-weight:700; }
     ${PDF_STATUS_PILL_CSS}

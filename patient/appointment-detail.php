@@ -245,7 +245,7 @@ if ($appointment && $appointment['status'] === 'completed') {
                     This can't be undone.
                 </p>
                 <?php if ($would_be_late): ?>
-                    <p style="margin-top:12px; padding:12px; background:#FEF3E2; border-radius:8px; color:#8A5A00; font-size:14px;">
+                    <p style="margin-top:12px; padding:12px; background:var(--gm-amber-50); border-radius:8px; color:var(--gm-amber-700); font-size:14px;">
                         This is within <?= htmlspecialchars(late_cancellation_window_text($conn)) ?> of your scheduled time — it will be logged as a late cancellation.
                     </p>
                 <?php endif; ?>

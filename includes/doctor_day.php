@@ -31,7 +31,8 @@ const DA_STATUS = [
     'off_duty'  => ['Off duty', 'off'],
 ];
 const DA_LEAVE = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
-const DA_COLORS = ['#0f766e', '#2563eb', '#db2777', '#7c3aed', '#ea580c', '#0891b2', '#16a34a', '#b45309', '#4f46e5', '#be123c'];
+// Avatar colours are tokens (assets/css/tokens.css, --gm-cat-1..10), 2026-12-14.
+const DA_COLORS = ['var(--gm-cat-1)', 'var(--gm-cat-2)', 'var(--gm-cat-3)', 'var(--gm-cat-4)', 'var(--gm-cat-5)', 'var(--gm-cat-6)', 'var(--gm-cat-7)', 'var(--gm-cat-8)', 'var(--gm-cat-9)', 'var(--gm-cat-10)'];
 const DA_BOOKED_STATUSES = "('pending','confirmed','completed')";
 const DA_LOOKAHEAD_DAYS = 60;
 

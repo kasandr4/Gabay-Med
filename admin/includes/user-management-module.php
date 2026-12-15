@@ -62,6 +62,8 @@ function um_records_module(bool $archived): array
         'title'    => $archived ? 'Archived Users' : 'Users',
         'singular' => 'User',
         'page'     => 'user-management.php',
+        // Add User is this page's one primary action; Export PDF is tinted.
+        'report_secondary' => true,
         // Links and the filter form stay on the Archived view.
         'carry'    => $archived ? ['view' => 'archived'] : [],
         'from'     => 'users u

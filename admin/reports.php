@@ -83,11 +83,11 @@ $current_page = 'reports';
             gap: 6px;
             margin: 0 0 8px;
             font-size: 13px;
-            color: #4b5560;
+            color: var(--gm-n-700);
         }
 
         .rp-bc a {
-            color: #0f766e;
+            color: var(--gm-primary-700);
             font-weight: 600;
             text-decoration: none;
         }
@@ -97,7 +97,7 @@ $current_page = 'reports';
         }
 
         .rp-bc [aria-current] {
-            color: #1a1f24;
+            color: var(--gm-dark-900);
             font-weight: 600;
         }
 
@@ -107,7 +107,7 @@ $current_page = 'reports';
             align-items: stretch;
             gap: 4px;
             margin: 0 0 18px;
-            border-bottom: 1px solid #d9e0e3;
+            border-bottom: 1px solid var(--gm-n-200);
         }
 
         .rp-dd {
@@ -123,7 +123,7 @@ $current_page = 'reports';
             padding: 12px 16px;
             font-size: 14px;
             font-weight: 600;
-            color: #4b5560;
+            color: var(--gm-n-700);
             white-space: nowrap;
             border-bottom: 3px solid transparent;
             user-select: none;
@@ -151,17 +151,17 @@ $current_page = 'reports';
 
         .rp-dd>summary:hover,
         .rp-dd[open]>summary {
-            color: #0f766e;
+            color: var(--gm-primary-700);
         }
 
         .rp-dd.on>summary {
-            color: #0f766e;
-            border-bottom-color: #0f766e;
+            color: var(--gm-primary-700);
+            border-bottom-color: var(--gm-primary-700);
         }
 
         .rp-cur {
             font-weight: 500;
-            color: #1a1f24;
+            color: var(--gm-dark-900);
         }
 
         .rp-menu {
@@ -172,10 +172,23 @@ $current_page = 'reports';
             min-width: 220px;
             margin-top: 2px;
             padding: 6px;
-            background: #fff;
-            border: 1px solid #d9e0e3;
+            background: var(--gm-white);
+            border: 1px solid var(--gm-n-200);
             border-radius: 12px;
-            box-shadow: 0 12px 28px rgba(15, 30, 35, .14);
+            box-shadow: 0 12px 28px rgb(var(--gm-deep-rgb) / .14);
+        }
+
+        /* Phones: the last tab sits near the right edge, so its menu opens
+           leftward instead of running off the screen. */
+        @media (max-width: 600px) {
+            .rp-dd:last-child .rp-menu {
+                left: auto;
+                right: 0;
+            }
+
+            .rp-menu {
+                max-width: calc(100vw - 32px);
+            }
         }
 
         .rp-item {
@@ -184,18 +197,18 @@ $current_page = 'reports';
             border-radius: 8px;
             font-size: 14px;
             font-weight: 500;
-            color: #1a1f24;
+            color: var(--gm-dark-900);
             text-decoration: none;
         }
 
         .rp-item:hover {
-            background: #eef6f5;
-            color: #0f766e;
+            background: var(--gm-n-75);
+            color: var(--gm-primary-700);
         }
 
         .rp-item.on {
-            background: #e3f6f2;
-            color: #0f766e;
+            background: var(--gm-green-50);
+            color: var(--gm-primary-700);
             font-weight: 700;
         }
     </style>

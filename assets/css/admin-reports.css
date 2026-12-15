@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/admin-reports.css
    Combined Reports page (admin/reports-combined.php), rebuilt 2026-12-06 from
    docs/reports-draft.html. Builds on admin-list.css (grid filter bar,
@@ -60,7 +61,7 @@
     padding: 5px 12px;
     border: 1px solid var(--border);
     border-radius: 999px;
-    background: #f5f8f9;
+    background: var(--gm-n-50);
     color: var(--text-primary);
     font-size: 13px;
     text-decoration: none;
@@ -73,7 +74,7 @@
 .cr-chip.is-on {
     background: var(--teal);
     border-color: var(--teal);
-    color: #fff;
+    color: var(--gm-white);
 }
 
 /* Period: mode on its own row, then [Mon][Year] to [Mon][Year] on one row. */
@@ -175,6 +176,7 @@
     padding: 1px 8px;
     border-radius: 999px;
     background: var(--teal-light);
+    font-weight: 500;
 }
 
 /* ---------- Results ---------- */
@@ -219,6 +221,7 @@
     margin-top: 1px;
     font-size: 12.5px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 .cr-item {
@@ -244,11 +247,11 @@
 
 .cr-expired,
 .cr-expired small {
-    color: var(--red-text, #c62828) !important;
+    color: var(--red-text, var(--gm-red-700)) !important;
 }
 
 .cr-table mark {
-    background: #ffe58a;
+    background: var(--gm-amber-200);
     color: inherit;
     border-radius: 3px;
     padding: 0 2px;
@@ -270,6 +273,7 @@
     margin: 14px 0 0;
     font-size: 12.5px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 /* ---------- Tablet / phone ---------- */
@@ -411,6 +415,7 @@
 
     .cr-table td small {
         font-size: 12px;
+        font-weight: 500;
     }
 
     .cr-table td[data-label="Symptoms"] {
@@ -441,9 +446,9 @@
     margin-top: 4px;
     padding: 1px 8px;
     border-radius: 999px;
-    background: #eef1f4;
+    background: var(--gm-n-75);
     color: var(--text-secondary);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
 }
 

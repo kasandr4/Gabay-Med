@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* admin-dashboard.css
    GabayMed — Admin/Pharmacist Portal.
    This is intentionally NOT a full rewrite of the dashboard design system.
@@ -19,20 +20,20 @@
    follow the exact same --X / --X-light pairing pattern so they drop into
    .stat-purple / .stat-green the same way .stat-teal etc. already work. */
 :root {
-    --purple: #8b5cf6;
-    --purple-light: #f2edfe;
-    --green: #22a06b;
-    --green-light: #e7f7f0;
+    --purple: var(--gm-purple);
+    --purple-light: var(--gm-purple-50);
+    --green: var(--gm-green);
+    --green-light: var(--gm-green-50);
 }
 
 .stat-purple .stat-icon {
     background: var(--purple-light);
-    color: var(--purple-text, #7a44f5);
+    color: var(--purple-text, var(--gm-purple));
 }
 
 .stat-green .stat-icon {
     background: var(--green-light);
-    color: var(--green-text, #1a7d53);
+    color: var(--green-text, var(--gm-green-700));
 }
 
 /* ---------- 2. Six-card stats grid ---------- */
@@ -72,7 +73,7 @@
     display: block;
     padding: 0 12px;
     margin: 18px 0 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.06em;
     color: var(--sidebar-text-muted, rgba(255, 255, 255, 0.4));
@@ -106,7 +107,7 @@
     padding: 10px 12px;
     border: 1px solid var(--red);
     border-radius: var(--radius-md);
-    color: #f37272;
+    color: var(--gm-red-400);
     background: transparent;
     text-decoration: none;
     font-size: 14px;
@@ -116,7 +117,7 @@
 
 .logout-btn:hover {
     background: var(--red);
-    color: #ffffff;
+    color: var(--gm-white);
 }
 /* ---------- 4. Clickable stat cards (Checkpoint 7, 2026-09-23) ---------- */
 /* The dashboard's stat tiles are now links into their records module with

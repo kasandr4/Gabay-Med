@@ -163,10 +163,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 </svg>
                             </button>
                         </div>
-                        <div style="height:5px;border-radius:3px;background:#E5E7EB;margin-top:8px;overflow:hidden;">
-                            <div id="strengthBar" style="height:100%;width:0;transition:width .2s,background .2s;"></div>
+                        <div style="height:5px;border-radius:3px;background:var(--gm-n-200);margin-top:8px;overflow:hidden;">
+                            <div id="strengthBar" style="height:100%;width:100%;transform:scaleX(0);transform-origin:left;transition:transform .2s,background .2s;"></div>
                         </div>
-                        <p id="strengthLabel" style="font-size:12px;margin:4px 0 0;color:var(--text-muted);">
+                        <p id="strengthLabel" style="font-size:12px;margin:4px 0 0;color:var(--text-muted);font-weight:500">
                             At least 8 characters with an uppercase letter, a number and a special character.
                         </p>
                     </div>
@@ -218,13 +218,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (/[^A-Za-z0-9]/.test(val)) score++;
             const levels = [
                 { pct: '0%', color: 'transparent', text: 'At least 8 characters with an uppercase letter, a number and a special character.' },
-                { pct: '25%', color: '#EF4444', text: 'Weak' },
-                { pct: '50%', color: '#F97316', text: 'Fair' },
-                { pct: '75%', color: '#EAB308', text: 'Good' },
-                { pct: '100%', color: '#22C55E', text: 'Strong' }
+                { pct: '25%', color: 'var(--gm-red)', text: 'Weak' },
+                { pct: '50%', color: 'var(--gm-amber)', text: 'Fair' },
+                { pct: '75%', color: 'var(--gm-amber-400)', text: 'Good' },
+                { pct: '100%', color: 'var(--gm-green)', text: 'Strong' }
             ];
             const lvl = val.length === 0 ? levels[0] : levels[score];
-            document.getElementById('strengthBar').style.width = lvl.pct;
+            document.getElementById('strengthBar').style.transform = 'scaleX(' + parseFloat(lvl.pct) / 100 + ')'; // transform only
             document.getElementById('strengthBar').style.background = lvl.color;
             document.getElementById('strengthLabel').textContent = lvl.text;
         }

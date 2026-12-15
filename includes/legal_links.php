@@ -20,15 +20,16 @@ if (!function_exists('render_legal_links')) {
     .sb-legal {
         margin: 12px 0 0;
         padding: 0 4px 2px;
-        font-size: 11.5px;
+        font-size:12px;
         line-height: 1.4;
         text-align: center;
-        color: #C7D6D6;
+        color: var(--gm-n-300);
         opacity: .8;
+        font-weight: 500;
     }
 
     .sb-legal.on-light {
-        color: #4D6873;
+        color: var(--gm-n-700);
         opacity: 1;
     }
 

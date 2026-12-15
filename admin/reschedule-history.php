@@ -95,10 +95,10 @@ if ($result) {
                                     <tr>
                                         <td>Dr. <?php echo htmlspecialchars($r['doc_first'] . ' ' . $r['doc_last']); ?></td>
                                         <td><?php echo htmlspecialchars($r['pat_first'] . ' ' . $r['pat_last']); ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['old_slot_start']))); ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['new_slot_start']))); ?></td>
+                                        <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['old_slot_start']))); ?></span></td>
+                                        <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['new_slot_start']))); ?></span></td>
                                         <td><?php echo htmlspecialchars($r['emergency_reason']); ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['changed_at']))); ?></td>
+                                        <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['changed_at']))); ?></span></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

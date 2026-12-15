@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/anes-portal.css
    Anesthesiologist pages of the doctor portal (2026-12-08):
    doctor/anes-home.php, my-surgeries.php, duty-calendar.php and the empty
@@ -25,13 +26,13 @@
 
 .anes-empty p {
     margin: 0;
-    color: var(--text-secondary, #5b6b76);
+    color: var(--text-secondary, var(--gm-n-700));
     font-size: 14px;
 }
 
 .anes-muted {
     margin: 0;
-    color: var(--text-secondary, #5b6b76);
+    color: var(--text-secondary, var(--gm-n-700));
     font-size: 13.5px;
 }
 
@@ -41,9 +42,9 @@
     font-weight: 700;
 }
 
-.anes-status.on { color: var(--teal-dark, #0f766e); }
-.anes-status.leave { color: var(--amber-text, #9b6207); }
-.anes-status.off { color: var(--text-secondary, #5b6b76); }
+.anes-status.on { color: var(--teal-dark, var(--gm-primary-700)); }
+.anes-status.leave { color: var(--amber-text, var(--gm-amber-700)); }
+.anes-status.off { color: var(--text-secondary, var(--gm-n-700)); }
 
 .anes-days {
     list-style: none;
@@ -56,18 +57,18 @@
     justify-content: space-between;
     gap: 12px;
     padding: 7px 0;
-    border-bottom: 1px solid #eef1f4;
+    border-bottom: 1px solid var(--gm-n-75);
     font-size: 14px;
 }
 
 .anes-days li:last-child { border-bottom: 0; }
-.anes-days span { color: var(--text-secondary, #5b6b76); }
+.anes-days span { color: var(--text-secondary, var(--gm-n-700)); }
 
 .anes-link {
     margin-top: auto;
     font-size: 13.5px;
     font-weight: 600;
-    color: var(--teal-dark, #0f766e);
+    color: var(--teal-dark, var(--gm-primary-700));
     text-decoration: none;
 }
 
@@ -95,14 +96,14 @@
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    border: 1px solid #dde3e8;
+    border: 1px solid var(--gm-n-200);
     color: inherit;
     text-decoration: none;
     font-size: 20px;
     line-height: 1;
 }
 
-.anes-cal-nav:hover { background: #f3f6f8; }
+.anes-cal-nav:hover { background: var(--gm-n-50); }
 .anes-cal-count { margin-left: auto; }
 
 .anes-cal {
@@ -116,31 +117,32 @@
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
-    color: var(--text-secondary, #5b6b76);
+    color: var(--text-secondary, var(--gm-n-700));
     text-align: center;
     padding: 4px 0;
 }
 
 .anes-cal-day {
     min-height: 74px;
-    border: 1px solid #e6ebef;
+    border: 1px solid var(--gm-n-100);
     border-radius: 8px;
     padding: 6px 8px;
     display: flex;
     flex-direction: column;
     gap: 2px;
     font-size: 12px;
-    background: #fff;
+    background: var(--gm-white);
+    font-weight: 500;
 }
 
 .anes-cal-day.blank { border: 0; background: transparent; }
 .anes-cal-num { font-weight: 700; font-size: 13px; }
-.anes-cal-day.on { background: #e8f7f4; border-color: #9fdccf; }
-.anes-cal-day.half { background: #eef5ff; border-color: #b8d3fb; }
-.anes-cal-day.leave { background: var(--amber-light, #fef3e0); border-color: #f3d29c; }
-.anes-cal-day.today { box-shadow: inset 0 0 0 2px var(--teal, #14b8a6); }
+.anes-cal-day.on { background: var(--gm-primary-50); border-color: var(--gm-sage-200); }
+.anes-cal-day.half { background: var(--gm-blue-50); border-color: var(--gm-blue-200); }
+.anes-cal-day.leave { background: var(--amber-light, var(--gm-amber-50)); border-color: var(--gm-amber-200); }
+.anes-cal-day.today { box-shadow: inset 0 0 0 2px var(--teal, var(--gm-primary)); }
 .anes-cal-tag { font-weight: 600; }
-.anes-cal-time { color: var(--text-secondary, #5b6b76); }
+.anes-cal-time { color: var(--text-secondary, var(--gm-n-700)); }
 
 @media (max-width: 640px) {
     .anes-cal-day { min-height: 52px; padding: 4px; }

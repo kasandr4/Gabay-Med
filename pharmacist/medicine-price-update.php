@@ -121,7 +121,7 @@ $current_page = 'medicine-price-update';
 
         .mpu-period-banner.active {
             background: var(--green-light);
-            color: var(--green-text, #1a7d53);
+            color: var(--green-text, var(--gm-green-700));
         }
 
         .mpu-period-banner.locked {
@@ -161,12 +161,12 @@ $current_page = 'medicine-price-update';
 
         .mpu-status-priced {
             background: var(--green-light);
-            color: var(--green-text, #1a7d53);
+            color: var(--green-text, var(--gm-green-700));
         }
 
         .mpu-status-unpriced {
             background: var(--amber-light);
-            color: var(--amber-text, #9b6207);
+            color: var(--amber-text, var(--gm-amber-700));
         }
 
         .rsb-drop-wrap {
@@ -184,7 +184,7 @@ $current_page = 'medicine-price-update';
         }
 
         .rsb-drop-wrap .po-dropzone-hint.is-error {
-            color: #b91c1c;
+            color: var(--gm-red-700);
             font-weight: 600;
         }
 
@@ -206,8 +206,8 @@ $current_page = 'medicine-price-update';
         }
 
         .stat-green .stat-icon {
-            background: #dcfce7;
-            color: #16a34a;
+            background: var(--gm-green-50);
+            color: var(--gm-green-700);
         }
 
         .mpu-next-val {
@@ -231,7 +231,7 @@ $current_page = 'medicine-price-update';
         }
 
         .mpu-period-title.is-open {
-            color: var(--teal-dark, #0f766e);
+            color: var(--teal-dark, var(--gm-primary-700));
         }
 
         .mpu-period-detail {
@@ -251,7 +251,7 @@ $current_page = 'medicine-price-update';
             border-radius: 10px;
             padding: 8px 4px;
             text-align: center;
-            background: #fafcfc;
+            background: var(--gm-n-25);
             color: var(--text-secondary);
             min-width: 0;
         }
@@ -263,35 +263,37 @@ $current_page = 'medicine-price-update';
 
         .mpu-mo small {
             display: block;
-            font-size: 10.5px;
+            font-size:12px;
             min-height: 13px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            /* 2026-12-15: wrap instead of cutting "Not done" / "Done Sep 25" */
+            white-space: normal;
+            overflow-wrap: anywhere;
+            line-height: 1.25;
+            font-weight: 500;
         }
 
         .mpu-mo.is-upd {
-            background: #eff6ff;
-            border-color: #bfdbfe;
-            color: #1e40af;
+            background: var(--gm-primary-50);
+            border-color: var(--gm-blue-200);
+            color: var(--gm-blue-700);
         }
 
         .mpu-mo.is-done {
-            background: #ecfdf5;
-            border-color: #a7f3d0;
-            color: #065f46;
+            background: var(--gm-green-50);
+            border-color: var(--gm-green-200);
+            color: var(--gm-green-900);
         }
 
         .mpu-mo.is-now {
             background: var(--teal);
             border-color: var(--teal);
-            color: #fff;
+            color: var(--gm-white);
         }
 
         .mpu-mo.is-missed {
-            background: #fef2f2;
-            border-color: #fecaca;
-            color: #991b1b;
+            background: var(--gm-red-50);
+            border-color: var(--gm-red-200);
+            color: var(--gm-red-700);
         }
 
         .mpu-mo.is-current {
@@ -312,7 +314,7 @@ $current_page = 'medicine-price-update';
             padding: 1px 7px;
             margin-left: 4px;
             border-radius: 999px;
-            background: var(--bg, #f1f5f6);
+            background: var(--bg, var(--gm-n-75));
             font-size: 12px;
             font-weight: 700;
             text-align: center;
@@ -329,7 +331,7 @@ $current_page = 'medicine-price-update';
 
         .mpu-toolbar a,
         .mpu-hint a {
-            color: var(--teal-dark, #0f766e);
+            color: var(--teal-dark, var(--gm-primary-700));
             font-weight: 700;
         }
 
@@ -348,13 +350,14 @@ $current_page = 'medicine-price-update';
 
         .mpu-id {
             display: block;
-            font-size: 11px;
-            color: var(--text-muted, #9aa5ad);
+            font-size:12px;
+            color: var(--text-muted, var(--gm-n-600));
             font-family: Consolas, monospace;
+            font-weight: 500;
         }
 
         .mpu-muted {
-            color: var(--text-muted, #9aa5ad);
+            color: var(--text-muted, var(--gm-n-600));
         }
 
         .mpu-chg {
@@ -364,15 +367,15 @@ $current_page = 'medicine-price-update';
         }
 
         .mpu-chg.is-up {
-            color: #b91c1c;
+            color: var(--gm-red-700);
         }
 
         .mpu-chg.is-down {
-            color: #15803d;
+            color: var(--gm-green-700);
         }
 
         .mpu-chg.is-new {
-            color: #1e40af;
+            color: var(--gm-blue-700);
         }
 
         #mpuTable th.num,
@@ -389,6 +392,13 @@ $current_page = 'medicine-price-update';
 
             .mpu-tab-body {
                 padding: 14px;
+            }
+        }
+
+        /* 2026-12-15: six months per row cut "Not done" / "Done Sep 25" on phones. */
+        @media (max-width: 560px) {
+            .mpu-year {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
             }
         }
     </style>
@@ -508,7 +518,7 @@ $current_page = 'medicine-price-update';
                                                         <span class="mpu-chg">No change</span>
                                                     <?php else: $pct = $prev > 0 ? ($new - $prev) / $prev * 100 : 0; ?>
                                                         <span class="mpu-chg <?php echo $new > $prev ? 'is-up' : 'is-down'; ?>"><?php echo $new > $prev ? '▲' : '▼'; ?> <?php echo number_format(abs($pct), 1); ?>%</span>
-                                                        <span class="mpu-sub">₱<?php echo number_format($prev, 2); ?> → ₱<?php echo number_format($new, 2); ?></span>
+                                                        <span class="mpu-sub"><span class="num">₱<?php echo number_format($prev, 2); ?></span> → <span class="num">₱<?php echo number_format($new, 2); ?></span></span>
                                                     <?php endif; ?>
                                                 </td>
                                                 <td><?php echo $medicine['last_updated_at'] ? htmlspecialchars(date('M j, Y', strtotime($medicine['last_updated_at']))) : '—'; ?></td>
@@ -549,7 +559,7 @@ $current_page = 'medicine-price-update';
                                         <?php foreach ($runs as $r): ?>
                                             <tr>
                                                 <td><strong><?php echo htmlspecialchars(mpu_month_label((int) $r['update_month']) . ' ' . $r['update_year']); ?></strong></td>
-                                                <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['performed_at']))); ?></td>
+                                                <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($r['performed_at']))); ?></span></td>
                                                 <td><?php echo htmlspecialchars(trim($r['performed_by_name']) ?: 'Unknown'); ?></td>
                                                 <td class="num"><?php echo (int) $r['total_rows']; ?></td>
                                                 <td class="num"><b><?php echo (int) $r['updated_count']; ?></b></td>

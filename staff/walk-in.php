@@ -69,7 +69,7 @@ const WI_NEEDS_REFERRAL = "This needs a doctor's referral for surgery. Book the 
 
 const WI_PRIORITY = ['regular' => 'Regular', 'senior' => 'Senior Citizen', 'pwd' => 'PWD', 'ip' => 'Indigenous Peoples (IP)'];
 const WI_LEAVE = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
-const WI_COLORS = ['#0f766e', '#2563eb', '#db2777', '#7c3aed', '#ea580c', '#0891b2', '#16a34a', '#b45309', '#4f46e5', '#be123c'];
+const WI_COLORS = ['var(--gm-primary-700)', 'var(--gm-blue)', 'var(--gm-red)', 'var(--gm-purple)', 'var(--gm-red)', 'var(--gm-primary)', 'var(--gm-green)', 'var(--gm-amber-700)', 'var(--gm-purple-700)', 'var(--gm-red-700)'];
 const WI_DOWNSTREAM = [
     'symptom_keys',
     'symptom_details',
@@ -1488,7 +1488,7 @@ unset($_SESSION['wi_photo_flash']);
                                         <<?= $tag ?> class="wi-doc<?= $isOn ? ' on' : '' ?><?= $d['bookable'] ? '' : ' off' ?>" <?= $d['bookable'] ? ' href="walk-in.php?step=3&amp;dep=' . urlencode($view_dep) . '&amp;doc=' . $d['id'] . '"' : '' ?>>
                                             <span class="wi-pill <?= $pill[0] ?>"><?= $pill[1] ?></span>
                                             <div class="wi-doc-top">
-                                                <div class="wi-av" style="background:<?= $d['bookable'] ? $d['color'] : '#9aa6ae' ?>"><?= $h($d['initials']) ?></div>
+                                                <div class="wi-av" style="background:<?= $d['bookable'] ? $d['color'] : 'var(--gm-n-400)' ?>"><?= $h($d['initials']) ?></div>
                                                 <div>
                                                     <div class="wi-nm">Dr. <?= $h($d['name']) ?></div>
                                                     <div class="wi-sm"><?= $d['sched']['on_duty'] ? $h($d['hours']) . ' · ' . (int) $d['duration'] . ' min each' : 'Not available today' ?></div>
@@ -1500,7 +1500,7 @@ unset($_SESSION['wi_photo_flash']);
                                                         <div class="wi-load"><i class="<?= $pct >= 80 ? 'hi' : '' ?>" style="width:<?= $pct ?>%"></i></div>
                                                     </div>
                                                     <div><small>Waiting now</small><b><?= $d['waiting'] ?></b></div>
-                                                    <div><small>Next free</small><b style="color:#0f766e"><?= $h(date('g:i A', strtotime($d['next_free']))) ?></b></div>
+                                                    <div><small>Next free</small><b style="color:var(--gm-primary-700)"><?= $h(date('g:i A', strtotime($d['next_free']))) ?></b></div>
                                                 </div>
                                             <?php elseif ($d['state'] === 'leave'): ?>
                                                 <div class="wi-why leave"><?= $h((WI_LEAVE[$d['sched']['override_status'] ?? ''] ?? 'On leave') . ($d['sched']['reason'] ? ' — ' . $d['sched']['reason'] : '')) ?><?= $d['next_in'] ? ' · back ' . $h($d['next_in']) : '' ?></div>
@@ -1728,8 +1728,8 @@ unset($_SESSION['wi_photo_flash']);
                         text: box.dataset.ref,
                         width: 150,
                         height: 150,
-                        colorDark: '#1F2D2D',
-                        colorLight: '#ffffff',
+                        colorDark: 'var(--gm-dark-800)',
+                        colorLight: 'var(--gm-white)',
                         correctLevel: QRCode.CorrectLevel.M
                     });
                 }

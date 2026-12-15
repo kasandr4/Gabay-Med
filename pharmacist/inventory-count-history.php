@@ -152,7 +152,7 @@ $current_page = 'inventory-count-history';
                                             <td><strong><?php echo htmlspecialchars($batch['batch_number']); ?></strong></td>
                                             <td><?php echo (int) $batch['total_items']; ?></td>
                                             <td><?php echo (int) $batch['counted_items']; ?> / <?php echo (int) $batch['total_items']; ?> counted</td>
-                                            <td><?php echo htmlspecialchars(date('M j, Y', strtotime($batch['assigned_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y', strtotime($batch['assigned_at']))); ?></span></td>
                                             <td><?php echo $batch['due_date'] ? htmlspecialchars(date('M j, Y', strtotime($batch['due_date']))) : '—'; ?></td>
                                             <td><?php echo $batch['submitted_at'] ? htmlspecialchars(date('M j, Y g:i A', strtotime($batch['submitted_at']))) : '—'; ?></td>
                                             <td><?php echo $batch['confirmed_at'] ? htmlspecialchars(date('M j, Y g:i A', strtotime($batch['confirmed_at']))) : '—'; ?></td>

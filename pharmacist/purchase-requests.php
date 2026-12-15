@@ -263,23 +263,24 @@ $current_page = 'purchase-requests';
             padding: 7px 9px;
             font: inherit;
             font-size: 12.5px;
+            font-weight: 500;
         }
 
         /* The medicine currently being added (always the top row, right
            under "+ Add Item"). Kept page-local so the staff Restock
            Management form, which shares procurement.css, is unaffected. */
         #prForm .po-item-row.po-item-row-draft {
-            background: var(--teal-light, #e6f6f5);
+            background: var(--teal-light, var(--gm-primary-50));
         }
 
         #prForm .po-item-row input.po-field-missing {
-            border-color: var(--red, #ef4444);
+            border-color: var(--red, var(--gm-red));
             box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
         }
 
         /* The row a duplicate points at - briefly highlighted. */
         #prForm .po-item-row.po-item-row-dup {
-            background: var(--amber-light, #fef3e0);
+            background: var(--amber-light, var(--gm-amber-50));
             transition: background 0.3s ease;
         }
 
@@ -287,7 +288,8 @@ $current_page = 'purchase-requests';
             margin: 0;
             padding: 0 12px 10px 12px;
             font-size: 12px;
-            color: var(--red-text, #c62828);
+            color: var(--red-text, var(--gm-red-700));
+            font-weight: 500;
         }
 
         /* Tabs (2026-10-16): panels + one tab bar instead of separate
@@ -314,7 +316,7 @@ $current_page = 'purchase-requests';
             padding: 1px 7px;
             margin-left: 4px;
             border-radius: 999px;
-            background: var(--bg, #f1f5f6);
+            background: var(--bg, var(--gm-n-75));
             font-size: 12px;
             font-weight: 700;
             color: var(--text-secondary);
@@ -322,8 +324,8 @@ $current_page = 'purchase-requests';
         }
 
         .pr-tabs .tab-btn.active .pr-tab-count {
-            background: var(--teal-light, #e6f6f5);
-            color: var(--teal-dark, #0f766e);
+            background: var(--teal-light, var(--gm-primary-50));
+            color: var(--teal-dark, var(--gm-primary-700));
         }
 
         .pr-tab-hint {
@@ -348,11 +350,12 @@ $current_page = 'purchase-requests';
             padding: 6px 10px;
             font-size: 12px;
             margin: 2px 0;
+            font-weight: 500;
         }
 
         .stat-gray .stat-icon {
-            background: #eef2f2;
-            color: #5b6b6b;
+            background: var(--gm-n-75);
+            color: var(--gm-n-700);
         }
 
         @media (max-width: 900px) {
@@ -366,11 +369,12 @@ $current_page = 'purchase-requests';
             }
         }
 
-        /* Phone (2026-10-16): every tab visible as a 2-column grid, no sideways scrolling. */
+        /* Phone (2026-10-16): every tab visible, no sideways scrolling. One full-width
+           column (2026-12-14) so a long tab name never wraps. */
         @media (max-width: 640px) {
             .pr-tabs {
                 display: grid;
-                grid-template-columns: 1fr 1fr;
+                grid-template-columns: minmax(0, 1fr);
                 gap: 6px;
                 padding: 10px 16px;
                 overflow: visible;
@@ -378,7 +382,7 @@ $current_page = 'purchase-requests';
             }
 
             .pr-tabs .tab-btn {
-                white-space: normal;
+                white-space: nowrap;
                 border: 1px solid var(--border);
                 border-radius: 10px;
                 padding: 9px 10px;
@@ -387,8 +391,8 @@ $current_page = 'purchase-requests';
             }
 
             .pr-tabs .tab-btn.active {
-                border-color: var(--teal, #14b8a6);
-                background: #e6f6f5;
+                border-color: var(--teal, var(--gm-primary));
+                background: var(--gm-primary-50);
             }
 
             .pr-tabs .tab-btn:last-child:nth-child(odd) {
@@ -398,7 +402,7 @@ $current_page = 'purchase-requests';
 
         /* Warning variant of the shared .scan-toast (pharmacist-dashboard.css). */
         .scan-toast.scan-toast-warn {
-            border-left-color: var(--amber, #f59e0b);
+            border-left-color: var(--amber, var(--gm-amber-400));
         }
     </style>
 </head>
@@ -493,12 +497,12 @@ $current_page = 'purchase-requests';
                                 <tbody>
                                     <?php foreach ($tabRequests as $req): $rt = $pr_tab_of($req); ?>
                                         <tr>
-                                            <td><b><?php echo htmlspecialchars($req['pr_no']); ?></b></td>
+                                            <td><b><span class="num"><?php echo htmlspecialchars($req['pr_no']); ?></span></b></td>
                                             <td><?php echo htmlspecialchars($req['purpose'] ?: '—'); ?></td>
                                             <td><?php echo (int) $req['item_count']; ?></td>
                                             <td><?php echo $req['estimated_total'] !== null ? '₱' . number_format((float) $req['estimated_total'], 2) : '—'; ?></td>
                                             <td><?php echo htmlspecialchars(trim($req['requested_by_name']) ?: 'Unknown'); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></span></td>
                                             <td>
                                                 <?php if ($rt === 'received'): ?>
                                                     <span class="po-status-badge received">Received</span>
@@ -518,7 +522,7 @@ $current_page = 'purchase-requests';
                                             </td>
                                             <td class="pr-actions">
                                                 <?php if ($rt === 'review'): ?>
-                                                    <button type="button" class="btn btn-secondary modify-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>" data-pr-no="<?php echo htmlspecialchars($req['pr_no']); ?>">Modify</button>
+                                                    <button type="button" class="btn btn-secondary modify-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>" data-pr-no="<span class="num"><?php echo htmlspecialchars($req['pr_no']); ?></span>">Modify</button>
                                                     <button type="button" class="btn btn-primary approve-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>">Approve</button>
                                                     <button type="button" class="btn btn-secondary reject-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>">Return</button>
                                                 <?php else: ?>

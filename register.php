@@ -732,7 +732,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="reg-field">
                     <label for="birthdate">Date of Birth<span class="reg-req">*</span></label>
                     <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday" data-ff-rule="adult">
-                    <span class="form-hint" style="display:block;font-size:12px;color:#6b7785;margin-top:4px;">You must be 18 or older. Children are added by a parent under My Family.</span>
+                    <span class="form-hint" style="display:block;font-size:12px;color:var(--gm-n-600);margin-top:4px;font-weight:500">You must be 18 or older. Children are added by a parent under My Family.</span>
                 </div>
                 <div class="reg-field">
                     <label for="sex">Sex<span class="reg-req">*</span></label>
@@ -817,7 +817,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req">*</span></label>
-                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
+                    <input type="text" id="philhealth_id" name="philhealth_id" class="num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
                     <div class="reg-hint">12 digits, exactly as printed on your card or MDR. The dashes are added for you.</div>
                 </div>
             </div>
@@ -944,7 +944,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <span>I agree. <?= htmlspecialchars(PP_CONSENT_TEXT) ?></span>
                     </label>
                     <div class="reg-photo-btns">
-                        <button type="button" class="reg-photo-btn primary" id="selfieTake" disabled>Take photo</button>
+                        <button type="button" class="reg-photo-btn btn-tint" id="selfieTake" disabled>Take photo</button>
                         <button type="button" class="reg-photo-btn" id="selfieUpload" disabled>Upload a file</button>
                         <input type="file" id="selfie" name="selfie" class="reg-photo-input" accept="image/jpeg,image/png" tabindex="-1" aria-hidden="true" data-fv-own>
                         <!-- Fallback when the browser has no camera API: opens the phone camera. -->

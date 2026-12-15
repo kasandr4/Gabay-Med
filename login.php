@@ -301,7 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <?php foreach ($errors as $error): ?>
                             <div>
                                 <?php if ($lockout_seconds_remaining > 0 && strpos($error, 'seconds') !== false): ?>
-                                    Too many failed attempts. Please try again in <span id="countdown"><?= $lockout_seconds_remaining ?></span> seconds.
+                                    Too many failed attempts. Please try again in <span id="countdown" class="num"><?= $lockout_seconds_remaining ?></span> seconds.
                                 <?php else: ?>
                                     <?= htmlspecialchars($error) ?>
                                 <?php endif; ?>

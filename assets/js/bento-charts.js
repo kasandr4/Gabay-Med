@@ -102,7 +102,7 @@
     function ring(el) {
         var pct = Math.max(0, Math.min(100, Math.round(+el.getAttribute('data-pct') || 0)));
         var label = el.getAttribute('data-label') || '';
-        var color = el.getAttribute('data-color') || '#0B8FAC';
+        var color = el.getAttribute('data-color') || 'var(--gm-primary)';
         var max = +el.getAttribute('data-size') || 150;
         var avail = el.clientWidth || max;
         var size = Math.min(max, Math.max(64, avail));
@@ -110,19 +110,13 @@
         var circ = 2 * Math.PI * r, off = circ * (1 - pct / 100);
         var first = !el.dataset.drawn;
         el.innerHTML = '<svg class="bn-ring-svg" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="' + pct + '% ' + esc(label) + '">' +
-            '<circle cx="' + c + '" cy="' + c + '" r="' + r + '" fill="none" stroke="rgba(18,43,51,.08)" stroke-width="' + sw + '"/>' +
-            '<circle class="bn-ring-val" cx="' + c + '" cy="' + c + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + sw + '" stroke-linecap="round" transform="rotate(-90 ' + c + ' ' + c + ')" stroke-dasharray="' + circ + '" stroke-dashoffset="' + (first && !reduced ? circ : off) + '" style="transition:stroke-dashoffset 1.2s ease .2s"/>' +
-            '<text x="' + c + '" y="' + (c + 1) + '" text-anchor="middle" font-size="' + Math.round(size * 0.173) + '" font-weight="800" fill="#122B33" font-family="Inter, sans-serif">' + pct + '%</text>' +
-            '<text x="' + c + '" y="' + (c + size * 0.14) + '" text-anchor="middle" font-size="11" fill="#627A82" font-family="Inter, sans-serif">' + esc(label) + '</text></svg>';
+            '<circle cx="' + c + '" cy="' + c + '" r="' + r + '" fill="none" style="stroke:rgb(var(--gm-n-900-rgb) / .08)" stroke-width="' + sw + '"/>' +
+            // The arc is drawn at its final length; on first draw it turns into place
+            // while it fades in (.bn-spin: transform + opacity only, 2026-12-15).
+            '<circle class="bn-ring-val' + (first && !reduced ? ' bn-spin' : '') + '" cx="' + c + '" cy="' + c + '" r="' + r + '" fill="none" style="stroke:' + color + '" stroke-width="' + sw + '" stroke-linecap="round" transform="rotate(-90 ' + c + ' ' + c + ')" stroke-dasharray="' + circ + '" stroke-dashoffset="' + off + '"/>' +
+            '<text x="' + c + '" y="' + (c + 1) + '" text-anchor="middle" font-size="' + Math.round(size * 0.173) + '" font-weight="800" style="fill:var(--gm-n-900)" font-family="Inter, sans-serif">' + pct + '%</text>' +
+            '<text x="' + c + '" y="' + (c + size * 0.14) + '" text-anchor="middle" font-size="12" font-weight="500" style="fill:var(--gm-n-600)" font-family="Inter, sans-serif">' + esc(label) + '</text></svg>';
         el.dataset.drawn = '1';
-        if (first && !reduced) {
-            requestAnimationFrame(function () {
-                requestAnimationFrame(function () {
-                    var v = el.querySelector('.bn-ring-val');
-                    if (v) v.setAttribute('stroke-dashoffset', off);
-                });
-            });
-        }
     }
 
     /* ---------------- area / line ---------------- */
@@ -130,7 +124,7 @@
         var data = json(el, 'data-values', []).map(Number);
         var labels = json(el, 'data-labels', []);
         var unit = el.getAttribute('data-unit') || '';
-        var color = el.getAttribute('data-color') || '#1F9D6B';
+        var color = el.getAttribute('data-color') || 'var(--gm-green)';
         var H = +el.getAttribute('data-h') || 90;
         if (!data.length || data.every(function (v) { return !v; })) { empty(el); return; }
         var W = Math.max(60, Math.floor(el.clientWidth || 300));
@@ -148,13 +142,14 @@
         var last = pts[n - 1];
         var first = !el.dataset.drawn;
         el.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(summary) + '">' +
-            '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity=".22"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>' +
+            '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:' + color + '" stop-opacity=".22"/><stop offset="1" style="stop-color:' + color + '" stop-opacity="0"/></linearGradient></defs>' +
+            // First draw: line and fill rise together from the baseline (.bn-draw:
+            // transform + opacity only, like the bars grow).
+            '<g' + (first && !reduced ? ' class="bn-draw"' : '') + '>' +
             '<path d="' + d + ' L' + last[0].toFixed(1) + ' ' + H + ' L' + pts[0][0].toFixed(1) + ' ' + H + 'Z" fill="url(#' + gid + ')"/>' +
-            '<path class="' + (first && !reduced ? 'bn-draw' : '') + '" d="' + d + '" fill="none" stroke="' + color + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>' +
-            '<circle class="bn-area-dot" cx="' + last[0] + '" cy="' + last[1] + '" r="5" fill="#fff" stroke="' + color + '" stroke-width="3"/></svg>';
+            '<path d="' + d + '" fill="none" style="stroke:' + color + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></g>' +
+            '<circle class="bn-area-dot" cx="' + last[0] + '" cy="' + last[1] + '" r="5" style="fill:var(--gm-white);stroke:' + color + '" stroke-width="3"/></svg>';
         el.dataset.drawn = '1';
-        var line = el.querySelector('.bn-draw');
-        if (line) line.style.setProperty('--len', line.getTotalLength());
         var svg = el.querySelector('svg'), dot = el.querySelector('.bn-area-dot');
         function at(clientX, clientY) {
             var r = svg.getBoundingClientRect();
@@ -200,13 +195,13 @@
         var segs = parts.map(function (p) {
             var len = c * (+p[0]) / total;
             var t = p[2] + ': ' + num(p[0]);
-            var s = '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke="' + p[1] + '" stroke-width="' + sw + '" stroke-dasharray="' + Math.max(0.5, len - gap) + ' ' + c + '" stroke-dashoffset="' + (-acc) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')" data-t="' + esc(t) + '" tabindex="0" role="img" aria-label="' + esc(t) + '" style="cursor:default"/>';
+            var s = '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" fill="none" stroke-width="' + sw + '" stroke-dasharray="' + Math.max(0.5, len - gap) + ' ' + c + '" stroke-dashoffset="' + (-acc) + '" transform="rotate(-90 ' + size / 2 + ' ' + size / 2 + ')" data-t="' + esc(t) + '" tabindex="0" role="img" aria-label="' + esc(t) + '" style="cursor:default;stroke:' + p[1] + '"/>';
             acc += len;
             return s;
         }).join('');
         var center = el.getAttribute('data-center');
         el.innerHTML = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '">' + segs +
-            (center ? '<text x="' + size / 2 + '" y="' + (size / 2 + 6) + '" text-anchor="middle" font-size="' + Math.round(size * 0.15) + '" font-weight="800" fill="#122B33" font-family="Inter, sans-serif">' + esc(center) + '</text>' : '') + '</svg>';
+            (center ? '<text x="' + size / 2 + '" y="' + (size / 2 + 6) + '" text-anchor="middle" font-size="' + Math.round(size * 0.15) + '" font-weight="800" style="fill:var(--gm-n-900)" font-family="Inter, sans-serif">' + esc(center) + '</text>' : '') + '</svg>';
     }
 
     /* ---------------- count-up ---------------- */
