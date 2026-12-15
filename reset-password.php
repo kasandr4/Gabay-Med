@@ -466,6 +466,7 @@ $codeLeft = !empty($_SESSION['reset_sent_at'])
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <!-- "Re-enter password" must match (2026-10-15). -->
     <script src="assets/js/input-guard.js"></script>
+<?php require_once __DIR__ . '/includes/analytics.php'; render_analytics('public'); // PostHog for testing (masked; off unless POSTHOG_KEY is set) ?>
 </body>
 
 </html>

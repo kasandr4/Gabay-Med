@@ -173,6 +173,7 @@ if ($visit) {
         </main>
     </div>
     <script src="../assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/../assets/js/responsive-fixes.js') ?>" defer></script>
+<?php require_once __DIR__ . '/../includes/analytics.php'; render_analytics('public'); // PostHog for testing (masked; off unless POSTHOG_KEY is set) ?>
 </body>
 
 </html>

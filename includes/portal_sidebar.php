@@ -141,6 +141,9 @@ if (!function_exists('render_portal_sidebar')) {
         }
 
         sidebar_collapse_head($family);
+        // PostHog for testing (masked; off unless POSTHOG_KEY is set) - includes/analytics.php
+        require_once __DIR__ . '/analytics.php';
+        render_analytics('portal', basename(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? ''))));
 ?>
         <link rel="stylesheet" href="<?= gms_e($base) ?>assets/css/fonts.css?v=<?= $ver('assets/css/fonts.css') ?>">
         <link rel="stylesheet" href="<?= gms_e($base) ?>assets/css/portal-sidebar.css?v=<?= $ver('assets/css/portal-sidebar.css') ?>">

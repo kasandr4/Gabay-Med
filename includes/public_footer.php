@@ -28,6 +28,10 @@ require_once __DIR__ . '/hospital_info.php';
 if (!function_exists('render_public_footer')) {
     function render_public_footer(string $extraColumns = '', array $opts = []): void
     {
+        // PostHog for testing (masked; off unless POSTHOG_KEY is set) - includes/analytics.php
+        require_once __DIR__ . '/analytics.php';
+        render_analytics('public');
+
         $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         // A detail as text; an unconfirmed one is marked.
         $show = function (string $key) use ($e): string {
