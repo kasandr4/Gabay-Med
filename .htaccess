@@ -45,6 +45,12 @@ RedirectMatch 404 (?i)/(docs|scripts|sql|config|\.claude)(/|$)
 # notification bell fetches (includes/notification_panel.php).
 RedirectMatch 404 (?i)/includes/(?!notifications_api\.php$)
 
+# Uploaded files (ID photos, profile photos, lab result files) are only
+# ever sent through PHP pages that check who is asking - never directly.
+# Each uploads/ folder has its own .htaccess too; this covers a folder whose
+# .htaccess is missing on a new server (2026-12-17).
+RedirectMatch 404 (?i)/uploads/
+
 <IfModule mod_headers.c>
     # Admin and portal pages can't be shown inside another site (clickjacking).
     Header always set X-Frame-Options "SAMEORIGIN"
