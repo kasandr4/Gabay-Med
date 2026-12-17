@@ -140,6 +140,11 @@ body.ac .reg-done-title {
   text-align: center;
 }
 
+/* A title with no description under it (login) gets room before the form. */
+body.ac .auth-title:not(:has(+ .auth-description)) {
+  margin-bottom: 24px;
+}
+
 body.ac .auth-description,
 body.ac .reg-lead {
   color: var(--ac-soft);
