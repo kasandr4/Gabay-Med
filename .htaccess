@@ -1,3 +1,23 @@
+# GabayMed's own error pages (2026-12-17, error.php) instead of Apache's
+# plain grey ones: a mistyped address, the blocked folders below, a denied
+# file. ErrorDocument needs the path from the web root, which differs:
+# locally the app lives in /gabaymed-og/, on the live server at the top.
+# The <If> picks the right one from the address itself, so nothing has to
+# be changed on deploy. (Installed in another folder? Change /gabaymed-og/
+# in both places.)
+<If "%{REQUEST_URI} =~ m#^/gabaymed-og/#">
+    ErrorDocument 404 /gabaymed-og/error.php?code=404
+    ErrorDocument 403 /gabaymed-og/error.php?code=403
+    ErrorDocument 500 /gabaymed-og/error.php?code=500
+    ErrorDocument 503 /gabaymed-og/error.php?code=503
+</If>
+<Else>
+    ErrorDocument 404 /error.php?code=404
+    ErrorDocument 403 /error.php?code=403
+    ErrorDocument 500 /error.php?code=500
+    ErrorDocument 503 /error.php?code=503
+</Else>
+
 # Block direct web access to files that must never be served.
 
 # (.env holds the reference-number secret and SMTP credentials.)

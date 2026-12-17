@@ -1,0 +1,424 @@
+@import url("tokens.css");
+@import url("fonts.css");
+
+/* assets/css/error-pages.css
+   The error pages (2026-12-17, docs/error-pages-draft.html):
+   includes/error_pages.php (page) and includes/error_sign.php (the hanging
+   wayfinding sign). Fraunces titles, Inter text, tokens only. */
+
+.ep-body {
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    margin: 0;
+    font: 16px/1.55 var(--font-body);
+    color: var(--gm-n-900);
+    background: var(--gm-n-50);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+}
+
+.ep-body *,
+.ep-body *::before,
+.ep-body *::after {
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.ep-body a {
+    color: var(--gm-primary-700);
+}
+
+.ep-body :focus-visible {
+    outline: 2px solid var(--gm-primary);
+    outline-offset: 3px;
+    border-radius: 6px;
+}
+
+/* ---------- page ---------- */
+
+.ep {
+    min-height: 100vh;
+    min-height: 100svh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    background:
+        radial-gradient(1200px 600px at 85% 30%,
+            rgb(var(--gm-primary-50-rgb) / 1) 0%,
+            rgb(var(--gm-primary-50-rgb) / .82) 18%,
+            rgb(var(--gm-primary-50-rgb) / .55) 34%,
+            rgb(var(--gm-primary-50-rgb) / .26) 48%,
+            rgb(var(--gm-primary-50-rgb) / .08) 56%,
+            rgb(var(--gm-primary-50-rgb) / 0) 62%),
+        var(--gm-white);
+}
+
+.ep-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px clamp(16px, 4vw, 48px);
+}
+
+.ep-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 17px;
+    color: var(--gm-n-900) !important;
+    text-decoration: none;
+}
+
+.ep-brand img {
+    width: 34px;
+    height: 34px;
+}
+
+.ep-top nav {
+    display: flex;
+    gap: 4px;
+}
+
+.ep-login {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--gm-primary-700);
+    background: var(--gm-primary-700);
+    border-radius: 9px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    color: var(--gm-white) !important;
+    box-shadow: var(--gm-shadow-primary);
+}
+
+.ep-login:hover {
+    background: var(--gm-primary-600);
+    border-color: var(--gm-primary-600);
+}
+
+.ep-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(24px, 5vw, 72px);
+    max-width: 1180px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 12px clamp(16px, 4vw, 48px) 40px;
+}
+
+.ep-code {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--gm-n-600);
+    margin: 0 0 14px;
+}
+
+.ep-code b {
+    background: var(--gm-n-75);
+    color: var(--gm-n-900);
+    border-radius: 7px;
+    padding: 2px 8px;
+    font-weight: 700;
+}
+
+.ep h1 {
+    font-family: "Fraunces", Georgia, serif;
+    font-weight: 600;
+    font-size: clamp(34px, 5vw, 52px);
+    line-height: 1.05;
+    letter-spacing: -.015em;
+    margin: 0 0 14px;
+    max-width: 14ch;
+    color: var(--gm-n-900);
+}
+
+.ep-lede {
+    font-size: 17px;
+    color: var(--gm-n-700);
+    max-width: 46ch;
+    margin: 0 0 26px;
+}
+
+.ep-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 28px;
+}
+
+.ep-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 18px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 15px;
+    white-space: nowrap;
+    text-decoration: none;
+    border: 1px solid var(--gm-n-200);
+    background: var(--gm-white);
+    color: var(--gm-n-900) !important;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.ep-btn:hover {
+    border-color: var(--gm-primary-200);
+    background: var(--gm-primary-50);
+}
+
+.ep-btn-pri {
+    background: var(--gm-primary-700);
+    border-color: var(--gm-primary-700);
+    color: var(--gm-white) !important;
+    box-shadow: var(--gm-shadow-primary);
+}
+
+.ep-btn-pri:hover {
+    background: var(--gm-primary-600);
+    border-color: var(--gm-primary-600);
+}
+
+.ep-help {
+    border-top: 1px solid var(--gm-n-100);
+    padding-top: 18px;
+    max-width: 46ch;
+}
+
+.ep-help h2 {
+    font-size: 14px;
+    margin: 0 0 8px;
+    font-weight: 700;
+    color: var(--gm-n-900);
+}
+
+.ep-help ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+    font-size: 14.5px;
+    color: var(--gm-n-700);
+}
+
+.ep-help li {
+    display: flex;
+    gap: 8px;
+}
+
+.ep-help li::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--gm-primary);
+    margin-top: 9px;
+}
+
+.ep-ref {
+    margin: 14px 0 0;
+    font-size: 13px;
+    color: var(--gm-n-600);
+}
+
+.ep-ref code {
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1;
+    background: var(--gm-n-75);
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: var(--gm-n-900);
+}
+
+.ep-art {
+    display: grid;
+    place-items: center;
+}
+
+/* The sign's own box: the container query below measures the sign itself. */
+.es-wrap {
+    width: 100%;
+    max-width: 480px;
+    container-type: inline-size;
+}
+
+.ep-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding: 18px clamp(16px, 4vw, 48px);
+    border-top: 1px solid var(--gm-n-100);
+    font-size: 13px;
+    color: var(--gm-n-600);
+    background: var(--gm-white);
+}
+
+.ep-foot .num {
+    white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+    .ep-main {
+        grid-template-columns: 1fr;
+        padding-top: 0;
+    }
+
+    .ep-art {
+        order: -1;
+    }
+
+    .es-wrap {
+        max-width: 340px;
+    }
+}
+
+@media (max-width: 480px) {
+    .ep-btns {
+        flex-direction: column;
+    }
+
+    .ep-btn {
+        width: 100%;
+    }
+}
+
+/* ---------- the sign (includes/error_sign.php) ---------- */
+
+.es {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    font-family: "Inter", system-ui, sans-serif;
+}
+
+.es-cord {
+    stroke: var(--gm-n-400);
+    stroke-width: 3;
+}
+
+.es-nail {
+    fill: var(--gm-n-400);
+}
+
+.es-board {
+    fill: var(--gm-dark-900);
+}
+
+.es-head {
+    fill: var(--gm-primary-200);
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.es-floor {
+    fill: rgb(var(--gm-deep-rgb) / .08);
+}
+
+.es-plate {
+    fill: var(--gm-deep);
+}
+
+.es-row {
+    color: var(--gm-white);
+}
+
+.es-row.es-muted {
+    color: var(--gm-n-400);
+}
+
+.es-row.es-warn {
+    color: var(--gm-amber-400);
+}
+
+/* The highlighted row: teal plate, white words (the symbol keeps its tone). */
+.es-hi .es-plate {
+    fill: var(--gm-primary-700);
+}
+
+.es-hi .es-t,
+.es-hi .es-sub {
+    fill: var(--gm-white);
+}
+
+.es-ic {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.es-ic-thin {
+    stroke-width: 2.6;
+}
+
+.es-t {
+    fill: currentColor;
+    font-weight: 700;
+    font-size: 19px;
+}
+
+.es-sub {
+    fill: currentColor;
+    opacity: .85;
+    font-weight: 500;
+    font-size: 13px;
+}
+
+/* Shrunk sign (phones, narrow columns): drop the small second lines and
+   enlarge the labels, so nothing is drawn under 12px. */
+@container (max-width: 460px) {
+    .es-sub {
+        display: none;
+    }
+
+    .es-t2 {
+        transform: translateY(9px);
+    }
+
+    .es-head {
+        font-size: 18px;
+    }
+}
+
+/* Hangs on its cords and swings once when the page opens. */
+.es-swing {
+    transform-origin: 240px 40px;
+    animation: es-swing 1.6s cubic-bezier(.3, 1.4, .5, 1) both;
+}
+
+@keyframes es-swing {
+    0% {
+        transform: rotate(-7deg);
+    }
+
+    60% {
+        transform: rotate(2deg);
+    }
+
+    100% {
+        transform: rotate(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .es-swing {
+        animation: none;
+    }
+}

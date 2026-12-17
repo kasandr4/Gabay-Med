@@ -81,7 +81,13 @@ function doctor_portal_guard(): void
         return; // doctor/includes/* (notifications) and other folders aren't pages
     }
     $conn = doctor_portal_conn();
-    if (!$conn || !is_anesthesiologist($conn, (int) $_SESSION['user_id'])) {
+    if (!$conn) {
+        return;
+    }
+    // Remembered so the error pages (includes/error_pages.php), which never
+    // use the database, can link an anesthesiologist to anes-home.php.
+    $_SESSION['gm_is_anes'] = is_anesthesiologist($conn, (int) $_SESSION['user_id']);
+    if (!$_SESSION['gm_is_anes']) {
         return;
     }
     $page = basename($_SERVER['SCRIPT_FILENAME']);

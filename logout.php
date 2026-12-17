@@ -21,5 +21,8 @@ if ($loggingOutUserId !== null && $loggingOutRole !== null) {
     write_audit_log($conn, (int) $loggingOutUserId, $loggingOutRole, 'logout', 'auth', 'Signed out.');
 }
 
-header("Location: index.php");
+// "Log in as someone else" on the No access page (includes/error_pages.php)
+// signs out and goes straight to the login page: ?next=login. Only that one
+// value is accepted, so this can't send anyone to another site.
+header('Location: ' . (($_GET['next'] ?? '') === 'login' ? 'login.php' : 'index.php'));
 exit;
