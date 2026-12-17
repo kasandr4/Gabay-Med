@@ -96,7 +96,8 @@
         fade(box);
     }
 
-    var STRIPS = '.tabs-nav, .rp-tabs';
+    // .np-kinds: the kind chips on the Notifications page (2026-12-17).
+    var STRIPS = '.tabs-nav, .rp-tabs, .np-kinds';
 
     function run(root) {
         if (!root || !root.querySelectorAll) return;
