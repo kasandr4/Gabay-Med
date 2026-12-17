@@ -348,14 +348,11 @@ $current_page = 'my-schedule';
                                     <?php endif; ?>
                                 </span>
                             <?php endif; ?>
-                            <?php if (!$day['isPast']): ?>
+                            <?php // No per-day "Update Availability" (2026-12-15): the header button
+                                  // opens the same window. "Reset" stays on a changed day. ?>
+                            <?php if (!$day['isPast'] && $hasOverride): ?>
                                 <div class="my-schedule-day-actions">
-                                    <button type="button" class="btn btn-secondary my-schedule-avail-btn" data-date="<?php echo $day['date']; ?>">
-                                        <?php echo $hasOverride ? 'Edit Availability' : 'Update Availability'; ?>
-                                    </button>
-                                    <?php if ($hasOverride): ?>
-                                        <button type="button" class="btn btn-secondary my-schedule-reset-btn" data-date="<?php echo $day['date']; ?>">Reset</button>
-                                    <?php endif; ?>
+                                    <button type="button" class="btn btn-secondary my-schedule-reset-btn" data-date="<?php echo $day['date']; ?>">Reset</button>
                                 </div>
                             <?php endif; ?>
                         </div>

@@ -849,15 +849,15 @@
     }
 }
 /* --------------------------------------------------------------------
-   Doctor Portal — My Schedule page: per-day "Update Availability" /
-   "Reset" action buttons inside .schedule-day-block-header (defined in
-   doctor-dashboard.css). Header already uses display:flex; this just
-   lets it wrap gracefully now that a day can show a status pill, an
-   override pill, the hours subtitle, AND these buttons at once.
+   Doctor Portal — My Schedule page: the day header (defined in
+   doctor-dashboard.css) lines its pills and hours up from the left and
+   wraps; a changed day's "Reset" button sits at the right. (The per-day
+   "Update Availability" button was removed 2026-12-15.)
    -------------------------------------------------------------------- */
 .schedule-day-block-header {
     flex-wrap: wrap;
-    row-gap: 8px;
+    justify-content: flex-start;
+    gap: 8px 10px;
 }
 
 .my-schedule-day-actions {
@@ -866,7 +866,6 @@
     margin-left: auto;
 }
 
-.my-schedule-avail-btn,
 .my-schedule-reset-btn {
     padding: 6px 12px;
     font-size: 0.8125rem;

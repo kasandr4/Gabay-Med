@@ -28,13 +28,8 @@
     color: var(--green-text, var(--gm-green-700));
 }
 
-/* Appointment History tabs (My Patients / All Visits, 2026-09-25): the
-   existing .tabs-nav / .tab-btn tabs, used as links between two pages. */
+/* .tabs-nav / .tab-btn tabs used as links between pages. */
 .tabs-nav a.tab-btn {
     display: inline-block;
     text-decoration: none;
-}
-
-.records-tabs {
-    margin-bottom: 20px;
 }

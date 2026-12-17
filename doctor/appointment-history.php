@@ -2,12 +2,13 @@
 // doctor/appointment-history.php
 // Appointment History — Doctor Portal.
 //
-// 2026-09-25: opens on MY PATIENTS - every patient who has had an
-// appointment with the logged-in doctor, each listed ONCE, with visits,
+// 2026-09-25: opens on MY PATIENTS - every patient the logged-in doctor
+// has consulted (a completed appointment; 2026-12-15), each listed ONCE, with visits,
 // last visit and next appointment (doctor/includes/records/my-patients.php).
-// The per-appointment list moved to the "All Visits" tab,
-// appointment-visits.php, unchanged; My Reports and the dashboard's
-// No-Shows card link there.
+// 2026-12-15: one view, no tabs. The per-appointment list
+// (appointment-visits.php) is no longer a tab; it is only the page the
+// dashboard's No Shows card, the no-show activity items and My Reports'
+// appointment tab open. Each patient's visits are in their pop-up.
 //
 // SCOPE: only this doctor's patients, enforced server-side in the module
 // (base_where on every list/count/card/report query + an ownership check
@@ -48,17 +49,13 @@ $current_page = 'appointment-history';
             <header class="page-header">
                 <div>
                     <h1>Appointment History</h1>
-                    <p class="page-subtitle">Every patient who has had an appointment with you, listed once.</p>
+                    <p class="page-subtitle">Every patient you have consulted, listed once.</p>
                 </div>
                 <div class="header-actions">
                     <span class="header-date"><?php echo htmlspecialchars($today); ?></span>
                     <a class="btn btn-secondary" href="my-schedule.php">My Schedule</a>
                 </div>
             </header>
-            <nav class="tabs-nav records-tabs" aria-label="Appointment History views">
-                <a class="tab-btn active" href="appointment-history.php" aria-current="page">My Patients</a>
-                <a class="tab-btn" href="appointment-visits.php">All Visits</a>
-            </nav>
             <?php echo al_render_module($conn, $module, $state); ?>
             <footer class="page-footer">
                 <p>&copy; <?php echo date('Y'); ?> GabayMed Hospital Management System</p>

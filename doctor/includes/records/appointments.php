@@ -27,7 +27,7 @@ $doctorName = trim('Dr. ' . ($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['
 
 $def = require __DIR__ . '/../../../admin/includes/records/appointments.php';
 
-// The "All Visits" tab of Appointment History since 2026-09-25 - the
+// The Visit List page (was the "All Visits" tab until 2026-12-15) - the
 // default tab (appointment-history.php) is now the one-row-per-patient
 // "My Patients" list (doctor/includes/records/my-patients.php).
 $def['page'] = 'appointment-visits.php';

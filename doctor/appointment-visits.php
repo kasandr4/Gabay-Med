@@ -1,6 +1,11 @@
 <?php
 // doctor/appointment-visits.php
-// Appointment History > All Visits — Doctor Portal (2026-09-25).
+// Visit list — Doctor Portal (2026-09-25; no longer a tab since 2026-12-15).
+//
+// Not in the sidebar and not a tab of Appointment History: it is only the
+// page the dashboard's No Shows card, the no-show activity items and My
+// Reports' appointment tab open, with their filters. Appointment History
+// itself is the one-row-per-consulted-patient list.
 //
 // One row per APPOINTMENT booked with the logged-in doctor: the list that
 // used to be appointment-history.php (built 2026-09-23 on the admin
@@ -32,7 +37,7 @@ $current_page = 'appointment-history';
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Appointment History - GabayMed</title>
+    <title>Visit List - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-list.css">
     <link rel="stylesheet" href="../assets/css/doctor-records.css">
@@ -44,18 +49,14 @@ $current_page = 'appointment-history';
         <main class="main-content">
             <header class="page-header">
                 <div>
-                    <h1>Appointment History</h1>
-                    <p class="page-subtitle">Every appointment booked with you.</p>
+                    <h1>Visit List</h1>
+                    <p class="page-subtitle">Each appointment booked with you, one row per visit.</p>
                 </div>
                 <div class="header-actions">
                     <span class="header-date"><?php echo htmlspecialchars($today); ?></span>
-                    <a class="btn btn-secondary" href="my-schedule.php">My Schedule</a>
+                    <a class="btn btn-secondary" href="appointment-history.php">Back to Appointment History</a>
                 </div>
             </header>
-            <nav class="tabs-nav records-tabs" aria-label="Appointment History views">
-                <a class="tab-btn" href="appointment-history.php">My Patients</a>
-                <a class="tab-btn active" href="appointment-visits.php" aria-current="page">All Visits</a>
-            </nav>
             <?php echo al_render_module($conn, $module, $state); ?>
             <footer class="page-footer">
                 <p>&copy; <?php echo date('Y'); ?> GabayMed Hospital Management System</p>

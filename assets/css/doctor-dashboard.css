@@ -2779,7 +2779,14 @@ button.status-chip {
 
 /* Doctor Home + Appointments (2026-12-15): on phones the 4 stat cards sit
    2x2 instead of one per row, so Today's Queue shows sooner. The icon sits
-   above the number so long labels keep room. Only sections with .stats-2up. */
+   above the number so long labels keep room. Only sections with .stats-2up.
+   Tablets keep 2x2 too, instead of 4 full-width rows. */
+@media (max-width: 900px) {
+    .stats-grid.stats-2up {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 640px) {
     .stats-grid.stats-2up {
         grid-template-columns: repeat(2, minmax(0, 1fr));

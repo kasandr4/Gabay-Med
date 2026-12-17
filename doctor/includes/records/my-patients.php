@@ -3,25 +3,25 @@
 // "My Patients" - the default view of Appointment History in the DOCTOR
 // portal (2026-09-25).
 //
-// One row per PATIENT who has had at least one appointment with the
-// logged-in doctor - each patient once, however many visits - with how
+// One row per PATIENT the logged-in doctor has CONSULTED (at least one
+// completed appointment with them; 2026-12-15 - patients who only booked,
+// cancelled or didn't show are left out) - each patient once, with how
 // many times they've been seen by this doctor, the last visit and the
-// next booked appointment. The per-appointment list is still there as the
-// "All Visits" tab (appointment-visits.php, doctor/includes/records/
-// appointments.php), and My Reports / the dashboard's No-Shows card keep
-// counting APPOINTMENTS through that module, unchanged.
+// next booked appointment. Since 2026-12-15 this is the only view of
+// Appointment History (no tabs); the per-appointment list
+// (appointment-visits.php, doctor/includes/records/appointments.php) is
+// only opened from My Reports and the dashboard's No Shows links.
 //
 // Built on the admin portal's Patients module (admin/includes/records/
 // patients.php) so it keeps the same filters, drawer and report layout.
 //
 // SCOPE (server-side, like the All Visits module):
-//   * base_where requires an appointment with this doctor. base_where is
+//   * base_where requires a completed appointment with this doctor. base_where is
 //     applied by al_where() to every list, count, metric card and report
 //     query, so no other doctor's patient can appear. The doctor id is
 //     cast to int before it goes into the SQL; no session doctor matches
 //     nothing.
-//   * detail() refuses (-> 404) a patient who has never had an appointment
-//     with this doctor, and its appointment table lists only this doctor's
+//   * detail() refuses (-> 404) a patient this doctor has never consulted, and its appointment table lists only this doctor's
 //     visits. Patient Records stays hospital-wide on purpose (a doctor may
 //     look up any patient there) - that page is unchanged.
 //
@@ -47,7 +47,7 @@ $nextAppt = "(SELECT MIN(ma.slot_start) FROM appointments ma WHERE {$mine}
               AND ma.status IN ('pending', 'confirmed') AND ma.slot_start >= NOW())";
 
 $def['base_where'][] = $doctorId > 0
-    ? "EXISTS (SELECT 1 FROM appointments ma WHERE {$mine})"
+    ? "EXISTS (SELECT 1 FROM appointments ma WHERE {$mine} AND ma.status = 'completed')"
     : '1 = 0';
 
 // Date range = when you last saw them (instead of date registered).
@@ -93,9 +93,38 @@ $def['filters']['upcoming'] = [
     ],
 ];
 
+// No-show (2026-12-15): a consulted patient who also missed at least one
+// appointment with me. Backs the "No Shows" card.
+$def['filters']['noshow'] = [
+    'label'     => 'Missed Appointments',
+    'all_label' => 'Any',
+    'type'      => 'select',
+    'options'   => ['yes' => 'Missed an appointment with me', 'no' => 'Never missed one'],
+    'where'     => fn($v) => [
+        ($v === 'yes' ? '' : 'NOT ') . "EXISTS (SELECT 1 FROM appointments ma WHERE {$mine} AND ma.status = 'no_show')",
+        '',
+        [],
+    ],
+];
+
+// New patient (2026-12-15): first consultation with me in this calendar
+// month. Backs the "New This Month" card.
+$def['filters']['new'] = [
+    'label'     => 'First Visit',
+    'all_label' => 'Any',
+    'type'      => 'select',
+    'options'   => ['month' => 'First seen by me this month'],
+    'where'     => fn($v) => [
+        "(SELECT MIN(ma.slot_start) FROM appointments ma WHERE {$mine} AND ma.status = 'completed')
+            >= DATE_FORMAT(CURDATE(), '%Y-%m-01')",
+        '',
+        [],
+    ],
+];
+
 // ---- Filter order (2026-12-05) ----
 // Filter order = the order the toolbar draws them in.
-$filterOrder = ['status', 'confinement', 'priority', 'age_from', 'age_to', 'sex', 'upcoming'];
+$filterOrder = ['status', 'confinement', 'priority', 'age_from', 'age_to', 'sex', 'upcoming', 'noshow', 'new'];
 $orderedFilters = [];
 foreach ($filterOrder as $k) {
     if (isset($def['filters'][$k])) {
@@ -116,10 +145,10 @@ $def['sorts'] = [
 // ---- Cards ----------------------------------------------------------------
 $def['metrics'] = [
     ['key' => 'total',    'label' => 'My Patients', 'preset' => [], 'accent' => 'teal', 'icon' => 'users'],
-    ['key' => 'upcoming', 'label' => 'With Upcoming Appointment', 'preset' => ['upcoming' => 'yes'], 'accent' => 'blue', 'icon' => 'calendar'],
+    ['key' => 'new',      'label' => 'New This Month', 'preset' => ['new' => 'month'], 'accent' => 'blue', 'icon' => 'user'],
     ['key' => 'month',    'label' => 'Seen This Month', 'preset' => ['range' => 'month', 'month' => date('Y-m')], 'accent' => 'green', 'icon' => 'check'],
     ['key' => 'confined', 'label' => 'Currently Confined', 'preset' => ['confinement' => 'current'], 'accent' => 'purple', 'icon' => 'bed'],
-    ['key' => 'priority', 'label' => 'Special Classification', 'preset' => ['priority' => 'any'], 'accent' => 'amber', 'icon' => 'user'],
+    ['key' => 'noshow',   'label' => 'No Shows', 'preset' => ['noshow' => 'yes'], 'accent' => 'red', 'icon' => 'x'],
 ];
 
 // ---- Pop-up: only my patients, only my visits -----------------------------
@@ -128,7 +157,7 @@ $def['detail'] = function (mysqli $conn, int $id) use ($adminDetail, $doctorId):
     if ($doctorId <= 0) {
         return null;
     }
-    $stmt = $conn->prepare('SELECT 1 FROM appointments WHERE patient_id = ? AND doctor_id = ? LIMIT 1');
+    $stmt = $conn->prepare("SELECT 1 FROM appointments WHERE patient_id = ? AND doctor_id = ? AND status = 'completed' LIMIT 1");
     $stmt->bind_param('ii', $id, $doctorId);
     $stmt->execute();
     $mineRow = (bool) $stmt->get_result()->fetch_row();
@@ -146,19 +175,8 @@ $def['detail'] = function (mysqli $conn, int $id) use ($adminDetail, $doctorId):
         return null;
     }
 
-    // Button to the same patient's rows on the All Visits tab (searched by
-    // phone number - unique per account, unlike names).
-    $stmt = $conn->prepare('SELECT phone_number FROM users WHERE user_id = ?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $phone = $stmt->get_result()->fetch_assoc()['phone_number'] ?? '';
-    $stmt->close();
-    if ($phone !== '') {
-        $detail['link'] = [
-            'href' => 'appointment-visits.php?' . http_build_query(['q' => $phone]),
-            'label' => 'Open these visits in All Visits',
-        ];
-    }
+    // (No "Open these visits in All Visits" button since 2026-12-15: the
+    // pop-up's Visits With Me tab already lists them.)
 
     return $detail;
 };

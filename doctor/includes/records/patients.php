@@ -191,7 +191,7 @@ $def['detail'] = function (mysqli $conn, int $id) use ($adminDetail, $doctorId):
     if ($phone !== '') {
         $detail['link'] = [
             'href' => 'appointment-visits.php?' . http_build_query(['q' => $phone]),
-            'label' => 'Open these visits in All Visits',
+            'label' => 'See your visits with this patient',
         ];
     }
 

@@ -84,7 +84,7 @@ $reportParams = ['module' => $module['key']] + $stateParams;
 $openHref = $tab === 'patients'
     ? 'appointment-history.php'
     : al_url('appointment-visits.php', $stateParams);
-$openLabel = $tab === 'patients' ? 'Open My Patients' : 'Open Appointment History';
+$openLabel = $tab === 'patients' ? 'Open Appointment History' : 'Open visit list';
 $openIcon = $tab === 'patients' ? 'users' : 'calendar';
 
 // ------------------------------------------------------------------
