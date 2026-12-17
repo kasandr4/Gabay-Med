@@ -21,7 +21,7 @@ $stmt->execute();
 $req = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 if (!$req) {
-    gm_not_found('Lab request not found', 'This lab request doesn\'t exist any more, or the link is wrong.', [['Back to Home', 'dashboard.php#labReview']]);
+    gm_not_found('Lab request not found', 'This lab request doesn\'t exist any more, or the link is wrong.', [['Back to Home', 'dashboard.php#labReview']], 404, $requestId > 0 ? [['You asked for', format_lab_request_number($requestId)]] : []);
 }
 $isOrdering = (int) $req['doctor_id'] === $doctorId;
 
@@ -42,6 +42,6 @@ while ($row = $res->fetch_assoc()) {
     $sheets .= lab_print_sheet_html($conn, $o);
 }
 if ($sheets === '') {
-    gm_not_found('Nothing to print yet', 'The laboratory hasn\'t released any results for this request yet. You can print once at least one test is released.', [['View the request', 'lab-results.php?lab_request_id=' . (int) $requestId], ['Back to Home', 'dashboard.php']], 409);
+    gm_not_found('Nothing to print yet', 'The laboratory hasn\'t released any results for this request yet. You can print once at least one test is released.', [['View the request', 'lab-results.php?lab_request_id=' . (int) $requestId], ['Back to Home', 'dashboard.php']], 409, lab_request_wait_details($conn, $requestId));
 }
 lab_print_page($title, $sheets, 'lab-results.php?lab_request_id=' . $requestId, $footerRight);

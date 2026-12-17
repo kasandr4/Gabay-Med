@@ -9,6 +9,7 @@ require_once '../config/db.php';
 require_once '../includes/not_found.php'; // friendly not-found page (2026-10-16)
 require_once '../includes/family.php';
 require_once '../includes/lab_result_print.php';
+require_once '../includes/status_labels.php'; // status words for the Not released yet page
 
 $staffId = (int) $_SESSION['user_id'];
 $orderId = (int) ($_GET['id'] ?? 0);
@@ -25,6 +26,6 @@ if (!empty($_GET['slip'])) {
     exit;
 }
 if ($order['status'] !== 'completed') {
-    gm_not_found('Not released yet', 'This result can be printed once it is released.', [['Back to the queue', 'queue.php']], 409);
+    gm_not_found('Not released yet', 'This result can be printed once it is released.', [['Back to the queue', 'queue.php']], 409, [['Test', $order['test_name']], ['Status', get_lab_status_labels()[$order['status']] ?? $order['status']]]);
 }
 lab_print_page('Lab result - ' . $order['patient_name'] . ' - ' . $order['test_name'], lab_print_sheet_html($conn, $order), 'result.php?id=' . $orderId, lab_print_footer_right($order));

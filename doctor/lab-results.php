@@ -43,7 +43,7 @@ $stmt->execute();
 $req = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 if (!$req) {
-    gm_not_found('Lab request not found', $requestId > 0 ? 'This lab request doesn\'t exist any more, or the link is wrong. Open it again from Results to review on your Home, or from the patient\'s record.' : 'No lab request was picked. Open one from Results to review on your Home.', [['Back to Home', 'dashboard.php#labReview'], ['Patient Records', 'patient-records.php']]);
+    gm_not_found('Lab request not found', $requestId > 0 ? 'This lab request doesn\'t exist any more, or the link is wrong. Open it again from Results to review on your Home, or from the patient\'s record.' : 'No lab request was picked. Open one from Results to review on your Home.', [['Back to Home', 'dashboard.php#labReview'], ['Patient Records', 'patient-records.php']], 404, $requestId > 0 ? [['You asked for', format_lab_request_number($requestId)]] : []);
 }
 $isOrdering = (int) $req['doctor_id'] === $doctorId;
 

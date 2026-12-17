@@ -33,6 +33,6 @@ while ($row = $res->fetch_assoc()) {
     $sheets .= lab_print_sheet_html($conn, $o);
 }
 if ($sheets === '') {
-    gm_not_found('Nothing to print yet', 'The laboratory hasn\'t released these results yet. You\'ll get a notification when they\'re ready.', [['Go to Laboratory', 'lab-orders.php']], 409);
+    gm_not_found('Nothing to print yet', 'The laboratory hasn\'t released these results yet. You\'ll get a notification when they\'re ready.', [['Go to Laboratory', 'lab-orders.php']], 409, lab_request_wait_details($conn, $requestId));
 }
 lab_print_page($title, $sheets, 'lab-result.php?lab_request_id=' . $requestId, $footerRight);

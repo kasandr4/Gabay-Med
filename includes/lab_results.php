@@ -28,6 +28,7 @@
 
 require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/lab_sections.php';
+require_once __DIR__ . '/reference_number.php';
 
 const LAB_TEMPLATES = [
     'panel'     => ['A', 'Numeric panel', 'Several values, each with a unit and range — CBC, lipid profile'],
@@ -1076,4 +1077,23 @@ function lab_release_order(mysqli $conn, array $order, int $releasedBy, string $
         lab_notify_if_request_complete($conn, $id);
     }
     return true;
+}
+
+/**
+ * The details list for a "Nothing to print yet" page (gm_not_found(),
+ * 2026-12-17): the request number and how many of its tests are still in
+ * progress, e.g. [['Lab request', 'LR-0042'], ['Status', '2 of 3 tests in progress']].
+ */
+function lab_request_wait_details(mysqli $conn, int $requestId): array
+{
+    $stmt = $conn->prepare("SELECT COUNT(*), COALESCE(SUM(status = 'completed'), 0) FROM lab_orders WHERE lab_request_id = ?");
+    $stmt->bind_param('i', $requestId);
+    $stmt->execute();
+    [$total, $done] = array_map('intval', $stmt->get_result()->fetch_row());
+    $stmt->close();
+    $waiting = $total - $done;
+    $status = $total === 0
+        ? 'No tests on this request'
+        : $waiting . ' of ' . $total . ' test' . ($total === 1 ? '' : 's') . ' in progress';
+    return [['Lab request', format_lab_request_number($requestId)], ['Status', $status]];
 }
