@@ -122,6 +122,7 @@ if ($editReq && $_SERVER['REQUEST_METHOD'] !== 'POST') {
         'birthdate' => $editReq['birthdate'], 'sex' => $editReq['sex'], 'phone_number' => $editReq['phone_number'],
         'email' => $editReq['email'], 'philhealth_id' => ph_format($editReq['philhealth_id']), 'username' => $editReq['username'],
         'ph_doc_type' => (string) $editReq['philhealth_doc_type'],
+        'ph_none' => trim((string) $editReq['philhealth_id']) === '' ? '1' : '',
         'address_region' => (string) $editReq['address_region'], 'address_province' => (string) $editReq['address_province'],
         'address_city' => (string) $editReq['address_city'], 'address_barangay' => (string) $editReq['address_barangay'],
         'address_street' => (string) $editReq['address_street'], 'address_postal_code' => (string) $editReq['address_postal_code'],
@@ -178,6 +179,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $philhealth_id = trim($_POST['philhealth_id'] ?? '');
     // PhilHealth document (2026-12-08): card (front + back) or MDR (one page).
     $ph_doc_type  = trim($_POST['ph_doc_type'] ?? '');
+    // "I don't have my PhilHealth number yet" (2026-12-17): the sign-up goes
+    // through without a number or document; the record shows "None on file"
+    // and the front desk can add it at check-in once the patient has it.
+    $ph_none      = ($_POST['ph_none'] ?? '') === '1';
     $sex          = trim($_POST['sex'] ?? '');
     // Address parts (see header note): read, checked and composed by the
     // shared rules in includes/address.php (also used by My Profile and the
@@ -273,16 +278,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // SAVED AS 12 DIGITS; then the card (front + back) or the MDR (one
     // page). In edit mode the saved document stays unless new files are
     // chosen (a different document type needs its files).
+    // Ticked "I don't have my PhilHealth number yet": no number, no document.
+    if ($ph_none) {
+        $philhealth_id = '';
+        $ph_doc_type = '';
+    }
     $philhealthOk = ph_valid($philhealth_id) && preg_match('/^[\d\s-]+$/', $philhealth_id);
-    if (!$philhealthOk) {
+    if ($ph_none) {
+        // nothing to check
+    } elseif (!$philhealthOk) {
         reg_error('philhealth_id', PH_FORMAT_ERROR);
     } else {
         $philhealth_id = ph_digits($philhealth_id);
     }
     $phHas = fn(string $k): bool => ($_FILES[$k]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
     $phNewFiles = $ph_doc_type === 'mdr' ? $phHas('ph_mdr') : ($phHas('ph_front') || $phHas('ph_back'));
-    $phKeepSaved = $editReq && $ph_doc_type === (string) $editReq['philhealth_doc_type'] && !$phNewFiles;
-    if (!isset(PH_DOC_TYPES[$ph_doc_type])) {
+    $phKeepSaved = $editReq && !$ph_none && $ph_doc_type === (string) $editReq['philhealth_doc_type'] && !$phNewFiles;
+    if ($ph_none) {
+        // no document either
+    } elseif (!isset(PH_DOC_TYPES[$ph_doc_type])) {
         reg_error('ph_doc_type', 'Choose what you are uploading: your PhilHealth ID card or your MDR.');
     } elseif ($philhealthOk && !$phKeepSaved) {
         if ($ph_doc_type === 'card') {
@@ -406,7 +420,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // PhilHealth number on another record or sign-up (2026-12-08) -
         // the walk-in record being linked is the same person, so not it.
         // Never says whose.
-        if (ph_taken($conn, $philhealth_id, $existing_guest_id ?? 0, $editId)) {
+        if (!$ph_none && ph_taken($conn, $philhealth_id, $existing_guest_id ?? 0, $editId)) {
             reg_error('philhealth_id', PH_TAKEN_ERROR);
         }
     }
@@ -455,7 +469,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // new files were chosen.
     $phFront = null;
     $phBack = null;
-    if (empty($errors) && !$phKeepSaved) {
+    if (empty($errors) && $ph_none) {
+        $phFront = [null, null];   // nothing uploaded
+    } elseif (empty($errors) && !$phKeepSaved) {
         if ($ph_doc_type === 'card') {
             $phFront = reg_store_id_file($_FILES['ph_front'] ?? null, true, 'front', 'your PhilHealth ID card');
             $phBack = is_string($phFront) ? null : reg_store_id_file($_FILES['ph_back'] ?? null, true, 'back', 'your PhilHealth ID card');
@@ -486,7 +502,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cols = [
             'first_name' => $first_name, 'middle_name' => $middle_name !== '' ? $middle_name : null, 'last_name' => $last_name,
             'birthdate' => $birthdate, 'sex' => $sex, 'phone_number' => $phone_number, 'email' => $email,
-            'philhealth_id' => $philhealth_id, 'address' => $address,
+            'philhealth_id' => $ph_none ? null : $philhealth_id, 'address' => $address,
+            'philhealth_status' => $ph_none ? 'not_verified' : 'pending',
             'address_street' => $addr['street'] !== '' ? $addr['street'] : null,
             'address_barangay' => $addr['barangay'] !== '' ? $addr['barangay'] : null,
             'address_city' => $addr['city'] !== '' ? $addr['city'] : null,
@@ -518,9 +535,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $types .= 's';
         }
         if (is_array($phFront)) {
-            // New PhilHealth document: replaces the saved one completely.
+            // New PhilHealth document (or none, when they ticked "I don't
+            // have my PhilHealth number yet"): replaces the saved one completely.
             $cols += [
-                'philhealth_doc_type' => $ph_doc_type,
+                'philhealth_doc_type' => $ph_none ? null : $ph_doc_type,
                 'philhealth_front_path' => $phFront[0], 'philhealth_front_mime' => $phFront[1],
                 'philhealth_back_path' => $phBack[0] ?? null, 'philhealth_back_mime' => $phBack[1] ?? null,
             ];
@@ -579,12 +597,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  username, password_hash, id_type, id_number, id_front_path, id_front_mime, id_back_path, id_back_mime, selfie_path, selfie_mime, selfie_consent_at, consent_at, terms_accepted_at, guest_user_id, requested_ip,
                  philhealth_status, philhealth_doc_type, philhealth_front_path, philhealth_front_mime, philhealth_back_path, philhealth_back_mime)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'image/jpeg', NOW(), NOW(), NOW(), ?, ?,
-                     'pending', ?, ?, ?, ?, ?)"
+                     IF(? = 1, 'not_verified', 'pending'), ?, ?, ?, ?, ?)"
         );
         $phBackName = $phBack[0] ?? null;
         $phBackMime = $phBack[1] ?? null;
+        $phNoneInt = $ph_none ? 1 : 0;
+        if ($ph_none) {
+            $philhealth_id = null;   // saved as empty (NULL), not ''
+        }
+        $phDocValue = $ph_none ? null : $ph_doc_type;
         $stmt->bind_param(
-            str_repeat('s', 25) . 'i' . str_repeat('s', 6),
+            str_repeat('s', 25) . 'i' . 's' . 'i' . str_repeat('s', 5),
             $first_name,
             $middle_value,
             $last_name,
@@ -612,7 +635,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $selfieName,
             $existing_guest_id,
             $ip,
-            $ph_doc_type,
+            $phNoneInt,
+            $phDocValue,
             $phFront[0],
             $phFront[1],
             $phBackName,
@@ -815,14 +839,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                  OMCDH. The number (PIN) FIRST; the uploads stay off until it
                  has 12 digits. Card = front + back, MDR = one page. The front
                  desk checks the number against the document. -->
-            <p class="reg-hint reg-id-intro">PhilHealth is required at OMCDH. Type your PhilHealth number, then upload your PhilHealth ID card or your MDR so the front desk can check the number.</p>
+            <p class="reg-hint reg-id-intro">Type your PhilHealth number, then upload your PhilHealth ID card or your MDR so the front desk can check the number.</p>
+            <?php $phNoneOn = ($_POST['ph_none'] ?? '') === '1'; ?>
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
-                    <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req">*</span></label>
-                    <input type="text" id="philhealth_id" name="philhealth_id" class="num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
+                    <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req" id="phReq"<?= $phNoneOn ? ' hidden' : '' ?>>*</span></label>
+                    <input type="text" id="philhealth_id" name="philhealth_id" class="num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= $phNoneOn ? '' : htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" <?= $phNoneOn ? 'disabled' : 'required' ?> autocomplete="off" data-ff-rule="philhealth">
                     <div class="reg-hint">12 digits, exactly as printed on your card or MDR. The dashes are added for you.</div>
                 </div>
             </div>
+            <!-- No PhilHealth number yet (2026-12-17): the sign-up still goes
+                 through; the front desk adds the number later at check-in. -->
+            <label class="reg-consent reg-ph-none">
+                <input type="checkbox" id="ph_none" name="ph_none" value="1" <?= $phNoneOn ? 'checked' : '' ?>>
+                <span>I don't have my PhilHealth number yet</span>
+            </label>
+            <p class="reg-hint" id="phNoneNote"<?= $phNoneOn ? '' : ' hidden' ?>>You can still create your account and be seen at OMCDH. At your first visit, ask the front desk or the PhilHealth desk to look up or register your number. You can add it later in My Profile.</p>
             <?php $phSaved = $editReq && !empty($editReq['philhealth_doc_type']) ? (string) $editReq['philhealth_doc_type'] : ''; ?>
             <fieldset class="reg-gated" id="phDocs" data-gate="philhealth_id" data-saved="<?= htmlspecialchars($phSaved) ?>">
                 <legend class="reg-gated-legend">Upload your PhilHealth ID card (front and back) <b>or</b> your MDR (Member Data Record)<span class="reg-req">*</span></legend>
@@ -1135,12 +1167,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 philhealth_id: function(v) { return /^\d{12}$/.test(v.replace(/[\s-]/g, '')) && /^[\d\s-]+$/.test(v); },
                 id_number: function(v) { return /^[A-Za-z0-9-]{4,30}$/.test(v.trim()); }
             };
+            const phNone = document.getElementById('ph_none');
             document.querySelectorAll('fieldset[data-gate]').forEach(function(fs) {
                 const field = document.getElementById(fs.dataset.gate);
                 const hint = fs.querySelector('[data-gate-hint]');
                 const isPh = fs.id === 'phDocs';
                 function sync() {
-                    const open = GATES[fs.dataset.gate](field.value);
+                    // "I don't have my PhilHealth number yet": no number, no uploads.
+                    const none = isPh && phNone && phNone.checked;
+                    if (isPh) {
+                        fs.hidden = none;
+                        field.disabled = none;
+                        field.required = !none;
+                        if (none) field.value = '';
+                        document.getElementById('phReq').hidden = none;
+                        document.getElementById('phNoneNote').hidden = !none;
+                        fs.querySelectorAll('input[name="ph_doc_type"]').forEach(function(r) { r.required = !none; });
+                    }
+                    const open = !none && GATES[fs.dataset.gate](field.value);
                     fs.disabled = !open;
                     fs.classList.toggle('is-locked', !open);
                     if (hint) hint.hidden = open;
@@ -1159,6 +1203,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 field.addEventListener('input', sync);
                 fs.addEventListener('change', sync);
+                if (isPh && phNone) phNone.addEventListener('change', sync);
                 sync();
             });
         })();
