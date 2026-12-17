@@ -433,38 +433,129 @@ function my_account_render(mysqli $conn, int $userId, array $opts = []): void
 <?php
 }
 
-/** Doctor: the next 7 days from the real schedule (weekly + overrides). */
+/**
+ * Doctor: the whole month from the real schedule (2026-12-17, was the next
+ * 7 days as a list). Same source as before - resolve_effective_schedule()
+ * for each date: the admin's published duty calendar, with leave and
+ * half-day overrides on top. ?duty=YYYY-MM moves between months (six back,
+ * six ahead); the links land on #duty so the page doesn't jump to the top.
+ */
 function my_account_duty_card(mysqli $conn, int $doctorId): void
 {
-    require_once __DIR__ . '/schedule_resolver.php';
-    $labels = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
+    require_once __DIR__ . '/duty_calendar.php'; // dc_month_start(), dc_is_published(), DC_LEAVE_LABELS (loads schedule_resolver.php)
+
+    $thisMonth = date('Y-m-01');
+    $monthStart = dc_month_start((string) ($_GET['duty'] ?? '')) ?? $thisMonth;
+    $minMonth = date('Y-m-01', strtotime($thisMonth . ' -6 months'));
+    $maxMonth = date('Y-m-01', strtotime($thisMonth . ' +6 months'));
+    if ($monthStart < $minMonth || $monthStart > $maxMonth) {
+        $monthStart = $thisMonth;
+    }
+    $prev = date('Y-m', strtotime($monthStart . ' -1 month'));
+    $next = date('Y-m', strtotime($monthStart . ' +1 month'));
+    $hasPrev = $prev . '-01' >= $minMonth;
+    $hasNext = $next . '-01' <= $maxMonth;
+    $today = date('Y-m-d');
+    $published = dc_is_published($conn, $doctorId, $monthStart);
+
+    // Short hours for a cell: "8 AM–5 PM", minutes only when not :00.
+    $t = function (?string $hms): string {
+        if (!$hms) return '';
+        $ts = strtotime($hms);
+        return date((int) date('i', $ts) === 0 ? 'g' : 'g:i', $ts) . "\u{00A0}" . date('A', $ts); // "8 AM" never splits
+    };
+
+    $daysInMonth = (int) date('t', strtotime($monthStart));
+    $lead = (int) date('w', strtotime($monthStart)); // 0 = Sunday: blank cells before day 1
+    $cells = [];
+    $count = ['duty' => 0, 'half' => 0, 'leave' => 0];
+    for ($day = 1; $day <= $daysInMonth; $day++) {
+        $d = sprintf('%s-%02d', substr($monthStart, 0, 7), $day);
+        $s = resolve_effective_schedule($conn, $doctorId, $d);
+        $hours = ($s['start'] && $s['end']) ? $t($s['start']) . '–' . $t($s['end']) : '';
+        if ($s['on_duty'] && $s['calendar_status'] === 'half_day') {
+            $kind = 'half';
+            $label = 'Half day';
+        } elseif ($s['on_duty']) {
+            $kind = 'duty';
+            $label = 'On duty';
+        } elseif ($s['calendar_status'] === 'leave') {
+            $kind = 'leave';
+            $label = DC_LEAVE_LABELS[$s['override_status']] ?? 'On leave';
+            $hours = '';
+        } else {
+            $kind = 'off';
+            $label = 'Off';
+            $hours = '';
+        }
+        if (isset($count[$kind])) $count[$kind]++;
+        $cells[] = [
+            'date' => $d, 'day' => $day, 'kind' => $kind, 'label' => $label, 'hours' => $hours,
+            'reason' => trim((string) ($s['reason'] ?? '')),
+            'today' => $d === $today, 'past' => $d < $today,
+        ];
+    }
+    $plural = fn(int $n, string $word) => $n . ' ' . $word . ($n === 1 ? '' : 's');
 ?>
-    <section class="card ma-card">
+    <section class="card ma-card ma-cal-card" id="duty">
         <div class="ma-ch">
             <div>
-                <h2>My duty this week</h2><small>From your schedule — set by the admin</small>
+                <h2>My duty this month</h2><small>From your schedule — set by the admin</small>
             </div><a href="my-schedule.php" class="ma-link">My Schedule →</a>
         </div>
-        <table class="ma-duty">
-            <?php for ($i = 0; $i < 7; $i++):
-                $d = date('Y-m-d', strtotime("+$i days"));
-                $s = resolve_effective_schedule($conn, $doctorId, $d);
-                $hours = $s['start'] && $s['end'] ? date('g:i A', strtotime($s['start'])) . ' – ' . date('g:i A', strtotime($s['end'])) : ''; ?>
-                <tr>
-                    <td><?= $i === 0 ? 'Today, ' : '' ?><span class="num"><?= htmlspecialchars(date('D, M j', strtotime($d))) ?></span></td>
-                    <td>
-                        <?php if ($s['on_duty']): ?>
-                            <?= htmlspecialchars($hours) ?>
-                            <?php if ($s['calendar_status'] === 'half_day'): ?><span class="insp-pill warn">Half day</span><?php elseif ($i === 0): ?><span class="insp-pill ok">On duty</span><?php endif; ?>
-                        <?php elseif ($s['calendar_status'] === 'leave'): ?>
-                            <span class="insp-pill bad"><?= htmlspecialchars($labels[$s['override_status']] ?? 'On leave') ?></span> <?= htmlspecialchars((string) $s['reason']) ?>
+
+        <div class="ma-cal-bar">
+            <?php if ($hasPrev): ?>
+                <a class="ma-cal-nav" href="?duty=<?= $prev ?>#duty" aria-label="Previous month">&lsaquo;</a>
+            <?php else: ?>
+                <span class="ma-cal-nav" aria-hidden="true">&lsaquo;</span>
+            <?php endif; ?>
+            <strong class="ma-cal-month"><?= htmlspecialchars(date('F Y', strtotime($monthStart))) ?></strong>
+            <?php if ($hasNext): ?>
+                <a class="ma-cal-nav" href="?duty=<?= $next ?>#duty" aria-label="Next month">&rsaquo;</a>
+            <?php else: ?>
+                <span class="ma-cal-nav" aria-hidden="true">&rsaquo;</span>
+            <?php endif; ?>
+            <?php if ($monthStart !== $thisMonth): ?>
+                <a class="ma-cal-today" href="?duty=<?= date('Y-m') ?>#duty">This month</a>
+            <?php endif; ?>
+        </div>
+
+        <?php if (!$published): ?>
+            <p class="ma-cal-note">The admin hasn't published your duty calendar for <?= htmlspecialchars(date('F', strtotime($monthStart))) ?> yet.</p>
+        <?php else: ?>
+            <p class="ma-cal-sum"><span class="num"><?= $plural($count['duty'] + $count['half'], 'duty day') ?></span><?php if ($count['half']): ?> · <span class="num"><?= $plural($count['half'], 'half day') ?></span><?php endif; ?><?php if ($count['leave']): ?> · <span class="num"><?= $plural($count['leave'], 'leave day') ?></span><?php endif; ?></p>
+        <?php endif; ?>
+
+        <div class="ma-cal" role="table" aria-label="Duty calendar, <?= htmlspecialchars(date('F Y', strtotime($monthStart))) ?>">
+            <div class="ma-cal-row ma-cal-head" role="row">
+                <?php foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $wd): ?>
+                    <span role="columnheader"><?= $wd ?></span>
+                <?php endforeach; ?>
+            </div>
+            <div class="ma-cal-grid" role="rowgroup">
+                <?php for ($i = 0; $i < $lead; $i++): ?><span class="ma-cal-day is-blank" aria-hidden="true"></span><?php endfor; ?>
+                <?php foreach ($cells as $c):
+                    $title = date('l, F j', strtotime($c['date'])) . ': ' . $c['label'] . ($c['hours'] ? ', ' . $c['hours'] : '') . ($c['reason'] !== '' ? ' (' . $c['reason'] . ')' : ''); ?>
+                    <div class="ma-cal-day is-<?= $c['kind'] ?><?= $c['today'] ? ' is-today' : '' ?><?= $c['past'] ? ' is-past' : '' ?>" role="cell" title="<?= htmlspecialchars($title) ?>" aria-label="<?= htmlspecialchars($title) ?>">
+                        <span class="ma-cal-n num"><?= $c['day'] ?></span>
+                        <?php // No hours in the cells (2026-12-17): the status only; the hours stay in the tooltip / screen-reader label. ?>
+                        <?php if ($c['kind'] === 'leave'): ?>
+                            <span class="ma-cal-t" aria-hidden="true"><span class="ma-cal-long"><?= htmlspecialchars($c['label']) ?></span><span class="ma-cal-short">Leave</span></span>
                         <?php else: ?>
-                            <span class="insp-pill gray">Off</span>
+                            <span class="ma-cal-t" aria-hidden="true"><?= htmlspecialchars($c['label']) ?></span>
                         <?php endif; ?>
-                    </td>
-                </tr>
-            <?php endfor; ?>
-        </table>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <ul class="ma-cal-key" aria-label="Legend">
+            <li><i class="k-duty"></i>On duty</li>
+            <li><i class="k-half"></i>Half day</li>
+            <li><i class="k-leave"></i>Leave</li>
+            <li><i class="k-off"></i>Off</li>
+        </ul>
     </section>
 <?php
 }
