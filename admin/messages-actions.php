@@ -33,12 +33,13 @@ function msg_respond(array $data, int $status = 200): void
 }
 
 set_exception_handler(function (Throwable $e) {
-    error_log('messages-actions.php: ' . $e->getMessage());
+    // Logged under a reference (includes/error_handler.php, 2026-12-17).
+    $ref = gm_error_report($e);
     if (!headers_sent()) {
         http_response_code(500);
         header('Content-Type: application/json; charset=UTF-8');
     }
-    echo json_encode(['success' => false, 'error' => 'Something went wrong on our end. Please try again.']);
+    echo json_encode(['success' => false, 'error' => 'Something went wrong. Reference ' . $ref . '.']);
     exit;
 });
 

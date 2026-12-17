@@ -18,6 +18,7 @@
 //   assets/js/address-picker.js (PSGC API), assets/js/location-finder.js
 //   (OpenStreetMap + cdnjs). If any of these change, update this page.
 
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/legal_info.php';
 
 $sections = [

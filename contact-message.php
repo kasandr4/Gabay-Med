@@ -10,6 +10,7 @@
 // 10 a day per email, and the field rules in includes/contact_messages.php.
 // Every admin gets a notification. Nothing is emailed to the sender here.
 
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
 gm_session_start();
 header('Content-Type: application/json; charset=UTF-8');
@@ -24,12 +25,16 @@ function cm_respond(int $status, array $data): void
 }
 
 set_exception_handler(function (Throwable $e) {
-    error_log('contact-message.php: ' . $e->getMessage());
+    // Logged under a reference (includes/error_handler.php, 2026-12-17).
+    $ref = gm_error_report($e);
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
     if (!headers_sent()) {
         http_response_code(500);
         header('Content-Type: application/json; charset=UTF-8');
     }
-    echo json_encode(['ok' => false, 'message' => 'Your message could not be sent right now. Please try again later.']);
+    echo json_encode(['ok' => false, 'message' => 'Your message could not be sent right now. Please try again later. Reference ' . $ref . '.']);
     exit;
 });
 

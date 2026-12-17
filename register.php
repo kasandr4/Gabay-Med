@@ -87,6 +87,7 @@
 // EVERY submission - not just forged ones - would fail csrf_token()'s
 // check, since $_SESSION['csrf_token'] would be empty again on each
 // request.
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
 gm_session_start();
 

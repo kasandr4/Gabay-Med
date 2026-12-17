@@ -13,6 +13,7 @@
 //
 // This page does NOT call require_role() - it would redirect back here.
 
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
 gm_session_start();
 require_once 'config/db.php';

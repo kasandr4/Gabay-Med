@@ -84,30 +84,12 @@ header('Content-Type: application/json');
 // queries. Left alone, an uncaught exception (or any other fatal error)
 // here ends the request with a 500 and an EMPTY body - res.json() on the
 // JS side throws on that, and postAction()'s catch() reports it as a
-// generic "Network error", hiding whatever actually went wrong. These two
-// handlers guarantee this endpoint always answers with real JSON, even on
-// a failure nobody anticipated.
-set_exception_handler(function (Throwable $e) {
-    error_log('user-management-actions.php: ' . $e->getMessage());
-    http_response_code(500);
-    if (!headers_sent()) {
-        header('Content-Type: application/json');
-    }
-    echo json_encode(['success' => false, 'error' => 'Something went wrong on our end. Please try again.']);
-    exit;
-});
-
-register_shutdown_function(function () {
-    $error = error_get_last();
-    if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
-        error_log('user-management-actions.php fatal: ' . $error['message']);
-        http_response_code(500);
-        if (!headers_sent()) {
-            header('Content-Type: application/json');
-        }
-        echo json_encode(['success' => false, 'error' => 'Something went wrong on our end. Please try again.']);
-    }
-});
+// generic "Network error", hiding whatever actually went wrong. This
+// endpoint always answers with real JSON, even on a failure nobody
+// anticipated: includes/error_handler.php (loaded by auth_guard.php,
+// 2026-12-17) logs the error under a reference and answers
+// {"success":false,"error":"Something went wrong. Reference GM-1F3A."} -
+// for fatal errors too.
 
 function respond($data, $status = 200)
 {

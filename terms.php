@@ -19,6 +19,7 @@
 //                                       is counted, but never blocks
 // If the database can't be reached, the same defaults as those files are used.
 
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/legal_info.php';
 
 $rules = ['days' => 15, 'grace' => 30, 'strikes' => 3, 'late' => 120];

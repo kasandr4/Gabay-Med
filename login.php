@@ -17,6 +17,7 @@
 // "No account found". A wrong password gets the normal message, so this
 // can't be used to find out who signed up.
 
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
 gm_session_start(); // starts/resumes the session so we can store "who is logged in"
 require_once 'config/db.php';

@@ -20,6 +20,7 @@
 // department names come from the database, and every card says "Sample
 // booking". The contact form posts to contact-message.php.
 
+require_once __DIR__ . '/includes/error_handler.php'; // crash page + error reference (2026-12-17)
 require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
 gm_session_start();
 

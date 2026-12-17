@@ -12,6 +12,9 @@
 // session_start() must run before any HTML output, which is why
 // this file should be the very first thing included.
 
+// Crash page + error references (2026-12-17, includes/error_handler.php).
+require_once __DIR__ . '/error_handler.php';
+
 // HttpOnly + SameSite session cookie (security audit 2026-12-15).
 require_once __DIR__ . '/session.php';
 gm_session_start();

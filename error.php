@@ -10,11 +10,20 @@
 // code shows 404. No database, and the session is only read if one exists
 // (includes/error_pages.php).
 
+require_once __DIR__ . '/includes/error_handler.php';
 require_once __DIR__ . '/includes/error_pages.php';
 
 $gmCode = (int) ($_SERVER['REDIRECT_STATUS'] ?? 0);
-if (!in_array($gmCode, GM_ERROR_CODES, true)) {
+$gmFromApache = in_array($gmCode, GM_ERROR_CODES, true);
+if (!$gmFromApache) {
     $gmCode = (int) ($_GET['code'] ?? 404);
 }
 
-gm_error_page($gmCode);
+// A real server error from Apache (not someone opening error.php?code=500):
+// logged under a reference like a PHP crash, so the page can show it.
+$gmOpts = [];
+if ($gmFromApache && $gmCode === 500) {
+    $gmOpts['ref'] = gm_error_log('Apache server error (500) before or outside PHP', '(apache)', 0);
+}
+
+gm_error_page($gmCode, $gmOpts);

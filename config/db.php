@@ -2,6 +2,10 @@
 // config/db.php
 // This file creates ONE connection to MySQL that every other page will reuse.
 
+// Crash page + error references (2026-12-17) for every page that uses the
+// database, including the ones that don't go through auth_guard.php.
+require_once __DIR__ . '/../includes/error_handler.php';
+
 // Without this, PHP defaults to UTC (8 hours behind Manila time), which
 // throws off every "is this slot in the past" / "is this appointment
 // overdue" check across the app.
@@ -23,7 +27,8 @@ $db_pass = getenv('DB_PASS') === false ? '' : (string) getenv('DB_PASS'); // bla
 $db_name = $gmEnv('DB_NAME', 'gabaymed-og');
 unset($gmEnv);
 
-// A failed connection shows visitors a plain message; the MySQL error
+// A failed connection shows the "Temporarily unavailable" page (503,
+// includes/error_pages.php; JSON for fetch() endpoints); the MySQL error
 // (host, user, reason) goes to the PHP error log only.
 try {
     $conn = new mysqli($db_host, $db_user, $db_pass, $db_name);
@@ -35,8 +40,22 @@ if (!$conn || $conn->connect_error) {
     if ($conn) {
         error_log('GabayMed DB connection failed: ' . $conn->connect_error);
     }
-    http_response_code(503);
-    exit('GabayMed is temporarily unavailable. Please try again in a few minutes.');
+    if (PHP_SAPI === 'cli') {
+        fwrite(STDERR, "GabayMed: can't reach the database.\n");
+        exit(1);
+    }
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    if (gm_error_wants_json()) {
+        http_response_code(503);
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Retry-After: 300');
+        echo json_encode(['success' => false, 'ok' => false, 'error' => 'GabayMed is temporarily unavailable. Please try again in a few minutes.']);
+        exit;
+    }
+    require_once __DIR__ . '/../includes/error_pages.php';
+    gm_error_page(503);
 }
 
 // Pin MySQL's session clock to Manila (UTC+8, no DST) so NOW()/CURDATE() -
