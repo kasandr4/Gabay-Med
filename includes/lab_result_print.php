@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/favicon.php';
 // includes/lab_result_print.php
 // The printed laboratory result (2026-10-14, 056_lab_results.sql), shared
 // by the Laboratory, Doctor, Patient and Admin portals so all of them print
@@ -422,7 +423,7 @@ function lab_print_page(string $title, string $sheets, ?string $backHref = null,
         . ' @bottom-left { content: ' . lab_css_str($note) . '; ' . $box . ' width: 42%; }'
         . ' @bottom-center { content: "Page " counter(page) " of " counter(pages); ' . str_replace('font: 8.5pt', 'font: bold 8.5pt', $box) . ' color: #1a1f24; width: 16%; text-align: center; }'
         . ' @bottom-right { content: ' . lab_css_str($footerRight) . '; ' . $box . ' text-align: right; width: 42%; } }';
-    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' . gm_favicon_tag() . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<title>' . htmlspecialchars($title) . '</title><link rel="stylesheet" href="' . $css . '">'
         . '<style>body{margin:0;background:#eef2ef;font-family:"Segoe UI",Arial,sans-serif;padding:0 12px 12px}' . $page . '</style></head><body>'
         . '<div class="lab-print-bar">' . ($backHref ? '<a class="lab-btn" href="' . htmlspecialchars($backHref) . '">Back</a>' : '')

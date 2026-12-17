@@ -39,6 +39,7 @@ function iar_render(mysqli $conn, int $inspectionId): void
     <html lang="en">
 
     <head>
+        <?php require_once __DIR__ . '/favicon.php'; echo gm_favicon_tag(); ?>
         <meta charset="UTF-8">
         <title><?php echo htmlspecialchars($ins['iar_no']); ?> - Inspection and Acceptance Report</title>
         <style>

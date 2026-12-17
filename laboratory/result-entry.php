@@ -141,6 +141,7 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
 <html lang="en">
 
 <head>
+    <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Enter results - <?php echo htmlspecialchars($order['test_name']); ?> - GabayMed</title>

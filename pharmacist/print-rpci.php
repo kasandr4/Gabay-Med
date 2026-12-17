@@ -108,6 +108,7 @@ unset($l);
 <html lang="en">
 
 <head>
+    <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <title><?php echo htmlspecialchars($rep['batch_number'] ?: 'Count'); ?> - Report on the Physical Count of Inventories</title>
     <style>

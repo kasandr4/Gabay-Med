@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/favicon.php';
 // includes/not_found.php
 //
 // A friendly "can't open this" page (2026-10-16, panel revisions - cleanup
@@ -22,7 +23,7 @@ function gm_not_found(string $title, string $message, array $links = [], int $st
     $icon = $status === 409
         ? '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>'
         : '<circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="8" y1="11" x2="14" y2="11"></line>';
-    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
+    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' . gm_favicon_tag() . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<title>' . $h($title) . ' - GabayMed</title>'
         . '<link rel="stylesheet" href="../assets/css/tokens.css"><style>'
         . 'body{margin:0;min-height:100vh; min-height:100svh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:var(--gm-n-50);font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--gm-n-900)}'

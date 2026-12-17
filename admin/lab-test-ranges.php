@@ -60,6 +60,7 @@ function lab_range_row(array $r, int $i, array $units): string
 <html lang="en">
 
 <head>
+    <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Normal ranges - <?php echo htmlspecialchars($param['name']); ?> - GabayMed</title>

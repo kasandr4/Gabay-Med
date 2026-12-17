@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/favicon.php';
 // includes/lab_request_slip.php
 // The lab request as on OMCDH's paper form LF-001 (2026-12-08,
 // sql/lab_request_lf001_2026-12-08.sql; docs/omcdh-lab-forms/request-form.jpg).
@@ -435,7 +436,7 @@ function lab_request_slip_document(array $slips, string $title, bool $autoPrint 
 {
     $root = dirname(__DIR__) . '/';
     $css = 'assets/css/lab-request-slip.css';
-    $out = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'
+    $out = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' . gm_favicon_tag()
         . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
         . '<title>' . htmlspecialchars($title) . '</title>'
         . '<link rel="stylesheet" href="../' . $css . '?v=' . @filemtime($root . $css) . '">'

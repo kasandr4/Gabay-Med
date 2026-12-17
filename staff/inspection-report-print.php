@@ -24,6 +24,7 @@ $inspector = trim(($_SESSION['first_name'] ?? '') . ' ' . ($_SESSION['last_name'
 <html lang="en">
 
 <head>
+    <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <title>Inspection Report - GabayMed</title>
     <style>

@@ -204,6 +204,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
 <html lang="en">
 
 <head>
+    <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Doctor Availability - GabayMed</title>

@@ -109,6 +109,7 @@ function pri_item_description(array $item): string
 <html lang="en">
 
 <head>
+    <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Purchase Request <?php echo htmlspecialchars($pr['pr_no']); ?> - GabayMed</title>
