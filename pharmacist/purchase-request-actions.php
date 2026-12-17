@@ -85,6 +85,13 @@ if ($action === 'create' || $action === 'parse_upload') {
     respond(['success' => false, 'error' => 'Purchase requests are made by the inventory staff on Restock Management. The Head Pharmacist reviews and approves them.'], 410);
 }
 
+// Modify removed (2026-12-17): the Head Pharmacist approves a request as
+// the staff submitted it, or returns it with a reason - she doesn't change
+// its items. The Modify button is gone from purchase-requests.php.
+if ($action === 'update') {
+    respond(['success' => false, 'error' => 'Purchase requests can no longer be modified here. Approve it, or return it to staff with a reason so they can send a corrected one.'], 410);
+}
+
 if ($action === 'parse_upload') {
     // Accept either a plain CSV (from the downloadable template) or the
     // official OMCDH PO/PR .xlsx -- so the pharmacist can upload the

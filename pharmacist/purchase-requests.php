@@ -2,8 +2,15 @@
 // pharmacist/purchase-requests.php
 //
 // Head Pharmacist review of Purchase Requests. Staff (inventory) submit
-// them from Restock Management; the pharmacist can View, Modify (while
-// it is still 'open', shown as "Submitted"), then Approve or Reject.
+// them from Restock Management; the Head Pharmacist can View them, then
+// Approve, or Return them to staff with a reason.
+//
+// UPDATED 2026-12-17 (Modify removed): the Head Pharmacist no longer
+// changes a request's items. She approves what the staff submitted or
+// returns it with a reason, and the staff send a corrected request. The
+// Modify button, its item form and its script are gone from this page, and
+// purchase-request-actions.php refuses 'update' (and 'create' /
+// 'parse_upload'). The notes below about the Modify form are history.
 // Approving locks the PR: no further edits by anyone, and it can be
 // printed or exported as CSV. GabayMed does not send it anywhere -
 // the printed/CSV PR is forwarded manually, outside the system - and
@@ -87,45 +94,6 @@ require_once '../includes/stat_icons.php';
 
 $pharmacistId = (int) $_SESSION['user_id'];
 
-// Catalog lookup for the medicine-name datalist + auto-fill on the client.
-// CATEGORY RETIRED: the equipment/supplies exclusion here was based on
-// medicine_names.category; the pharmacy only manages medicine stock (no
-// equipment/supplies in the real inventory), so that column and this
-// filter were both removed — see the migration dropping
-// medicine_categories / medicine_names.category.
-$catalog = [];
-$catalogResult = $conn->query(
-    "SELECT im.medicine_id, im.name, mn.name AS generic_name, im.strength, im.unit, im.units_per_box, im.box_label,
-            im.current_stock, im.minimum_stock
-     FROM inventory_medicines im
-     JOIN medicine_names mn ON mn.generic_id = im.generic_id
-     ORDER BY im.name ASC"
-);
-if ($catalogResult) {
-    while ($row = $catalogResult->fetch_assoc()) {
-        $catalog[] = [
-            'id' => (int) $row['medicine_id'],
-            'name' => $row['name'],
-            // generic_name here is medicine_names.name (e.g. "Amoxicillin") -
-            // deliberately NOT the same as 'name' above (im.name, e.g.
-            // "Amoxicillin 500mg").
-            'generic_name' => $row['generic_name'],
-            'strength' => $row['strength'],
-            // 'unit' is the catalog dispensing form (Tablet, Capsule...);
-            // 'unit_of_issue' is what the PR itself is fixed to (Piece or
-            // Bottle - see includes/pr_units.php). Modify can't set the
-            // unit at all, so a newly added row always takes this.
-            'unit' => $row['unit'],
-            'unit_of_issue' => pr_unit_of_issue($row['unit']),
-            'units_per_box' => $row['units_per_box'] !== null ? (int) $row['units_per_box'] : null,
-            // Requests are made in boxes (2026-10-06, 051): Box / Case / Pack.
-            'box_label' => $row['box_label'] ?? 'Box',
-            'current_stock' => (int) $row['current_stock'],
-            'minimum_stock' => (int) $row['minimum_stock'],
-        ];
-    }
-}
-
 // pr_status_label() lives in includes/pr_status_helpers.php — shared
 // with purchase-orders.php's Approved Purchase Requests list.
 
@@ -154,7 +122,7 @@ if ($listQuery) {
 
 // TABS (2026-10-16, panel revisions): Purchase Requests and Purchase Orders
 // are now ONE page. Every request sits in exactly one tab:
-//   review    - 'open', waiting for the pharmacist (Modify/Approve/Return -
+//   review    - 'open', waiting for the pharmacist (Approve/Return -
 //               Cancel was removed 2026-10-16)
 //   inspector - approved, not received yet: with the Storage Inspector
 //   received  - approved and received (received_at set)
@@ -187,42 +155,12 @@ if (!isset($prTabs[$tab])) {
 }
 $tabRequests = $tab === 'all' ? $requests : array_values(array_filter($requests, fn($r) => $pr_tab_of($r) === $tab));
 $prTabHint = [
-    'review'    => 'Submitted by inventory staff and waiting for you. Modify, approve or return to staff. Most recent first.',
+    'review'    => 'Submitted by inventory staff and waiting for you. Approve, or return to staff with a reason. Most recent first.',
     'inspector' => 'Approved by you. The Storage Inspector checks the delivery when it arrives; you confirm it in Incoming Stock.',
     'received'  => 'Delivered, inspected and confirmed - the stock is in. Print or export for records.',
     'returned'  => 'Sent back to staff with a reason - done from your side; they submit a corrected request.',
     'all'       => 'Every purchase request, most recent first.',
 ];
-
-// Pre-load purpose/notes/items for PRs the pharmacist can still Modify
-// (status 'open'), so the Modify button can fill the form without an
-// extra round-trip.
-$openPrData = [];
-$openPrIds = [];
-foreach ($requests as $req) {
-    if ($req['status'] === 'open') {
-        $openPrIds[] = (int) $req['pr_id'];
-    }
-}
-if (!empty($openPrIds)) {
-    $idList = implode(',', $openPrIds);
-    $hdrRes = $conn->query("SELECT pr_id, purpose, notes FROM purchase_requests WHERE pr_id IN ($idList)");
-    if ($hdrRes) {
-        while ($h = $hdrRes->fetch_assoc()) {
-            $openPrData[(int) $h['pr_id']] = ['purpose' => $h['purpose'] ?? '', 'notes' => $h['notes'] ?? '', 'items' => []];
-        }
-    }
-    $itemRes = $conn->query(
-        "SELECT pr_id, medicine_id, generic_name, brand, strength, unit, units_per_box, qty_requested,
-                unit_price_estimated, notes
-         FROM purchase_request_items WHERE pr_id IN ($idList) ORDER BY pri_id ASC"
-    );
-    if ($itemRes) {
-        while ($it = $itemRes->fetch_assoc()) {
-            $openPrData[(int) $it['pr_id']]['items'][] = $it;
-        }
-    }
-}
 
 $current_page = 'purchase-requests';
 ?>
@@ -242,55 +180,6 @@ $current_page = 'purchase-requests';
             padding: 28px 30px 32px;
         }
 
-
-        /* One-line item rows: Medicine | Strength | Unit | Qty | remove.
-           No expandable detail panel (Notes removed, Strength moved inline).
-           Funding source is not a field - every PR line is Purchase Order,
-           set by purchase-request-actions.php. Page-local, so the staff
-           Restock Management form (same procurement.css) is unaffected. */
-        #prForm .po-item-row-head .f-name {
-            flex: 1 1 auto;
-        }
-
-        /* Most strengths are 4-10 characters ("500mg", "40mg/ml"); this
-           fits ~16, and a longer one scrolls inside the box (full value on
-           hover). */
-        #prForm .po-item-row-head .f-strength {
-            flex: none;
-            width: 140px;
-            border: 1px solid var(--border);
-            border-radius: 7px;
-            padding: 7px 9px;
-            font: inherit;
-            font-size: 12.5px;
-            font-weight: 500;
-        }
-
-        /* The medicine currently being added (always the top row, right
-           under "+ Add Item"). Kept page-local so the staff Restock
-           Management form, which shares procurement.css, is unaffected. */
-        #prForm .po-item-row.po-item-row-draft {
-            background: var(--teal-light, var(--gm-primary-50));
-        }
-
-        #prForm .po-item-row input.po-field-missing {
-            border-color: var(--red, var(--gm-red));
-            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.15);
-        }
-
-        /* The row a duplicate points at - briefly highlighted. */
-        #prForm .po-item-row.po-item-row-dup {
-            background: var(--amber-light, var(--gm-amber-50));
-            transition: background 0.3s ease;
-        }
-
-        #prForm .po-draft-hint {
-            margin: 0;
-            padding: 0 12px 10px 12px;
-            font-size: 12px;
-            color: var(--red-text, var(--gm-red-700));
-            font-weight: 500;
-        }
 
         /* Tabs (2026-10-16): panels + one tab bar instead of separate
            Pending / Returned cards and a separate Purchase Orders page. */
@@ -419,46 +308,6 @@ $current_page = 'purchase-requests';
                 </div>
             </header>
 
-            <section class="card" id="createPrCard" hidden>
-                <div class="card-header">
-                    <div>
-                        <h2 id="createPrTitle">Modify Purchase Request</h2>
-                        <span class="card-subtitle">Add, change or remove items. A request can only be modified until it is approved.</span>
-                    </div>
-                </div>
-                <div style="padding: 18px 20px;">
-                    <form id="prForm">
-                        <?= csrf_field() ?>
-                        <div class="po-field-row">
-                            <div class="po-field" style="grid-column: span 2;">
-                                <label for="prPurpose">Purpose (Optional)</label>
-                                <input id="prPurpose" name="purpose" maxlength="255" placeholder="e.g. Monthly restock - antibiotics">
-                            </div>
-                            <div class="po-field">
-                                <label for="prNotes">Notes (Optional)</label>
-                                <input id="prNotes" name="notes" maxlength="255">
-                            </div>
-                        </div>
-
-                        <button type="button" class="btn btn-secondary" id="addRowBtn">+ Add Item</button>
-                        <!-- New medicines open at the TOP of this list, directly under
-                             "+ Add Item" (see addDraftRow() in the script below). -->
-
-                        <div class="po-item-rows" id="itemGridBody"></div>
-                        <p id="gridEmptyMsg" class="po-empty">No items yet. Click "+ Add Item".</p>
-
-                        <p id="prError" class="form-error" role="alert" hidden></p>
-                        <div class="modal-actions rsb-actions-bar" style="margin-top:16px;">
-                            <span class="rsb-required-note">Only a medicine name and quantity are required here. Unit can be left blank for now.</span>
-                            <div class="rsb-actions-buttons">
-                                <button type="button" class="btn btn-secondary" id="cancelPrBtn">Cancel</button>
-                                <button type="submit" class="btn btn-primary">Save Changes</button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-            </section>
-
             <div id="allPrSection">
                 <section class="stats-grid pr-panels">
                     <?php foreach (['review', 'inspector', 'received', 'returned'] as $k): [$lbl, $tone, $icon] = $prTabs[$k]; ?>
@@ -522,7 +371,6 @@ $current_page = 'purchase-requests';
                                             </td>
                                             <td class="pr-actions">
                                                 <?php if ($rt === 'review'): ?>
-                                                    <button type="button" class="btn btn-secondary modify-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>" data-pr-no="<span class="num"><?php echo htmlspecialchars($req['pr_no']); ?></span>">Modify</button>
                                                     <button type="button" class="btn btn-primary approve-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>">Approve</button>
                                                     <button type="button" class="btn btn-secondary reject-pr-btn" data-pr-id="<?php echo (int) $req['pr_id']; ?>">Return</button>
                                                 <?php else: ?>
@@ -602,517 +450,8 @@ $current_page = 'purchase-requests';
 
     <script>
         (function() {
-            // 'PCS' is SHOWN as 'pcs' (2026-12-06); the stored unit travels in
-            // .f-unit's data-unit and is what gets saved - never the label.
-            function unitLabel(u) {
-                return /^(pcs|piece)$/i.test(String(u || '').trim()) ? 'pcs' : (u || '');
-            }
-            const catalog = <?php echo json_encode($catalog); ?>;
-            const openPrData = <?php echo json_encode($openPrData); ?>;
-            let editingPrId = null; // set while the form is editing an existing PR (Modify)
-            let editingPrNo = ''; // its PR No., for the "successfully modified" notice
-
-            // Lets a medicine picked from the name suggestions link back to its
-            // catalog entry (and pull its strength) - see the name field's
-            // change handler in addRow().
-            const catalogByName = {};
-            catalog.forEach(function(m) {
-                catalogByName[m.name.toLowerCase()] = m;
-            });
-
-            const createCard = document.getElementById('createPrCard');
-            const cancelPrBtn = document.getElementById('cancelPrBtn');
+            // The Pending/Returned list hides while the Approve or Return pop-up is open.
             const allPrSection = document.getElementById('allPrSection');
-            const gridBody = document.getElementById('itemGridBody');
-            const gridEmptyMsg = document.getElementById('gridEmptyMsg');
-            const addRowBtn = document.getElementById('addRowBtn');
-            const prForm = document.getElementById('prForm');
-            const prError = document.getElementById('prError');
-
-            // Modify: open the item form pre-filled with the PR's saved items;
-            // submit calls the 'update' action for that request. The
-            // Pending/Returned list is hidden while this is open (restored by
-            // cancelPrBtn below, or naturally on the page reload a save
-            // triggers).
-            function setEditMode(prId) {
-                editingPrId = prId;
-            }
-            document.querySelectorAll('.modify-pr-btn').forEach(function(btn) {
-                btn.addEventListener('click', function() {
-                    const data = openPrData[btn.dataset.prId];
-                    if (!data) return;
-                    gridBody.innerHTML = '';
-                    prForm.reset();
-                    prError.hidden = true;
-                    setEditMode(parseInt(btn.dataset.prId, 10));
-                    editingPrNo = btn.dataset.prNo || '';
-                    addedSeq = 0;
-                    document.getElementById('prPurpose').value = data.purpose || '';
-                    document.getElementById('prNotes').value = data.notes || '';
-                    data.items.forEach(function(item) {
-                        addRow(item, false);
-                    });
-                    allPrSection.hidden = true;
-                    createCard.hidden = false;
-                    createCard.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                });
-            });
-            cancelPrBtn.addEventListener('click', function() {
-                setEditMode(null);
-                addedSeq = 0;
-                createCard.hidden = true;
-                allPrSection.hidden = false;
-                gridBody.innerHTML = '';
-                prForm.reset();
-                refreshEmptyState();
-            });
-
-            // Pulls the strength out of a medicine name, e.g.
-            //   "Acetylcysteine 200mg (Powder for oral solution) Sachet" -> "200mg"
-            //   "Gentamycin sulfate 40mg/ml, 2ml (Ampule)"               -> "40mg/ml, 2ml"
-            // Parenthetical dosage forms are ignored, a trailing "- MRP ..."
-            // price note is dropped, and trailing form words ("... 60ml
-            // Suspension") are trimmed off. Returns '' when the name has no
-            // number-plus-unit (e.g. "Insulin Regular (Humulin R)"). Only
-            // ever used to pre-fill an EMPTY Strength box - the pharmacist
-            // can always overwrite it. Checked against all 426 medicine names
-            // in the catalog: 414 give a strength, the other 12 have none.
-            function extractStrength(name) {
-                let text = String(name || '').replace(/\s+-\s+MRP\b.*$/i, '').replace(/\([^()]*\)/g, ' ');
-                const unitPattern = 'mcg|mg|µg|ug|kg|grams?|g|ml|l|m?\\s?i\\.?u\\.?|lsu|meq|mmol|doses?|%';
-                const m = text.match(new RegExp('(?:^|\\s)(\\d[\\d.,/]*\\s?(?:' + unitPattern + ')(?![a-z]).*)$', 'i'));
-                if (!m) return '';
-                const unitLike = new RegExp('^(?:[\\d.,/]+\\s*)?(?:' + unitPattern + ')', 'i');
-                const tokens = m[1].trim().split(/\s+/);
-                while (tokens.length > 1) {
-                    const last = tokens[tokens.length - 1];
-                    if (/\d/.test(last) || unitLike.test(last) || /^[\/+,.-]+$/.test(last)) break;
-                    tokens.pop();
-                }
-                return tokens.join(' ').replace(/[\s,]+$/, '').slice(0, 50);
-            }
-
-            // Keeps the medicine name and the Strength box from repeating each
-            // other. Strength is filled from the name (only while the box is
-            // empty or still holds an earlier auto-fill - never over a value
-            // typed by hand or taken from the catalog), and whatever strength
-            // the box then holds is TAKEN OUT of the name:
-            //   name "Aluminum hydroxide/Magnesium hydroxide 200/100mg/5ml, 120ml (Suspension)"
-            //   -> name "Aluminum hydroxide/Magnesium hydroxide (Suspension)"
-            //      strength "200/100mg/5ml, 120ml"
-            // Left alone: a strength that sits inside brackets (the catalog's
-            // "Insulin Regular (Humulin R)" has strength "Humulin R"), and any
-            // case where removing it would empty the name.
-            function splitStrengthFromName(row) {
-                const nameBox = row.querySelector('.f-name');
-                const box = row.querySelector('.f-strength');
-                if (box.value.trim() === '' || box.value === box.dataset.auto) {
-                    const guess = extractStrength(nameBox.value);
-                    // FIXED 2026-09-23: once the strength has been moved out
-                    // of the name, the name no longer contains it, so a
-                    // second pass (the name box's change event fires again
-                    // on blur) used to "re-guess" an empty strength and wipe
-                    // the box. An empty guess never clears an auto-filled
-                    // value now.
-                    if (guess !== '' || box.value.trim() === '') {
-                        box.value = guess;
-                        box.dataset.auto = guess;
-                    }
-                }
-                const strength = box.value.trim();
-                if (strength === '') return;
-
-                // Tolerant of extra spaces between the strength's words.
-                const pattern = strength.split(/\s+/).map(function(t) {
-                    return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                }).join('\\s+');
-                const name = nameBox.value;
-                let last = null;
-                const re = new RegExp(pattern, 'gi');
-                let hit;
-                while ((hit = re.exec(name)) !== null) {
-                    last = hit;
-                    if (hit[0].length === 0) re.lastIndex++;
-                }
-                if (!last) return;
-                const before = name.slice(0, last.index);
-                if ((before.match(/\(/g) || []).length !== (before.match(/\)/g) || []).length) return; // inside brackets
-                const cleaned = (before + ' ' + name.slice(last.index + last[0].length))
-                    .replace(/\s+/g, ' ')
-                    .replace(/\s+([,;])/g, '$1')
-                    .trim();
-                if (cleaned !== '') nameBox.value = cleaned;
-            }
-
-            function escapeHtml(str) {
-                const div = document.createElement('div');
-                div.textContent = str == null ? '' : String(str);
-                return div.innerHTML;
-            }
-
-            const trashSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
-
-            // Plain quantity (2026-12-06): Qty is one number in the medicine's own
-            // unit (the Unit box) - the linked Boxes box and "= N pcs" are gone.
-            // What's saved is unchanged: qty_requested in that unit.
-
-            // Every row - one being added or one already in the request - is a
-            // single line: Medicine | Strength | Unit | Qty | remove.
-            function addRow(data, atTop) {
-                data = data || {};
-                const row = document.createElement('div');
-                row.className = 'po-item-row';
-                row.innerHTML = `
-                    <div class="po-item-row-head">
-                        <input type="text" class="f-name" list="catalogNames" maxlength="150" placeholder="Medicine (generic name)" aria-label="Medicine" value="${escapeHtml(data.generic_name)}">
-                        <input type="text" class="f-strength" maxlength="50" placeholder="Strength" aria-label="Strength" value="${escapeHtml(data.strength)}">
-                        <input type="text" class="f-unit" readonly tabindex="-1" aria-label="Unit" value="${escapeHtml(unitLabel(data.unit))}" data-unit="${escapeHtml(data.unit || '')}">
-                        <input type="number" class="f-qty" min="1" step="1" placeholder="Qty" aria-label="Quantity" value="${escapeHtml(data.qty_requested)}">
-                        <button type="button" class="po-remove-row" title="Remove row">${trashSvg}</button>
-                    </div>
-                `;
-                row.dataset.medicineId = data.medicine_id || '';
-                // No Notes box any more; an existing item's saved notes are
-                // kept here and sent back unchanged on save.
-                row.dataset.notes = data.notes || '';
-                const nameInput = row.querySelector('.f-name');
-                splitStrengthFromName(row);
-                nameInput.addEventListener('change', function() {
-                    const match = catalogByName[nameInput.value.trim().toLowerCase()];
-                    if (match) {
-                        row.dataset.medicineId = match.id;
-                        row.querySelector('.f-strength').value = match.strength || '';
-                        // Unit is fixed, not chosen - always the medicine's
-                        // Piece/Bottle unit of issue (see includes/pr_units.php).
-                        row.querySelector('.f-unit').value = unitLabel(match.unit_of_issue);
-                        row.querySelector('.f-unit').dataset.unit = match.unit_of_issue;
-                    } else {
-                        row.dataset.medicineId = '';
-                    }
-                    splitStrengthFromName(row);
-                });
-                // The Strength box is narrow; show the full value on hover.
-                const strengthInput = row.querySelector('.f-strength');
-                const syncStrengthTitle = function() {
-                    strengthInput.title = strengthInput.value;
-                };
-                strengthInput.addEventListener('input', syncStrengthTitle);
-                nameInput.addEventListener('change', syncStrengthTitle);
-                syncStrengthTitle();
-                row.querySelector('.po-remove-row').addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    row.remove();
-                    refreshEmptyState();
-                });
-
-                // Typing into a field that was flagged as missing clears the flag.
-                row.querySelectorAll('.f-name, .f-qty').forEach(function(input) {
-                    input.addEventListener('input', function() {
-                        input.classList.remove('po-field-missing');
-                        if (!row.querySelector('.po-field-missing')) {
-                            const hint = row.querySelector('.po-draft-hint');
-                            if (hint) hint.remove();
-                        }
-                    });
-                });
-
-                if (atTop) {
-                    gridBody.insertBefore(row, gridBody.firstChild);
-                } else {
-                    gridBody.appendChild(row);
-                }
-                refreshEmptyState();
-                return row;
-            }
-
-            // ---- Adding a medicine -----------------------------------
-            // One "draft" row at a time, always at the top of the list.
-            let addedSeq = 0; // order new medicines were added in (for saving)
-
-            function getDraftRow() {
-                return gridBody.querySelector('.po-item-row-draft');
-            }
-
-            function rowIsBlank(row) {
-                return row.querySelector('.f-name').value.trim() === '' &&
-                    row.querySelector('.f-qty').value.trim() === '' &&
-                    row.querySelector('.f-strength').value.trim() === '';
-            }
-
-            // Same rule the server applies (purchase-request-actions.php):
-            // a medicine name and a whole-number quantity of at least 1.
-            function missingFields(row) {
-                const missing = [];
-                const nameInput = row.querySelector('.f-name');
-                const qtyInput = row.querySelector('.f-qty');
-                const qty = qtyInput.value.trim();
-                if (nameInput.value.trim() === '') missing.push(nameInput);
-                if (!/^\d+$/.test(qty) || parseInt(qty, 10) < 1) missing.push(qtyInput);
-                return missing;
-            }
-
-            // Highlights what's missing on the draft and focuses it.
-            function flagIncomplete(row, missing) {
-                missing.forEach(function(input) {
-                    input.classList.add('po-field-missing');
-                });
-                if (!row.querySelector('.po-draft-hint')) {
-                    const hint = document.createElement('p');
-                    hint.className = 'po-draft-hint';
-                    hint.textContent = 'Enter a medicine name and a quantity (1 or more) before adding another item.';
-                    row.querySelector('.po-item-row-head').after(hint);
-                }
-                if (window.FormFeedback) FormFeedback.shake(row);
-                missing[0].focus();
-            }
-
-            // Turns the complete draft into a normal row of the list.
-            function commitDraft(row) {
-                row.classList.remove('po-item-row-draft');
-                row.dataset.addedSeq = String(++addedSeq);
-                const hint = row.querySelector('.po-draft-hint');
-                if (hint) hint.remove();
-                const name = row.querySelector('.f-name').value.trim();
-                showToast(name + ' was successfully added.');
-            }
-
-            function addDraftRow() {
-                const row = addRow({}, true);
-                row.classList.add('po-item-row-draft');
-                // Enter inside the draft adds it (and never submits the whole
-                // form by accident).
-                row.addEventListener('keydown', function(e) {
-                    if (e.key !== 'Enter' || !row.classList.contains('po-item-row-draft')) return;
-                    e.preventDefault();
-                    // Enter on a filled-in name (e.g. right after picking a
-                    // suggestion) just moves on to Quantity, no warning yet.
-                    const qtyInput = row.querySelector('.f-qty');
-                    if (e.target.classList.contains('f-name') && e.target.value.trim() !== '' &&
-                        qtyInput.value.trim() === '') {
-                        qtyInput.focus();
-                        return;
-                    }
-                    tryCommitDraft();
-                });
-                row.querySelector('.f-name').focus();
-                return row;
-            }
-
-            // ---- Duplicate check ------------------------------------
-            // Two rows are the same medicine when they point at the same
-            // catalog entry, or - for free-typed rows with no catalog match -
-            // when both the name and the strength match (ignoring case and
-            // extra spaces). Same generic name with a DIFFERENT strength
-            // (e.g. Amoxicillin 250mg vs 500mg) is a different medicine.
-            function norm(v) {
-                return String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
-            }
-
-            function findDuplicate(row) {
-                const id = row.dataset.medicineId || '';
-                const name = norm(row.querySelector('.f-name').value);
-                const strength = norm(row.querySelector('.f-strength').value);
-                const others = Array.from(gridBody.querySelectorAll('.po-item-row'));
-                for (let i = 0; i < others.length; i++) {
-                    const other = others[i];
-                    if (other === row) continue;
-                    const otherId = other.dataset.medicineId || '';
-                    if (id !== '' && otherId !== '') {
-                        if (id === otherId) return other;
-                        continue; // both linked to the catalog, different entries
-                    }
-                    if (name !== '' && name === norm(other.querySelector('.f-name').value) &&
-                        strength === norm(other.querySelector('.f-strength').value)) {
-                        return other;
-                    }
-                }
-                return null;
-            }
-
-            function displayName(row) {
-                const name = row.querySelector('.f-name').value.trim();
-                const strength = row.querySelector('.f-strength').value.trim();
-                return strength ? name + ' ' + strength : name;
-            }
-
-            // Points at the existing row and warns; the draft stays open.
-            function flagDuplicate(draft, existing) {
-                existing.classList.add('po-item-row-dup');
-                existing.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'center'
-                });
-                setTimeout(function() {
-                    existing.classList.remove('po-item-row-dup');
-                }, 2500);
-                draft.querySelector('.f-name').classList.add('po-field-missing');
-                if (window.FormFeedback) FormFeedback.shake(draft);
-                showToast(displayName(draft) + ' is already in this request. Change its quantity instead of adding it again.', true);
-            }
-
-            // 'ok' when there is no longer an unfinished draft (none, or it
-            // was just added); otherwise 'incomplete' or 'duplicate'.
-            function tryCommitDraft() {
-                const draft = getDraftRow();
-                if (!draft) return 'ok';
-                const missing = missingFields(draft);
-                if (missing.length) {
-                    flagIncomplete(draft, missing);
-                    return 'incomplete';
-                }
-                const existing = findDuplicate(draft);
-                if (existing) {
-                    flagDuplicate(draft, existing);
-                    return 'duplicate';
-                }
-                commitDraft(draft);
-                return 'ok';
-            }
-
-            function showToast(message, isWarning) {
-                const host = document.getElementById('prToastHost');
-                const toast = document.createElement('div');
-                toast.className = 'scan-toast' + (isWarning ? ' scan-toast-warn' : '');
-                toast.setAttribute('role', 'status');
-                toast.textContent = message;
-                host.appendChild(toast);
-                requestAnimationFrame(function() {
-                    toast.classList.add('scan-toast-show');
-                });
-                setTimeout(function() {
-                    toast.classList.remove('scan-toast-show');
-                    setTimeout(function() {
-                        toast.remove();
-                    }, 250);
-                }, 2600);
-            }
-
-            function refreshEmptyState() {
-                gridEmptyMsg.hidden = gridBody.children.length > 0;
-            }
-
-            // Flash message left by a successful Save Changes before its reload.
-            try {
-                const flash = sessionStorage.getItem('prFlash');
-                if (flash) {
-                    sessionStorage.removeItem('prFlash');
-                    showToast(flash);
-                }
-            } catch (e) {
-                /* storage unavailable - nothing to show */
-            }
-
-            // "+ Add Item": no draft -> open one at the top. Draft still
-            // empty/incomplete -> don't add a second one, point at what's
-            // missing. Draft complete -> add it (notification) and open a
-            // fresh one at the top.
-            addRowBtn.addEventListener('click', function() {
-                const result = tryCommitDraft();
-                if (result === 'incomplete') {
-                    showToast('Finish the medicine you are adding first.', true);
-                    return;
-                }
-                if (result === 'duplicate') return; // its own warning already shown
-                addDraftRow();
-            });
-
-            prForm.addEventListener('submit', async function(event) {
-                event.preventDefault();
-                prError.hidden = true;
-
-                // An untouched blank draft is simply ignored; a half-filled
-                // one has to be finished (or removed) first; a complete one
-                // is saved like any other row.
-                const draft = getDraftRow();
-                if (draft) {
-                    if (rowIsBlank(draft)) {
-                        draft.remove();
-                        refreshEmptyState();
-                    } else {
-                        const missing = missingFields(draft);
-                        if (missing.length) {
-                            flagIncomplete(draft, missing);
-                            prError.textContent = 'Finish the medicine you are adding (name and quantity), or remove it, before saving.';
-                            prError.hidden = false;
-                            return;
-                        }
-                        const existing = findDuplicate(draft);
-                        if (existing) {
-                            flagDuplicate(draft, existing);
-                            prError.textContent = 'That medicine is already in this request. Change the existing row\'s quantity, or remove the new row, before saving.';
-                            prError.hidden = false;
-                            return;
-                        }
-                        draft.classList.remove('po-item-row-draft');
-                        draft.dataset.addedSeq = String(++addedSeq);
-                    }
-                }
-
-                // Saved order: the request's original items first, then new
-                // medicines in the order they were added - the screen shows
-                // the newest on top, but the printed PR keeps its order.
-                const allRows = Array.from(gridBody.querySelectorAll('.po-item-row'));
-                const rows = allRows.filter(function(r) {
-                    return !r.dataset.addedSeq;
-                }).concat(allRows.filter(function(r) {
-                    return !!r.dataset.addedSeq;
-                }).sort(function(a, b) {
-                    return parseInt(a.dataset.addedSeq, 10) - parseInt(b.dataset.addedSeq, 10);
-                }));
-                if (rows.length === 0) {
-                    prError.textContent = 'Add at least one item.';
-                    prError.hidden = false;
-                    return;
-                }
-                const items = rows.map(function(row) {
-                    return {
-                        medicine_id: row.dataset.medicineId || null,
-                        generic_name: row.querySelector('.f-name').value.trim(),
-                        strength: row.querySelector('.f-strength').value.trim(),
-                        unit: row.querySelector('.f-unit').dataset.unit || '', // stored unit, not the 'pcs' label
-                        qty_requested: row.querySelector('.f-qty').value,
-                        notes: row.dataset.notes || '',
-                    };
-                });
-
-                const submitBtn = prForm.querySelector('button[type="submit"]');
-                submitBtn.disabled = true;
-                try {
-                    const res = await fetch('purchase-request-actions.php', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            action: 'update',
-                            pr_id: editingPrId,
-                            csrf_token: document.querySelector('#prForm [name="csrf_token"]').value,
-                            purpose: document.getElementById('prPurpose').value.trim(),
-                            notes: document.getElementById('prNotes').value.trim(),
-                            items: items
-                        })
-                    });
-                    const result = await res.json();
-                    if (!res.ok || !result.success) {
-                        throw new Error(result.error || 'Could not save this purchase request.');
-                    }
-                    // Shown after the reload (see the flash reader below).
-                    try {
-                        sessionStorage.setItem('prFlash', (editingPrNo || 'The purchase request') + ' was successfully modified.');
-                    } catch (e) {
-                        /* storage unavailable - the save still worked */
-                    }
-                    window.location.reload();
-                } catch (err) {
-                    prError.textContent = err.message || 'Could not save this purchase request.';
-                    prError.hidden = false;
-                } finally {
-                    submitBtn.disabled = false;
-                }
-            });
 
             // --- Approve / Reject modals -----------------------------
             // Same modal shell (.modal-backdrop/.modal-box from
@@ -1194,8 +533,7 @@ $current_page = 'purchase-requests';
 
             // Return (formerly "Log Rejection" — same backend action,
             // relabeled for the staff-facing "return for a new PR" framing).
-            // The Pending/Returned list hides while this is open, same as
-            // Modify, and comes back when the modal closes any way other
+            // The Pending/Returned list hides while this is open, and comes back when the modal closes any way other
             // than a successful submit (which reloads the page anyway).
             const rejectModal = wireModal('rejectPrModal', function() {
                 allPrSection.hidden = false;
@@ -1232,11 +570,6 @@ $current_page = 'purchase-requests';
             // a request is approved or returned to staff, never cancelled here.
         })();
     </script>
-    <datalist id="catalogNames">
-        <?php foreach ($catalog as $m): ?>
-            <option value="<?php echo htmlspecialchars($m['name']); ?>">
-            <?php endforeach; ?>
-    </datalist>
     <script src="../assets/js/list-search.js"></script>
 </body>
 
