@@ -15,14 +15,18 @@
 //   * the flyout and tooltip used by the collapsed icon rail.
 // Behaviour: assets/js/portal-sidebar.js. Look: assets/css/portal-sidebar.css.
 //
-// How the menu is drawn from $navigation (sections => items):
-//   * small menus (6 items or fewer, or 'flat' => true, e.g. the patient
-//     portal) stay a plain list of links under each section's title;
-//   * larger menus: the "Main" and "Account" sections are plain links; every
-//     other section is a folding group (one open at a time) - unless it has
-//     only one item, which is then a plain link (e.g. admin "Reports").
-//     The group holding the current page starts open; if the menu has only
-//     one group, it starts open too.
+// How the menu is drawn from $navigation (sections => items), since
+// 2026-12-17 (docs/all-sidebars-draft.html) - every module always showing:
+//   * expanded sidebar and phone menu: every section is listed in full, each
+//     item a link with its own icon, under the section's title as a small
+//     heading. A section whose only item has the same name (admin "Reports",
+//     doctor "Follow-up") gets a thin divider line instead of a heading.
+//     No folding: the old one-group-open accordion is gone.
+//   * collapsed icon rail (unchanged): "Main" / "Account" and single-item
+//     sections are icons; every other section of a larger menu (more than
+//     6 items, not 'flat') is one group icon whose flyout lists its items.
+//     Small menus and the patient portal ('flat') are icons only. Thin
+//     lines separate Main / the modules / Account, as before.
 // Item keys: key, label, href, icon, badge (optional count), attrs (optional
 // extra attributes for the <a>, e.g. the patient portal's confined warning).
 // Section keys: title, items, icon (the group's icon; falls back to the
@@ -107,38 +111,48 @@ if (!function_exists('render_portal_sidebar')) {
         }
         $flat = !empty($cfg['flat']) || $total <= 6;
 
-        // Work out the blocks: ['cap' => ..] / ['link' => item] / ['group' => section]
+        // One block per section:
+        //   head      'sec' (heading) | 'gap' (divider: its only item has the
+        //             section's name) | '' (no title, e.g. the patient list)
+        //   railLine  a separator line in the collapsed rail (where the old
+        //             Main / Modules / Account captions began)
+        //   group     a group icon + flyout in the collapsed rail
         $blocks = [];
         $lastCap = null;
-        $groupCount = 0;
         foreach ($nav as $section) {
-            $items = $section['items'] ?? [];
+            $items = array_values($section['items'] ?? []);
             if (!$items) {
                 continue;
             }
             $title = (string) ($section['title'] ?? '');
             $kind  = strtolower($title);
-            if ($flat) {
-                $cap = $title;
-            } elseif ($kind === 'main' || $kind === 'account') {
-                $cap = $title;
-            } else {
-                $cap = 'Modules';
-            }
-            if ($cap !== '' && $cap !== $lastCap) {
-                $blocks[] = ['cap' => $cap];
+            $cap = ($flat || $kind === 'main' || $kind === 'account') ? $title : 'Modules';
+            $railLine = $cap !== '' && $cap !== $lastCap;
+            if ($railLine) {
                 $lastCap = $cap;
             }
-            $asLinks = $flat || $kind === 'main' || $kind === 'account' || count($items) === 1;
-            if ($asLinks) {
-                foreach ($items as $item) {
-                    $blocks[] = ['link' => $item];
-                }
-            } else {
-                $blocks[] = ['group' => $section];
-                $groupCount++;
-            }
+            $same = count($items) === 1 && strcasecmp(trim((string) ($items[0]['label'] ?? '')), trim($title)) === 0;
+            $blocks[] = [
+                'section'  => $section,
+                'items'    => $items,
+                'title'    => $title,
+                'head'     => $title === '' ? '' : ($same ? 'gap' : 'sec'),
+                'railLine' => $railLine,
+                'group'    => !$flat && $kind !== 'main' && $kind !== 'account' && count($items) > 1,
+            ];
         }
+
+        // One menu link (expanded list, phone menu, and the rail icons).
+        $link = static function (array $it) use ($active, $icons): string {
+            $on = $active !== '' && $active === ($it['key'] ?? null);
+            return '<a class="gms-link' . ($on ? ' active' : '') . '" href="' . gms_e($it['href'] ?? '#') . '"'
+                . ($on ? ' aria-current="page"' : '')
+                . ' aria-label="' . gms_e($it['label'] ?? '') . '" data-tip="' . gms_e($it['label'] ?? '') . '"' . gms_attrs($it) . '>'
+                . gms_icon($icons, $it['icon'] ?? null)
+                . '<span class="gms-lbl">' . gms_e($it['label'] ?? '') . '</span>'
+                . gms_badge($it['badge'] ?? 0)
+                . '</a>';
+        };
 
         sidebar_collapse_head($family);
         // PostHog for testing (masked; off unless POSTHOG_KEY is set) - includes/analytics.php
@@ -199,43 +213,41 @@ if (!function_exists('render_portal_sidebar')) {
             <nav class="gms-nav" id="gmsNav" aria-label="Main menu">
                 <?php $gi = 0;
                 foreach ($blocks as $b):
-                    if (isset($b['cap'])): ?>
-                        <span class="gms-cap"><?= gms_e($b['cap']) ?></span><span class="gms-capline" aria-hidden="true"></span>
-                    <?php elseif (isset($b['link'])):
-                        $it = $b['link'];
-                        $on = $active !== '' && $active === ($it['key'] ?? null); ?>
-                        <a class="gms-link<?= $on ? ' active' : '' ?>" href="<?= gms_e($it['href'] ?? '#') ?>" <?= $on ? 'aria-current="page"' : '' ?> aria-label="<?= gms_e($it['label']) ?>" data-tip="<?= gms_e($it['label']) ?>" <?= gms_attrs($it) ?>>
-                            <?= gms_icon($icons, $it['icon'] ?? null) ?>
-                            <span class="gms-lbl"><?= gms_e($it['label']) ?></span>
-                            <?= gms_badge($it['badge'] ?? 0) ?>
-                        </a>
-                    <?php else:
-                        $sec = $b['group'];
+                    // Heading / divider (expanded only), then the rail's separator line.
+                    if ($b['head'] === 'sec'): ?>
+                        <span class="gms-sec" title="<?= gms_e($b['title']) ?>"><?= gms_e($b['title']) ?></span>
+                    <?php elseif ($b['head'] === 'gap'): ?>
+                        <span class="gms-gap" aria-hidden="true"></span>
+                    <?php endif;
+                    if ($b['railLine']): ?>
+                        <span class="gms-capline" aria-hidden="true"></span>
+                    <?php endif;
+                    if (!$b['group']):
+                        foreach ($b['items'] as $it) {
+                            echo $link($it);
+                        }
+                    else:
+                        $sec = $b['section'];
                         $gi++;
                         $sum = 0;
                         $has = false;
-                        foreach ($sec['items'] as $it) {
+                        foreach ($b['items'] as $it) {
                             $sum += max(0, (int) ($it['badge'] ?? 0));
                             if ($active !== '' && $active === ($it['key'] ?? null)) {
                                 $has = true;
                             }
                         }
-                        $open = $has || $groupCount === 1;
-                        $gIcon = $sec['icon'] ?? ($sec['items'][0]['icon'] ?? null); ?>
-                        <div class="gms-grp<?= $open ? ' open' : '' ?>" data-g="<?= gms_e($sec['title']) ?>">
-                            <button class="gms-gh<?= $has ? ' has-active' : '' ?>" type="button" id="gms-gh-<?= $gi ?>" aria-expanded="<?= $open ? 'true' : 'false' ?>" aria-controls="gms-sub-<?= $gi ?>" aria-label="<?= gms_e($sec['title']) ?>">
+                        $gIcon = $sec['icon'] ?? ($b['items'][0]['icon'] ?? null); ?>
+                        <div class="gms-grp" data-g="<?= gms_e($b['title']) ?>">
+                            <!-- the group's icon in the collapsed rail (opens the flyout) -->
+                            <button class="gms-gh<?= $has ? ' has-active' : '' ?>" type="button" id="gms-gh-<?= $gi ?>" aria-expanded="false" aria-haspopup="menu" aria-label="<?= gms_e($b['title']) ?>">
                                 <?= gms_icon($icons, $gIcon) ?>
-                                <span class="gms-lbl"><?= gms_e($sec['title']) ?></span>
                                 <?= gms_badge($sum) ?>
-                                <span class="gms-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></span>
                             </button>
-                            <div class="gms-sub" id="gms-sub-<?= $gi ?>" role="group" aria-labelledby="gms-gh-<?= $gi ?>">
-                                <div>
-                                    <?php foreach ($sec['items'] as $it):
-                                        $on = $active !== '' && $active === ($it['key'] ?? null); ?>
-                                        <a href="<?= gms_e($it['href'] ?? '#') ?>" <?= $on ? 'class="active" aria-current="page"' : '' ?> <?= gms_attrs($it) ?>><span><?= gms_e($it['label']) ?></span><?= gms_badge($it['badge'] ?? 0) ?></a>
-                                    <?php endforeach; ?>
-                                </div>
+                            <div class="gms-items" role="group" aria-label="<?= gms_e($b['title']) ?>">
+                                <?php foreach ($b['items'] as $it) {
+                                    echo $link($it);
+                                } ?>
                             </div>
                         </div>
                 <?php endif;

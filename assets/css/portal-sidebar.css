@@ -231,18 +231,42 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     background: transparent;
 }
 
-.gms-cap {
+/* Section heading (2026-12-17, docs/all-sidebars-draft.html): the section's
+   title as written, small and muted, with all its modules listed under it. */
+.gms-sec {
     display: block;
     margin: 0;
-    padding: 10px 10px 4px;
+    padding: 12px 10px 4px;
     font-size: 12px;
     font-weight: 600;
-    letter-spacing: .8px;
-    text-transform: uppercase;
+    line-height: 1.3;
     color: var(--gms-mut);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
+.gms-sec:first-child {
+    padding-top: 2px;
+}
+
+/* A section whose only module has its name (Reports, Follow-up): a thin
+   line, so it doesn't read as part of the section above. */
+.gms-gap {
+    display: block;
+    height: 1px;
+    margin: 10px 10px 6px;
+    background: var(--gms-line);
+}
+
+/* Separator lines between Main / modules / Account: collapsed rail only. */
 .gms-capline {
+    display: none;
+}
+
+/* A group's icon button exists for the collapsed rail only; expanded (and
+   in the phone menu) its modules are listed instead. */
+html:not(.gms-rail) .gms .gms-gh {
     display: none;
 }
 
@@ -292,17 +316,6 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     text-overflow: ellipsis;
 }
 
-.gms-chev {
-    display: grid;
-    margin-left: auto;
-    opacity: .7;
-    transition: transform .25s;
-}
-
-.gms-grp.open .gms-chev {
-    transform: rotate(180deg);
-}
-
 /* Count of waiting items (e.g. receipts to confirm). */
 .gms-badge {
     flex: none;
@@ -323,100 +336,9 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     margin-left: auto;
 }
 
-.gms-gh .gms-badge + .gms-chev {
-    margin-left: 0;
-}
-
-/* An open group shows the count on its own item instead. */
-.gms-grp.open > .gms-gh .gms-badge {
-    display: none;
-}
-
-.gms-grp.open > .gms-gh .gms-chev {
-    margin-left: auto;
-}
-
-/* ---------- sub-menu with the tree line ---------- */
-/* Opens at once (no height animation); the links fade and slide in. */
-.gms-sub {
-    display: grid;
-    grid-template-rows: 0fr;
-}
-
-.gms-grp.open > .gms-sub {
-    grid-template-rows: 1fr;
-}
-
-.gms-sub > div {
-    min-height: 0;
-    margin-left: 19px;
-    padding-left: 10px;
-    overflow: hidden;
-    border-left: 1.5px solid var(--gms-line);
-    /* closed links can't be reached with Tab */
-    visibility: hidden;
-    opacity: 0;
-    transform: translateY(-4px);
-    transition: opacity .2s ease, transform .2s ease, visibility 0s .2s;
-}
-
-.gms-grp.open > .gms-sub > div {
-    visibility: visible;
-    opacity: 1;
-    transform: none;
-    transition-delay: 0s;
-}
-
-.gms-sub a {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 34px;
-    margin: 1px 0;
-    padding: 0 10px;
-    border-radius: 9px;
-    font-size: 13px;
-    color: var(--gms-txt);
-}
-
-.gms-sub a > span:first-child {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.gms-sub a::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: -11.5px;
-    width: 9px;
-    height: 1.5px;
-    background: var(--gms-line);
-}
-
-.gms-sub a:hover {
-    background: var(--gms-hover);
-    color: var(--gms-hi);
-}
-
-.gms-sub a.active {
-    background: var(--gms-sub-on);
-    color: var(--gms-hi);
-    font-weight: 600;
-}
-
-.gms-sub a.active::after {
-    content: "";
-    position: absolute;
-    top: 9px;
-    bottom: 9px;
-    left: -12px;
-    width: 2.5px;
-    border-radius: 2px;
-    background: var(--gms-acc);
+/* A group's modules: plain links like any other (expanded / phone menu). */
+.gms-items {
+    display: block;
 }
 
 /* ---------- user card ---------- */
@@ -537,9 +459,9 @@ html.gms-rail .sidebar.gms {
 
 html.gms-rail .gms .gms-name,
 html.gms-rail .gms .gms-lbl,
-html.gms-rail .gms .gms-cap,
-html.gms-rail .gms .gms-chev,
-html.gms-rail .gms .gms-sub,
+html.gms-rail .gms .gms-sec,
+html.gms-rail .gms .gms-gap,
+html.gms-rail .gms .gms-items,
 html.gms-rail .gms .gms-who {
     display: none;
 }
@@ -584,8 +506,7 @@ html.gms-rail .gms .gms-gh.is-flying {
 }
 
 /* Counts become a small badge on the icon. */
-html.gms-rail .gms .gms-badge,
-html.gms-rail .gms .gms-grp.open > .gms-gh .gms-badge {
+html.gms-rail .gms .gms-badge {
     position: absolute;
     top: 0;
     right: 0;
@@ -712,10 +633,6 @@ html:not(.gms-desk) .gms .gms-gh {
     height: 44px;
 }
 
-html:not(.gms-desk) .gms .gms-sub a {
-    height: 44px;
-}
-
 html:not(.gms-desk) .gms .gms-lo {
     width: 44px;
     height: 44px;
@@ -731,9 +648,6 @@ html:not(.gms-desk) .gms .gms-lo {
 
 @media (prefers-reduced-motion: reduce) {
     html.gms-ready.gms-desk .sidebar.gms,
-    .gms-sub,
-    .gms-sub > div,
-    .gms-chev,
     .gms-edge,
     .gms-fly,
     .gms-tip {

@@ -3,10 +3,10 @@
    docs/bento-dashboards-draft.html). Markup: includes/portal_sidebar.php.
    Loaded right after the sidebar markup on every portal page.
 
-   - Groups fold (accordion): only one open at a time. If the window is too
-     short for the menu, every group but the one holding the current page closes.
-   - The menu scrolls with a thin scrollbar; fades at the top / bottom show
-     there is more.
+   - Every module is always listed (2026-12-17, docs/all-sidebars-draft.html):
+     no folding groups any more. The menu only scrolls as a last resort, when
+     the window is too short even for the compact sizes; fades at the top /
+     bottom then show there is more.
    - Edge button or Ctrl+B folds the sidebar to the icon rail (remembered in
      localStorage 'gm.sidebar'). In the rail a group icon opens a flyout with
      its modules (hover or click; Enter / Space / ArrowRight from the keyboard,
@@ -33,10 +33,6 @@
     function isRail() { return root.classList.contains('gms-rail'); }
     function sync() { if (window.gmsSidebarSync) window.gmsSidebarSync(); }
     function groups() { return Array.prototype.slice.call(nav.querySelectorAll('.gms-grp')); }
-    function activeGroup() {
-        var a = nav.querySelector('.gms-sub a.active');
-        return a ? a.closest('.gms-grp') : null;
-    }
 
     /* ---------------- fades: the list has more above / below ---------------- */
     function fades() {
@@ -47,40 +43,14 @@
         nav.style.setProperty('--fb', more ? '26px' : '0px');
     }
 
-    /* ---------------- accordion ---------------- */
-    function setOpen(g, open) {
-        groups().forEach(function (x) {
-            var o = x === g ? open : false;
-            x.classList.toggle('open', o);
-            var h = x.querySelector('.gms-gh');
-            if (h && !isRail()) h.setAttribute('aria-expanded', o ? 'true' : 'false');
-        });
-        requestAnimationFrame(fades);
-        setTimeout(fades, 320);
-    }
-
-    // Too short for the menu (zoomed in, small laptop): keep only the
-    // current page's group open.
-    function fitNav() {
-        if (!nav || isRail()) { fades(); return; }
-        if (nav.scrollHeight > nav.clientHeight + 1) {
-            var act = activeGroup();
-            groups().forEach(function (g) {
-                if (g !== act && g.classList.contains('open')) {
-                    g.classList.remove('open');
-                    var h = g.querySelector('.gms-gh');
-                    if (h) h.setAttribute('aria-expanded', 'false');
-                }
-            });
-        }
-        fades();
-    }
+    // Nothing folds any more; this only refreshes the scroll fades.
+    function fitNav() { fades(); }
 
     // Keep the current module in view (scroll the menu, never the page).
     function reveal() {
-        var a = nav && (nav.querySelector('.gms-link.active, .gms-sub a.active') || nav.querySelector('.gms-gh.has-active'));
+        var a = nav && nav.querySelector('.gms-link.active');
         if (!a) return;
-        if (isRail() && a.closest('.gms-sub')) a = a.closest('.gms-grp').querySelector('.gms-gh');
+        if (isRail() && a.closest('.gms-items')) a = a.closest('.gms-grp').querySelector('.gms-gh');
         var n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
         if (!n.height || !r.height) return;
         if (r.top < n.top || r.bottom > n.bottom) {
@@ -137,8 +107,14 @@
         title.textContent = g.getAttribute('data-g') || '';
         fly.appendChild(title);
         fly.setAttribute('aria-label', title.textContent);
-        g.querySelectorAll('.gms-sub a').forEach(function (src) {
+        // The group's modules, as plain text links (no icons), as before.
+        g.querySelectorAll('.gms-items a').forEach(function (src) {
             var a = src.cloneNode(true);
+            a.className = src.classList.contains('active') ? 'active' : '';
+            a.removeAttribute('data-tip');
+            a.removeAttribute('aria-label');
+            var ic = a.querySelector('svg');
+            if (ic) ic.remove();
             a.setAttribute('role', 'menuitem');
             a.setAttribute('tabindex', '-1');
             fly.appendChild(a);
@@ -187,12 +163,9 @@
             if (!h) return;
             e.preventDefault();
             var g = h.closest('.gms-grp');
-            if (isRail()) {
-                if (flyFor === g && fly.classList.contains('show')) hideFly(false);
-                else showFly(g, e.detail === 0); // keyboard "click" moves focus into it
-                return;
-            }
-            setOpen(g, !g.classList.contains('open'));
+            if (!isRail()) return; // the group button only shows in the rail
+            if (flyFor === g && fly.classList.contains('show')) hideFly(false);
+            else showFly(g, e.detail === 0); // keyboard "click" moves focus into it
         });
 
         nav.addEventListener('keydown', function (e) {
@@ -247,12 +220,10 @@
         edge.setAttribute('aria-expanded', c ? 'false' : 'true');
         edge.setAttribute('aria-label', label);
         edge.title = label + ' (Ctrl+B)';
-        // Group buttons describe the accordion when expanded, the flyout in the rail.
+        // Group buttons (rail only) open a flyout menu.
         groups().forEach(function (g) {
             var h = g.querySelector('.gms-gh');
-            if (!h) return;
-            if (isRail()) { h.setAttribute('aria-haspopup', 'menu'); h.setAttribute('aria-expanded', 'false'); }
-            else { h.removeAttribute('aria-haspopup'); h.setAttribute('aria-expanded', g.classList.contains('open') ? 'true' : 'false'); }
+            if (h) h.setAttribute('aria-expanded', 'false');
         });
     }
 
@@ -308,7 +279,7 @@
         fitNav();
         setTimeout(function () {
             reveal();
-            var a = sb.querySelector('.gms-link.active, .gms-sub a.active') || focusables()[0];
+            var a = sb.querySelector('.gms-link.active') || focusables()[0];
             if (a) a.focus({ preventScroll: true });
         }, 60);
     }
