@@ -123,14 +123,7 @@ function require_role($allowed_role)
     // rare page/endpoint more than one role is allowed to reach.
     $allowed = is_array($allowed_role) ? $allowed_role : [$allowed_role];
     if (!in_array($_SESSION['role'], $allowed, true)) {
-        if (is_json_action_endpoint()) {
-            http_response_code(403);
-            header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'error' => "You don't have permission to do that."]);
-            exit;
-        }
-        header("Location: " . login_redirect_path());
-        exit;
+        deny_other_role();
     }
 
     require_account_still_valid();
@@ -143,6 +136,27 @@ function require_role($allowed_role)
         require_once __DIR__ . '/doctor_portal.php';
         doctor_portal_guard();
     }
+}
+
+/**
+ * A signed-in person opened a page for another role or staff type
+ * (2026-12-17). Before, they were sent to the login page with no reason;
+ * now they get the "No access" page (403, includes/error_pages.php) with
+ * "Go to my Home" and "Log in as someone else". JSON endpoints still answer
+ * a 403 JSON. The account checks run first, so an idle-timed-out or
+ * deactivated session still goes to the login page with its message.
+ */
+function deny_other_role()
+{
+    if (is_json_action_endpoint() || gm_error_wants_json()) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => "You don't have permission to do that."]);
+        exit;
+    }
+    require_account_still_valid();
+    require_once __DIR__ . '/error_pages.php';
+    gm_error_page(403);
 }
 
 /**
@@ -261,14 +275,11 @@ function require_staff_type($allowed_type)
 {
     $allowed = is_array($allowed_type) ? $allowed_type : [$allowed_type];
     if (!isset($_SESSION['staff_type']) || !in_array($_SESSION['staff_type'], $allowed, true)) {
-        if (is_json_action_endpoint()) {
-            http_response_code(403);
-            header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'error' => "You don't have permission to do that."]);
+        if (empty($_SESSION['user_id']) && !is_json_action_endpoint()) {
+            header("Location: " . login_redirect_path());
             exit;
         }
-        header("Location: " . login_redirect_path());
-        exit;
+        deny_other_role(); // the other staff job's page: "No access" (2026-12-17)
     }
 }
 
