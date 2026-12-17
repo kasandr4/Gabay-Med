@@ -12,6 +12,9 @@ anthropic.claude-code-2.1.274-win32-x64.vsix
 /uploads/valid_ids/*
 !/uploads/lab_results/.htaccess
 !/uploads/valid_ids/.htaccess
+!/uploads/profile_photos/
+/uploads/profile_photos/*
+!/uploads/profile_photos/.htaccess
 # Exports with names / phone numbers
 /scripts/*.csv
 # Debug page that prints the session - not part of the app
