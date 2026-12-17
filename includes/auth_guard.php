@@ -92,7 +92,11 @@ function login_redirect_path()
  */
 function is_json_action_endpoint()
 {
-    return substr($_SERVER['SCRIPT_NAME'], -12) === '-actions.php';
+    // Each portal's includes/notifications_api.php (bell + notifications
+    // page) answers JSON too (2026-12-17): signed out = JSON 401, not a
+    // redirect to login.php that fetch() can't read.
+    return substr($_SERVER['SCRIPT_NAME'], -12) === '-actions.php'
+        || basename((string) $_SERVER['SCRIPT_NAME']) === 'notifications_api.php';
 }
 
 function require_role($allowed_role)
@@ -171,7 +175,10 @@ function end_session_to_login(string $message)
 function require_account_still_valid()
 {
     $isPatient = ($_SESSION['role'] ?? '') === 'patient';
-    $isPolling = basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'notifications_api.php';
+    // The bell's background reads (GET) aren't activity; marking
+    // notifications read/unread (POST, 2026-12-17) is.
+    $isPolling = basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'notifications_api.php'
+        && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST';
     if (!$isPatient) {
         $last = (int) ($_SESSION['last_activity'] ?? 0);
         if ($last > 0 && time() - $last > GM_IDLE_SECONDS) {

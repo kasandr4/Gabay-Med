@@ -5,6 +5,7 @@
 // or that needs to display the bell icon / notification list.
 
 require_once __DIR__ . '/lab_sections.php';
+require_once __DIR__ . '/csrf.php'; // csrf_token() for the bell and the notifications page
 
 /**
  * Creates a notification for a given user.
@@ -300,85 +301,387 @@ function notification_time_ago(string $datetime): string
     return date('M j', strtotime($datetime));
 }
 
-/** Section heading the panel groups by: Today / Yesterday / This week / Earlier. */
-function notification_group(string $datetime): string
+/**
+ * Section heading for a notification's day.
+ *   Bell:                Today / Yesterday / This week / Earlier
+ *   Page ($detailed):    Today / Yesterday / This week / Earlier this month /
+ *                        "November 2026" (2026-12-17, notifications page).
+ * "Earlier this month" is the calendar month, so a notice from Nov 20 reads
+ * "November 2026" on Dec 3, not "this month".
+ */
+function notification_group(string $datetime, bool $detailed = false): string
 {
-    $day = date('Y-m-d', strtotime($datetime));
+    $ts = strtotime($datetime);
+    $day = date('Y-m-d', $ts);
     if ($day === date('Y-m-d')) return 'Today';
     if ($day === date('Y-m-d', strtotime('-1 day'))) return 'Yesterday';
     if (strtotime($day) >= strtotime('-6 days', strtotime(date('Y-m-d')))) return 'This week';
-    return 'Earlier';
+    if (!$detailed) return 'Earlier';
+    if (date('Y-m', $ts) === date('Y-m')) return 'Earlier this month';
+    return date('F Y', $ts);
+}
+
+// ---------------------------------------------------------------------------
+// Kind icons (2026-12-17): ONE copy for the bell panel and the notifications
+// page. PHP draws them with notification_icon_svg(); the bell and page
+// scripts read the same map from window.GM_NOTIF_ICONS, printed once by
+// notification_icons_script(). Keys = NOTIFICATION_CATEGORY_LABELS.
+// ---------------------------------------------------------------------------
+const NOTIFICATION_ICONS = [
+    'lab' => '<path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/>',
+    'appointment' => '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    'prescription' => '<path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>',
+    'count' => '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    'purchase' => '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
+    'delivery' => '<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+    'stock' => '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.3 7 12 12 20.7 7"/><line x1="12" y1="22" x2="12" y2="12"/>',
+    'confinement' => '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+    'surgery' => '<path d="M12 2v20"/><path d="M2 12h20"/>',
+    'schedule' => '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    'account' => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'general' => '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+];
+
+/** The stroke icon for a kind (unknown kinds get the bell). */
+function notification_icon_svg(string $kind, int $size = 18): string
+{
+    $paths = NOTIFICATION_ICONS[$kind] ?? NOTIFICATION_ICONS['general'];
+    return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths . '</svg>';
+}
+
+/** <script> that hands the icon map to JS as window.GM_NOTIF_ICONS (printed once per page). */
+function notification_icons_script(): string
+{
+    static $printed = false;
+    if ($printed) {
+        return '';
+    }
+    $printed = true;
+    return '<script>window.GM_NOTIF_ICONS = ' . json_encode(NOTIFICATION_ICONS, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
+}
+
+/** True for a link that stays inside GabayMed (no "javascript:", no other site). Same rule as the bell's JS. */
+function notification_link_is_safe(?string $link): bool
+{
+    $link = trim((string) $link);
+    return $link !== ''
+        && !preg_match('/^(javascript|data|vbscript):/i', $link)
+        && !preg_match('#^([a-z][a-z0-9+.-]*:)?//#i', $link);
+}
+
+/** Page name for the "Open ..." link: "lab-results.php?id=4" -> "Lab results". */
+function notification_link_label(?string $link): string
+{
+    $page = basename((string) strtok((string) $link, '?#'));
+    $page = preg_replace('/\.php$/i', '', $page);
+    $words = trim(str_replace(['-', '_'], ' ', (string) $page));
+    return $words === '' ? 'page' : ucfirst($words);
+}
+
+// ---------------------------------------------------------------------------
+// Listing with filters (2026-12-17, notifications page).
+// ---------------------------------------------------------------------------
+
+/** Newest rows read when the page counts kinds (far above any real inbox; today's largest is ~55). */
+const NOTIFICATIONS_SCAN_CAP = 5000;
+
+/**
+ * Validated list filters from a request array ($_GET, or the page's URL).
+ *   show   = all | unread         ("filter" is the bell's old name for it)
+ *   kind   = a NOTIFICATION_CATEGORY_LABELS key, else ''
+ *   q      = search text, trimmed, max 100 characters
+ *   days   = 1 (today, from midnight) | 7 | 30, else 0 (any time)
+ *   limit  = 20 (page) or 15 (bell, the default)
+ *   offset = 0..100000
+ */
+function notifications_parse_filters(array $src): array
+{
+    $show = (string) ($src['show'] ?? $src['filter'] ?? 'all');
+    $kind = (string) ($src['kind'] ?? '');
+    $days = (string) ($src['days'] ?? '');
+    $q = is_string($src['q'] ?? null) ? trim($src['q']) : '';
+    return [
+        'show' => $show === 'unread' ? 'unread' : 'all',
+        'kind' => array_key_exists($kind, NOTIFICATION_CATEGORY_LABELS) ? $kind : '',
+        'q' => mb_substr($q, 0, 100),
+        'days' => in_array($days, ['1', '7', '30'], true) ? (int) $days : 0,
+        'limit' => (int) ($src['limit'] ?? 15) === 20 ? 20 : 15,
+        'offset' => max(0, min(100000, (int) ($src['offset'] ?? 0))),
+    ];
+}
+
+/** WHERE for show / q / days (never kind - that is worked out in PHP). Returns [sql, types, params]. */
+function notifications_where(int $userId, array $f): array
+{
+    $sql = 'recipient_id = ?';
+    $types = 'i';
+    $params = [$userId];
+    if ($f['show'] === 'unread') {
+        $sql .= ' AND is_read = 0';
+    }
+    if ($f['q'] !== '') {
+        $sql .= ' AND message LIKE ?';
+        $types .= 's';
+        $params[] = '%' . addcslashes($f['q'], '\\%_') . '%';
+    }
+    if ($f['days'] === 1) {
+        $sql .= ' AND created_at >= CURDATE()';
+    } elseif ($f['days'] > 0) {
+        $sql .= ' AND created_at >= NOW() - INTERVAL ? DAY';
+        $types .= 'i';
+        $params[] = $f['days'];
+    }
+    return [$sql, $types, $params];
+}
+
+/** One row as the bell and the page receive it. */
+function notification_api_row(array $r, bool $detailed = false): array
+{
+    [$r['category'], $r['category_label']] = notification_category($r['message'], $r['link']);
+    $r['time_ago'] = notification_time_ago($r['created_at']);
+    $r['full_time'] = date('M j, Y g:i A', strtotime($r['created_at']));
+    $r['group'] = notification_group($r['created_at'], $detailed);
+    $r['is_read'] = (int) $r['is_read'];
+    $r['notification_id'] = (int) $r['notification_id'];
+    if ($detailed) {
+        $safe = notification_link_is_safe($r['link']);
+        $r['link'] = $safe ? $r['link'] : null;
+        $r['link_label'] = $safe ? notification_link_label($r['link']) : '';
+    }
+    return $r;
+}
+
+/** Every notification the user has, any state. */
+function notifications_total(mysqli $conn, int $userId): int
+{
+    $stmt = $conn->prepare('SELECT COUNT(*) FROM notifications WHERE recipient_id = ?');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $n = (int) $stmt->get_result()->fetch_row()[0];
+    $stmt->close();
+    return $n;
+}
+
+/** Unread count per kind, most first ("Unread by kind" on the page). */
+function notifications_unread_by_kind(mysqli $conn, int $userId): array
+{
+    $cap = NOTIFICATIONS_SCAN_CAP;
+    $stmt = $conn->prepare('SELECT message, link FROM notifications WHERE recipient_id = ? AND is_read = 0 ORDER BY created_at DESC LIMIT ?');
+    $stmt->bind_param('ii', $userId, $cap);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $out = [];
+    while ($r = $res->fetch_assoc()) {
+        $k = notification_category($r['message'], $r['link'])[0];
+        $out[$k] = ($out[$k] ?? 0) + 1;
+    }
+    $stmt->close();
+    arsort($out);
+    return $out;
 }
 
 /**
- * The JSON API behind the bell (list / count / mark_read / mark_all_read).
- * Call AFTER the portal's require_role(). Every query is limited to the
- * signed-in user's own notifications.
- *   list: ?filter=all|unread &offset=N  (15 at a time, newest first)
+ * The page's list: one page of rows plus the numbers the page shows.
+ *
+ * Kind is worked out in PHP (notification_category() reads the message and
+ * link), so SQL filters show / q / days and returns only the light columns
+ * of the matching rows (newest NOTIFICATIONS_SCAN_CAP); PHP sorts each into
+ * its kind and day group, which gives total, kind_counts and group_counts
+ * over ALL matching rows, then keeps the kind's ids and takes offset/limit.
+ * Only those (up to 20) rows are then read in full. Reading in batches
+ * until the page is full wouldn't save anything: the counts need every
+ * matching row anyway.
+ */
+function notifications_page_data(mysqli $conn, int $userId, array $f): array
+{
+    [$where, $types, $params] = notifications_where($userId, $f);
+    $cap = NOTIFICATIONS_SCAN_CAP;
+    $types .= 'i';
+    $params[] = $cap;
+    $stmt = $conn->prepare(
+        "SELECT notification_id, message, link, created_at FROM notifications
+          WHERE $where ORDER BY created_at DESC, notification_id DESC LIMIT ?"
+    );
+    $stmt->bind_param($types, ...$params);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $kindCounts = [];
+    $groupCounts = [];
+    $ids = [];
+    $scanned = 0;
+    while ($r = $res->fetch_assoc()) {
+        $scanned++;
+        $k = notification_category($r['message'], $r['link'])[0];
+        $kindCounts[$k] = ($kindCounts[$k] ?? 0) + 1;
+        if ($f['kind'] === '' || $k === $f['kind']) {
+            $ids[] = (int) $r['notification_id'];
+            $g = notification_group($r['created_at'], true);
+            $groupCounts[$g] = ($groupCounts[$g] ?? 0) + 1;
+        }
+    }
+    $stmt->close();
+
+    // Kinds in the fixed label order, only the ones that have rows.
+    $orderedKinds = [];
+    foreach (NOTIFICATION_CATEGORY_LABELS as $k => $label) {
+        if (!empty($kindCounts[$k])) {
+            $orderedKinds[$k] = $kindCounts[$k];
+        }
+    }
+
+    $total = count($ids);
+    $pageIds = array_slice($ids, $f['offset'], $f['limit']);
+    $rows = [];
+    if ($pageIds) {
+        $ph = implode(',', array_fill(0, count($pageIds), '?'));
+        $stmt = $conn->prepare(
+            "SELECT notification_id, message, type, link, is_read, created_at FROM notifications
+              WHERE recipient_id = ? AND notification_id IN ($ph)
+              ORDER BY created_at DESC, notification_id DESC"
+        );
+        $stmt->bind_param('i' . str_repeat('i', count($pageIds)), $userId, ...$pageIds);
+        $stmt->execute();
+        foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+            $rows[] = notification_api_row($r, true);
+        }
+        $stmt->close();
+    }
+
+    return [
+        'notifications' => $rows,
+        'has_more' => $f['offset'] + count($rows) < $total,
+        'total' => $total,
+        'kind_counts' => (object) $orderedKinds,
+        'group_counts' => (object) $groupCounts,
+        'unread_by_kind' => (object) notifications_unread_by_kind($conn, $userId),
+        'unread_count' => get_unread_notification_count($conn, $userId),
+        'total_all' => notifications_total($conn, $userId),
+        'capped' => $scanned >= $cap,
+    ];
+}
+
+/** JSON reply with a status code. */
+function notifications_api_send(array $body, int $status = 200): void
+{
+    http_response_code($status);
+    echo json_encode($body);
+}
+
+/**
+ * The JSON API behind the bell and the notifications page. Call AFTER the
+ * portal's require_role(). Every query is limited to the signed-in user's
+ * own notifications ("AND recipient_id = ?").
+ *
+ * GET  list    ?show|filter=all|unread &offset=N &limit=15|20 &kind= &q= &days=
+ *              limit 15 with no kind/q/days = the bell, unchanged (plus
+ *              total_all for its "View all" button); otherwise the page's
+ *              list (notifications_page_data()).
+ * GET  count
+ * POST mark_read     id
+ * POST mark_unread   id
+ * POST mark_all_read
+ * POST mark_many     ids[] (1-100), read=1|0
+ * Every POST needs csrf_token (hash_equals); a POST action sent as GET is
+ * answered 405, a bad token 403. There is no delete.
  */
 function notifications_api_respond(mysqli $conn, int $userId): void
 {
     header('Content-Type: application/json');
-    $action = $_GET['action'] ?? '';
+    $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+    $action = (string) ($isPost ? ($_POST['action'] ?? '') : ($_GET['action'] ?? ''));
+    $postActions = ['mark_read', 'mark_unread', 'mark_all_read', 'mark_many'];
+
+    if (in_array($action, $postActions, true)) {
+        if (!$isPost) {
+            header('Allow: POST');
+            notifications_api_send(['success' => false, 'error' => 'Use POST for this action.'], 405);
+            return;
+        }
+        $token = (string) ($_POST['csrf_token'] ?? '');
+        $expected = (string) ($_SESSION['csrf_token'] ?? '');
+        if ($expected === '' || !hash_equals($expected, $token)) {
+            notifications_api_send(['success' => false, 'error' => 'Your session expired. Please refresh the page and try again.'], 403);
+            return;
+        }
+    } elseif ($isPost) {
+        notifications_api_send(['success' => false, 'error' => 'Unknown action'], 400);
+        return;
+    }
 
     switch ($action) {
         case 'list':
-            $unreadOnly = ($_GET['filter'] ?? 'all') === 'unread';
-            $offset = max(0, min(100000, (int) ($_GET['offset'] ?? 0)));
-            $limit = 15;
-            $where = 'recipient_id = ?' . ($unreadOnly ? ' AND is_read = 0' : '');
+            $f = notifications_parse_filters($_GET);
+            if ($f['limit'] === 20 || $f['kind'] !== '' || $f['q'] !== '' || $f['days'] > 0) {
+                notifications_api_send(notifications_page_data($conn, $userId, $f));
+                break;
+            }
+            // The bell: 15 at a time, newest first.
+            $where = 'recipient_id = ?' . ($f['show'] === 'unread' ? ' AND is_read = 0' : '');
             $stmt = $conn->prepare(
                 "SELECT notification_id, message, type, link, is_read, created_at
                    FROM notifications WHERE $where
                   ORDER BY created_at DESC, notification_id DESC
                   LIMIT ? OFFSET ?"
             );
-            $fetch = $limit + 1;
-            $stmt->bind_param('iii', $userId, $fetch, $offset);
+            $fetch = $f['limit'] + 1;
+            $stmt->bind_param('iii', $userId, $fetch, $f['offset']);
             $stmt->execute();
             $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
-            $hasMore = count($rows) > $limit;
-            $rows = array_slice($rows, 0, $limit);
-            foreach ($rows as &$r) {
-                [$r['category'], $r['category_label']] = notification_category($r['message'], $r['link']);
-                $r['time_ago'] = notification_time_ago($r['created_at']);
-                $r['full_time'] = date('M j, Y g:i A', strtotime($r['created_at']));
-                $r['group'] = notification_group($r['created_at']);
-                $r['is_read'] = (int) $r['is_read'];
-                $r['notification_id'] = (int) $r['notification_id'];
-            }
-            unset($r);
-            echo json_encode([
+            $hasMore = count($rows) > $f['limit'];
+            $rows = array_map('notification_api_row', array_slice($rows, 0, $f['limit']));
+            notifications_api_send([
                 'notifications' => $rows,
                 'has_more' => $hasMore,
                 'unread_count' => get_unread_notification_count($conn, $userId),
+                'total_all' => notifications_total($conn, $userId),
             ]);
             break;
 
         case 'mark_read':
-            $id = (int) ($_GET['id'] ?? 0);
-            $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE notification_id = ? AND recipient_id = ?');
-            $stmt->bind_param('ii', $id, $userId);
+        case 'mark_unread':
+            $id = (int) ($_POST['id'] ?? 0);
+            $read = $action === 'mark_read' ? 1 : 0;
+            $stmt = $conn->prepare('UPDATE notifications SET is_read = ? WHERE notification_id = ? AND recipient_id = ?');
+            $stmt->bind_param('iii', $read, $id, $userId);
             $stmt->execute();
+            $changed = $stmt->affected_rows;
             $stmt->close();
-            echo json_encode(['success' => true, 'unread_count' => get_unread_notification_count($conn, $userId)]);
+            notifications_api_send(['success' => true, 'changed' => max(0, $changed), 'unread_count' => get_unread_notification_count($conn, $userId)]);
+            break;
+
+        case 'mark_many':
+            $raw = $_POST['ids'] ?? [];
+            $ids = is_array($raw) ? array_values(array_unique(array_filter(array_map('intval', $raw), fn($v) => $v > 0))) : [];
+            $readRaw = (string) ($_POST['read'] ?? '');
+            if (!$ids || count($ids) > 100 || !in_array($readRaw, ['0', '1'], true)) {
+                notifications_api_send(['success' => false, 'error' => 'Choose between 1 and 100 notifications.'], 400);
+                break;
+            }
+            $read = (int) $readRaw;
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $conn->prepare("UPDATE notifications SET is_read = ? WHERE recipient_id = ? AND notification_id IN ($ph)");
+            $stmt->bind_param('ii' . str_repeat('i', count($ids)), $read, $userId, ...$ids);
+            $stmt->execute();
+            $changed = $stmt->affected_rows;
+            $stmt->close();
+            notifications_api_send(['success' => true, 'changed' => max(0, $changed), 'unread_count' => get_unread_notification_count($conn, $userId)]);
             break;
 
         case 'mark_all_read':
             $stmt = $conn->prepare('UPDATE notifications SET is_read = 1 WHERE recipient_id = ? AND is_read = 0');
             $stmt->bind_param('i', $userId);
             $stmt->execute();
+            $changed = $stmt->affected_rows;
             $stmt->close();
-            echo json_encode(['success' => true, 'unread_count' => 0]);
+            notifications_api_send(['success' => true, 'changed' => max(0, $changed), 'unread_count' => 0]);
             break;
 
         case 'count':
-            echo json_encode(['count' => get_unread_notification_count($conn, $userId)]);
+            notifications_api_send(['count' => get_unread_notification_count($conn, $userId)]);
             break;
 
         default:
-            http_response_code(400);
-            echo json_encode(['error' => 'Unknown action']);
+            notifications_api_send(['error' => 'Unknown action'], 400);
     }
 }

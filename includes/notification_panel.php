@@ -20,14 +20,22 @@
 // notifications_api_respond() in includes/notifications.php.
 //
 // Clicking a row marks it read, then opens its page (if it has one).
+//
+// 2026-12-17 (notifications page): the kind icons come from ONE map in
+// includes/notifications.php (NOTIFICATION_ICONS, printed for JS as
+// window.GM_NOTIF_ICONS), shared with the notifications page. Marking read
+// is a POST with the session's CSRF token (data-csrf on the panel).
+
+require_once __DIR__ . '/notifications.php';
 
 function render_notification_panel(): void
 {
     $css = '../assets/css/notifications.css?v=' . @filemtime(__DIR__ . '/../assets/css/notifications.css');
 ?>
     <link rel="stylesheet" href="<?php echo $css; ?>">
+    <?php echo notification_icons_script(); ?>
     <div class="gmn-overlay" id="gmnOverlay" hidden></div>
-    <section class="gmn-panel" id="gmnPanel" role="dialog" aria-modal="false" aria-labelledby="gmnTitle" hidden>
+    <section class="gmn-panel" id="gmnPanel" role="dialog" aria-modal="false" aria-labelledby="gmnTitle" data-csrf="<?php echo htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
         <div class="gmn-grab" aria-hidden="true"></div>
         <header class="gmn-head">
             <div>
@@ -74,23 +82,23 @@ function render_notification_panel(): void
             }
             var esc = window.escapeHtml;
 
-            var ICONS = {
-                lab: '<path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/>',
-                appointment: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
-                prescription: '<path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/>',
-                count: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
-                purchase: '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
-                delivery: '<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
-                stock: '<path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.3 7 12 12 20.7 7"/><line x1="12" y1="22" x2="12" y2="12"/>',
-                confinement: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
-                surgery: '<path d="M12 2v20"/><path d="M2 12h20"/>',
-                schedule: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-                account: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
-                general: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'
-            };
+            var ICONS = window.GM_NOTIF_ICONS || {};
+
+            // Marking read is a POST with the CSRF token (2026-12-17).
+            function post(params) {
+                var body = new URLSearchParams(params);
+                body.append('csrf_token', panel.dataset.csrf || '');
+                return fetch(API, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    body: body
+                }).then(function(r) {
+                    return r.json();
+                });
+            }
 
             function icon(cat) {
-                return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[cat] || ICONS.general) + '</svg>';
+                return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[cat] || ICONS.general || '') + '</svg>';
             }
 
             function isPhone() {
@@ -260,9 +268,9 @@ function render_notification_panel(): void
 
             markAll.addEventListener('click', function() {
                 markAll.disabled = true;
-                fetch(API + '?action=mark_all_read', {
-                    credentials: 'same-origin'
-                }).then(function() {
+                post({
+                    action: 'mark_all_read'
+                }).catch(function() {}).then(function() {
                     load(false);
                 });
             });
@@ -275,11 +283,12 @@ function render_notification_panel(): void
                 var item = e.target.closest('.gmn-item');
                 if (!item) return;
                 var link = item.dataset.link;
-                fetch(API + '?action=mark_read&id=' + encodeURIComponent(item.dataset.id), {
-                        credentials: 'same-origin'
+                post({
+                        action: 'mark_read',
+                        id: item.dataset.id
                     })
-                    .then(function(r) {
-                        return r.json();
+                    .catch(function() {
+                        return {};
                     })
                     .then(function(d) {
                         // Only follow links inside GabayMed (no "javascript:" or other sites).
@@ -290,7 +299,7 @@ function render_notification_panel(): void
                         item.classList.remove('is-unread');
                         var dot = item.querySelector('.gmn-dot');
                         if (dot) dot.remove();
-                        setCount(d.unread_count);
+                        if (d && d.unread_count != null) setCount(d.unread_count);
                         if (filter === 'unread') {
                             item.remove();
                             if (!list.querySelector('.gmn-item')) list.innerHTML = emptyState();
