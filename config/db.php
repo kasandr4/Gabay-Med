@@ -7,19 +7,36 @@
 // overdue" check across the app.
 date_default_timezone_set('Asia/Manila');
 
-$db_host = "localhost";
-$db_user = "root";       // default XAMPP username
-$db_pass = "";           // default XAMPP password is blank
-$db_name = "gabaymed-og";   // change this if you named your database something else
+// Connection settings come from .env (security audit 2026-12-15, finding
+// 6): DB_HOST, DB_USER, DB_PASS, DB_NAME. Left out, they fall back to the
+// XAMPP defaults below so a fresh local copy still works. On the live
+// server give GabayMed its own MySQL user (not root, with a password) that
+// can only SELECT / INSERT / UPDATE / DELETE on this database.
+require_once __DIR__ . '/env.php';
+$gmEnv = function (string $key, string $default): string {
+    $v = getenv($key);
+    return ($v === false || $v === '') ? $default : (string) $v;
+};
+$db_host = $gmEnv('DB_HOST', 'localhost');
+$db_user = $gmEnv('DB_USER', 'root');            // default XAMPP username
+$db_pass = getenv('DB_PASS') === false ? '' : (string) getenv('DB_PASS'); // blank on XAMPP
+$db_name = $gmEnv('DB_NAME', 'gabaymed-og');
+unset($gmEnv);
 
-// Create the connection
-$conn = new mysqli($db_host, $db_user, $db_pass, $db_name);
-
-// If the connection fails, stop everything and show the error.
-// (In a real production system we'd hide this detail from users, but
-// while building, seeing the real error helps us fix problems fast.)
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+// A failed connection shows visitors a plain message; the MySQL error
+// (host, user, reason) goes to the PHP error log only.
+try {
+    $conn = new mysqli($db_host, $db_user, $db_pass, $db_name);
+} catch (mysqli_sql_exception $e) {
+    $conn = null;
+    error_log('GabayMed DB connection failed: ' . $e->getMessage());
+}
+if (!$conn || $conn->connect_error) {
+    if ($conn) {
+        error_log('GabayMed DB connection failed: ' . $conn->connect_error);
+    }
+    http_response_code(503);
+    exit('GabayMed is temporarily unavailable. Please try again in a few minutes.');
 }
 
 // Pin MySQL's session clock to Manila (UTC+8, no DST) so NOW()/CURDATE() -

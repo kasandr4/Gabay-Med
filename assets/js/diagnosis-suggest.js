@@ -8,9 +8,9 @@
       use what was typed. Sent as diagnosis_ids[] / diagnosis_names[].
    2. Suggestions panel (Prescription section): per chosen diagnosis, the
       guideline note and the medicines usually given - first-line / if needed
-      / alternative - with the recommended dose, stock and Rx mark. "Add" puts
-      the medicine in a prescription row; the dosage dropdowns then fill in
-      its recommended dose. NOTHING is added without the doctor clicking.
+      / alternative - with stock and Rx mark. "Add" puts the medicine in a
+      prescription row; the doctor then picks the dose by hand. NOTHING is
+      added without the doctor clicking.
       Child forms (syrups / drops) for patients under 12, adult forms
       otherwise; out-of-stock ones are dimmed.
    3. "Avoid" list per diagnosis (e.g. dengue: no NSAIDs / aspirin): shown in
@@ -24,7 +24,7 @@
 
    window.gabayDiagnoses = [{id, code, name, terms, note, meds:[{id, role,
    for, note}]}]; window.gabayPatientAge = years or null;
-   window.medicineOptions = [{id, name, available, rx, dosing}]. */
+   window.medicineOptions = [{id, name, available, unit, rx}]. */
 (function () {
     'use strict';
 
@@ -63,40 +63,40 @@
     (function injectStyles() {
         if (document.getElementById('dx-suggest-styles')) return;
         const css = [
-            '.dx-field{position:relative;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:44px;padding:6px 8px;border:1px solid var(--border,#dce6e6);border-radius:10px;background:#fff}',
-            '.dx-field:focus-within{border-color:var(--teal,#14b8a6);box-shadow:0 0 0 3px rgba(20,184,166,.12)}',
+            '.dx-field{position:relative;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:44px;padding:6px 8px;border:1px solid var(--border,var(--gm-n-200));border-radius:10px;background:var(--gm-white)}',
+            '.dx-field:focus-within{border-color:var(--teal,var(--gm-primary));box-shadow:0 0 0 3px rgb(var(--gm-primary-rgb) / .12)}',
             '.dx-chips{display:contents}',
-            '.dx-chip{display:inline-flex;align-items:center;gap:6px;background:#E8F6F3;border:1px solid #9fd9cf;color:#0f5f56;border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;font-weight:600}',
-            '.dx-chip code{font-size:11px;background:#fff;border-radius:6px;padding:1px 5px;color:#55666b}',
-            '.dx-chip.free{background:#F1F5F9;border-color:#d5dde5;color:#334155}',
-            '.dx-chip button{border:0;background:none;cursor:pointer;color:#55666b;font-size:15px;line-height:1;padding:0 4px}',
+            '.dx-chip{display:inline-flex;align-items:center;gap:6px;background:var(--gm-primary-50);border:1px solid var(--gm-primary-200);color:var(--gm-primary-800);border-radius:999px;padding:3px 6px 3px 10px;font-size:13px;font-weight:600}',
+            '.dx-chip code{font-size:12px;background:var(--gm-white);border-radius:6px;padding:1px 5px;color:var(--gm-n-700);font-weight:500}',
+            '.dx-chip.free{background:var(--gm-n-75);border-color:var(--gm-n-200);color:var(--gm-n-800)}',
+            '.dx-chip button{border:0;background:none;cursor:pointer;color:var(--gm-n-700);font-size:15px;line-height:1;padding:0 4px}',
             '.dx-input{flex:1;min-width:200px;border:0;outline:0;font:inherit;font-size:14px;padding:6px 4px;background:transparent}',
-            '.dx-dropdown{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--border,#dce6e6);border-radius:10px;box-shadow:0 12px 28px rgba(0,0,0,.1);z-index:30;max-height:320px;overflow:auto}',
+            '.dx-dropdown{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--gm-white);border:1px solid var(--border,var(--gm-n-200));border-radius:10px;box-shadow:0 12px 28px rgb(var(--gm-deep-rgb) / .1);z-index:30;max-height:320px;overflow:auto}',
             '.dx-opt{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;font-size:13.5px;cursor:pointer}',
-            '.dx-opt small{color:var(--text-muted,#8a9a9a);white-space:nowrap}',
-            '.dx-opt.on,.dx-opt:hover{background:#EEF7F9}',
-            '.dx-opt.free{border-top:1px solid #eef3f3;color:#41545a}',
+            '.dx-opt small{color:var(--text-muted,var(--gm-n-600));white-space:nowrap}',
+            '.dx-opt.on,.dx-opt:hover{background:var(--gm-n-50)}',
+            '.dx-opt.free{border-top:1px solid var(--gm-n-75);color:var(--gm-n-800)}',
             '.dx-suggest{margin:0 0 14px}',
-            '.dx-box{border:1px solid #bfe3dc;background:#F4FBF9;border-radius:12px;padding:14px 16px}',
+            '.dx-box{border:1px solid var(--gm-n-300);background:var(--gm-n-50);border-radius:12px;padding:14px 16px}',
             '.dx-box + .dx-box{margin-top:10px}',
             '.dx-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}',
             '.dx-head h3{margin:0;font-size:14px}',
-            '.dx-note{font-size:12.5px;color:#14532d;background:#E8F7F1;border:1px solid #BFE6D6;border-radius:8px;padding:7px 10px;margin-bottom:8px}',
-            '.dx-avoid{font-size:12.5px;color:#7a5600;background:#FFF8E6;border:1px solid #F5DFA0;border-radius:8px;padding:7px 10px;margin-top:8px}',
+            '.dx-note{font-size:12.5px;color:var(--gm-green-900);background:var(--gm-green-50);border:1px solid var(--gm-green-200);border-radius:8px;padding:7px 10px;margin-bottom:8px;font-weight:500}',
+            '.dx-avoid{font-size:12.5px;color:var(--gm-amber-700);background:var(--gm-amber-50);border:1px solid var(--gm-amber-200);border-radius:8px;padding:7px 10px;margin-top:8px;font-weight:500}',
             '.dx-table{width:100%;border-collapse:collapse;font-size:13px}',
-            '.dx-table td{padding:7px 6px;border-top:1px solid #e3efec;vertical-align:middle}',
+            '.dx-table td{padding:7px 6px;border-top:1px solid var(--gm-sage-50);vertical-align:middle}',
             '.dx-table td:last-child{text-align:right;white-space:nowrap}',
-            '.dx-table small{display:block;color:#7a8a8a;font-size:11.5px;margin-top:2px}',
-            '.dx-role{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}',
-            '.dx-role.first{background:#DCFCE7;color:#166534}.dx-role.if_needed{background:#EEF2FF;color:#3730a3}.dx-role.alternative{background:#F1F5F9;color:#475569}',
-            '.dx-rx{font-weight:800;color:#A32A21;margin-right:4px}',
-            '.dx-stock{font-size:12px;color:#166534;white-space:nowrap}.dx-stock.out{color:#A32A21}',
+            '.dx-table small{display:block;color:var(--gm-n-600);font-size:12px;margin-top:2px;font-weight:500}',
+            '.dx-role{font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}',
+            '.dx-role.first{background:var(--gm-green-50);color:var(--gm-green-700)}.dx-role.if_needed{background:var(--gm-blue-50);color:var(--gm-purple-700)}.dx-role.alternative{background:var(--gm-n-75);color:var(--gm-n-700)}',
+            '.dx-rx{font-weight:800;color:var(--gm-red-700);margin-right:4px}',
+            '.dx-stock{font-size:12px;color:var(--gm-green-700);white-space:nowrap;font-weight:500}.dx-stock.out{color:var(--gm-red-700)}',
             '.dx-table tr.dim td:not(:last-child){opacity:.55}',
-            '.dx-add,.dx-addall{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--border,#dce6e6);background:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}',
-            '.dx-addall{background:var(--teal,#14b8a6);border-color:var(--teal,#14b8a6);color:#fff}',
-            '.dx-added{color:#166534;font-weight:700;font-size:12.5px}',
-            '.dx-row-avoid{grid-column:1/-1;font-size:12.5px;color:#7a5600;background:#FFF8E6;border:1px solid #F5DFA0;border-radius:8px;padding:6px 10px}',
-            'select.dx-ghost{color:#8a9a9a}'
+            '.dx-add,.dx-addall{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--border,var(--gm-n-200));background:var(--gm-white);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}',
+            '.dx-addall{background:var(--teal,var(--gm-primary));border-color:var(--teal,var(--gm-primary));color:var(--gm-white)}',
+            '.dx-added{color:var(--gm-green-700);font-weight:700;font-size:12.5px}',
+            '.dx-row-avoid{grid-column:1/-1;font-size:12.5px;color:var(--gm-amber-700);background:var(--gm-amber-50);border:1px solid var(--gm-amber-200);border-radius:8px;padding:6px 10px;font-weight:500}',
+            'select.dx-ghost{color:var(--gm-n-600)}'
         ].join('');
         const st = document.createElement('style');
         st.id = 'dx-suggest-styles';
@@ -216,15 +216,14 @@
                         if (!o) return '';
                         const added = used.indexOf(String(m.id)) !== -1;
                         const out = o.available === false;
-                        const dose = o.dosing ? (o.dosing.peds ? o.dosing.peds : (o.dosing.note || '')) : '';
                         return '<tr class="' + (out ? 'dim' : '') + '"><td><span class="dx-role ' + m.role + '">' + ROLE[m.role] + '</span></td>' +
                             '<td>' + (o.rx ? '<span class="dx-rx" title="Prescription medicine">&#8478;</span>' : '') + esc(o.name) +
-                            (m.note || dose ? '<small>' + esc([m.note, dose].filter(Boolean).join(' · ')) + '</small>' : '') + '</td>' +
+                            (m.note ? '<small>' + esc(m.note) + '</small>' : '') + '</td>' +
                             '<td><span class="dx-stock' + (out ? ' out' : '') + '">' + (out ? 'Out of stock' : 'In stock') + '</span></td>' +
                             '<td>' + (added ? '<span class="dx-added">&#10003; Added</span>' : '<button type="button" class="dx-add" data-id="' + m.id + '">' + (out ? 'Add anyway' : '+ Add') + '</button>') + '</td></tr>';
                     }).join('') + '</table>';
                 } else {
-                    html += '<div class="dx-note" style="background:#F1F5F9;border-color:#dfe6ec;color:#41545a">No medicines listed for this diagnosis' + (isChild ? ' for children' : '') + '.</div>';
+                    html += '<div class="dx-note" style="background:var(--gm-n-75);border-color:var(--gm-n-200);color:var(--gm-n-800)">No medicines listed for this diagnosis' + (isChild ? ' for children' : '') + '.</div>';
                 }
                 if (avoid.length) {
                     html += '<div class="dx-avoid">&#9888; Avoid: ' + avoid.map(function (m) { const o = med(m.id); return o ? esc(o.name) + (m.note ? ' (' + esc(m.note) + ')' : '') : ''; }).filter(Boolean).join(', ') + '</div>';

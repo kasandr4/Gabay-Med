@@ -375,7 +375,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                                     <?php foreach ($released as $r): ?>
                                         <?php if ($r['kind'] === 'given'): ?>
                                             <tr data-search="<?= $h(mb_strtolower($r['patient'] . ' ' . $r['medicine'] . ' ' . $r['ref'])) ?>">
-                                                <td><?= $h(date('g:i A', strtotime($r['at']))) ?></td>
+                                                <td><span class="num"><?= $h(date('g:i A', strtotime($r['at']))) ?></span></td>
                                                 <td><b><?= $h($r['patient']) ?></b><span class="dm-s dm-mono"><?= $h($r['ref']) ?></span></td>
                                                 <td><?= $h($r['medicine']) ?></td>
                                                 <td><b><?= $h($r['given']) ?></b><?php if ($r['given_pack']): ?><span class="dm-s"><?= $h($r['given_pack']) ?></span><?php endif; ?></td>
@@ -383,7 +383,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                                             </tr>
                                         <?php else: ?>
                                             <tr class="dm-marked" data-search="<?= $h(mb_strtolower($r['patient'] . ' ' . $r['medicine'])) ?>">
-                                                <td><?= $h(date('g:i A', strtotime($r['at']))) ?></td>
+                                                <td><span class="num"><?= $h(date('g:i A', strtotime($r['at']))) ?></span></td>
                                                 <td><b><?= $h($r['patient']) ?></b></td>
                                                 <td><?= $h($r['medicine']) ?></td>
                                                 <td><span class="insp-pill <?= $r['kind'] === 'out' ? 'warn' : 'gray' ?>"><?= $r['kind'] === 'out' ? 'Marked Out of Stock' : 'Marked Not Available' ?></span></td>

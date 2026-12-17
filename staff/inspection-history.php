@@ -35,7 +35,7 @@ $current_page = 'inspection-history';
                 </div>
             </header>
             <section class="card">
-                <form id="inspFilters" method="GET" class="insp-filters" style="grid-template-columns: 2.2fr 1fr 1.2fr 1fr 1fr;">
+                <form id="inspFilters" method="GET" class="insp-filters insp-filters--5">
                     <label>Search<input type="text" data-search-box name="q" value="<?php echo htmlspecialchars($f['q']); ?>" placeholder="IAR, PO / deed no., supplier, donor, medicine, lot..."></label>
                     <label>Type<select name="type">
                             <option value="">POs &amp; donations</option>
@@ -72,7 +72,7 @@ $current_page = 'inspection-history';
                             <tbody>
                                 <?php foreach ($rows as $r): [$label, $tone] = INSPECTION_STATUS[$r['status']]; ?>
                                     <tr>
-                                        <td><strong><?php echo htmlspecialchars($r['iar_no']); ?></strong></td>
+                                        <td><strong><span class="num"><?php echo htmlspecialchars($r['iar_no']); ?></span></strong></td>
                                         <td><?php echo $r['type'] === 'po' ? 'PO delivery' : 'Donation'; ?></td>
                                         <td><?php echo htmlspecialchars($r['type'] === 'po' ? ($r['po_no'] ?? '—') : ($r['donation_ref'] ?: '—')); ?></td>
                                         <td><?php echo htmlspecialchars($r['who'] ?? ''); ?></td>

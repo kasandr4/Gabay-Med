@@ -87,7 +87,8 @@
 // EVERY submission - not just forged ones - would fail csrf_token()'s
 // check, since $_SESSION['csrf_token'] would be empty again on each
 // request.
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
@@ -654,9 +655,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create an Account - GabayMed</title>
-    <link rel="stylesheet" href="assets/css/auth.css">
-    <link rel="stylesheet" href="assets/css/register.css">
+    <link rel="icon" type="image/png" href="logo-icon.png">
+    <meta name="theme-color" content="#0B8FAC">
+    <link rel="stylesheet" href="assets/css/fonts.css?v=<?= @filemtime(__DIR__ . '/assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?>">
+    <link rel="stylesheet" href="assets/css/register.css?v=<?= @filemtime(__DIR__ . '/assets/css/register.css') ?>">
     <link rel="stylesheet" href="assets/css/photo-capture.css?v=<?= @filemtime(__DIR__ . '/assets/css/photo-capture.css') ?>">
+    <!-- The card over the Mindoro picture (2026-12-14, approved design). -->
+    <link rel="stylesheet" href="assets/css/auth-card.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth-card.css') ?>">
+    <!-- In the head: a page reached through the side wipe starts covered. -->
+    <script src="assets/js/page-transitions.js?v=<?= @filemtime(__DIR__ . '/assets/js/page-transitions.js') ?>"></script>
     <noscript>
         <style>
             body {
@@ -666,36 +674,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </noscript>
 </head>
 
-<body class="reg-body">
+<body class="reg-body ac">
     <?php
     // Re-fill a field after a failed submit.
     $old = fn(string $key) => htmlspecialchars($_POST[$key] ?? '');
     ?>
 
-    <header class="reg-top">
-        <a href="index.php" class="reg-brand">
-            <img src="logo-icon.png" alt="GabayMed logo">
-            GabayMed
-        </a>
-        <a href="index.php" class="auth-back-link reg-back">&larr; Back to Home</a>
-    </header>
-
     <?php // Account created / waiting screens moved to register-verify.php (2026-10-14). 
     ?>
-    <div class="reg-steps" aria-label="Sign-up steps"><span class="on">1 &middot; Your details</span><span>2 &middot; Enter code</span><span>3 &middot; ID check</span></div>
-    <div class="reg-intro">
-        <?php if ($editReq): ?>
-            <h1>Check and correct your details</h1>
-            <p>Fix anything that's wrong and press Save. Your photo, ID and password stay as they are unless you choose new ones.</p>
-        <?php else: ?>
-            <h1>Create your patient account</h1>
-            <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
-        <?php endif; ?>
-    </div>
-
+    <?php // 2026-12-14: one card (approved design docs/landing-draft). Every field, check and message is unchanged. ?>
+    <main class="reg-page">
     <form method="POST" action="register.php" class="reg-card" enctype="multipart/form-data" data-ff>
         <?= csrf_field() ?>
         <?php if ($editReq): ?><input type="hidden" name="edit_request" value="1"><?php endif; ?>
+
+        <a href="index.php" class="ac-back" data-wipe="GabayMed" data-wipe-dir="right">&larr; Back to home</a>
+        <div class="reg-intro">
+            <ol class="rsteps" aria-label="Sign-up steps">
+                <li class="on" aria-current="step"><b>1</b>Your details</li>
+                <li><b>2</b>Enter code</li>
+                <li><b>3</b>ID check</li>
+            </ol>
+            <?php if ($editReq): ?>
+                <h1>Check and correct your details</h1>
+                <p>Fix anything that's wrong and press Save. Your photo, ID and password stay as they are unless you choose new ones.</p>
+            <?php else: ?>
+                <h1>Create your patient account</h1>
+                <p>Book appointments, see your prescriptions and lab results, and check in faster at the front desk with your QR code.</p>
+            <?php endif; ?>
+        </div>
 
         <?php if (!empty($errors)): ?>
             <div class="error-banner reg-errors">
@@ -726,7 +733,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="reg-field">
                     <label for="birthdate">Date of Birth<span class="reg-req">*</span></label>
                     <input type="date" id="birthdate" name="birthdate" value="<?= $old('birthdate') ?>" min="<?= family_oldest_birthdate() ?>" max="<?= family_adult_max_birthdate() ?>" required autocomplete="bday" data-ff-rule="adult">
-                    <span class="form-hint" style="display:block;font-size:12px;color:#6b7785;margin-top:4px;">You must be 18 or older. Children are added by a parent under My Family.</span>
+                    <span class="form-hint" style="display:block;font-size:12px;color:var(--gm-n-600);margin-top:4px;font-weight:500">You must be 18 or older. Children are added by a parent under My Family.</span>
                 </div>
                 <div class="reg-field">
                     <label for="sex">Sex<span class="reg-req">*</span></label>
@@ -811,7 +818,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-row reg-cols-2">
                 <div class="reg-field">
                     <label for="philhealth_id">PhilHealth number (PIN)<span class="reg-req">*</span></label>
-                    <input type="text" id="philhealth_id" name="philhealth_id" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
+                    <input type="text" id="philhealth_id" name="philhealth_id" class="num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" value="<?= htmlspecialchars(ph_format($_POST['philhealth_id'] ?? '')) ?>" required autocomplete="off" data-ff-rule="philhealth">
                     <div class="reg-hint">12 digits, exactly as printed on your card or MDR. The dashes are added for you.</div>
                 </div>
             </div>
@@ -938,7 +945,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <span>I agree. <?= htmlspecialchars(PP_CONSENT_TEXT) ?></span>
                     </label>
                     <div class="reg-photo-btns">
-                        <button type="button" class="reg-photo-btn primary" id="selfieTake" disabled>Take photo</button>
+                        <button type="button" class="reg-photo-btn btn-tint" id="selfieTake" disabled>Take photo</button>
                         <button type="button" class="reg-photo-btn" id="selfieUpload" disabled>Upload a file</button>
                         <input type="file" id="selfie" name="selfie" class="reg-photo-input" accept="image/jpeg,image/png" tabindex="-1" aria-hidden="true" data-fv-own>
                         <!-- Fallback when the browser has no camera API: opens the phone camera. -->
@@ -1027,11 +1034,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
             <p class="reg-note">Your account is created after you enter the code and the front desk has checked your ID.</p>
             <p class="reg-note"><span class="reg-req">*</span> Required</p>
-            <p class="reg-footer">Already have an account? <a href="login.php">Sign in</a></p>
+            <p class="reg-footer">Already have an account? <a href="login.php" data-wipe="Log in">Log in</a></p>
         </div>
     </form>
+    </main>
 
-    <script src="assets/js/page-transitions.js"></script>
     <!-- Typing rules: +63 mobile, letters-only names, numbers-only fields (2026-10-15). -->
     <script src="assets/js/input-guard.js"></script>
     <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30).

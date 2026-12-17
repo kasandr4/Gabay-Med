@@ -156,7 +156,7 @@ function initPatientRecordModal() {
     function complaintVitals(cv) {
         if (!cv) return '<span class="not-on-file">—</span>';
         if (!cv.recorded) return '<span class="not-on-file">Not recorded</span>';
-        var colors = { warn: "#9b6207", bad: "#c62828" };
+        var colors = { warn: "var(--gm-amber-700)", bad: "var(--gm-red-700)" };
         var html = cv.cc ? '<div><strong>CC:</strong> ' + escapeHtml(cv.cc) + "</div>" : "";
         var parts = (cv.parts || []).map(function (p) {
             var text = escapeHtml(p.t);

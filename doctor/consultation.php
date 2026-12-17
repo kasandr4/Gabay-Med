@@ -150,10 +150,8 @@ $patient = [
 // (the patient may need to source it elsewhere, or wait for restock).
 $medicines = [];
 $medResult = $conn->query(
-    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.requires_rx,
-            md.dose AS d_dose, md.frequency AS d_freq, md.food AS d_food, md.days AS d_days, md.max_per_day AS d_max, md.note AS d_note, md.peds_hint AS d_peds
+    "SELECT im.medicine_id, im.name, im.unit, im.current_stock, im.requires_rx
      FROM inventory_medicines im
-     LEFT JOIN medicine_dosing md ON md.medicine_id = im.medicine_id
      ORDER BY im.name ASC"
 );
 if ($medResult) {
@@ -166,16 +164,6 @@ if ($medResult) {
             "unit" => $row['unit'],
             // Rx = prescription-only (047); shown in the diagnosis suggestions.
             "rx" => (int) $row['requires_rx'] === 1,
-            // Recommended usual dose (048_medicine_dosing.sql, 2026-10-04) - pre-fills the dosage dropdowns.
-            "dosing" => ($row['d_note'] === null && $row['d_dose'] === null) ? null : [
-                "dose" => $row['d_dose'] !== null ? (float) $row['d_dose'] : null,
-                "freq" => $row['d_freq'],
-                "food" => (string) $row['d_food'],
-                "days" => $row['d_days'] !== null ? (int) $row['d_days'] : null,
-                "max" => $row['d_max'] !== null ? (float) $row['d_max'] : null,
-                "note" => (string) $row['d_note'],
-                "peds" => (string) $row['d_peds'],
-            ],
         ];
     }
 }
@@ -338,9 +326,9 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
             margin: 10px 0 0;
             padding: 8px 12px;
             border-radius: 8px;
-            background: #EEF6FF;
-            border: 1px solid #cfe0f5;
-            color: #1e3a5f;
+            background: var(--gm-primary-50);
+            border: 1px solid var(--gm-n-200);
+            color: var(--gm-deep);
             font-size: 13px;
         }
 
@@ -398,10 +386,10 @@ function vital_reason_fields(string $key, string $noun, string $reason, string $
                         <span class="info-value">
                             <?php echo htmlspecialchars($patient['name']); ?>
                             <?php if ($appointment['booking_source'] === 'walk_in'): ?>
-                                <span style="display:inline-block; margin-left:8px; padding:2px 8px; font-size:11px; font-weight:600; border-radius:999px; background:var(--teal-light, #e0f2f1); color:var(--teal, #00695c);">Walk-in</span>
+                                <span style="display:inline-block; margin-left:8px; padding:2px 8px; font-size:12px; font-weight:600; border-radius:999px; background:var(--teal-light, var(--gm-sage-50)); color:var(--teal, var(--gm-green-700));">Walk-in</span>
                             <?php endif; ?>
                             <?php if (family_is_minor($appointment['birthdate'] ?? null)): ?>
-                                <span style="display:inline-block; margin-left:6px; padding:2px 8px; font-size:11px; font-weight:600; border-radius:999px; background:#eaf1ff; color:#2f6fed;">Minor</span>
+                                <span style="display:inline-block; margin-left:6px; padding:2px 8px; font-size:12px; font-weight:600; border-radius:999px; background:var(--gm-blue-50); color:var(--gm-blue);">Minor</span>
                             <?php endif; ?>
                         </span>
                     </div>

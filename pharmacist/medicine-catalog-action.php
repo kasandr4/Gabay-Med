@@ -794,8 +794,6 @@ if ($action === 'barcode_import_apply') {
     respond(['success' => true, 'applied' => $applied, 'skipped' => $skipped]);
 }
 
-// Recommended dosing moved to doctor/recommended-dosing-actions.php (2026-10-06): doctors only.
-
 // Packaging moved to the Storage Inspector (2026-10-10): staff/packaging-actions.php.
 
 respond(['success' => false, 'error' => 'Unknown action.'], 400);

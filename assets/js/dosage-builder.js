@@ -17,8 +17,6 @@
      Notes (optional) [free text]
      Instructions (Sig) · generated from the choices above
      [ 1 capsule every 8 hours, daily for 7 days. ]
-     Use usual dose (1 capsule)        <- only when the dose differs
-     [ amber over-maximum warning ]    <- only when over the usual maximum
 
    The choices are turned into ONE instruction line - e.g. "1 tablet 3 times
    a day (morning, noon, evening), after meals, daily for 7 days" - written
@@ -31,14 +29,8 @@
    The medicine's form (tablet, syrup, cream, inhaler...) is read from its
    name, then its unit (window.medicineOptions[].unit).
 
-   RECOMMENDED DOSE (2026-10-04, 048_medicine_dosing.sql): a medicine with a
-   recommendation (window.medicineOptions[].dosing) pre-fills the dropdowns
-   with its usual adult dose when it is picked - unless the doctor already
-   adjusted this row's dose, in which case it is not overwritten. When the
-   row differs from the usual dose a small "Use usual dose" link restores it.
-   A children's weight/age hint for pediatric liquids is shown under the
-   dose, and an amber warning appears when the chosen dose goes over the
-   usual daily maximum. Nothing is enforced: the doctor decides.
+   The doctor always picks the dose, how often, food and schedule by hand
+   (the old recommended-dose pre-fill was removed on 2026-12-13).
 
    Until a medicine is picked the dose fields are disabled. */
 (function () {
@@ -76,44 +68,35 @@
             R + '>.medicine-remove-btn{width:40px;height:40px;padding:0;margin-top:22px}',
             // One line: starts under the Quantity input and, when longer
             // (liquids), grows to the left under Medicine - never wraps.
-            R + ' .dz-qty-hint{display:block;align-self:flex-end;margin-right:-54px;min-width:calc(100% + 54px);width:max-content;max-width:480px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--text-muted,#8a9a9a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            R + ' .dz-qty-hint{display:block;align-self:flex-end;margin-right:-54px;min-width:calc(100% + 54px);width:max-content;max-width:480px;box-sizing:border-box;font-size:12px;line-height:16px;color:var(--text-muted,var(--gm-n-600));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}',
             R + ' .dz-qty-hint:empty{display:none}',
 
             // Rows 2-5: one 4-column grid.
-            R + '>.dz{grid-column:1/-1;display:grid !important;flex-direction:initial;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;padding-top:14px;border-top:1px dashed var(--border,#dce6e6)}',
+            R + '>.dz{grid-column:1/-1;display:grid !important;flex-direction:initial;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start;padding-top:14px;border-top:1px dashed var(--border,var(--gm-n-200))}',
             '.dz .dz-f{display:flex;flex-direction:column;gap:6px;min-width:0}',
             '.dz .dz-f>label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-            '.dz .dz-f>label small{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted,#8a9a9a)}',
+            '.dz .dz-f>label small{font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--text-muted,var(--gm-n-600))}',
             '.dz .dz-wide{grid-column:span 2}.dz .dz-full{grid-column:1/-1}',
-            '.dz select,.dz input[type=number],.dz input[type=text]{width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;border:1px solid var(--border,#dce6e6);border-radius:8px;font:inherit;font-size:14px;background:#fff;color:var(--text-primary,#1f2d2d)}',
-            '.dz select:disabled,.dz input:disabled{background:#f1f4f4;color:#9aa8a8;cursor:not-allowed}',
+            '.dz select,.dz input[type=number],.dz input[type=text]{width:100%;min-width:0;box-sizing:border-box;height:40px;padding:0 10px;border:1px solid var(--border,var(--gm-n-200));border-radius:8px;font:inherit;font-size:14px;background:var(--gm-white);color:var(--text-primary,var(--gm-n-900))}',
+            '.dz select:disabled,.dz input:disabled{background:var(--gm-n-75);color:var(--gm-n-600);cursor:not-allowed}',
             '.dz .dz-dose{display:flex;gap:8px;align-items:center}.dz .dz-dose input{max-width:90px}',
-            '.dz .dz-unit{font-size:14px;color:var(--text-secondary,#55666b);white-space:nowrap}',
-            // One grey line under the dose; may run under the next columns
-            // (empty there), cut with "..." at the row's width.
-            '.dz .dz-peds{width:max-content;max-width:calc(400% + 42px);font-size:12px;line-height:16px;color:var(--text-muted,#8a9a9a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-            '.dz .dz-peds[hidden]{display:none}',
+            '.dz .dz-unit{font-size:14px;color:var(--text-secondary,var(--gm-n-700));white-space:nowrap}',
 
             // When chips (keep the dimmed look for hourly frequencies).
             '.dz .dz-chips{display:flex;flex-wrap:wrap;gap:6px}',
-            '.dz .dz-chips label{display:inline-flex;align-items:center;gap:6px;height:40px;margin:0;padding:0 12px;border:1px solid var(--border,#dce6e6);border-radius:999px;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;line-height:1;cursor:pointer;background:#fff;color:var(--text-primary,#1f2d2d)}',
-            '.dz .dz-chips input{margin:0;padding:0;width:auto;height:auto;accent-color:var(--teal,#14b8a6)}',
-            '.dz .dz-chips label:has(input:checked){background:#E8F6F3;border-color:var(--teal,#14b8a6)}',
+            '.dz .dz-chips label{display:inline-flex;align-items:center;gap:6px;height:40px;margin:0;padding:0 12px;border:1px solid var(--border,var(--gm-n-200));border-radius:999px;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;line-height:1;cursor:pointer;background:var(--gm-white);color:var(--text-primary,var(--gm-n-900))}',
+            '.dz .dz-chips input{margin:0;padding:0;width:auto;height:auto;accent-color:var(--teal,var(--gm-primary))}',
+            '.dz .dz-chips label:has(input:checked){background:var(--gm-primary-50);border-color:var(--teal,var(--gm-primary))}',
             '.dz .dz-chips.is-off{opacity:.45;pointer-events:none}',
             '.dz .dz-days{display:flex;gap:6px}',
             '.dz .dz-days select.dz-week{max-width:150px}',
 
-            // Instructions (Sig) preview + what goes under it.
-            '.dz .dz-sig>label .dz-sub{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text-muted,#8a9a9a)}',
-            '.dz-preview{min-height:40px;box-sizing:border-box;padding:10px 12px;border:1px solid #cfe9e4;border-radius:8px;background:#F0FAF8;font-size:14px;line-height:1.4;color:var(--text-primary,#1f2d2d)}',
-            '.dz-preview.is-empty{color:var(--text-muted,#8a9a9a);font-style:italic;background:#f7f9f9;border-color:var(--border,#dce6e6)}',
-            '.dz .dz-rec-link{align-self:flex-start;padding:0;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:#0f8577;text-decoration:underline;text-underline-offset:2px;cursor:pointer}',
-            '.dz .dz-rec-link:hover{color:#0b6b60}',
-            '.dz .dz-rec-link[hidden]{display:none}',
-            '.dz-warn{padding:8px 12px;border-radius:8px;background:#FFF8E6;border:1px solid #F5DFA0;color:#7a5600;font-size:13px;font-weight:600}',
-            '.dz-warn[hidden]{display:none}',
+            // Instructions (Sig) preview.
+            '.dz .dz-sig>label .dz-sub{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text-muted,var(--gm-n-600))}',
+            '.dz-preview{min-height:40px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--gm-n-200);border-radius:8px;background:var(--gm-n-50);font-size:14px;line-height:1.4;color:var(--text-primary,var(--gm-n-900))}',
+            '.dz-preview.is-empty{color:var(--text-muted,var(--gm-n-600));font-style:italic;background:var(--gm-n-50);border-color:var(--border,var(--gm-n-200))}',
 
-            '@media (max-width:860px){' + R + '>.dz{grid-template-columns:repeat(2,minmax(0,1fr))}.dz .dz-wide{grid-column:1/-1}.dz .dz-peds{max-width:calc(200% + 14px)}}',
+            '@media (max-width:860px){' + R + '>.dz{grid-template-columns:repeat(2,minmax(0,1fr))}.dz .dz-wide{grid-column:1/-1}}',
             '@media (max-width:480px){' +
                 R + '{grid-template-columns:minmax(0,1fr) 40px;padding:14px}' +
                 R + '>.dz-med{grid-column:1;grid-row:1}' +
@@ -121,7 +104,6 @@
                 R + '>.dz-qty{grid-column:1/-1;grid-row:2}' +
                 R + ' .dz-qty-hint{align-self:stretch;margin-right:0;min-width:0;width:auto;max-width:100%}' +
                 R + '>.dz{grid-template-columns:minmax(0,1fr)}' +
-                '.dz .dz-peds{width:auto;max-width:100%;white-space:normal}' +
                 '.dz .dz-f>label{white-space:normal}' +
             '}'
         ].join('');
@@ -230,8 +212,7 @@
             '<div class="dz">' +
             // Row 2
             '<div class="dz-f"><label for="' + id + 'd" class="dz-dose-lbl">Dose for intake</label>' +
-                '<div class="dz-dose"><input type="number" id="' + id + 'd" class="dz-dose-n" min="0.25" max="1000" step="0.25" value="1" required><span class="dz-unit">unit</span></div>' +
-                '<span class="dz-peds" hidden></span></div>' +
+                '<div class="dz-dose"><input type="number" id="' + id + 'd" class="dz-dose-n" min="0.25" max="1000" step="0.25" value="1" required><span class="dz-unit">unit</span></div></div>' +
             '<div class="dz-f"><label for="' + id + 'f">How often</label><select id="' + id + 'f" class="dz-freq" required>' +
                 '<option value="">Choose...</option>' + FREQ.map(function (f) { return '<option value="' + f.key + '">' + f.label + '</option>'; }).join('') +
                 '</select></div>' +
@@ -250,17 +231,12 @@
             '</div>'
         );
         row.appendChild(box);
-        // Row 5: Instructions (Sig), then the usual-dose link and the warning.
+        // Row 5: Instructions (Sig).
         box.appendChild(instrCell);
-        const recLink = el('<button type="button" class="dz-rec-link" hidden></button>');
-        const warn = el('<div class="dz-warn" role="alert" hidden></div>');
-        instrCell.appendChild(recLink);
-        instrCell.appendChild(warn);
 
         const dose = box.querySelector('.dz-dose-n');
         const doseLabel = box.querySelector('.dz-dose-lbl');
         const unitEl = box.querySelector('.dz-unit');
-        const pedsLine = box.querySelector('.dz-peds');
         const freq = box.querySelector('.dz-freq');
         const food = box.querySelector('.dz-food');
         const dur = box.querySelector('.dz-dur');
@@ -271,39 +247,12 @@
         const notes = box.querySelector('.dz-notes');
         let chipsTouched = false;
         let qtyTyped = false;
-        // Has the doctor adjusted the dose fields themselves since the last
-        // recommendation was applied? Then a new medicine doesn't overwrite.
-        let doseEdited = false;
-        [dose, freq, food, dur, sched, week].forEach(function (x) {
-            x.addEventListener('change', function (e) { if (e.isTrusted) doseEdited = true; });
-            x.addEventListener('input', function (e) { if (e.isTrusted) doseEdited = true; });
-        });
-        chips.forEach(function (c) { c.addEventListener('change', function (e) { if (e.isTrusted) doseEdited = true; }); });
 
         /** Disabled until a medicine is picked (disabled fields have no
             name, so nothing submitted changes). */
         function setDoseFieldsEnabled(on) {
             [dose, freq, food, dur, sched, week, notes].concat(chips).forEach(function (x) { x.disabled = !on; });
         }
-
-        function applyRecommendation(rec) {
-            if (!rec || rec.dose === null || !rec.freq) return false;
-            dose.value = rec.dose;
-            freq.value = rec.freq;
-            food.value = rec.food || '';
-            dur.value = rec.days ? rec.days : '';
-            sched.value = 'daily';
-            week.hidden = true;
-            const f = FREQ.find(function (x) { return x.key === rec.freq; });
-            chipsTouched = false;
-            chips.forEach(function (c) { c.checked = !!(f && f.when && f.when.indexOf(c.value) !== -1); });
-            doseEdited = false;
-            return true;
-        }
-        recLink.addEventListener('click', function () {
-            const med = medicineFor(select.value);
-            if (med && applyRecommendation(med.dosing)) update();
-        });
 
         qty.addEventListener('input', function () {
             const digits = qty.value.replace(/\D/g, '').slice(0, 4);
@@ -320,18 +269,7 @@
         });
         [dose, food, dur, notes, week].forEach(function (x) { x.addEventListener('input', update); x.addEventListener('change', update); });
         sched.addEventListener('change', function () { week.hidden = sched.value !== 'week'; update(); });
-        select.addEventListener('change', function () {
-            const med = medicineFor(select.value);
-            if (med && med.dosing && !doseEdited) {
-                if (!applyRecommendation(med.dosing) && med.dosing.peds) {
-                    // Children's medicine: the dose depends on weight / age,
-                    // so start EMPTY (not the generic "1") - the doctor works
-                    // it out from the hint shown under the dose.
-                    dose.value = '';
-                }
-            }
-            update();
-        });
+        select.addEventListener('change', update);
 
         function update() {
             const med = medicineFor(select.value);
@@ -359,32 +297,6 @@
             chipsWrap.classList.toggle('is-off', !picked || !!(f && f.hourly));
             if (f && f.fixed && !chipsTouched) chips.forEach(function (c) { c.checked = f.when.indexOf(c.value) !== -1; });
             const whenList = f && !f.hourly ? chips.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }) : [];
-
-            // Recommendation + daily maximum (048_medicine_dosing.sql).
-            const rec = med && med.dosing ? med.dosing : null;
-            pedsLine.textContent = rec && rec.peds ? rec.peds : '';
-            pedsLine.title = pedsLine.textContent;
-            pedsLine.hidden = !(rec && rec.peds);
-            if (rec && rec.dose !== null && rec.freq) {
-                const atRec = parseFloat(dose.value) === rec.dose && freq.value === rec.freq && (food.value || '') === (rec.food || '');
-                const usual = k.kind === 'topical' ? 'apply to the affected area' :
-                    fmt(rec.dose) + ' ' + (k.kind === 'liquid' ? 'mL' : (rec.dose === 1 ? k.one : k.many));
-                recLink.textContent = 'Use usual dose (' + usual + ')';
-                recLink.hidden = atRec;
-            } else {
-                recLink.hidden = true;
-            }
-            let overMax = '';
-            if (rec && rec.max && f && f.perDay > 0 && d > 0 && k.kind !== 'topical') {
-                const perDay = f.single ? d : d * f.perDay;
-                if (perDay > rec.max + 1e-9) {
-                    const u = k.kind === 'liquid' ? 'mL' : (rec.max === 1 ? k.one : k.many);
-                    overMax = '⚠ ' + fmt(perDay) + ' ' + (k.kind === 'liquid' ? 'mL' : (perDay === 1 ? k.one : k.many)) +
-                        ' a day is above the usual maximum of ' + fmt(rec.max) + ' ' + u + ' a day for this medicine. Please double-check.';
-                }
-            }
-            warn.textContent = overMax;
-            warn.hidden = !overMax;
 
             // The instruction line.
             let sig = '';

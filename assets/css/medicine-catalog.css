@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* Admin medicine catalog module. */
 
 .mc-toolbar {
@@ -23,7 +24,7 @@
 .mc-modal select:focus {
     outline: none;
     border-color: var(--teal);
-    box-shadow: 0 0 0 3px rgba(34, 153, 137, 0.12);
+    box-shadow: 0 0 0 3px rgb(var(--gm-green-rgb) / 0.12);
 }
 
 /* The catalog uses .data-table, while the older portal base styles only
@@ -63,7 +64,7 @@
 }
 
 .data-table tbody tr:hover {
-    background: #fafbfc;
+    background: var(--gm-n-25);
 }
 
 .mc-modal-backdrop {
@@ -74,7 +75,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(15, 23, 30, 0.52);
+    background: rgb(var(--gm-deep-rgb) / 0.52);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -90,6 +91,7 @@
 .mc-modal {
     width: min(620px, calc(100vw - 48px));
     max-height: 90vh;
+    max-height: 90svh;
     overflow-y: auto;
     padding: 22px;
     border-radius: var(--radius-md);
@@ -163,7 +165,7 @@
     padding: 10px 12px;
     border-radius: var(--radius-sm);
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
     font-size: 13px;
 }
 
@@ -182,6 +184,7 @@
     margin-top: 3px;
     color: var(--text-muted);
     font-size: 12px;
+    font-weight: 500;
 }
 
 .mc-legacy-flag {
@@ -190,8 +193,8 @@
     padding: 2px 6px;
     border-radius: 999px;
     background: var(--amber-light);
-    color: var(--amber-text, #9b6207);
-    font-size: 10px;
+    color: var(--amber-text, var(--gm-amber-700));
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
 }
@@ -200,42 +203,43 @@
     display: inline-block;
     padding: 4px 8px;
     border-radius: 999px;
-    color: #075985;
-    background: #e0f2fe;
-    font-size: 11px;
+    color: var(--gm-blue-700);
+    background: var(--gm-blue-50);
+    font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
 }
 
 .mc-source-badge.mc-source-philhealth {
-    color: #92400e;
-    background: #fef3c7;
+    color: var(--gm-amber-700);
+    background: var(--gm-amber-50);
 }
 
 .mc-source-badge.mc-source-pho {
-    color: #5b21b6;
-    background: #ede9fe;
+    color: var(--gm-purple-700);
+    background: var(--gm-purple-50);
 }
 
 .mc-source-badge.mc-source-purchase_order {
-    color: #1e40af;
-    background: #dbeafe;
+    color: var(--gm-blue-700);
+    background: var(--gm-blue-50);
 }
 
 .mc-source-badge.mc-source-donated {
-    color: #3f6212;
-    background: #ecfccb;
+    color: var(--gm-green-700);
+    background: var(--gm-green-50);
 }
 
 .mc-source-badge.mc-source-mixed {
-    color: #6b21a8;
-    background: #f3e8ff;
+    color: var(--gm-purple-700);
+    background: var(--gm-purple-50);
 }
 
 .mc-no-source {
     color: var(--text-muted);
     font-size: 12px;
     white-space: nowrap;
+    font-weight: 500;
 }
 
 /* Legend + row tints, mirroring the color-coded-by-source layout of the
@@ -269,8 +273,8 @@
 
 .mc-legend-item.active {
     border-color: var(--teal);
-    background: rgba(34, 153, 137, 0.1);
-    color: var(--teal-text, #0e7d71);
+    background: rgb(var(--gm-green-rgb) / 0.1);
+    color: var(--teal-text, var(--gm-primary-600));
 }
 
 .mc-legend-item-all {
@@ -286,37 +290,37 @@
 
 .mc-legend-swatch.mc-source-maip,
 .mc-row-maip {
-    background: #e0f2fe;
+    background: var(--gm-blue-50);
 }
 
 .mc-legend-swatch.mc-source-philhealth,
 .mc-row-philhealth {
-    background: #fef3c7;
+    background: var(--gm-amber-50);
 }
 
 .mc-legend-swatch.mc-source-pho,
 .mc-row-pho {
-    background: #ede9fe;
+    background: var(--gm-purple-50);
 }
 
 .mc-legend-swatch.mc-source-purchase_order,
 .mc-row-purchase_order {
-    background: #dbeafe;
+    background: var(--gm-blue-50);
 }
 
 .mc-legend-swatch.mc-source-donated,
 .mc-row-donated {
-    background: #ecfccb;
+    background: var(--gm-amber-50);
 }
 
 .mc-legend-swatch.mc-source-count_adjustment,
 .mc-row-count_adjustment {
-    background: #fce7f3;
+    background: var(--gm-red-50);
 }
 
 .data-table tbody tr[class^="mc-row-"] td,
 .data-table tbody tr[class*=" mc-row-"] td {
-    border-bottom-color: rgba(15, 23, 30, 0.08);
+    border-bottom-color: rgb(var(--gm-deep-rgb) / 0.08);
 }
 
 .data-table tbody tr[class^="mc-row-"]:hover td,
@@ -407,7 +411,7 @@
     border: 0;
     border-radius: 50%;
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
     cursor: pointer;
     font-size: 18px;
     line-height: 1;
@@ -415,7 +419,7 @@
 
 .mc-remove-reference:hover {
     background: var(--red);
-    color: #ffffff;
+    color: var(--gm-white);
 }
 
 @media (max-width: 640px) {
@@ -440,6 +444,7 @@
     .mc-modal {
         width: 100%;
         max-height: calc(100vh - 28px);
+        max-height: calc(100svh - 28px);
         padding: 16px;
     }
 }

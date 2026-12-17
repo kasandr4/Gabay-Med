@@ -112,22 +112,22 @@ $ageSex = function (array $s): string {
     <link rel="stylesheet" href="../assets/css/surgery-workflow.css?v=<?= @filemtime(__DIR__ . '/../assets/css/surgery-workflow.css') ?>">
     <style>
         .sg-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
-        .stat-gray .stat-icon { background: #eef2f5; color: #64748b; }
-        .sg-when { width: 92px; flex-shrink: 0; text-align: center; border-radius: 12px; background: #f0fdfa; border: 1px solid #ccefea; padding: 6px 4px; align-self: flex-start; }
+        .stat-gray .stat-icon { background: var(--gm-n-75); color: var(--gm-n-600); }
+        .sg-when { width: 92px; flex-shrink: 0; text-align: center; border-radius: 12px; background: var(--gm-primary-50); border: 1px solid var(--gm-n-200); padding: 6px 4px; align-self: flex-start; }
         .sg-when b { display: block; font-size: 15px; color: var(--text-primary); }
-        .sg-when span { display: block; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--teal-dark, #0f766e); }
-        .sg-when small { display: block; font-size: 11px; color: var(--text-secondary); }
-        .tq-row.is-overdue .sg-when { background: #fef2f2; border-color: #fecaca; }
-        .tq-row.is-overdue .sg-when span { color: #b91c1c; }
-        .tq-row.is-completed .sg-when, .tq-row.is-cancelled .sg-when { background: #f4f6f8; border-color: var(--border); }
+        .sg-when span { display: block; font-size:12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--teal-dark, var(--gm-primary-700)); }
+        .sg-when small { display: block; font-size:12px; color: var(--text-secondary);font-weight:500}
+        .tq-row.is-overdue .sg-when { background: var(--gm-red-50); border-color: var(--gm-red-200); }
+        .tq-row.is-overdue .sg-when span { color: var(--gm-red-700); }
+        .tq-row.is-completed .sg-when, .tq-row.is-cancelled .sg-when { background: var(--gm-n-50); border-color: var(--border); }
         .tq-row.is-completed .sg-when span, .tq-row.is-cancelled .sg-when span { color: var(--text-secondary); }
         .tq-row { flex-wrap: wrap; }
         .tq-row .sx-track { flex-basis: 100%; margin: 6px 0 0; }
-        .sg-note { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
-        .sg-note.is-cancel { color: #991b1b; }
+        .sg-note { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px;font-weight:500}
+        .sg-note.is-cancel { color: var(--gm-red-700); }
         .sg-urg { font-weight: 700; }
-        .sg-urg.is-emergency { color: #b42318; }
-        .sg-urg.is-urgent { color: #a2600e; }
+        .sg-urg.is-emergency { color: var(--gm-red-700); }
+        .sg-urg.is-urgent { color: var(--gm-amber-700); }
         @media (max-width: 1100px) { .sg-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
         @media (max-width: 700px) { .sg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
@@ -179,13 +179,13 @@ $ageSex = function (array $s): string {
                                 <?php foreach ($requests as $s): ?>
                                     <tr data-surgery-row="<?php echo (int) $s['surgery_id']; ?>">
                                         <td><b><?php echo $h($s['patient_name']); ?></b><small><?php echo $h($ageSex($s)); ?></small></td>
-                                        <td><?php echo $h($s['requested_by_name']); ?><small>Requested <?php echo $h(date('M j, g:i A', strtotime($s['created_at']))); ?></small></td>
+                                        <td><?php echo $h($s['requested_by_name']); ?><small>Requested <span class="num"><?php echo $h(date('M j, g:i A', strtotime($s['created_at']))); ?></span></small></td>
                                         <td><?php echo $h($s['reason_diagnosis']); ?>
                                             <small class="sg-urg is-<?php echo $h($s['urgency']); ?>"><?php echo $h(SURGERY_URGENCY_LABELS[$s['urgency']]); ?></small>
                                             <?php if (!empty($s['notes'])): ?><small><?php echo $h($s['notes']); ?></small><?php endif; ?>
                                             <?php if ($s['discharge_date'] !== null): ?><small class="sx-flag">Patient discharged <?php echo $h(date('M j', strtotime($s['discharge_date']))); ?></small><?php endif; ?>
                                         </td>
-                                        <td><?php echo $h(date('D, M j', strtotime($s['suggested_date']))); ?></td>
+                                        <td><span class="num"><?php echo $h(date('D, M j', strtotime($s['suggested_date']))); ?></span></td>
                                         <td class="sx-act">
                                             <button type="button" class="btn btn-secondary sx-btn-danger surgery-decline-btn" data-surgery-id="<?php echo (int) $s['surgery_id']; ?>"
                                                 data-surgery-label="<?php echo $h($s['reason_diagnosis'] . ' for ' . $s['patient_name'] . ', from ' . $s['requested_by_name']); ?>">Decline…</button>

@@ -379,7 +379,7 @@ $current_page = 'my-schedule';
                                         <?php foreach ($day['appointments'] as $appt): ?>
                                             <?php $statusInfo = appointmentStatusDisplay($appt['status']); ?>
                                             <tr>
-                                                <td><?php echo htmlspecialchars(date('g:i A', strtotime($appt['slot_start']))); ?></td>
+                                                <td><span class="num"><?php echo htmlspecialchars(date('g:i A', strtotime($appt['slot_start']))); ?></span></td>
                                                 <td><?php echo htmlspecialchars($appt['first_name'] . ' ' . $appt['last_name']); ?></td>
                                                 <td>
                                                     <?php if ($appt['account_status'] === 'guest'): ?>

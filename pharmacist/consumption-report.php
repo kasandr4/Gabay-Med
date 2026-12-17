@@ -25,6 +25,7 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/excel_helper.php'; // csv_safe_cell() for the CSV export (2026-12-15)
 require_once '../includes/month_picker.php';
 require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
@@ -155,7 +156,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     if ($view === 'year') {
         fputcsv($out, array_merge(['Medicine', 'Unit'], $monthNames, ['Total', 'Average per day']));
         foreach ($meds as $m) {
-            fputcsv($out, array_merge([$m['name'], $m['unit']], array_values($m['months']), [$m['total'], cr_avg($m['total'], $elapsedDays)]));
+            fputcsv($out, array_merge([csv_safe_cell($m['name']), csv_safe_cell($m['unit'])], array_values($m['months']), [$m['total'], cr_avg($m['total'], $elapsedDays)]));
         }
     } elseif ($view === 'month') {
         $dayHeads = [];
@@ -168,12 +169,12 @@ if (($_GET['export'] ?? '') === 'csv') {
             for ($d = 1; $d <= $daysInMonth; $d++) {
                 $daily[] = $m['days'][$from->format('Y-m-') . str_pad((string) $d, 2, '0', STR_PAD_LEFT)] ?? 0;
             }
-            fputcsv($out, array_merge([$m['name'], $m['unit'], $m['total'], count($m['days']), cr_avg($m['total'], $elapsedDays)], $daily));
+            fputcsv($out, array_merge([csv_safe_cell($m['name']), csv_safe_cell($m['unit']), $m['total'], count($m['days']), cr_avg($m['total'], $elapsedDays)], $daily));
         }
     } else {
         fputcsv($out, ['Medicine', 'Unit', 'Total', 'Dispenses', 'Patients']);
         foreach ($meds as $m) {
-            fputcsv($out, [$m['name'], $m['unit'], $m['total'], $m['dispenses'], $m['patients']]);
+            fputcsv($out, [csv_safe_cell($m['name']), csv_safe_cell($m['unit']), $m['total'], $m['dispenses'], $m['patients']]);
         }
     }
     fclose($out);
@@ -266,7 +267,7 @@ $current_page = 'consumption-report';
             border: 1px solid var(--border);
             border-radius: 10px;
             overflow: hidden;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .cr-tabs a {
@@ -283,7 +284,7 @@ $current_page = 'consumption-report';
 
         .cr-tabs a.active {
             background: var(--teal);
-            color: #fff;
+            color: var(--gm-white);
         }
 
         .cr-controls form {
@@ -301,7 +302,7 @@ $current_page = 'consumption-report';
             border-radius: 10px;
             font: inherit;
             font-size: 14px;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .cr-step {
@@ -317,7 +318,7 @@ $current_page = 'consumption-report';
             height: 40px;
             border: 1px solid var(--border);
             border-radius: 10px;
-            background: #fff;
+            background: var(--gm-white);
             color: var(--text-primary);
             text-decoration: none;
             font-weight: 700;
@@ -347,7 +348,7 @@ $current_page = 'consumption-report';
 
         .cr-table th {
             text-align: left;
-            font-size: 11.5px;
+            font-size:12px;
             text-transform: uppercase;
             letter-spacing: .04em;
             color: var(--text-muted);
@@ -370,7 +371,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table td.zero {
-            color: #667878;
+            color: var(--gm-n-600);
         }
 
         .cr-table td.total {
@@ -383,7 +384,7 @@ $current_page = 'consumption-report';
         }
 
         .cr-table th a:hover {
-            color: var(--teal-text, #0e7d71);
+            color: var(--teal-text, var(--gm-primary-600));
         }
 
         .cr-name {
@@ -411,6 +412,7 @@ $current_page = 'consumption-report';
             margin-top: 12px;
             font-size: 12.5px;
             color: var(--text-muted);
+            font-weight: 500;
         }
 
         @media print {
@@ -436,11 +438,11 @@ $current_page = 'consumption-report';
 
             .card {
                 box-shadow: none !important;
-                border: 1px solid #ccc !important;
+                border: 1px solid var(--gm-n-300) !important;
             }
 
             .cr-table {
-                font-size: 11px;
+                font-size:12px;
             }
         }
 
@@ -609,7 +611,7 @@ $current_page = 'consumption-report';
                                             <td class="num total"><?php echo number_format($m['total']); ?></td>
                                             <td class="num"><?php echo count($m['days']); ?></td>
                                             <td class="num"><?php echo cr_avg($m['total'], $elapsedDays); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j', strtotime($busyDay))); ?> &middot; <?php echo number_format($m['days'][$busyDay]); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j', strtotime($busyDay))); ?></span> &middot; <?php echo number_format($m['days'][$busyDay]); ?></td>
                                             <td>
                                                 <svg class="cr-spark" width="<?php echo $daysInMonth * 5; ?>" height="26" viewBox="0 0 <?php echo $daysInMonth * 5; ?> 26" role="img" aria-label="Daily amounts">
                                                     <?php for ($d = 1; $d <= $daysInMonth; $d++):
@@ -617,7 +619,7 @@ $current_page = 'consumption-report';
                                                         $q = $m['days'][$key] ?? 0;
                                                         $h = $q ? max(2, round($q / $peak * 24)) : 1;
                                                     ?>
-                                                        <rect x="<?php echo ($d - 1) * 5; ?>" y="<?php echo 26 - $h; ?>" width="4" height="<?php echo $h; ?>" rx="1" fill="<?php echo $q ? '#14b8a6' : '#e3eaea'; ?>">
+                                                        <rect x="<?php echo ($d - 1) * 5; ?>" y="<?php echo 26 - $h; ?>" width="4" height="<?php echo $h; ?>" rx="1" style="fill:<?php echo $q ? 'var(--gm-primary)' : 'var(--gm-n-200)'; ?>">
                                                             <title><?php echo date('M j', strtotime($key)) . ': ' . $q; ?></title>
                                                         </rect>
                                                     <?php endfor; ?>

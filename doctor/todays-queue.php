@@ -177,7 +177,7 @@ $current_page = 'todays-queue';
                 </section>
             <?php endif; ?>
 
-            <section class="stats-grid tq-stats">
+            <section class="stats-grid stats-2up tq-stats">
                 <?php echo stat_panel($panel('waiting'), 'teal', 'clock', count($groups['waiting']), 'Waiting for you', $show === 'waiting'); ?>
                 <?php echo stat_panel($panel('expected'), 'amber', 'calendar', count($groups['expected']), 'Not arrived yet', $show === 'expected'); ?>
                 <?php echo stat_panel($panel('seen'), 'green', 'check', count($groups['seen']), 'Seen today', $show === 'seen'); ?>

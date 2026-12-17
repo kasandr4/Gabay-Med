@@ -83,7 +83,7 @@ $rows = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
                                         <td><?php echo htmlspecialchars(trim($r['first_name'] . ' ' . $r['last_name'])); ?></td>
                                         <td><?php echo htmlspecialchars($r['test_name']); ?><?php echo (int) $r['is_confidential'] ? ' 🔒' : ''; ?><span class="lab-test-sub"><?php echo htmlspecialchars($r['section_name'] ?? 'Unassigned'); ?><?php echo $r['referred_at'] ? ' · referred to ' . htmlspecialchars($r['referred_to']) : ''; ?></span></td>
                                         <td>Dr. <?php echo htmlspecialchars(trim($r['d_first'] . ' ' . $r['d_last'])); ?></td>
-                                        <td><?php echo date('M j, Y g:i A', strtotime($r['completed_at'])); ?><span class="lab-test-sub"><?php echo htmlspecialchars(trim(($r['rel_first'] ?? '') . ' ' . ($r['rel_last'] ?? ''))); ?></span></td>
+                                        <td><span class="num"><?php echo date('M j, Y g:i A', strtotime($r['completed_at'])); ?></span><span class="lab-test-sub"><?php echo htmlspecialchars(trim(($r['rel_first'] ?? '') . ' ' . ($r['rel_last'] ?? ''))); ?></span></td>
                                         <td><?php echo (int) $r['flagged'] > 0 ? '<span class="lab-flag lab-flag-h">' . (int) $r['flagged'] . ' flagged</span>' : '<span class="lab-muted">' . ($r['has_results'] ? '—' : 'paper') . '</span>'; ?></td>
                                         <td style="text-align:right;white-space:nowrap;">
                                             <a class="lab-btn sm" href="result.php?id=<?php echo (int) $r['lab_order_id']; ?>">View</a>

@@ -1,0 +1,292 @@
+/* assets/css/tokens.css
+   GabayMed design tokens (2026-12-14): the ONE place for colours, shadows
+   and the number style. Every other stylesheet imports this file and uses
+   var(--gm-...); no raw hex outside this file (exceptions: HTML emails,
+   SVG image files, print/PDF sheets - see CLAUDE.md "Design rules").
+   Each colour also has an -rgb twin for alpha: rgb(var(--gm-deep-rgb) / .12). */
+@import url("fonts.css");
+
+:root {
+    /* Neutrals: teal-tinted, light to dark (n-600 is the lightest allowed for text, 4.86:1 on white) */
+    --gm-white: #FFFFFF;
+    --gm-white-rgb: 255 255 255;
+    --gm-n-25: #FAFCFC;
+    --gm-n-25-rgb: 250 252 252;
+    --gm-n-50: #F4F8F8;
+    --gm-n-50-rgb: 244 248 248;
+    --gm-n-75: #EEF4F3;
+    --gm-n-75-rgb: 238 244 243;
+    --gm-n-100: #E7EFEF;
+    --gm-n-100-rgb: 231 239 239;
+    --gm-n-200: #DDE7E6;
+    --gm-n-200-rgb: 221 231 230;
+    --gm-n-300: #C6D5D5;
+    --gm-n-300-rgb: 198 213 213;
+    --gm-n-400: #9FB4B7;
+    --gm-n-400-rgb: 159 180 183;
+    --gm-n-500: #7D939B;
+    --gm-n-500-rgb: 125 147 155;
+    --gm-n-600: #5E757D;
+    --gm-n-600-rgb: 94 117 125;
+    --gm-n-700: #4D6873;
+    --gm-n-700-rgb: 77 104 115;
+    --gm-n-800: #2B454E;
+    --gm-n-800-rgb: 43 69 78;
+    --gm-n-900: #122B33;
+    --gm-n-900-rgb: 18 43 51;
+
+    /* Dark surfaces (shared sidebar, camera and viewer panels) */
+    --gm-dark-900: #0F1F24;
+    --gm-dark-900-rgb: 15 31 36;
+    --gm-dark-800: #152A31;
+    --gm-dark-800-rgb: 21 42 49;
+    --gm-dark-700: #1C343C;
+    --gm-dark-700-rgb: 28 52 60;
+    --gm-dark-600: #26414A;
+    --gm-dark-600-rgb: 38 65 74;
+
+    /* Brand */
+    --gm-primary-50: #E8F5F8;
+    --gm-primary-50-rgb: 232 245 248;
+    --gm-primary-100: #D2ECF2;
+    --gm-primary-100-rgb: 210 236 242;
+    --gm-primary-200: #A9D9E4;
+    --gm-primary-200-rgb: 169 217 228;
+    --gm-primary-300: #5FB8CD;
+    --gm-primary-300-rgb: 95 184 205;
+    --gm-primary: #0B8FAC;
+    --gm-primary-rgb: 11 143 172;
+    --gm-primary-600: #09758D;
+    --gm-primary-600-rgb: 9 117 141;
+    --gm-primary-700: #086E85;
+    --gm-primary-700-rgb: 8 110 133;
+    --gm-primary-800: #075A6D;
+    --gm-primary-800-rgb: 7 90 109;
+    --gm-deep: #0C3F4B;
+    --gm-deep-rgb: 12 63 75;
+    --gm-sage-50: #E5F2EF;
+    --gm-sage-50-rgb: 229 242 239;
+    --gm-sage-200: #B9DED8;
+    --gm-sage-200-rgb: 185 222 216;
+    --gm-sage: #7BC1B7;
+    --gm-sage-rgb: 123 193 183;
+    --gm-warm-50: #FBF1EA;
+    --gm-warm-50-rgb: 251 241 234;
+
+    /* Status: green = done/ok, amber = due soon/low, red = overdue/expired/error. Use -700 for text. */
+    --gm-green-50: #E3F6EC;
+    --gm-green-50-rgb: 227 246 236;
+    --gm-green-200: #B9E6CF;
+    --gm-green-200-rgb: 185 230 207;
+    --gm-green: #1F9D6B;
+    --gm-green-rgb: 31 157 107;
+    --gm-green-700: #17794F;
+    --gm-green-700-rgb: 23 121 79;
+    --gm-green-900: #0F5236;
+    --gm-green-900-rgb: 15 82 54;
+    --gm-amber-50: #FFF4DC;
+    --gm-amber-50-rgb: 255 244 220;
+    --gm-amber-200: #F0D9A4;
+    --gm-amber-200-rgb: 240 217 164;
+    --gm-amber-400: #E5A93A;
+    --gm-amber-400-rgb: 229 169 58;
+    --gm-amber: #C98A0B;
+    --gm-amber-rgb: 201 138 11;
+    --gm-amber-700: #8A5A00;
+    --gm-amber-700-rgb: 138 90 0;
+    --gm-amber-900: #5E3D00;
+    --gm-amber-900-rgb: 94 61 0;
+    --gm-red-50: #FDECEC;
+    --gm-red-50-rgb: 253 236 236;
+    --gm-red-200: #F3C3C3;
+    --gm-red-200-rgb: 243 195 195;
+    --gm-red-400: #E77777;
+    --gm-red-400-rgb: 231 119 119;
+    --gm-red: #D64545;
+    --gm-red-rgb: 214 69 69;
+    --gm-red-700: #B42323;
+    --gm-red-700-rgb: 180 35 35;
+    --gm-red-900: #7A1616;
+    --gm-red-900-rgb: 122 22 22;
+
+    /* Categories (not status): info blue, purple */
+    --gm-blue-50: #EAF0FB;
+    --gm-blue-50-rgb: 234 240 251;
+    --gm-blue-200: #C3D3F2;
+    --gm-blue-200-rgb: 195 211 242;
+    --gm-blue: #3B6FD1;
+    --gm-blue-rgb: 59 111 209;
+    --gm-blue-700: #2A58B0;
+    --gm-blue-700-rgb: 42 88 176;
+    --gm-purple-50: #F1ECFD;
+    --gm-purple-50-rgb: 241 236 253;
+    --gm-purple-200: #D6C8F8;
+    --gm-purple-200-rgb: 214 200 248;
+    --gm-purple: #7C4DDB;
+    --gm-purple-rgb: 124 77 219;
+    --gm-purple-700: #6237BD;
+    --gm-purple-700-rgb: 98 55 189;
+
+    /* Categories: doctor avatars (cat-1..10, includes/doctor_day.php) and
+       departments on the duty calendar (includes/duty_calendar.php). Identity
+       colours, not status; white text on each is >= 4.5:1. */
+    --gm-cat-1: #086E85;
+    --gm-cat-2: #2563EB;
+    --gm-cat-3: #DB2777;
+    --gm-cat-4: #7C3AED;
+    --gm-cat-5: #C2410C;
+    --gm-cat-6: #0369A1;
+    --gm-cat-7: #15803D;
+    --gm-cat-8: #B45309;
+    --gm-cat-9: #4F46E5;
+    --gm-cat-10: #BE123C;
+    --gm-dept-im: #2A54B5;
+    --gm-dept-ob: #C2255C;
+    --gm-dept-pedia: #7B3FC4;
+    --gm-dept-pulmo: #A15C07;
+    --gm-dept-surg: #1F3A42;
+    --gm-dept-anes: #0E7490;
+    --gm-dept-other: var(--gm-n-700);
+
+    /* Roles */
+    --gm-bg: var(--gm-n-50);
+    --gm-surface: var(--gm-white);
+    --gm-line: var(--gm-n-200);
+    --gm-text: var(--gm-n-900);
+    --gm-text-soft: var(--gm-n-700);
+    --gm-text-muted: var(--gm-n-600);
+    --gm-text-disabled: var(--gm-n-500); /* disabled controls only (WCAG-exempt) */
+
+    /* Shadows: always tinted with --gm-deep (#0C3F4B), never black or blue-grey */
+    --gm-shadow-sm: 0 1px 2px rgb(var(--gm-deep-rgb) / .06), 0 1px 1px rgb(var(--gm-deep-rgb) / .04);
+    --gm-shadow-md: 0 4px 14px -2px rgb(var(--gm-deep-rgb) / .10), 0 1px 3px rgb(var(--gm-deep-rgb) / .05);
+    --gm-shadow-lg: 0 12px 30px -6px rgb(var(--gm-deep-rgb) / .16), 0 2px 6px rgb(var(--gm-deep-rgb) / .06);
+    --gm-shadow-xl: 0 24px 60px -12px rgb(var(--gm-deep-rgb) / .28), 0 4px 12px rgb(var(--gm-deep-rgb) / .08);
+    /* Coloured buttons: a soft shadow in their own colour */
+    --gm-shadow-primary: 0 4px 12px -3px rgb(var(--gm-primary-rgb) / .45);
+    --gm-shadow-green: 0 4px 12px -3px rgb(var(--gm-green-rgb) / .45);
+    --gm-shadow-amber: 0 4px 12px -3px rgb(var(--gm-amber-rgb) / .45);
+    --gm-shadow-red: 0 4px 12px -3px rgb(var(--gm-red-rgb) / .45);
+    --gm-shadow-deep: 0 4px 12px -3px rgb(var(--gm-deep-rgb) / .40);
+    --gm-focus-ring: 0 0 0 3px rgb(var(--gm-primary-rgb) / .35);
+    --gm-backdrop: rgb(var(--gm-deep-rgb) / .55);
+
+    /* Digits: .num uses "Inter Num" (fonts.css, slashed zero) and falls back
+       to the page's normal font for everything else. Pages set their font in
+       --font-body (public) or --font-base (staff portals); body.ac and
+       .bn-page override --gm-font-page with their own Inter stack. */
+    --gm-font-page: var(--font-body, var(--font-base, "Segoe UI", system-ui, -apple-system, sans-serif));
+}
+
+/* A disabled button has no coloured shadow. */
+button:disabled,
+.btn:disabled,
+[aria-disabled="true"] {
+    box-shadow: none !important;
+}
+
+/* Numbers people read or compare: reference and ID numbers, PINs, OTP
+   inputs, lot numbers, barcodes, lab values, prices, stock quantities,
+   dates/times in tables, report figures. Slashed zero + equal-width digits. */
+.num {
+    font-family: "Inter Num", var(--gm-font-page) !important;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: "zero" 1, "tnum" 1 !important;
+}
+
+/* ---------- Layout rules shared by every portal (CLAUDE.md, Layout) ----------
+   This file is imported at the top of every stylesheet, so these rules reach
+   every page without a new <link>. */
+
+/* Button labels never wrap. */
+.btn,
+.pp-btn,
+.tab-btn,
+.ds-tab-btn,
+.ic-tab,
+.crit-btn,
+.lab-btn,
+.fam-btn {
+    white-space: nowrap;
+}
+
+/* A supporting action beside the view's one primary (CLAUDE.md: one strong
+   primary per view). Clearly a button, teal text on a pale teal fill, but
+   it doesn't compete with the solid primary. Two classes, so it wins over
+   each portal's own .btn / .pp-btn base whatever the file order. */
+.btn.btn-tint,
+.pp-btn.btn-tint,
+.reg-section .reg-photo-btn.btn-tint {
+    background: var(--gm-primary-50);
+    border: 1px solid var(--gm-primary-200);
+    color: var(--gm-primary-700);
+    box-shadow: none;
+}
+
+.btn.btn-tint:hover,
+.pp-btn.btn-tint:hover,
+.reg-section .reg-photo-btn.btn-tint:hover {
+    background: var(--gm-primary-100);
+    border-color: var(--gm-primary-300);
+    color: var(--gm-primary-800);
+}
+
+/* Phones: a row of action buttons becomes a full-width stack, so no label
+   has to wrap or run off the screen. Tab bars wrap whole tabs instead. */
+@media (max-width: 600px) {
+    .header-actions,
+    .al-report-actions,
+    .crit-actions,
+    .cr-actions,
+    .report-preview-header-actions,
+    .insp-actions,
+    .fam-card-actions,
+    .da-acts {
+        flex-direction: column;
+        align-items: stretch;
+        flex-wrap: nowrap;
+        width: 100%;
+    }
+
+    .header-actions > .btn,
+    .al-report-actions > .btn,
+    .crit-actions > .crit-btn,
+    .cr-actions > .btn,
+    .report-preview-header-actions > .btn,
+    .insp-actions > .btn,
+    .fam-card-actions > .btn,
+    .da-acts > .btn {
+        width: 100%;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .ds-tabs,
+    .tabs-nav {
+        flex-wrap: wrap;
+    }
+
+    .ds-tabs > .ds-tab-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}
+
+/* Reduced motion, everywhere (2026-12-15). Every stylesheet imports this
+   file, so this one rule covers the portals whose own sheets had none.
+   Durations become near zero instead of 'none': things still end in their
+   final state and transitionend / animationend still fire for the scripts
+   that wait on them. JS-driven motion (page wipe, landing curves, charts,
+   count-ups) checks the same media query itself. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: .01ms !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        transition-delay: 0s !important;
+        scroll-behavior: auto !important;
+    }
+}

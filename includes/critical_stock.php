@@ -148,7 +148,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
                             <td><span class="crit-pill <?php echo $c['current_stock'] <= 0 ? 'crit-pill-out' : 'crit-pill-low'; ?>"><?php echo $c['current_stock'] <= 0 ? 'Out of stock' : 'Running low'; ?></span></td>
                             <?php else: ?>
                             <td class="<?php echo $c['current_stock'] <= 0 ? 'crit-zero' : ''; ?>">
-                                <?php echo $c['current_stock'] <= 0 ? 'Out of stock' : number_format($c['current_stock']) . ' ' . $unitLabel($c, $c['current_stock']); ?><?php if ($c['current_stock'] > 0 && $c['pack']['box']): ?><span style="display:block;font-size:11.5px;color:#7a8a8a;font-weight:400;"><?php echo htmlspecialchars(pack_breakdown($c['current_stock'], $c['pack'])); ?></span><?php endif; ?>
+                                <?php echo $c['current_stock'] <= 0 ? 'Out of stock' : number_format($c['current_stock']) . ' ' . $unitLabel($c, $c['current_stock']); ?><?php if ($c['current_stock'] > 0 && $c['pack']['box']): ?><span style="display:block;font-size:12px;color:var(--gm-n-600);font-weight:400;"><span class="num"><?php echo htmlspecialchars(pack_breakdown($c['current_stock'], $c['pack'])); ?></span></span><?php endif; ?>
                             </td>
                             <td><?php echo number_format($c['reorder_point']); ?></td>
                             <td>
@@ -194,10 +194,11 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
         .crit-box {
             width: min(640px, 100%);
             max-height: calc(100vh - 40px);
+            max-height: calc(100svh - 40px);
             overflow: auto;
-            background: #fff;
+            background: var(--gm-white);
             border-radius: 16px;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 24px 60px rgb(var(--gm-deep-rgb) / 0.25);
             padding: 24px 26px 20px;
         }
 
@@ -216,8 +217,8 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
             width: 42px;
             height: 42px;
             border-radius: 12px;
-            background: #FDECEC;
-            color: #D64545;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
         }
 
         .crit-head h3 {
@@ -228,7 +229,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
         .crit-head p {
             margin: 0;
             font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
-            color: #5b6b6b;
+            color: var(--gm-n-700);
         }
 
         .crit-table {
@@ -239,17 +240,17 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
 
         .crit-table th {
             text-align: left;
-            font-size: 11.5px;
+            font-size:12px;
             text-transform: uppercase;
             letter-spacing: .04em;
-            color: #697878;
+            color: var(--gm-n-600);
             padding: 8px 10px;
-            border-bottom: 1px solid #e3eaea;
+            border-bottom: 1px solid var(--gm-n-200);
         }
 
         .crit-table td {
             padding: 9px 10px;
-            border-bottom: 1px solid #eef3f3;
+            border-bottom: 1px solid var(--gm-n-75);
         }
 
         .crit-table td:first-child {
@@ -257,7 +258,7 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
         }
 
         .crit-zero {
-            color: #CC2D2D;
+            color: var(--gm-red-700);
             font-weight: 700;
         }
 
@@ -271,23 +272,23 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
         }
 
         .crit-pill-out {
-            background: #FDECEC;
-            color: #B42318;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
         }
 
         .crit-pill-low {
-            background: #FEF3DC;
-            color: #8A5A00;
+            background: var(--gm-amber-50);
+            color: var(--gm-amber-700);
         }
 
         .crit-new td {
-            background: #FFF8E6;
+            background: var(--gm-amber-50);
         }
 
         .crit-more {
             margin: 10px 2px 0;
             font-size: 13px;
-            color: #5b6b6b;
+            color: var(--gm-n-700);
         }
 
         .crit-actions {
@@ -311,15 +312,15 @@ function render_critical_stock_popup(mysqli $conn, string $actionHref, string $a
         }
 
         .crit-btn-secondary {
-            background: #fff;
-            border: 1px solid #d5dfdf;
-            color: #2b3a3a;
+            background: var(--gm-white);
+            border: 1px solid var(--gm-n-200);
+            color: var(--gm-deep);
         }
 
         .crit-btn-primary {
-            background: #0B8FAC;
-            border: 1px solid #0B8FAC;
-            color: #fff;
+            background: var(--gm-primary);
+            border: 1px solid var(--gm-primary);
+            color: var(--gm-white);
         }
     </style>
     <script>

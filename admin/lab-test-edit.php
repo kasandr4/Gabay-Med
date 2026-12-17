@@ -122,7 +122,7 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
     $h .= '<td><input type="text" name="' . $n . '[name]" value="' . htmlspecialchars((string) ($p['name'] ?? '')) . '" maxlength="80" style="width:124px"' . ($id ? ' required' : ' placeholder="New field…"') . '></td>';
     $h .= '<td><input type="text" name="' . $n . '[unit]" value="' . htmlspecialchars((string) ($p['unit'] ?? '')) . '" maxlength="30" style="width:70px"></td>';
     $h .= '<td><select name="' . $n . '[type]" class="lab-ptype" style="width:118px">' . $types . '</select><div class="lab-only-computed" style="margin-top:4px"><select name="' . $n . '[formula]" title="Computed from" style="width:118px">' . $f . '</select></div></td>';
-    $h .= '<td><div class="lab-only-choice"><input type="text" name="' . $n . '[choices]" value="' . htmlspecialchars((string) ($p['choices'] ?? '')) . '" maxlength="255" style="width:132px" placeholder="Positive|Negative"><div style="margin-top:4px"><input type="text" name="' . $n . '[normal]" value="' . htmlspecialchars((string) ($p['normal_choices'] ?? '')) . '" maxlength="255" style="width:132px" placeholder="normal: Negative"></div></div><span class="lab-not-choice lab-muted" style="font-size:12px">—</span></td>';
+    $h .= '<td><div class="lab-only-choice"><input type="text" name="' . $n . '[choices]" value="' . htmlspecialchars((string) ($p['choices'] ?? '')) . '" maxlength="255" style="width:132px" placeholder="Positive|Negative"><div style="margin-top:4px"><input type="text" name="' . $n . '[normal]" value="' . htmlspecialchars((string) ($p['normal_choices'] ?? '')) . '" maxlength="255" style="width:132px" placeholder="normal: Negative"></div></div><span class="lab-not-choice lab-muted" style="font-size:12px;font-weight:500">—</span></td>';
     $h .= '<td><input type="text" name="' . $n . '[normal_text]" value="' . htmlspecialchars((string) ($p['normal_text'] ?? '')) . '" maxlength="60" style="width:84px"></td>';
     $h .= '<td><input type="number" name="' . $n . '[decimals]" value="' . htmlspecialchars((string) ($p['decimals'] ?? '')) . '" min="0" max="4" style="width:52px"></td>';
     $h .= '<td style="text-align:center"><input type="checkbox" name="' . $n . '[required]" value="1"' . ((int) ($p['is_required'] ?? 1) ? ' checked' : '') . '></td>';
@@ -196,17 +196,17 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                         <tr>
                             <td>Result title</td>
                             <td><input aria-label="Result title" type="text" name="result_title" maxlength="120" value="<?php echo htmlspecialchars((string) ($t['result_title'] ?? '')); ?>" style="width:100%" placeholder="e.g. URINALYSIS RESULT">
-                                <span class="lab-muted" style="font-size:12px;">The grey bar on the printed result. Blank = “<?php echo htmlspecialchars(mb_strtoupper($t['test_name'] ?: 'Test name')); ?> RESULT”</span></td>
+                                <span class="lab-muted" style="font-size:12px;font-weight:500">The grey bar on the printed result. Blank = “<?php echo htmlspecialchars(mb_strtoupper($t['test_name'] ?: 'Test name')); ?> RESULT”</span></td>
                         </tr>
                         <tr>
                             <td>Method</td>
                             <td><input aria-label="Method" type="text" name="method" maxlength="80" value="<?php echo htmlspecialchars((string) ($t['method'] ?? '')); ?>" style="width:100%" placeholder="e.g. HPLC, ECLIA, Qualitative Immunochromatography">
-                                <span class="lab-muted" style="font-size:12px;">Filled in on the result form; the medical technologist can change it for a sample</span></td>
+                                <span class="lab-muted" style="font-size:12px;font-weight:500">Filled in on the result form; the medical technologist can change it for a sample</span></td>
                         </tr>
                         <tr>
                             <td>Print code</td>
                             <td><input aria-label="Print code" type="text" name="print_code" maxlength="40" value="<?php echo htmlspecialchars((string) ($t['print_code'] ?? '')); ?>" style="width:220px" placeholder="e.g. HBA1C (HPLC)">
-                                <span class="lab-muted" style="font-size:12px;">TEST column of a chemistry result. Blank = the test code</span></td>
+                                <span class="lab-muted" style="font-size:12px;font-weight:500">TEST column of a chemistry result. Blank = the test code</span></td>
                         </tr>
                         <tr>
                             <td>Display order</td>
@@ -215,7 +215,7 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                         <tr>
                             <td>Price (₱)</td>
                             <td><input aria-label="Price in pesos" type="number" min="0" max="999999" step="0.01" data-ff-msg="The price must be an amount in pesos, e.g. 350 or 1250.50." name="price" value="<?php echo $t['price'] !== null ? htmlspecialchars(rtrim(rtrim((string) $t['price'], '0'), '.')) : ''; ?>" style="width:120px" placeholder="e.g. 350">
-                                <span class="lab-muted" style="font-size:12px;">From the request form · information only, not a bill</span></td>
+                                <span class="lab-muted" style="font-size:12px;font-weight:500">From the request form · information only, not a bill</span></td>
                         </tr>
                         <tr>
                             <td>Test days</td>
@@ -225,7 +225,7 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
                                         <label><input type="checkbox" name="run_days[]" value="<?php echo $code; ?>" <?php echo in_array($code, $runDays, true) ? 'checked' : ''; ?>> <?php echo $label; ?></label>
                                     <?php endforeach; ?>
                                 </fieldset>
-                                <span class="lab-muted" style="font-size:12px;">None ticked = every day. Doctors see “Every Tue &amp; Fri”; the lab queue shows the next run date.</span>
+                                <span class="lab-muted" style="font-size:12px;font-weight:500">None ticked = every day. Doctors see “Every Tue &amp; Fri”; the lab queue shows the next run date.</span>
                             </td>
                         </tr>
                         <tr>

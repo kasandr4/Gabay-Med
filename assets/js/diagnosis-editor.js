@@ -42,51 +42,51 @@
     (function styles() {
         const css = [
             '.dxe-layout{display:grid;grid-template-columns:340px minmax(0,1fr);min-height:560px}',
-            '.dxe-list{border-right:1px solid var(--border,#dce6e6);display:flex;flex-direction:column;min-height:0}',
+            '.dxe-list{border-right:1px solid var(--border,var(--gm-n-200));display:flex;flex-direction:column;min-height:0}',
             '.dxe-list-tools{display:flex;gap:8px;padding:14px}',
-            '.dxe-list-tools input{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid var(--border,#dce6e6);border-radius:10px;font:inherit}',
+            '.dxe-list-tools input{flex:1;min-width:0;height:38px;padding:0 10px;border:1px solid var(--border,var(--gm-n-200));border-radius:10px;font:inherit}',
             '.dxe-filter{display:flex;gap:4px;padding:0 14px 10px;flex-wrap:wrap}',
-            '.dxe-filter button{border:1px solid var(--border,#dce6e6);background:#fff;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;color:var(--text-secondary,#55666b)}',
-            '.dxe-filter button.on{background:var(--teal,#14b8a6);border-color:var(--teal,#14b8a6);color:#fff}',
+            '.dxe-filter button{border:1px solid var(--border,var(--gm-n-200));background:var(--gm-white);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;color:var(--text-secondary,var(--gm-n-700))}',
+            '.dxe-filter button.on{background:var(--teal,var(--gm-primary));border-color:var(--teal,var(--gm-primary));color:var(--gm-white)}',
             '.dxe-items{list-style:none;margin:0;padding:0 8px 12px;overflow:auto;max-height:640px}',
             '.dxe-items li{padding:9px 10px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center}',
-            '.dxe-items li:hover{background:#F2F8F8}.dxe-items li.on{background:#E8F6F3}',
-            '.dxe-items .n{font-size:13.5px;font-weight:600}.dxe-items .c{font-size:11.5px;color:var(--text-muted,#8a9a9a)}',
-            '.dxe-badge{font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;white-space:nowrap}',
-            '.dxe-badge.ok{background:#DCFCE7;color:#166534}.dxe-badge.no{background:#FEF3C7;color:#92400E}.dxe-badge.off{background:#F1F5F9;color:#64748b}',
+            '.dxe-items li:hover{background:var(--gm-n-50)}.dxe-items li.on{background:var(--gm-primary-50)}',
+            '.dxe-items .n{font-size:13.5px;font-weight:600}.dxe-items .c{font-size:12px;color:var(--text-muted,var(--gm-n-600));font-weight:500}',
+            '.dxe-badge{font-size:12px;font-weight:700;border-radius:999px;padding:2px 7px;white-space:nowrap}',
+            '.dxe-badge.ok{background:var(--gm-green-50);color:var(--gm-green-700)}.dxe-badge.no{background:var(--gm-amber-50);color:var(--gm-amber-700)}.dxe-badge.off{background:var(--gm-n-75);color:var(--gm-n-600)}',
             '.dxe-editor{padding:18px 22px;min-width:0}',
-            '.dxe-empty{color:var(--text-muted,#8a9a9a);padding:40px 0;text-align:center}',
+            '.dxe-empty{color:var(--text-muted,var(--gm-n-600));padding:40px 0;text-align:center}',
             '.dxe-grid{display:grid;grid-template-columns:2fr 1fr;gap:12px 14px}',
             '.dxe-grid .full{grid-column:1/-1}',
-            '.dxe-editor label{display:block;font-size:12px;font-weight:700;color:var(--text-secondary,#55666b);margin-bottom:5px}',
-            '.dxe-editor input[type=text],.dxe-editor textarea,.dxe-editor select{width:100%;box-sizing:border-box;border:1px solid var(--border,#dce6e6);border-radius:8px;font:inherit;font-size:13.5px;padding:8px 10px;background:#fff}',
+            '.dxe-editor label{display:block;font-size:12px;font-weight:700;color:var(--text-secondary,var(--gm-n-700));margin-bottom:5px}',
+            '.dxe-editor input[type=text],.dxe-editor textarea,.dxe-editor select{width:100%;box-sizing:border-box;border:1px solid var(--border,var(--gm-n-200));border-radius:8px;font:inherit;font-size:13.5px;padding:8px 10px;background:var(--gm-white)}',
             '.dxe-editor textarea{min-height:60px;resize:vertical}',
-            '.dxe-meta{font-size:12px;color:var(--text-muted,#8a9a9a);margin:4px 0 14px}',
+            '.dxe-meta{font-size:12px;color:var(--text-muted,var(--gm-n-600));margin:4px 0 14px;font-weight:500}',
             '.dxe-meds{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px}',
-            '.dxe-meds th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted,#8a9a9a);padding:6px}',
-            '.dxe-meds td{padding:5px 6px;border-top:1px solid #eef3f3;vertical-align:middle}',
+            '.dxe-meds th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted,var(--gm-n-600));padding:6px}',
+            '.dxe-meds td{padding:5px 6px;border-top:1px solid var(--gm-n-75);vertical-align:middle}',
             '.dxe-meds td:first-child{font-weight:600;min-width:180px}',
             '.dxe-meds td:nth-child(2) select{min-width:128px}.dxe-meds td:nth-child(3) select{min-width:170px}',
             '.dxe-meds select{height:34px;padding:0 6px}.dxe-meds input{height:34px;min-width:140px}',
-            '.dxe-rm{border:0;background:#FDECEC;color:#A32A21;border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:16px}',
+            '.dxe-rm{border:0;background:var(--gm-red-50);color:var(--gm-red-700);border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:16px}',
             '.dxe-addmed{display:flex;gap:8px;margin-top:10px}.dxe-addmed input{flex:1}',
             '.dxe-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}',
-            '.dxe-msg{font-size:13px;margin-top:10px}.dxe-msg.ok{color:#166534}.dxe-msg.err{color:#A32A21}',
+            '.dxe-msg{font-size:13px;margin-top:10px}.dxe-msg.ok{color:var(--gm-green-700)}.dxe-msg.err{color:var(--gm-red-700)}',
             '.dxe-section{font-size:14px;margin:18px 0 4px}',
             // Switch off / switch back on bar (2026-10-16)
-            '.dxe-status{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px solid #CDEBE4;background:#F0FAF7}',
-            '.dxe-status.off{border-color:#E2E8F0;background:#F8FAFC}',
-            '.dxe-status-text{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary,#55666b)}',
-            '.dxe-status-text strong{color:var(--text-primary,#16302b)}',
-            '.dxe-dot{width:9px;height:9px;border-radius:50%;background:#14b8a6;flex-shrink:0}.dxe-status.off .dxe-dot{background:#94a3b8}',
+            '.dxe-status{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;border:1px solid var(--gm-n-200);background:var(--gm-n-50)}',
+            '.dxe-status.off{border-color:var(--gm-n-200);background:var(--gm-n-25)}',
+            '.dxe-status-text{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary,var(--gm-n-700))}',
+            '.dxe-status-text strong{color:var(--text-primary,var(--gm-n-900))}',
+            '.dxe-dot{width:9px;height:9px;border-radius:50%;background:var(--gm-primary);flex-shrink:0}.dxe-status.off .dxe-dot{background:var(--gm-n-400)}',
             '.dxe-status-btns{display:flex;gap:8px;flex-wrap:wrap}',
-            '.dxe-btn-off{border:1px solid #F3C4C0;background:#fff;color:#A32A21;border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
-            '.dxe-btn-off:hover{background:#FDECEC}',
-            '.dxe-btn-off.solid{background:#C2410C;border-color:#C2410C;color:#fff}.dxe-btn-off.solid:hover{background:#9A3412}',
-            '.dxe-btn-on{border:1px solid var(--teal,#14b8a6);background:var(--teal,#14b8a6);color:#fff;border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
-            '.dxe-btn-plain{border:1px solid var(--border,#dce6e6);background:#fff;color:var(--text-secondary,#55666b);border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
+            '.dxe-btn-off{border:1px solid var(--gm-red-200);background:var(--gm-white);color:var(--gm-red-700);border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
+            '.dxe-btn-off:hover{background:var(--gm-red-50)}',
+            '.dxe-btn-off.solid{background:var(--gm-red);border-color:var(--gm-red);color:var(--gm-white)}.dxe-btn-off.solid:hover{background:var(--gm-red-700)}',
+            '.dxe-btn-on{border:1px solid var(--teal,var(--gm-primary));background:var(--teal,var(--gm-primary));color:var(--gm-white);border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
+            '.dxe-btn-plain{border:1px solid var(--border,var(--gm-n-200));background:var(--gm-white);color:var(--text-secondary,var(--gm-n-700));border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
             '.dxe-status button:disabled{opacity:.6;cursor:wait}',
-            '@media (max-width:900px){.dxe-layout{grid-template-columns:minmax(0,1fr)}.dxe-list{border-right:0;border-bottom:1px solid var(--border,#dce6e6)}.dxe-items{max-height:320px}}',
+            '@media (max-width:900px){.dxe-layout{grid-template-columns:minmax(0,1fr)}.dxe-list{border-right:0;border-bottom:1px solid var(--border,var(--gm-n-200))}.dxe-items{max-height:320px}}',
             // Phones: one column of fields, and the medicine / test tables scroll inside the card instead of being cut off.
             '@media (max-width:600px){.dxe-editor{padding:16px 14px}.dxe-grid{grid-template-columns:minmax(0,1fr)}.dxe-meds{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}.dxe-addmed{flex-wrap:wrap}.dxe-addmed input,.dxe-addmed select{flex:1 1 100%}.dxe-status-btns{width:100%}.dxe-status-btns button{flex:1}}'
         ].join('');
@@ -107,7 +107,7 @@
             const badge = !d.active ? '<span class="dxe-badge off">Off</span>' : d.reviewed ? '<span class="dxe-badge ok">Reviewed</span>' : '<span class="dxe-badge no">Not reviewed</span>';
             return '<li data-id="' + d.id + '" class="' + (current && current.id === d.id ? 'on' : '') + '"><div><div class="n">' + esc(d.name) + '</div><div class="c">' +
                 esc(d.code || 'no code') + ' · ' + d.meds.length + ' medicine' + (d.meds.length === 1 ? '' : 's') + '</div></div>' + badge + '</li>';
-        }).join('') || '<li style="cursor:default;color:#8a9a9a">No diagnoses match.</li>';
+        }).join('') || '<li style="cursor:default;color:var(--gm-n-600)">No diagnoses match.</li>';
         document.getElementById('dxeUnrevCount').textContent = D.filter(function (d) { return d.active && !d.reviewed; }).length;
         const offCount = document.getElementById('dxeOffCount');
         if (offCount) offCount.textContent = D.filter(function (d) { return !d.active; }).length;
@@ -176,7 +176,7 @@
             statusBar(d) +
             '</div>' +
             '<div class="dxe-meta">' + (d.id ? (d.updated ? 'Last changed by ' + esc(d.updated) + '. ' : 'Not changed since it was added. ') +
-                (d.reviewed ? '<strong style="color:#166534">Reviewed by ' + esc(d.reviewed) + '.</strong>' : '<strong style="color:#92400E">Not reviewed yet.</strong>') +
+                (d.reviewed ? '<strong style="color:var(--gm-green-700)">Reviewed by ' + esc(d.reviewed) + '.</strong>' : '<strong style="color:var(--gm-amber-700)">Not reviewed yet.</strong>') +
                 (d.used ? ' Used in ' + d.used + ' consultation' + (d.used === 1 ? '' : 's') + '.' : '') : 'New diagnosis.') + '</div>' +
             '<h3 class="dxe-section">Medicines</h3>' +
             '<table class="dxe-meds"><thead><tr><th>Medicine</th><th>Role</th><th>For</th><th>Note for the doctor</th><th></th></tr></thead><tbody>' +
@@ -186,7 +186,7 @@
                     '<td><select aria-label="Who it is for" data-k="for">' + opts(FOR, m.for) + '</select></td>' +
                     '<td><input aria-label="Note for this medicine" type="text" data-k="note" maxlength="150" value="' + esc(m.note) + '" placeholder="e.g. Only if wheezing"></td>' +
                     '<td><button type="button" class="dxe-rm" aria-label="Remove">&times;</button></td></tr>';
-            }).join('') + (d.meds.length ? '' : '<tr><td colspan="5" style="color:#8a9a9a;font-weight:400">No medicines yet - add one below.</td></tr>') +
+            }).join('') + (d.meds.length ? '' : '<tr><td colspan="5" style="color:var(--gm-n-600);font-weight:400">No medicines yet - add one below.</td></tr>') +
             '</tbody></table>' +
             '<div class="dxe-addmed"><input aria-label="Medicine to add" type="text" id="dxeMedPick" list="dxeMedList" placeholder="Type a medicine name, then press Add..."><button type="button" class="btn btn-secondary" id="dxeMedAdd">+ Add</button></div>' +
             '<datalist id="dxeMedList">' + MEDS.map(function (m) { return '<option value="' + esc(m.name) + '">'; }).join('') + '</datalist>' +
@@ -196,7 +196,7 @@
                 return '<tr data-l="' + i + '"><td>' + esc(testName[l.id] || ('#' + l.id)) + '</td>' +
                     '<td><input aria-label="Note for this test" type="text" data-lk="note" maxlength="150" value="' + esc(l.note) + '" placeholder="e.g. If fever lasts more than 3 days"></td>' +
                     '<td><button type="button" class="dxe-rm dxe-rm-lab" aria-label="Remove">&times;</button></td></tr>';
-            }).join('') + (d.labs.length ? '' : '<tr><td colspan="3" style="color:#8a9a9a;font-weight:400">No tests suggested.</td></tr>') +
+            }).join('') + (d.labs.length ? '' : '<tr><td colspan="3" style="color:var(--gm-n-600);font-weight:400">No tests suggested.</td></tr>') +
             '</tbody></table>' +
             '<div class="dxe-addmed"><select aria-label="Laboratory test to add" id="dxeTestPick"><option value="">Choose a laboratory test...</option>' +
             TESTS.map(function (t) { return '<option value="' + t.id + '">' + esc(t.name) + '</option>'; }).join('') + '</select><button type="button" class="btn btn-secondary" id="dxeTestAdd">+ Add test</button></div>' +

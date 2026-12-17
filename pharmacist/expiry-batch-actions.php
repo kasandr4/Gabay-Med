@@ -19,6 +19,7 @@ require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
 require_once '../includes/csrf.php';
+require_once '../includes/audit_log.php'; // Add batch goes to the Audit Trail (2026-12-15)
 
 header('Content-Type: application/json');
 
@@ -89,7 +90,7 @@ switch ($action) {
                 respond(['success' => false, 'error' => 'Enter a valid expiry date.'], 422);
             }
 
-            $stmt = $conn->prepare("SELECT medicine_id FROM inventory_medicines WHERE medicine_id = ?");
+            $stmt = $conn->prepare("SELECT medicine_id, name FROM inventory_medicines WHERE medicine_id = ?");
             $stmt->bind_param("i", $medicineId);
             $stmt->execute();
             $exists = $stmt->get_result()->fetch_assoc();
@@ -126,6 +127,17 @@ switch ($action) {
                 $conn->rollback();
                 respond(['success' => false, 'error' => 'Could not add this batch. Please try again.'], 500);
             }
+
+            // Audit Trail (security audit 2026-12-15, finding 12): this adds
+            // stock outside a PO, so it is logged like the other stock steps.
+            write_audit_log(
+                $conn,
+                $pharmacistId,
+                'pharmacist',
+                'stock_batch_added',
+                'inventory',
+                "Added batch {$batchNo} of {$exists['name']}: {$quantity} units, expires {$expiryDate}, source {$source}."
+            );
 
             respond([
                 'success'  => true,

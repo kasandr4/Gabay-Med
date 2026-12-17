@@ -106,11 +106,11 @@ function lab_input_html(array $p, string $value, string $templateKey, string $fl
     $flagClass = $flag !== '' ? ' is-' . $flag : '';
     switch ($p['input_type']) {
         case 'number':
-            return '<input type="text" inputmode="decimal" class="lab-val' . $flagClass . '" name="' . $name . '" value="' . $v . '" data-pid="' . $pid . '" autocomplete="off"' . $req . '>';
+            return '<input type="text" inputmode="decimal" class="num lab-val' . $flagClass . '" name="' . $name . '" value="' . $v . '" data-pid="' . $pid . '" autocomplete="off"' . $req . '>';
         case 'count':
             return '<input type="text" class="lab-val' . $flagClass . '" name="' . $name . '" value="' . $v . '" data-pid="' . $pid . '" placeholder="e.g. 0-2" autocomplete="off"' . $req . '>';
         case 'computed':
-            return '<input type="text" class="lab-val' . $flagClass . '" value="' . $v . '" data-pid="' . $pid . '" data-computed="1" readonly tabindex="-1" title="Worked out from the other values">';
+            return '<input type="text" class="num lab-val' . $flagClass . '" value="' . $v . '" data-pid="' . $pid . '" data-computed="1" readonly tabindex="-1" title="Worked out from the other values">';
         case 'choice':
             $choices = lab_param_choices($p);
             $normals = array_map('mb_strtolower', array_map('trim', explode('|', (string) $p['normal_choices'])));
@@ -157,7 +157,7 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                 <div>
                     <h1>Enter results — <?php echo htmlspecialchars($order['test_name']); ?></h1>
                     <p class="lab-sub"><?php echo htmlspecialchars($order['request_no'] ?? 'No LR number'); ?> · <?php echo htmlspecialchars($order['section_name'] ?? 'Unassigned'); ?>
-                        <?php if (isset(LAB_TEMPLATES[$templateKey])): ?> · <span class="lab-tpl" style="width:19px;height:19px;font-size:10.5px;"><?php echo LAB_TEMPLATES[$templateKey][0]; ?></span> <?php echo htmlspecialchars(LAB_TEMPLATES[$templateKey][1]); ?><?php endif; ?>
+                        <?php if (isset(LAB_TEMPLATES[$templateKey])): ?> · <span class="lab-tpl" style="width:19px;height:19px;font-size:12px;font-weight:500"><?php echo LAB_TEMPLATES[$templateKey][0]; ?></span> <?php echo htmlspecialchars(LAB_TEMPLATES[$templateKey][1]); ?><?php endif; ?>
                             <?php if (($order['priority'] ?? '') === 'urgent'): ?> · <span class="lab-pill lab-pill-stat">STAT</span><?php endif; ?></p>
                 </div>
             </div>
@@ -256,7 +256,7 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
                         </label>
                         <div>
                             <div style="font-size:13px;font-weight:600;margin-bottom:6px;">
-                                <?php echo $requiresAttachment ? 'Attach the signed reading / result file <span style="color:#b91c1c;">(required)</span>' : 'Attach machine printout <span class="lab-muted" style="font-weight:400;">(optional)</span>'; ?>
+                                <?php echo $requiresAttachment ? 'Attach the signed reading / result file <span style="color:var(--gm-red-700);">(required)</span>' : 'Attach machine printout <span class="lab-muted" style="font-weight:400;">(optional)</span>'; ?>
                             </div>
                             <div class="lab-upload">
                                 <?php if (!empty($order['attachment_path'])): ?>

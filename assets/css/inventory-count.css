@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* GabayMed - shared Inventory Count module styles. */
 
 /* ---------- Shared modal base ---------- */
@@ -15,7 +16,7 @@ body.ic-drawer-open {
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(15, 23, 30, 0.52);
+    background: rgb(var(--gm-deep-rgb) / 0.52);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     opacity: 0;
@@ -42,7 +43,7 @@ body.ic-drawer-open {
     position: fixed;
     inset: 0;
     z-index: 1900;
-    background: rgba(15, 23, 30, 0.5);
+    background: rgb(var(--gm-deep-rgb) / 0.5);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     opacity: 0;
@@ -107,7 +108,7 @@ body.ic-drawer-open {
 
 .ic-drawer-close:hover {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .ic-drawer-body {
@@ -159,7 +160,7 @@ body.ic-drawer-open {
     display: block;
     margin-bottom: 4px;
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.3px;
@@ -200,6 +201,7 @@ body.ic-drawer-open {
 .ic-modal-box {
     width: min(560px, calc(100vw - 48px));
     max-height: 90vh;
+    max-height: 90svh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -273,7 +275,7 @@ body.ic-drawer-open {
 .ic-count-input:focus {
     outline: none;
     border-color: var(--teal);
-    box-shadow: 0 0 0 3px rgba(34, 153, 137, 0.12);
+    box-shadow: 0 0 0 3px rgb(var(--gm-green-rgb) / 0.12);
 }
 
 .ic-form-error {
@@ -282,7 +284,7 @@ body.ic-drawer-open {
     padding: 10px 12px;
     border-radius: var(--radius-sm);
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
     font-size: 13px;
 }
 
@@ -360,7 +362,7 @@ body.ic-drawer-open {
 .ic-medicine-meta {
     color: var(--text-muted);
     font-size: 12px;
-    font-weight: 400;
+    font-weight: 500;
     text-align: right;
     white-space: nowrap;
 }
@@ -407,7 +409,7 @@ body.ic-drawer-open {
 }
 
 .data-table tbody tr:hover {
-    background: #fafbfc;
+    background: var(--gm-n-25);
 }
 
 .ic-tabs {
@@ -439,8 +441,9 @@ body.ic-drawer-open {
     padding: 2px 6px;
     border-radius: 999px;
     background: var(--surface);
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
+    font-weight: 500;
 }
 
 .ic-tab:hover {
@@ -475,7 +478,7 @@ body.ic-drawer-open {
     padding: 4px 8px;
     border-radius: 999px;
     background: var(--amber-light);
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
     font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
@@ -483,7 +486,7 @@ body.ic-drawer-open {
 
 .ic-expiry-days.is-critical {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .ic-expiry-empty {
@@ -523,7 +526,7 @@ body.ic-drawer-open {
 .ic-history-field select:focus {
     outline: none;
     border-color: var(--teal);
-    box-shadow: 0 0 0 3px rgba(34, 153, 137, 0.12);
+    box-shadow: 0 0 0 3px rgb(var(--gm-green-rgb) / 0.12);
 }
 
 /* ---------- Count and review content rendered by JavaScript ---------- */
@@ -540,7 +543,7 @@ body.ic-drawer-open {
     flex-direction: column;
     gap: 5px;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.3px;
@@ -566,7 +569,7 @@ body.ic-drawer-open {
 .ic-review-filter-field select:focus {
     outline: none;
     border-color: var(--teal);
-    box-shadow: 0 0 0 3px rgba(34, 153, 137, 0.12);
+    box-shadow: 0 0 0 3px rgb(var(--gm-green-rgb) / 0.12);
 }
 
 .ic-count-list,
@@ -601,6 +604,7 @@ body.ic-drawer-open {
     margin-top: 3px;
     color: var(--text-muted);
     font-size: 12px;
+    font-weight: 500;
 }
 
 .ic-count-input {
@@ -647,7 +651,7 @@ body.ic-drawer-open {
 
 .ic-review-table th {
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.3px;
@@ -685,6 +689,7 @@ body.ic-drawer-open {
     font: inherit;
     font-size: 12.5px;
     background: var(--surface);
+    font-weight: 500;
 }
 
 .ic-remarks-cell .ic-remarks-detail {
@@ -696,7 +701,7 @@ body.ic-drawer-open {
     align-items: center;
     padding: 4px 8px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
 }
@@ -708,12 +713,12 @@ body.ic-drawer-open {
 
 .ic-remark-short {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .ic-remark-over {
     background: var(--amber-light);
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
 }
 
 .ic-loading,
@@ -728,12 +733,12 @@ body.ic-drawer-open {
 
 .status-ic-pending {
     background: var(--amber-light);
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
 }
 
 .status-ic-submitted {
     background: var(--blue-light);
-    color: var(--blue-text, #1c62eb);
+    color: var(--blue-text, var(--gm-blue));
 }
 
 .status-ic-confirmed {
@@ -743,30 +748,30 @@ body.ic-drawer-open {
 
 /* 2026-10-17: count rules (includes/inventory_count_rules.php) */
 .status-ic-overdue {
-    background: #FDECEC;
-    color: #A32A21;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
 }
 
 .status-ic-stale {
-    background: #FFF1E6;
-    color: #9A3412;
+    background: var(--gm-warm-50);
+    color: var(--gm-red-700);
 }
 
 .ic-rule-box {
     margin: 0 0 14px;
     padding: 12px 14px;
     border-radius: 10px;
-    border: 1px solid #F3C4C0;
-    background: #FFF7F6;
-    color: #7A271A;
+    border: 1px solid var(--gm-red-200);
+    background: var(--gm-n-25);
+    color: var(--gm-red-900);
     font-size: 13.5px;
     line-height: 1.5;
 }
 
 .ic-rule-box.is-stale {
-    border-color: #FBD5B5;
-    background: #FFF8F1;
-    color: #7C2D12;
+    border-color: var(--gm-amber-200);
+    background: var(--gm-n-25);
+    color: var(--gm-red-900);
 }
 
 .ic-rule-box strong {
@@ -788,32 +793,32 @@ body.ic-drawer-open {
     gap: 4px;
     font-size: 12px;
     font-weight: 700;
-    color: var(--text-secondary, #55666b);
+    color: var(--text-secondary, var(--gm-n-700));
 }
 
 .ic-manage input[type=date] {
     height: 38px;
     padding: 0 10px;
-    border: 1px solid var(--border, #dce6e6);
+    border: 1px solid var(--border, var(--gm-n-200));
     border-radius: 8px;
     font: inherit;
 }
 
 .ic-btn-danger {
-    border: 1px solid #F3C4C0;
-    background: #fff;
-    color: #A32A21;
+    border: 1px solid var(--gm-red-200);
+    background: var(--gm-white);
+    color: var(--gm-red-700);
 }
 
 .ic-btn-danger:hover {
-    background: #FDECEC;
+    background: var(--gm-red-50);
 }
 
 .ic-expected-note {
     display: block;
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--text-muted, #8a9a9a);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted, var(--gm-n-600));
     text-transform: none;
     letter-spacing: 0;
 }
@@ -868,6 +873,7 @@ body.ic-drawer-open {
     .ic-modal-box {
         width: 100%;
         max-height: calc(100vh - 28px);
+        max-height: calc(100svh - 28px);
     }
 
     .ic-form-row,
@@ -969,4 +975,5 @@ body.ic-drawer-open {
     margin: -8px 0 16px;
     color: var(--text-muted);
     font-size: 12px;
+    font-weight: 500;
 }

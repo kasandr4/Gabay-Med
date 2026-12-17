@@ -164,7 +164,7 @@
         // header
         avatarEl.textContent = doc.initials;
         avatarEl.style.background = doc.color;
-        avatarEl.style.color = '#fff';
+        avatarEl.style.color = 'var(--gm-white)';
         titleEl.textContent = doc.name;
         subEl.textContent = '';
         subEl.appendChild(el('span', { text: doc.department }));

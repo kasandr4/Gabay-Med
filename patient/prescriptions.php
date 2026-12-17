@@ -303,14 +303,14 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
             padding: 12px 14px;
             border: 1px solid var(--border-color);
             border-radius: 12px;
-            background: #FAFCFC;
+            background: var(--gm-n-25);
         }
 
         .pp-rxqr-code {
             width: 110px;
             height: 110px;
             flex-shrink: 0;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .pp-rxqr-code img,
@@ -418,7 +418,7 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
                                             <b><?= htmlspecialchars($m['name']) ?></b>
                                             <?php if (!empty($m['instructions'])): ?><small><?= htmlspecialchars($m['instructions']) ?></small><?php endif; ?>
                                         </div>
-                                        <?php if ($m['quantity'] !== null && $m['quantity'] !== ''): ?><span class="pp-qty"><?= htmlspecialchars($m['quantity']) ?><?= is_numeric($m['quantity']) ? ' pcs' : '' ?></span><?php endif; ?>
+                                        <?php if ($m['quantity'] !== null && $m['quantity'] !== ''): ?><span class="pp-qty"><span class="num"><?= htmlspecialchars($m['quantity']) ?></span><?= is_numeric($m['quantity']) ? ' pcs' : '' ?></span><?php endif; ?>
                                         <span class="pp-pill is-sm <?= $rx_pill[$m['dispense_status']] ?? '' ?>"><?= htmlspecialchars($rx_labels[$m['dispense_status']] ?? ucfirst($m['dispense_status'])) ?></span>
                                     </div>
                                 <?php endforeach; ?>
@@ -463,8 +463,8 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
                 text: el.dataset.qr,
                 width: 220,
                 height: 220,
-                colorDark: '#1F2D2D',
-                colorLight: '#ffffff',
+                colorDark: 'var(--gm-dark-800)',
+                colorLight: 'var(--gm-white)',
                 correctLevel: QRCode.CorrectLevel.M
             });
         });

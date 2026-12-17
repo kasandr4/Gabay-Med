@@ -181,10 +181,11 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
         .cdr-box {
             width: min(560px, 100%);
             max-height: calc(100vh - 40px);
+            max-height: calc(100svh - 40px);
             overflow: auto;
-            background: #fff;
+            background: var(--gm-white);
             border-radius: 16px;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 24px 60px rgb(var(--gm-deep-rgb) / 0.25);
             padding: 24px 26px 20px;
         }
 
@@ -203,13 +204,13 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
             width: 42px;
             height: 42px;
             border-radius: 12px;
-            background: #FFF4DE;
-            color: #B7791F;
+            background: var(--gm-amber-50);
+            color: var(--gm-amber-700);
         }
 
         .cdr-icon.is-late {
-            background: #FDECEC;
-            color: #D64545;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
         }
 
         .cdr-head h3 {
@@ -220,7 +221,7 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
         .cdr-head p {
             margin: 0;
             font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */
-            color: #5b6b6b;
+            color: var(--gm-n-700);
             line-height: 1.5;
         }
 
@@ -232,17 +233,17 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
 
         .cdr-table th {
             text-align: left;
-            font-size: 11.5px;
+            font-size:12px;
             text-transform: uppercase;
             letter-spacing: .04em;
-            color: #697878;
+            color: var(--gm-n-600);
             padding: 8px 10px;
-            border-bottom: 1px solid #e3eaea;
+            border-bottom: 1px solid var(--gm-n-200);
         }
 
         .cdr-table td {
             padding: 9px 10px;
-            border-bottom: 1px solid #eef3f3;
+            border-bottom: 1px solid var(--gm-n-75);
             vertical-align: middle;
         }
 
@@ -253,8 +254,9 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
         .cdr-table small {
             display: block;
             margin-top: 3px;
-            font-size: 11.5px;
-            color: #697878;
+            font-size:12px;
+            color: var(--gm-n-600);
+            font-weight: 500;
         }
 
         .cdr-pill {
@@ -266,24 +268,24 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
         }
 
         .cdr-late {
-            background: #FDECEC;
-            color: #A32A21;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
         }
 
         .cdr-today {
-            background: #FFF1E6;
-            color: #9A3412;
+            background: var(--gm-warm-50);
+            color: var(--gm-red-700);
         }
 
         .cdr-soon {
-            background: #FFF7DD;
-            color: #8A5A00;
+            background: var(--gm-amber-50);
+            color: var(--gm-amber-700);
         }
 
         .cdr-more {
             margin: 10px 2px 0;
             font-size: 13px;
-            color: #5b6b6b;
+            color: var(--gm-n-700);
         }
 
         .cdr-actions {
@@ -309,15 +311,15 @@ function render_count_due_popup(mysqli $conn, int $staffId, bool $otherPopupShow
         }
 
         .cdr-btn-secondary {
-            background: #fff;
-            border: 1px solid #d5dfdf;
-            color: #2b3a3a;
+            background: var(--gm-white);
+            border: 1px solid var(--gm-n-200);
+            color: var(--gm-deep);
         }
 
         .cdr-btn-primary {
-            background: #0B8FAC;
-            border: 1px solid #0B8FAC;
-            color: #fff;
+            background: var(--gm-primary);
+            border: 1px solid var(--gm-primary);
+            color: var(--gm-white);
         }
 
         @media (max-width: 480px) {

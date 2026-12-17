@@ -1,67 +1,68 @@
+@import url("tokens.css");
 /* assets/css/my-account.css
    My Profile / My Info for every staff-side account (2026-10-15,
    includes/my_account.php). Loaded after doctor-dashboard.css and inspector.css. */
 
 .ma-page [hidden] { display: none !important; }
-.ma-muted { color: var(--text-secondary, #6b7785); font-weight: 400; font-size: 13px; margin: 0; }
-.ma-flash { background: #f0fdfa; border: 1px solid #99e3d8; color: #134e4a; border-radius: 11px; padding: 10px 14px; font-size: 13.5px; margin-bottom: 14px; }
-.ma-flash.is-error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.ma-muted { color: var(--text-secondary, var(--gm-n-600)); font-weight: 400; font-size: 13px; margin: 0; }
+.ma-flash { background: var(--gm-primary-50); border: 1px solid var(--gm-sage-200); color: var(--gm-primary-800); border-radius: 11px; padding: 10px 14px; font-size: 13.5px; margin-bottom: 14px; }
+.ma-flash.is-error { background: var(--gm-red-50); border-color: var(--gm-red-200); color: var(--gm-red-700); }
 
-.ma-hero { display: flex; gap: 18px; align-items: center; background: linear-gradient(120deg, #0f766e, #14b8a6); color: #fff; border-radius: 18px; padding: 22px 24px; margin-bottom: 16px; }
+.ma-hero { display: flex; gap: 18px; align-items: center; background: linear-gradient(120deg, var(--gm-primary-700), var(--gm-primary)); color: var(--gm-white); border-radius: 18px; padding: 22px 24px; margin-bottom: 16px; }
 .ma-av { width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, .2); border: 2px solid rgba(255, 255, 255, .5); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; flex-shrink: 0; }
 .ma-who { min-width: 0; }
-.ma-who h2 { margin: 0; font-size: 22px; color: #fff; }
+.ma-who h2 { margin: 0; font-size: 22px; color: var(--gm-white); }
 .ma-who p { margin: 3px 0 0; opacity: .92; font-size: 14px; }
 .ma-chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .ma-chips span { background: rgba(255, 255, 255, .18); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
-.ma-meta { margin-left: auto; text-align: right; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.ma-meta { margin-left: auto; text-align: right; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
 .ma-meta b { font-size: 13.5px; }
-.ma-status { align-self: flex-end; background: #dcfce7; color: #166534; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
-.ma-status.ma-bad { background: #fde2e2; color: #991b1b; }
+.ma-status { align-self: flex-end; background: var(--gm-green-50); color: var(--gm-green-700); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; }
+.ma-status.ma-bad { background: var(--gm-red-50); color: var(--gm-red-700); }
 
 .ma-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .ma-card { padding: 18px 20px; margin-bottom: 16px; }
 .ma-ch { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .ma-ch h2 { margin: 0; font-size: 16px; }
-.ma-ch small { color: var(--text-secondary, #6b7785); font-size: 12.5px; }
-.ma-link { color: var(--teal-dark, #0f766e); font-weight: 600; font-size: 13px; text-decoration: none; }
+.ma-ch small { color: var(--text-secondary, var(--gm-n-600)); font-size: 12.5px; font-weight: 500; }
+.ma-link { color: var(--teal-dark, var(--gm-primary-700)); font-weight: 600; font-size: 13px; text-decoration: none; }
 .ma-dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
-.ma-dl dt { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary, #6b7785); font-weight: 700; margin-bottom: 3px; }
+.ma-dl dt { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary, var(--gm-n-600)); font-weight: 700; margin-bottom: 3px; }
 .ma-dl dd { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.ma-dl dd small { display: block; font-weight: 400; color: var(--text-secondary, #6b7785); font-size: 12px; }
-.ma-lock { font-size: 12px; color: var(--text-secondary, #6b7785); margin: 14px 0 0; border-top: 1px solid var(--border); padding-top: 12px; }
+.ma-dl dd small { display: block; font-weight: 500; color: var(--text-secondary, var(--gm-n-600)); font-size: 12px; }
+.ma-lock { font-size: 12px; color: var(--text-secondary, var(--gm-n-600)); margin: 14px 0 0; border-top: 1px solid var(--border); padding-top: 12px; }
 
 .ma-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.ma-f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #41545a; min-width: 0; }
-.ma-f em { font-style: normal; font-weight: 400; color: #687781; }
-.ma-f input { height: 40px; border: 1px solid #cfd6dc; border-radius: 9px; padding: 0 11px; font: inherit; font-size: 14px; font-weight: 400; width: 100%; }
-.ma-f input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(20, 184, 166, .12); }
-.ma-f input.is-invalid { border-color: #ef4444; }
+.ma-f { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--gm-n-800); min-width: 0; }
+.ma-f em { font-style: normal; font-weight: 400; color: var(--gm-n-600); }
+.ma-f input { height: 40px; border: 1px solid var(--gm-n-300); border-radius: 9px; padding: 0 11px; font: inherit; font-size: 14px; font-weight: 400; width: 100%; }
+.ma-f input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / .12); }
+.ma-f input.is-invalid { border-color: var(--gm-red); }
 /* Locked email (2026-10-16): shown greyed, with a small note under it. */
-.ma-f input[disabled] { background: #f4f6f7; color: #5b6b75; cursor: not-allowed; }
-.ma-lock, .pf-lock-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #6a777f; }
+.ma-f input[disabled] { background: var(--gm-n-50); color: var(--gm-n-500); cursor: not-allowed; }
+.ma-lock, .pf-lock-note { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--gm-n-600); }
 .ma-lock::before, .pf-lock-note::before { content: ""; width: 11px; height: 11px; flex-shrink: 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E") center / contain no-repeat; }
 .pf-lock-note { margin-top: 4px; }
-.ma-hint { font-size: 12px; font-weight: 500; color: #6a777f; }
-.ma-ferr { color: #b91c1c; font-size: 12px; font-weight: 500; }
+.ma-hint { font-size: 12px; font-weight: 500; color: var(--gm-n-600); }
+.ma-ferr { color: var(--gm-red-700); font-size: 12px; font-weight: 500; }
 .ma-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
 
 .ma-pw { display: flex; flex-direction: column; gap: 10px; }
-.ma-rules { list-style: none; padding: 0; margin: -2px 0 0; font-size: 12.5px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; color: var(--text-secondary, #6b7785); }
-.ma-rules li::before { content: "○ "; color: #aab4bb; }
-.ma-rules li.ok { color: #166534; }
-.ma-rules li.ok::before { content: "✓ "; color: #16a34a; }
+.ma-rules { list-style: none; padding: 0; margin: -2px 0 0; font-size: 12.5px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; color: var(--text-secondary, var(--gm-n-600)); font-weight: 500; }
+.ma-rules li::before { content: "○ "; color: var(--gm-n-400); }
+.ma-rules li.ok { color: var(--gm-green-700); }
+.ma-rules li.ok::before { content: "✓ "; color: var(--gm-green-700); }
 .ma-pw-btn { align-self: flex-start; }
 
 .ma-act { list-style: none; margin: 0; padding: 0; }
-.ma-act li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid #f0f2f4; font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ }
+.ma-act li { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--gm-n-75); font-size: 14px; /* was 13.5px - body text min 14px (WCAG, 2026-12-06) */ }
 .ma-act li:first-child { border-top: 0; }
 .ma-act i { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 13px; flex-shrink: 0; }
-.ma-i-in { background: #dcfce7; } .ma-i-key { background: #fef3c7; } .ma-i-edit { background: #dbeafe; }
-.ma-act small { display: block; color: var(--text-secondary, #6b7785); font-size: 12px; }
+.ma-i-in { background: var(--gm-green-50); } .ma-i-key { background: var(--gm-amber-50); } .ma-i-edit { background: var(--gm-blue-50); }
+.ma-act small { display: block; color: var(--text-secondary, var(--gm-n-600)); font-size: 12px; font-weight: 500; }
 
 .ma-duty { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.ma-duty td { padding: 9px 6px; border-top: 1px solid #f0f2f4; }
+.ma-duty td { padding: 9px 6px; border-top: 1px solid var(--gm-n-75); }
 .ma-duty tr:first-child td { border-top: 0; }
 .ma-duty td:first-child { font-weight: 600; width: 38%; }
 
@@ -72,7 +73,57 @@
 .ma-pw-patient .ma-g2 { margin-bottom: 4px; }
 .ma-pw-patient .ma-rules { margin: 6px 0 4px; }
 .profile-section-card .ma-flash { margin: 0 0 12px; }
-.ma-f input, .ma-act li { border-color: var(--border-color, #e7eaee); }
+.ma-f input, .ma-act li { border-color: var(--border-color, var(--gm-n-100)); }
 /* profile.css's .btn {display:...} beat the hidden attribute, so Save / Cancel
    showed before Edit Profile was pressed (found 2026-10-15). */
 .profile-actions [hidden] { display: none !important; }
+
+/* ---- Doctor: My duty this month (2026-12-17) ------------------------
+   Month calendar on My Profile (includes/my_account.php
+   my_account_duty_card). The card is a size container so the cells switch
+   to a compact form when the card is narrow, whatever the screen. */
+.ma-cal-card { container-type: inline-size; }
+.ma-cal-card .ma-link { white-space: nowrap; }
+.ma-cal-bar { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.ma-cal-month { font-size: 15px; min-width: 9.5em; text-align: center; }
+.ma-cal-nav { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border, var(--gm-n-100)); color: var(--text-primary, var(--gm-n-900)); font-size: 20px; line-height: 1; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
+a.ma-cal-nav:hover { background: var(--gm-primary-50); border-color: var(--gm-primary-200); }
+span.ma-cal-nav { opacity: .35; }
+.ma-cal-today { margin-left: auto; color: var(--teal-dark, var(--gm-primary-700)); font-weight: 600; font-size: 13px; text-decoration: none; }
+.ma-cal-sum, .ma-cal-note { margin: 0 0 10px; font-size: 13px; color: var(--text-secondary, var(--gm-n-600)); font-weight: 500; }
+.ma-cal-note { background: var(--gm-amber-50); color: var(--gm-amber-700); border-radius: 8px; padding: 8px 10px; }
+.ma-cal-row, .ma-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ma-cal-head span { font-size: 12px; font-weight: 700; color: var(--text-secondary, var(--gm-n-600)); text-align: center; padding: 2px 0 4px; text-transform: uppercase; letter-spacing: .03em; }
+.ma-cal-day { min-height: 54px; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--gm-n-50); border: 1px solid transparent; min-width: 0; }
+.ma-cal-day.is-blank { background: transparent; }
+.ma-cal-n { font-size: 13px; font-weight: 700; color: var(--text-primary, var(--gm-n-900)); }
+.ma-cal-t { font-size: 12px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.ma-cal-day.is-duty { background: var(--gm-primary-50); border-color: var(--gm-primary-200); }
+.ma-cal-day.is-duty .ma-cal-t { color: var(--teal-dark, var(--gm-primary-700)); }
+.ma-cal-day.is-half { background: var(--gm-amber-50); border-color: var(--gm-amber-200); }
+.ma-cal-day.is-half .ma-cal-t { color: var(--gm-amber-700); }
+.ma-cal-day.is-leave { background: var(--gm-red-50); border-color: var(--gm-red-200); }
+.ma-cal-day.is-leave .ma-cal-t { color: var(--gm-red-700); }
+.ma-cal-day.is-off .ma-cal-t { color: var(--gm-n-600); font-weight: 500; }
+.ma-cal-day.is-past { opacity: .65; }
+.ma-cal-day.is-today { box-shadow: 0 0 0 2px var(--gm-primary); opacity: 1; }
+.ma-cal-key { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; padding: 0; font-size: 12px; color: var(--text-secondary, var(--gm-n-600)); font-weight: 500; }
+.ma-cal-key li { display: flex; align-items: center; gap: 6px; }
+.ma-cal-key i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.ma-cal-key .k-duty { background: var(--gm-primary-50); border: 1px solid var(--gm-primary-200); }
+.ma-cal-key .k-half { background: var(--gm-amber-50); border: 1px solid var(--gm-amber-700); }
+.ma-cal-key .k-leave { background: var(--gm-red-50); border: 1px solid var(--gm-red-700); }
+.ma-cal-key .k-off { background: var(--gm-n-50); border: 1px solid var(--gm-n-100); }
+/* Narrow card (phones, or a squeezed column): only the date and the
+   colour ("Leave" for leave days) - the legend explains the colours. The
+   full wording and hours stay in each day's tooltip and screen-reader
+   label. */
+.ma-cal-short { display: none; }
+@container (max-width: 520px) {
+    .ma-cal-row, .ma-cal-grid { gap: 3px; }
+    .ma-cal-day { min-height: 44px; padding: 5px 2px; align-items: center; text-align: center; }
+    .ma-cal-long, .ma-cal-day.is-off .ma-cal-t, .ma-cal-day.is-duty .ma-cal-t, .ma-cal-day.is-half .ma-cal-t { display: none; }
+    .ma-cal-short { display: inline; }
+    .ma-cal-head span { letter-spacing: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ma-cal-nav { transition: none; } }

@@ -175,13 +175,13 @@ function get_discharge_status_colors($discharge_status)
 {
     switch ($discharge_status) {
         case 'recovered':
-            return ['bg' => '#EAF7F2', 'fg' => '#1F6F5C'];
+            return ['bg' => 'var(--gm-green-50)', 'fg' => 'var(--gm-green-700)'];
         case 'transferred':
-            return ['bg' => '#E6F1FB', 'fg' => '#0C447C'];
+            return ['bg' => 'var(--gm-blue-50)', 'fg' => 'var(--gm-blue-700)'];
         case 'dama':
-            return ['bg' => '#FDF3E3', 'fg' => '#C98A1F'];
+            return ['bg' => 'var(--gm-amber-50)', 'fg' => 'var(--gm-amber-700)'];
         default:
-            return ['bg' => '#F1F1F1', 'fg' => '#666666'];
+            return ['bg' => 'var(--gm-n-75)', 'fg' => 'var(--gm-n-700)'];
     }
 }
 
@@ -421,7 +421,7 @@ foreach ($past_confinements as $pc) {
                                                     <b><?= htmlspecialchars($med['medicine_name']) ?></b>
                                                     <?php if (!empty($med['instructions'])): ?><small><?= htmlspecialchars($med['instructions']) ?></small><?php endif; ?>
                                                 </div>
-                                                <?php if (!empty($med['quantity'])): ?><span class="pp-qty"><?= htmlspecialchars($med['quantity']) ?><?= is_numeric($med['quantity']) ? ' pcs' : '' ?></span><?php endif; ?>
+                                                <?php if (!empty($med['quantity'])): ?><span class="pp-qty"><span class="num"><?= htmlspecialchars($med['quantity']) ?></span><?= is_numeric($med['quantity']) ? ' pcs' : '' ?></span><?php endif; ?>
                                                 <span class="pp-pill is-sm <?= $rx_pill[$med['status']] ?? '' ?>"><?= htmlspecialchars($rx_labels[$med['status']] ?? ucfirst($med['status'])) ?></span>
                                             </div>
                                         <?php endforeach; ?>

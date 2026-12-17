@@ -2,34 +2,41 @@
 // index.php - public landing page.
 //
 // 2026-10-17 (panel revision: "all the features and offers of the system
-// should be seen on the landing page"): the page now shows everything the
-// system really offers -
+// should be seen on the landing page"): the page shows everything the system
+// really offers -
 //   * the departments that can be booked, read live from `departments`
-//     (only active ones, with how many doctors each has), so the page can
-//     never advertise a department the system doesn't have (the old static
-//     list showed Dental, Radiology and Emergency, which aren't bookable);
+//     (only active ones, with how many doctors each has);
 //   * the laboratory sections and their tests, read live from lab_sections
 //     / lab_tests;
-//   * every patient feature (booking, QR check-in, family, prescriptions,
-//     lab results, confinement, visit lookup ...);
-//   * what each staff portal does behind the scenes (front desk, doctors,
-//     laboratory, pharmacy, procurement & inspection, administration).
+//   * every patient feature, and what each staff portal does.
 // If a query fails the sections fall back to a short static list, so the
 // page still renders.
+//
+// 2026-12-14: new look, from the approved design (docs/landing-draft):
+//   styles  assets/css/landing.css, assets/css/public-footer.css
+//   motion  assets/js/landing.js (header pill, curves, reveals, counters,
+//           reveal footer, contact form)
+// The sample booking cards in the hero are NOT patient data: only the
+// department names come from the database, and every card says "Sample
+// booking". The contact form posts to contact-message.php.
+
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/includes/system_settings.php';
+require_once __DIR__ . '/includes/hospital_info.php';
+require_once __DIR__ . '/includes/site_url.php';
+require_once __DIR__ . '/includes/csrf.php';
+require_once __DIR__ . '/includes/sms.php';
+require_once __DIR__ . '/includes/contact_messages.php'; // the contact form's topics (CM_TOPICS)
 
 $departments = [];
 $labSections = [];
 $labTestCount = 0;
 $bookingDays = 15;
+$codeChannel = 'sms';
 
-// The hospital's contact details (2026-10-17: the old "(043) 284-1234" and
-// "hello@omcdh.gov.ph" were made up). They now come from ONE place,
-// includes/hospital_info.php, shared with the patient portal - edit them
-// there.
-require_once __DIR__ . '/includes/hospital_info.php';
 $hospital = hospital_info();
 try {
   $res = $conn->query(
@@ -54,6 +61,7 @@ try {
     $labTestCount++;
   }
   $bookingDays = get_setting_int($conn, 'booking_window_days', 15);
+  $codeChannel = otp_channel($conn);
 } catch (Throwable $e) {
   // fall back to the static lists below
 }
@@ -65,14 +73,16 @@ if (!$departments) {
     ['name' => 'Pulmonology', 'description' => 'Lung and respiratory conditions', 'doctors' => 0],
   ];
 }
+$deptCount = count($departments);
+$labSectionCount = count($labSections);
 
 function h($v): string
 {
   return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 }
 
-/** Stroke icons (same style as the rest of the page). */
-function icon(string $name): string
+/** Stroke icons (one style across the page). */
+function icon(string $name, int $size = 20): string
 {
   $p = [
     'heart'    => '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.29 1.5 4.04 3 5.5l7 7Z"/>',
@@ -95,17 +105,40 @@ function icon(string $name): string
     'shield'   => '<path d="M12 2 4 5v6c0 5 3.4 8.7 8 11 4.6-2.3 8-6 8-11V5l-8-3Z"/><path d="M9 12l2 2 4-4"/>',
     'desk'     => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     'box'      => '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
-    'admin'    => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.82-1.17l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3 15.4H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.26 8.6l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9.6 4.6V4a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.6 9.6H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
-    'pulse'    => '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    'admin'    => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
     'lock'     => '<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     'check'    => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     'walk'     => '<circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4M7 11l3-3 4 1 3 3"/>',
     'clock'    => '<circle cx="12" cy="12" r="10"/><path d="M12 7v5l3 3"/>',
   ];
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? $p['heart']) . '</svg>';
+  return '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . ($p[$name] ?? $p['heart']) . '</svg>';
+}
+
+/** Small icons of the contact list (stroke 2, as in the design). */
+function ct_icon(string $name): string
+{
+  $p = [
+    'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    'lock'  => '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    'phone' => '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>',
+    'mail'  => '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
+  ];
+  return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $p[$name] . '</svg>';
 }
 
 $deptIcons = ['internal medicine' => 'steth', 'pediatrics' => 'child', 'ob-gyn' => 'women', 'pulmonology' => 'lungs'];
+
+// How it works, step 1: the sign-up code goes by SMS when SMS is on, by
+// email when it's off (includes/sms.php otp_channel()).
+$step1 = $codeChannel === 'sms'
+  ? 'Sign up, confirm your mobile number with a 6-digit code, and upload a valid ID and your PhilHealth. The front desk checks it once and you\'re ready to book.'
+  : 'Sign up, confirm your email with a 6-digit code, and upload a valid ID and your PhilHealth. The front desk checks it once and you\'re ready to book.';
+$steps = [
+  ['Create your account', $step1],
+  ['Describe & book a slot', 'Tick your symptoms, get a department suggestion, then pick a doctor and an open time slot. You get a reference number and QR code.'],
+  ['Get admitted & treated', 'Show your QR or reference number at the front desk to be admitted, then see your doctor.'],
+  ['Medicines & results', 'Your prescription goes straight to the pharmacy, and your lab results appear in your account once they\'re released.'],
+];
 
 // Patient features - what someone with an account can do.
 $patientFeatures = [
@@ -118,377 +151,409 @@ $patientFeatures = [
   ['flask',    'Lab results online', 'See your laboratory requests and released results, and print them, once a pathologist has verified them.'],
   ['bed',      'Confinement tracker', 'While confined, follow your stay: attending doctor, room, progress notes and take-home medicines.'],
   ['history',  'History & follow-ups', 'Every past visit, diagnosis and follow-up appointment your doctor sets, kept in one place.'],
-  ['bell',     'Notifications', 'Get notified in your account when a booking is confirmed or changed, a lab result is ready, or a follow-up is set.'],
+  ['bell',     'Notifications', 'Get notified when a booking is confirmed or changed, a lab result is ready, or a follow-up is set.'],
 ];
 
 // What the staff portals do behind each visit.
 $staffPortals = [
-  ['desk',  'Front desk', ['Admit patients by reference number or QR', 'Book walk-in patients', 'Verify new patients\' IDs', 'Rebook patients when a doctor\'s schedule changes']],
-  ['steth', 'Doctors', ['Today\'s patients queue', 'Consultation with diagnosis & medicine suggestions', 'Recommended dosing and printable reseta', 'Lab requests, follow-ups, confinement and discharge']],
+  ['desk',  'Front desk', ['Admit patients by reference number or QR', 'Book walk-in patients', 'Verify new patients\' IDs and PhilHealth', 'Rebook patients when a doctor\'s schedule changes']],
+  ['steth', 'Doctors', ['Today\'s patients queue', 'Consultation with diagnosis & medicine suggestions', 'Printable reseta (prescription)', 'Lab requests, follow-ups, confinement and discharge']],
   ['flask', 'Laboratory', ['Requests sorted into lab section queues', 'Medical technologists enter results', 'Pathologist verifies before release', 'Normal ranges and printable result forms']],
   ['pill',  'Pharmacy', ['Prescription queue and dispensing', 'First-to-expire stock goes out first', 'Stock batches, stocktake and expiry tracking', 'Reorder insights and consumption reports']],
-  ['box',   'Procurement & inspection', ['Purchase requests and purchase orders', 'Delivery inspection with box scanning for lot & expiry', 'Donated medicines checked before use', 'Inspection & acceptance reports (IAR)']],
+  ['box',   'Procurement & inspection', ['Purchase requests and approvals', 'Delivery inspection with box scanning for lot & expiry', 'Donated medicines checked before use', 'Inspection & acceptance reports (IAR)']],
   ['admin', 'Administration', ['User accounts for every role', 'Doctor schedules and booking rules', 'Hospital census, inventory and lab reports', 'Audit trail and system settings']],
 ];
+
+// Hero sample cards: made-up bookings, labelled as samples. Only the
+// department names are real (the first three bookable departments).
+$sampleDepts = array_column(array_slice($departments, 0, 3), 'name');
+while (count($sampleDepts) < 3) {
+  $sampleDepts[] = $sampleDepts[0] ?? 'Internal Medicine';
+}
+$yr = date('Y');
+$samples = [
+  // [css class, department, reference, doctor, slot, status, chip class]
+  ['back b2', $sampleDepts[2], "GM-$yr-000039-C1D4", 'Dr. Maria Santos', '9:00 – 9:30 AM', 'Completed', 'chip done'],
+  ['back b1', $sampleDepts[1], "GM-$yr-000052-B7E2", 'Dr. Ana Reyes', '10:30 – 11:00 AM', 'Admitted', 'chip pend'],
+  ['front',   $sampleDepts[0], "GM-$yr-000047-A3F9", 'Dr. Juan Dela Cruz', '2:00 – 2:30 PM', 'Confirmed', 'chip'],
+];
+
+$navLinks = [
+  ['top', 'Home'], ['how', 'How it works'], ['depts', 'Departments'], ['laboratory', 'Laboratory'],
+  ['features', 'For patients'], ['system', 'Hospital system'], ['contact', 'Contact'],
+];
+
+// The same list contact-message.php accepts (includes/contact_messages.php).
+$contactTopics = CM_TOPICS;
+
+$phone = hospital_detail('phone');
+$email = hospital_detail('email');
+$phoneOk = $phone !== HOSPITAL_TBC;
+$emailOk = $email !== HOSPITAL_TBC;
+
+$desc = 'Book a doctor at OMCDH in minutes. Register once, get matched to the right department, and see your prescriptions and lab results in one account.';
+$ogDesc = 'Book a doctor at Oriental Mindoro Central District Hospital, Pinamalayan. Prescriptions and lab results in one account.';
+$v = fn(string $rel) => @filemtime(__DIR__ . '/' . $rel);
 ?>
 <!doctype html>
 <html lang="en">
 
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Oriental Mindoro Central District Hospital — Patient Portal</title>
-  <!-- Fonts are self-hosted (assets/css/fonts.css, 2026-12-06) - no request to Google. -->
-  <link rel="stylesheet" href="assets/css/fonts.css" />
-  <link rel="stylesheet" href="assets/css/style.css" />
-  <link rel="stylesheet" href="assets/css/landing-features.css?v=<?= @filemtime(__DIR__ . '/assets/css/landing-features.css') ?>" />
-  <noscript>
-    <style>
-      body {
-        opacity: 1 !important;
-      }
-    </style>
-  </noscript>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GabayMed · Oriental Mindoro Central District Hospital</title>
+  <meta name="description" content="<?= h($desc) ?>">
+  <meta name="theme-color" content="#0B8FAC">
+  <link rel="icon" type="image/png" href="logo-icon.png">
+  <link rel="canonical" href="<?= h(site_url('')) ?>">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="GabayMed">
+  <meta property="og:title" content="GabayMed · Your healthcare, made simple">
+  <meta property="og:description" content="<?= h($ogDesc) ?>">
+  <meta property="og:url" content="<?= h(site_url('')) ?>">
+  <meta property="og:image" content="<?= h(site_url('assets/img/og-image.jpg')) ?>">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="GabayMed: Your healthcare, made simple. Oriental Mindoro Central District Hospital">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="GabayMed · Your healthcare, made simple">
+  <meta name="twitter:description" content="<?= h($ogDesc) ?>">
+  <meta name="twitter:image" content="<?= h(site_url('assets/img/og-image.jpg')) ?>">
+  <!-- Reveal animations only hide things when JavaScript runs. -->
+  <script>document.documentElement.classList.add('js');</script>
+  <!-- Fonts are self-hosted (assets/css/fonts.css) - no request to Google. -->
+  <link rel="stylesheet" href="assets/css/fonts.css?v=<?= $v('assets/css/fonts.css') ?>">
+  <link rel="stylesheet" href="assets/css/landing.css?v=<?= $v('assets/css/landing.css') ?>">
+  <!-- The curved side wipe on Log in / Get started (and Back to home lands here covered). -->
+  <script src="assets/js/page-transitions.js?v=<?= $v('assets/js/page-transitions.js') ?>"></script>
 </head>
 
 <body>
-  <header>
-    <nav class="nav wrap" style="padding-left: 0; padding-right: 0">
-      <a href="#" class="logo-slot" aria-label="Oriental Mindoro Central District Hospital home">
-        <img src="logo-icon.png" alt="" style="height: 36px; width: 36px" />
-        <span class="logo-text">GabayMed</span>
-      </a>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-      <div class="nav-links">
-        <a href="#services">Departments</a>
-        <a href="#laboratory">Laboratory</a>
-        <a href="#features">For patients</a>
-        <a href="#system">Hospital system</a>
-        <a href="#how-it-works">How it works</a>
-      </div>
-
-      <div class="nav-actions">
-        <a href="login.php" class="btn btn-ghost">Log in</a>
-        <a href="register.php" class="btn btn-primary">Get started</a>
-      </div>
-
-      <button class="mobile-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <line x1="3" y1="12" x2="21" y2="12" />
-          <line x1="3" y1="18" x2="21" y2="18" />
-        </svg>
-      </button>
-    </nav>
-
-    <div class="mobile-menu" id="mobile-menu">
-      <a href="#services">Departments</a>
-      <a href="#laboratory">Laboratory</a>
-      <a href="#features">For patients</a>
-      <a href="#system">Hospital system</a>
-      <a href="#how-it-works">How it works</a>
-      <a href="patient/lookup-visit.php">Look up a visit</a>
-      <div class="mobile-menu-actions">
-        <a href="login.php" class="btn btn-ghost">Log in</a>
-        <a href="register.php" class="btn btn-primary">Get started</a>
-      </div>
-    </div>
-  </header>
-
-  <main>
-    <!-- ============ HERO ============ -->
-    <section class="hero">
-      <div class="wrap hero-grid">
-        <div>
-          <span class="eyebrow">Oriental Mindoro Central District Hospital</span>
-          <h1>Your healthcare,<br /><em>made simple.</em></h1>
-          <p class="hero-sub">
-            Register once, get matched to the right department, and book a
-            doctor in minutes. Your prescription, lab results and hospital stay
-            follow you in one account — right here in Papandayan, Pinamalayan.
-          </p>
-
-          <div class="hero-actions">
-            <a href="register.php" class="btn btn-primary btn-large">Create your account</a>
-            <a href="login.php" class="btn btn-ghost btn-large">I already have one</a>
-          </div>
-
-          <div class="trust-row">
-            <div class="trust-item">
-              <span class="trust-icon"><?= icon('heart') ?></span>
-              <div>
-                <span class="trust-num"><?= count($departments) ?></span><span class="trust-label">Departments</span>
-              </div>
-            </div>
-            <div class="trust-item">
-              <span class="trust-icon"><?= icon('flask') ?></span>
-              <div>
-                <span class="trust-num"><?= $labTestCount ?: '40' ?></span><span class="trust-label">Lab tests</span>
-              </div>
-            </div>
-            <div class="trust-item">
-              <span class="trust-icon"><?= icon('clock') ?></span>
-              <div>
-                <span class="trust-num">24/7</span><span class="trust-label">Account access</span>
-              </div>
-            </div>
-          </div>
+  <div id="page">
+    <header class="site-header" id="hdr">
+      <nav class="nav" aria-label="Main">
+        <a class="logo" href="#top" aria-label="GabayMed home"><img src="logo-icon.png" alt="" width="36" height="36">GabayMed</a>
+        <div class="nav-links" id="links"><span class="pill" id="pill" aria-hidden="true"></span><?php foreach ($navLinks as [$id, $label]): ?><a href="#<?= $id ?>" data-sec="<?= $id ?>"><?= h($label) ?></a><?php endforeach; ?></div>
+        <div class="nav-actions">
+          <a href="login.php" class="btn btn-ghost" data-wipe="Log in">Log in</a>
+          <a href="register.php" class="btn btn-primary" data-wipe="Create account">Get started</a>
         </div>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mnav">
+          <svg class="ic-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          <svg class="ic-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </nav>
+      <div class="mnav" id="mnav">
+        <?php foreach ($navLinks as [$id, $label]): ?>
+          <a class="mlink" href="#<?= $id ?>" data-sec="<?= $id ?>"><?= h($label) ?></a>
+        <?php endforeach; ?>
+        <a class="mlink" href="patient/lookup-visit.php">Look up a visit</a>
+        <div class="mnav-actions">
+          <a href="login.php" class="btn btn-ghost" data-wipe="Log in">Log in</a>
+          <a href="register.php" class="btn btn-primary" data-wipe="Create account">Get started</a>
+        </div>
+      </div>
+    </header>
 
-        <div class="hero-visual">
-          <div class="ticket-stack">
-            <div class="ticket-behind"></div>
-            <div class="ticket">
-              <div class="ticket-top">
-                <div>
-                  <div class="ticket-label">Sample booking</div>
-                  <div class="ticket-dept">Internal Medicine</div>
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div>
+            <span class="eyebrow"><?= h($hospital['name']) ?></span>
+            <h1>Your healthcare,<br><em>made simple.</em></h1>
+            <p class="hero-sub">Register once, get matched to the right department, and book a doctor in minutes. Your prescription, lab results and hospital stay follow you in one account, right here in Papandayan, Pinamalayan.</p>
+            <div class="hero-actions">
+              <a href="register.php" class="btn btn-primary btn-large" data-wipe="Create account">Create your account</a>
+              <a href="login.php" class="btn btn-ghost btn-large" data-wipe="Log in">I already have one</a>
+            </div>
+            <div class="trust-row">
+              <div class="ti"><span class="tic"><?= icon('heart') ?></span>
+                <div><b data-count="<?= $deptCount ?>"><?= $deptCount ?></b><small><?= $deptCount === 1 ? 'Department' : 'Departments' ?></small></div>
+              </div>
+              <?php if ($labTestCount > 0): ?>
+                <div class="ti"><span class="tic"><?= icon('flask') ?></span>
+                  <div><b data-count="<?= $labTestCount ?>"><?= $labTestCount ?></b><small>Lab tests</small></div>
                 </div>
-                <div class="ticket-num ticket-qr"><?= icon('qr') ?></div>
-              </div>
-              <div class="ticket-divider"></div>
-              <div class="ticket-rows">
-                <div class="ticket-row"><span>Reference</span><span>GM-2026-000047-A3F9</span></div>
-                <div class="ticket-row"><span>Doctor</span><span>Dr. Juan Dela Cruz</span></div>
-                <div class="ticket-row"><span>Slot</span><span>2:00 – 2:30 PM</span></div>
-                <div class="ticket-row"><span>Status</span><span class="status-chip">Confirmed</span></div>
+              <?php endif; ?>
+              <div class="ti"><span class="tic"><?= icon('clock') ?></span>
+                <div><b>24/7</b><small>Account access</small></div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ TRUST STRIP ============ -->
-    <section class="wrap">
-      <div class="trust-strip">
-        <div class="trust-strip-item"><span class="trust-strip-icon"><?= icon('shield') ?></span><span>Licensed doctors</span></div>
-        <div class="trust-strip-item"><span class="trust-strip-icon"><?= icon('lock') ?></span><span>Secure medical records</span></div>
-        <div class="trust-strip-item"><span class="trust-strip-icon"><?= icon('check') ?></span><span>Privacy protected</span></div>
-        <div class="trust-strip-item"><span class="trust-strip-icon"><?= icon('flask') ?></span><span>Pathologist-verified results</span></div>
-        <div class="trust-strip-item"><span class="trust-strip-icon"><?= icon('walk') ?></span><span>Walk-ins welcome</span></div>
-      </div>
-    </section>
-
-    <!-- ============ HOW IT WORKS ============ -->
-    <section class="section wrap" id="how-it-works">
-      <div class="section-head">
-        <div class="section-eyebrow">The patient journey</div>
-        <h2>Four steps, start to finish.</h2>
-        <p class="section-sub">
-          No paper forms, no guessing which department you need — the system
-          walks you through each one.
-        </p>
-      </div>
-
-      <div class="steps steps-4">
-        <div class="step">
-          <div class="step-tag">01</div>
-          <h3>Create your account</h3>
-          <p>Sign up, confirm your email with a 6-digit code, and upload a valid ID. The front desk checks it once and you're ready to book.</p>
-        </div>
-        <div class="step">
-          <div class="step-tag">02</div>
-          <h3>Describe &amp; book a slot</h3>
-          <p>Tick your symptoms, get a department suggestion, then pick a doctor and an open time slot. You get a reference number and QR code.</p>
-        </div>
-        <div class="step">
-          <div class="step-tag">03</div>
-          <h3>Get admitted &amp; treated</h3>
-          <p>Show your QR or reference number at the front desk to be admitted, then see your doctor.</p>
-        </div>
-        <div class="step">
-          <div class="step-tag">04</div>
-          <h3>Medicines &amp; results</h3>
-          <p>Your prescription goes straight to the pharmacy, and your lab results appear in your account once they're released.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ DEPARTMENTS & SERVICES ============ -->
-    <section class="section wrap" id="services">
-      <div class="section-head">
-        <div class="section-eyebrow">Departments</div>
-        <h2>Book a doctor in these departments.</h2>
-        <p class="section-sub">
-          Every department runs on the same booking system, so switching
-          between them never means starting over.
-        </p>
-      </div>
-
-      <div class="services-grid">
-        <?php foreach ($departments as $d):
-          $key = strtolower(trim($d['name'])); ?>
-          <div class="service-card">
-            <div class="service-icon"><?= icon($deptIcons[$key] ?? 'steth') ?></div>
-            <h4><?= h($d['name']) ?></h4>
-            <p><?= h($d['description'] ?: 'Consultations with our doctors.') ?></p>
-            <?php if ((int) $d['doctors'] > 0): ?>
-              <span class="lf-chip"><?= (int) $d['doctors'] ?> doctor<?= (int) $d['doctors'] === 1 ? '' : 's' ?></span>
-            <?php endif; ?>
-            <a href="patient/book-appointment.php" class="service-link">Book a visit →</a>
-          </div>
-        <?php endforeach; ?>
-      </div>
-
-      <h3 class="lf-subhead">Hospital services</h3>
-      <div class="services-grid">
-        <div class="service-card">
-          <div class="service-icon"><?= icon('flask') ?></div>
-          <h4>Laboratory</h4>
-          <p><?= count($labSections) ?: 7 ?> lab sections, from blood work to cultures. Requested by your doctor.</p>
-          <a href="#laboratory" class="service-link">See the tests →</a>
-        </div>
-        <div class="service-card">
-          <div class="service-icon"><?= icon('scan') ?></div>
-          <h4>Imaging &amp; ECG</h4>
-          <p>X-ray, ultrasound, CT scan and ECG, with results kept in your account.</p>
-          <a href="#laboratory" class="service-link">See the tests →</a>
-        </div>
-        <div class="service-card">
-          <div class="service-icon"><?= icon('pill') ?></div>
-          <h4>Pharmacy</h4>
-          <p>Prescriptions sent digitally to the hospital pharmacy, ready for you to claim.</p>
-          <a href="#features" class="service-link">How it works →</a>
-        </div>
-        <div class="service-card">
-          <div class="service-icon"><?= icon('bed') ?></div>
-          <h4>Confinement</h4>
-          <p>In-patient care when you need to stay, with progress notes and take-home medicines.</p>
-          <a href="#features" class="service-link">How it works →</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ LABORATORY ============ -->
-    <section class="section wrap" id="laboratory">
-      <div class="section-head">
-        <div class="section-eyebrow">Laboratory &amp; imaging</div>
-        <h2><?= $labTestCount ?: 40 ?> tests across <?= count($labSections) ?: 7 ?> sections.</h2>
-        <p class="section-sub">
-          Your doctor requests the tests you need. A medical technologist runs
-          them, a pathologist verifies the result, and then it's released to
-          your account to view or print.
-        </p>
-      </div>
-
-      <div class="lf-lab-grid">
-        <?php foreach ($labSections as $section => $tests): ?>
-          <div class="lf-lab-card">
-            <div class="lf-lab-top">
-              <h4><?= h($section) ?></h4>
-              <span class="lf-count"><?= count($tests) ?> test<?= count($tests) === 1 ? '' : 's' ?></span>
-            </div>
-            <ul class="lf-tests">
-              <?php foreach ($tests as $t): ?>
-                <li><?= h($t) ?></li>
+          <div>
+            <div class="stack" tabindex="0" role="img" aria-label="Three sample bookings. These are examples, not real patients.">
+              <?php foreach ($samples as [$cls, $dept, $ref, $doc, $slot, $status, $chip]): ?>
+                <div class="ticket <?= $cls ?>" aria-hidden="true"><small>Sample booking</small>
+                  <h4><?= h($dept) ?></h4>
+                  <div class="trow"><span>Reference</span><span><?= h($ref) ?></span></div>
+                  <div class="trow"><span>Doctor</span><span><?= h($doc) ?></span></div>
+                  <div class="trow"><span>Slot</span><span><?= h($slot) ?></span></div>
+                  <div class="trow"><span>Status</span><span class="<?= $chip ?>"><?= h($status) ?></span></div>
+                </div>
               <?php endforeach; ?>
-            </ul>
-          </div>
-        <?php endforeach; ?>
-      </div>
-    </section>
-
-    <!-- ============ FOR PATIENTS ============ -->
-    <section class="section wrap" id="features">
-      <div class="features-band lf-band">
-        <div>
-          <div class="section-eyebrow" style="color: var(--sage)">For patients</div>
-          <h2>One account.<br />Every part of your care.</h2>
-          <p class="section-sub">
-            From the moment you register to the moment you pick up your
-            medicine, everything stays connected to your file.
-          </p>
-          <div class="lf-lookup">
-            <strong>Have a reference number but no account?</strong>
-            <span>You can still see your visit's findings and prescription.</span>
-            <a href="patient/lookup-visit.php" class="btn btn-ghost">Look up a visit</a>
+            </div>
           </div>
         </div>
+        <svg class="herocurve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 10 L0 6 Q50 -4 100 6 L100 10Z" />
+        </svg>
+      </section>
 
-        <div class="feature-list">
-          <?php foreach ($patientFeatures as [$ic, $title, $text]): ?>
-            <div class="feature-item">
-              <div class="feature-icon"><?= icon($ic) ?></div>
-              <div>
-                <h4><?= h($title) ?></h4>
-                <p><?= h($text) ?></p>
-              </div>
-            </div>
+      <div class="wrap">
+        <ul class="trust-strip" aria-label="Why patients trust GabayMed">
+          <li class="tsi rv"><span><?= icon('shield', 18) ?></span>Licensed doctors</li>
+          <li class="tsi rv"><span><?= icon('lock', 18) ?></span>Secure medical records</li>
+          <li class="tsi rv"><span><?= icon('check', 18) ?></span>Privacy protected</li>
+          <li class="tsi rv"><span><?= icon('flask', 18) ?></span>Pathologist-verified results</li>
+          <li class="tsi rv"><span><?= icon('walk', 18) ?></span>Walk-ins welcome</li>
+        </ul>
+      </div>
+
+      <section class="section wrap" id="how" aria-labelledby="howTitle">
+        <div class="s-eyebrow rv">The patient journey</div>
+        <h2 class="rv" id="howTitle">Four steps, start to finish.</h2>
+        <p class="lead rv">No paper forms, no guessing which department you need. The system walks you through each one.</p>
+        <ol class="steps">
+          <?php foreach ($steps as $i => [$title, $text]): ?>
+            <li class="step"><b aria-hidden="true"><?= sprintf('%02d', $i + 1) ?></b>
+              <h3><?= h($title) ?></h3>
+              <p><?= h($text) ?></p>
+            </li>
           <?php endforeach; ?>
-        </div>
-      </div>
-    </section>
+        </ol>
+      </section>
 
-    <!-- ============ HOSPITAL SYSTEM ============ -->
-    <section class="section wrap" id="system">
-      <div class="section-head">
-        <div class="section-eyebrow">Behind every visit</div>
-        <h2>One system for the whole hospital.</h2>
-        <p class="section-sub">
-          The same records your account shows are what the hospital team works
-          from, so nothing has to be written twice.
-        </p>
-      </div>
-
-      <div class="lf-staff-grid">
-        <?php foreach ($staffPortals as [$ic, $title, $items]): ?>
-          <div class="lf-staff-card">
-            <div class="service-icon"><?= icon($ic) ?></div>
-            <h4><?= h($title) ?></h4>
-            <ul>
-              <?php foreach ($items as $it): ?>
-                <li><?= h($it) ?></li>
-              <?php endforeach; ?>
-            </ul>
+      <section class="curved" id="depts" aria-labelledby="deptsTitle">
+        <svg class="curve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q50 0 100 10Z" /></svg>
+        <div class="section after-curve wrap">
+          <div class="s-eyebrow rv">Departments</div>
+          <h2 class="rv" id="deptsTitle">Book a doctor in these departments.</h2>
+          <p class="lead rv">Every department runs on the same booking system, so switching between them never means starting over.</p>
+          <div class="depts">
+            <?php foreach ($departments as $d):
+              $key = strtolower(trim($d['name']));
+              $n = (int) $d['doctors']; ?>
+              <div class="dept">
+                <div class="ic"><?= icon($deptIcons[$key] ?? 'steth', 22) ?></div>
+                <h3><?= h($d['name']) ?></h3>
+                <p><?= h($d['description'] ?: 'Consultations with our doctors.') ?></p>
+                <?php if ($n > 0): ?><span class="dchip"><?= $n ?> doctor<?= $n === 1 ? '' : 's' ?></span><?php endif; ?>
+                <a href="patient/book-appointment.php">Book a visit →</a>
+              </div>
+            <?php endforeach; ?>
           </div>
-        <?php endforeach; ?>
-      </div>
-    </section>
 
-    <!-- ============ FINAL CTA ============ -->
-    <section class="cta-section wrap">
-      <div class="cta-card">
-        <div class="section-eyebrow" style="justify-content: center; display: flex; background: rgba(255, 255, 255, 0.16); color: #fff;">
-          Ready when you are
+          <h3 class="subhead rv">Hospital services</h3>
+          <div class="depts">
+            <div class="dept">
+              <div class="ic"><?= icon('flask', 22) ?></div>
+              <h3>Laboratory</h3>
+              <p><?= $labSectionCount ?: 'Several' ?> lab sections, from blood work to cultures. Requested by your doctor.</p>
+              <a href="#laboratory">See the tests →</a>
+            </div>
+            <div class="dept">
+              <div class="ic"><?= icon('scan', 22) ?></div>
+              <h3>Imaging &amp; ECG</h3>
+              <p>X-ray, ultrasound, CT scan and ECG, with results kept in your account.</p>
+              <a href="#laboratory">See the tests →</a>
+            </div>
+            <div class="dept">
+              <div class="ic"><?= icon('pill', 22) ?></div>
+              <h3>Pharmacy</h3>
+              <p>Prescriptions sent digitally to the hospital pharmacy, ready for you to claim.</p>
+              <a href="#features">How it works →</a>
+            </div>
+            <div class="dept">
+              <div class="ic"><?= icon('bed', 22) ?></div>
+              <h3>Confinement</h3>
+              <p>In-patient care when you need to stay, with progress notes and take-home medicines.</p>
+              <a href="#features">How it works →</a>
+            </div>
+          </div>
         </div>
-        <h2>Your next visit starts with one account.</h2>
-        <p class="section-sub">Sign up online in a few minutes. The front desk checks your ID, usually within one working day.</p>
-        <div class="cta-actions">
-          <a href="register.php" class="btn btn-primary btn-large">Create your account</a>
-          <a href="login.php" class="btn btn-ghost btn-large">Log in</a>
+      </section>
+
+      <section class="curved plain" id="laboratory" aria-labelledby="labTitle">
+        <svg class="curve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q50 0 100 10Z" /></svg>
+        <div class="section after-curve wrap">
+          <div class="s-eyebrow rv">Laboratory &amp; imaging</div>
+          <?php if ($labTestCount > 0): ?>
+            <h2 class="rv" id="labTitle"><span data-count="<?= $labTestCount ?>"><?= $labTestCount ?></span> tests across <?= $labSectionCount ?> section<?= $labSectionCount === 1 ? '' : 's' ?>.</h2>
+          <?php else: ?>
+            <h2 class="rv" id="labTitle">Tests your doctor can request.</h2>
+          <?php endif; ?>
+          <p class="lead rv">Your doctor requests the tests you need. A medical technologist runs them, a pathologist verifies the result, and then it's released to your account to view or print.</p>
+          <?php if ($labSections): ?>
+            <div class="labs">
+              <?php foreach ($labSections as $section => $tests):
+                $nt = count($tests);
+                $listId = 'lab' . substr(md5($section), 0, 8); ?>
+                <div class="lab rv">
+                  <div class="lt">
+                    <h3><?= h($section) ?></h3><span><?= $nt ?> test<?= $nt === 1 ? '' : 's' ?></span>
+                  </div>
+                  <ul id="<?= $listId ?>">
+                    <?php foreach ($tests as $i => $t): ?>
+                      <li<?= $i >= 6 ? ' hidden' : '' ?>><?= h($t) ?></li>
+                    <?php endforeach; ?>
+                  </ul>
+                  <?php if ($nt > 6): ?>
+                    <button type="button" class="more" aria-controls="<?= $listId ?>" aria-expanded="false">Show all <?= $nt ?> ↓</button>
+                  <?php endif; ?>
+                </div>
+              <?php endforeach; ?>
+            </div>
+          <?php else: ?>
+            <p class="lead">The test list can't be shown right now. Ask the front desk or your doctor which tests are available.</p>
+          <?php endif; ?>
         </div>
-      </div>
-    </section>
-  </main>
+      </section>
+
+      <section class="section wrap" id="features" aria-labelledby="featTitle">
+        <div class="band rv">
+          <div class="band-l">
+            <div class="s-eyebrow">For patients</div>
+            <h2 id="featTitle">One account.<br>Every part of your care.</h2>
+            <p class="lead">From the moment you register to the moment you pick up your medicine, everything stays connected to your file.</p>
+            <div class="lookup"><b>Have a reference number but no account?</b><span>You can still see your visit's findings and prescription.</span><a href="patient/lookup-visit.php" class="btn btn-ghost">Look up a visit</a></div>
+          </div>
+          <ul class="feats">
+            <?php foreach ($patientFeatures as [$ic, $title, $text]): ?>
+              <li class="feat rv"><span class="fi"><?= icon($ic) ?></span>
+                <div>
+                  <h3><?= h($title) ?></h3>
+                  <p><?= h($text) ?></p>
+                </div>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        </div>
+      </section>
+
+      <section class="curved dark" id="system" aria-labelledby="sysTitle">
+        <svg class="curve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q50 0 100 10Z" /></svg>
+        <div class="section after-curve wrap">
+          <div class="s-eyebrow rv">Behind every visit</div>
+          <h2 class="rv" id="sysTitle">One system for the whole hospital.</h2>
+          <p class="lead rv">The same records your account shows are what the hospital team works from, so nothing has to be written twice.</p>
+          <div class="portals">
+            <?php foreach ($staffPortals as [$ic, $title, $items]): ?>
+              <div class="portal rv"><span class="pi"><?= icon($ic) ?></span>
+                <h3><?= h($title) ?></h3>
+                <ul>
+                  <?php foreach ($items as $it): ?>
+                    <li><?= h($it) ?></li>
+                  <?php endforeach; ?>
+                </ul>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      </section>
+
+      <section class="curved" id="contact" aria-labelledby="ctTitle">
+        <svg class="curve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q50 0 100 10Z" /></svg>
+        <div class="section after-curve wrap ct-grid">
+          <div class="ct-left">
+            <span class="ct-badge rv">No account needed</span>
+            <h2 class="ct-h rv" id="ctTitle">Have a question?<br><em>Just send us a message.</em></h2>
+            <p class="lead rv">Not ready to sign up yet? No problem. Ask about schedules, lab tests, medicines or PhilHealth, and the hospital staff will reply to you.</p>
+            <ul class="ct-list">
+              <li class="rv"><span class="ct-ic"><?= ct_icon('clock') ?></span>We usually reply within 1 working day</li>
+              <li class="rv"><span class="ct-ic"><?= ct_icon('lock') ?></span>Your information is kept private (Data Privacy Act)</li>
+              <?php if ($phoneOk): ?>
+                <li class="rv"><span class="ct-ic"><?= ct_icon('phone') ?></span><a href="tel:<?= h(hospital_tel($phone)) ?>"><?= h($phone) ?></a></li>
+              <?php endif; ?>
+              <?php if ($emailOk): ?>
+                <li class="rv"><span class="ct-ic"><?= ct_icon('mail') ?></span><a href="mailto:<?= h($email) ?>"><?= h($email) ?></a></li>
+              <?php endif; ?>
+            </ul>
+            <p class="ct-note rv">For emergencies, go straight to the hospital<?= $phoneOk ? ' or call the number above' : '' ?>. Messages are not monitored 24/7.</p>
+          </div>
+
+          <div class="ct-card rv" id="ctCard">
+            <form id="ctForm" action="contact-message.php" method="post" novalidate
+              <?php if ($phoneOk): ?>data-phone="<?= h($phone) ?>" data-tel="<?= h(hospital_tel($phone)) ?>"<?php endif; ?>>
+              <?= csrf_field() ?>
+              <h3>Send a message</h3>
+              <p class="ct-sub">Fill in the form below. No account required.</p>
+              <p class="ct-fail" id="ctFail" role="alert" hidden></p>
+              <div class="ct-g2">
+                <div class="cf"><input id="cfFirst" name="first_name" placeholder=" " autocomplete="given-name" maxlength="60" data-r="req"><label for="cfFirst">First name</label></div>
+                <div class="cf"><input id="cfLast" name="last_name" placeholder=" " autocomplete="family-name" maxlength="60" data-r="req"><label for="cfLast">Last name</label></div>
+              </div>
+              <div class="cf"><input id="cfEmail" name="email" type="email" placeholder=" " autocomplete="email" maxlength="120" data-r="email"><label for="cfEmail">Email address</label></div>
+              <div class="cf"><input id="cfPhone" name="phone" inputmode="numeric" placeholder=" " autocomplete="tel" data-r="phone"><label for="cfPhone">Mobile number (optional)</label></div>
+              <div class="cf sel"><select id="cfAbout" name="topic" data-r="req">
+                  <option value=""></option>
+                  <?php foreach ($contactTopics as $t): ?>
+                    <option value="<?= h($t) ?>"><?= h($t) ?></option>
+                  <?php endforeach; ?>
+                </select><label for="cfAbout">I'm asking about…</label></div>
+              <div class="cf"><textarea id="cfMsg" name="message" placeholder=" " rows="4" maxlength="1000" data-r="msg"></textarea><label for="cfMsg">Write your message here…</label><span class="cnt" id="cfCnt" aria-hidden="true">0 / 1000</span></div>
+              <!-- Left empty by people; filled in by spam robots. -->
+              <div class="ct-hp" aria-hidden="true"><label for="cfWebsite">Website</label><input id="cfWebsite" name="website" tabindex="-1" autocomplete="off"></div>
+              <label class="ct-agree"><input type="checkbox" id="cfAgree" name="consent" value="1"> I agree that OMCDH may use these details only to reply to me.</label>
+              <button class="ct-send" id="cfSend" type="submit"><span class="t">Send message</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></button>
+            </form>
+            <div class="ct-done" id="ctDone" hidden aria-live="polite" tabindex="-1">
+              <svg class="ck" viewBox="0 0 52 52" aria-hidden="true">
+                <circle cx="26" cy="26" r="24" />
+                <path d="M15 27l7 7 15-16" />
+              </svg>
+              <h3>Message sent!</h3>
+              <p>The hospital admin got your message and will reply to <b id="ctTo">your email</b> within 1 working day.</p>
+              <div class="ct-ref">Reference no. <b id="ctRef"></b></div>
+              <button type="button" class="btn btn-ghost" id="ctAgain">Send another message</button>
+            </div>
+            <div class="ct-wipe" id="ctWipe" aria-hidden="true"><div class="ct-wp-panel"><svg class="ct-wp-bulge" viewBox="0 0 100 11.25" preserveAspectRatio="none"><path d="" /></svg></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="curved plain" aria-labelledby="ctaTitle">
+        <svg class="curve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10 Q50 0 100 10Z" /></svg>
+        <div class="cta wrap">
+          <div class="s-eyebrow">Ready when you are</div>
+          <h2 id="ctaTitle">Your next visit starts with one account.</h2>
+          <p class="lead">Sign up online in a few minutes. The front desk checks your ID, usually within one working day.</p>
+          <div class="hero-actions">
+            <a href="register.php" class="btn btn-primary btn-large" data-wipe="Create account">Create your account</a>
+            <a href="login.php" class="btn btn-ghost btn-large" data-wipe="Log in">Log in</a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <svg class="pagecurve" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path id="pc" d="M0 0 L100 0 Q50 10 0 0Z" /></svg>
+  </div>
 
   <?php
-  // Shared public footer (2026-12-06, includes/public_footer.php): hospital
-  // details from hospital_info(), Privacy Notice / Terms of Use, (c) year.
-  // The landing page adds its own two columns.
+  // The shared public footer (includes/public_footer.php), revealed under
+  // the page. The landing page adds its own two columns.
   ob_start();
   ?>
-  <div class="pf-col footer-col">
+  <div class="pf-col">
     <h2 class="pf-h">Quick links</h2>
-    <a href="#how-it-works">How it works</a>
+    <a href="#how">How it works</a>
     <a href="#laboratory">Laboratory tests</a>
-    <a href="#features">For patients</a>
     <a href="patient/lookup-visit.php">Look up a visit</a>
-    <a href="register.php">Create account</a>
+    <a href="#contact">Send a message</a>
+    <a href="register.php" data-wipe="Create account">Create account</a>
   </div>
-  <div class="pf-col footer-col">
+  <div class="pf-col">
     <h2 class="pf-h">Departments</h2>
     <?php foreach ($departments as $d): ?>
-      <a href="#services"><?= h($d['name']) ?></a>
+      <a href="#depts"><?= h($d['name']) ?></a>
     <?php endforeach; ?>
   </div>
   <?php
   require_once __DIR__ . '/includes/public_footer.php';
-  render_public_footer(ob_get_clean());
+  render_public_footer(ob_get_clean(), ['reveal' => true]);
   ?>
 
-  <script src="assets/js/page-transitions.js"></script>
-  <script src="assets/js/script.js?v=<?= @filemtime(__DIR__ . '/assets/js/script.js') ?>" defer></script>
+  <script src="assets/js/landing.js?v=<?= $v('assets/js/landing.js') ?>" defer></script>
 </body>
 
 </html>

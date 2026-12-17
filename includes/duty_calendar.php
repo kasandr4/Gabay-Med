@@ -20,13 +20,14 @@ require_once __DIR__ . '/slot_grid.php'; // bookable_department_ids()
 // short code (departments.short_code, 2026-12-08 - the label shown on the
 // calendar: IM, OB, PEDIA, PULMO, SURG, ANES). Also the order departments
 // are listed in.
+// Colours are tokens (assets/css/tokens.css, --gm-dept-*), 2026-12-14.
 const DC_DEPT_COLORS = [
-    'IM'    => '#2a54b5',
-    'OB'    => '#c2255c',
-    'PEDIA' => '#7b3fc4',
-    'PULMO' => '#d4880f',
-    'SURG'  => '#1f2933',
-    'ANES'  => '#0e7490',
+    'IM'    => 'var(--gm-dept-im)',
+    'OB'    => 'var(--gm-dept-ob)',
+    'PEDIA' => 'var(--gm-dept-pedia)',
+    'PULMO' => 'var(--gm-dept-pulmo)',
+    'SURG'  => 'var(--gm-dept-surg)',
+    'ANES'  => 'var(--gm-dept-anes)',
 ];
 const DC_LEAVE_LABELS = ['emergency_leave' => 'Emergency leave', 'training' => 'Training', 'meeting' => 'Meeting', 'unavailable' => 'Unavailable'];
 
@@ -37,7 +38,7 @@ function dc_dept_style(string $name, ?string $shortCode = null): array
     if ($abbr === '') {
         $abbr = strtoupper(preg_replace('/[^A-Za-z].*$/', '', $name) ?: 'DR');
     }
-    return [$abbr, DC_DEPT_COLORS[$abbr] ?? '#475569'];
+    return [$abbr, DC_DEPT_COLORS[$abbr] ?? 'var(--gm-dept-other)'];
 }
 
 /** 'YYYY-MM' -> first day 'YYYY-MM-01', or null when invalid / out of range. */
@@ -134,24 +135,26 @@ function dc_editor_dates(mysqli $conn, int $doctorId, string $monthStart): array
 const DC_REMINDER_DAY = 20;
 
 /**
- * Active OPD doctors (bookable departments; Surgery isn't booked) with NO
- * duty dates next month, once it's the DC_REMINDER_DAY-th or later.
+ * Next month's duty-date coverage of active OPD doctors (bookable
+ * departments; Surgery isn't booked), with no day-of-month gate.
  * Returns ['month' => 'YYYY-MM', 'label' => 'January 2027',
- * 'doctors' => ['Dr. Jose Reyes', ...]] or null when nothing to remind.
+ * 'month_name' => 'January', 'total' => 17 (OPD doctors),
+ * 'doctors' => ['Dr. Jose Reyes', ...] (those with NO duty dates)].
+ * Shared by dc_next_month_missing() and the Admin Home's "All N doctors
+ * have duty dates in <month>" line (2026-12-14), so both count the same set.
  */
-function dc_next_month_missing(mysqli $conn, ?string $today = null): ?array
+function dc_next_month_coverage(mysqli $conn, ?string $today = null): array
 {
     $today = $today ?? date('Y-m-d');
-    if ((int) date('j', strtotime($today)) < DC_REMINDER_DAY) {
-        return null;
-    }
     $next = date('Y-m-01', strtotime(substr($today, 0, 7) . '-01 +1 month'));
     $nextEnd = date('Y-m-t', strtotime($next));
+    $total = 0;
     $names = [];
     foreach (dc_doctors($conn) as $doc) {
         if (!$doc['opd']) {
             continue;
         }
+        $total++;
         $stmt = $conn->prepare('SELECT 1 FROM doctor_duty_days WHERE doctor_id = ? AND duty_date BETWEEN ? AND ? LIMIT 1');
         $stmt->bind_param('iss', $doc['id'], $next, $nextEnd);
         $stmt->execute();
@@ -161,7 +164,29 @@ function dc_next_month_missing(mysqli $conn, ?string $today = null): ?array
             $names[] = 'Dr. ' . trim($doc['first'] . ' ' . $doc['last']);
         }
     }
-    return $names ? ['month' => substr($next, 0, 7), 'label' => date('F Y', strtotime($next)), 'doctors' => $names] : null;
+    return [
+        'month'      => substr($next, 0, 7),
+        'label'      => date('F Y', strtotime($next)),
+        'month_name' => date('F', strtotime($next)),
+        'total'      => $total,
+        'doctors'    => $names,
+    ];
+}
+
+/**
+ * Active OPD doctors with NO duty dates next month, once it's the
+ * DC_REMINDER_DAY-th or later (see dc_next_month_coverage()).
+ * Returns ['month' => 'YYYY-MM', 'label' => 'January 2027',
+ * 'doctors' => ['Dr. Jose Reyes', ...]] or null when nothing to remind.
+ */
+function dc_next_month_missing(mysqli $conn, ?string $today = null): ?array
+{
+    $today = $today ?? date('Y-m-d');
+    if ((int) date('j', strtotime($today)) < DC_REMINDER_DAY) {
+        return null;
+    }
+    $cov = dc_next_month_coverage($conn, $today);
+    return $cov['doctors'] ? ['month' => $cov['month'], 'label' => $cov['label'], 'doctors' => $cov['doctors']] : null;
 }
 
 /**

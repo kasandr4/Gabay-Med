@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/consultation-vitals.css
    Chief Complaint & Vital Signs card on doctor/consultation.php (2026-12-07).
    Behaviour: assets/js/consultation-vitals.js. Ranges: includes/vital_ranges.php. */
@@ -57,8 +58,8 @@
 /* Patient's own words / "Anything else the doctor should know", under the
    Chief Complaint (2026-10-12; moved here from Patient Information). */
 .reason-own-words {
-    background: #f4f8f9;
-    border-left: 3px solid #14b8a6;
+    background: var(--gm-n-50);
+    border-left: 3px solid var(--gm-primary);
     border-radius: 6px;
     padding: 8px 11px;
     font-size: 13.5px;
@@ -68,11 +69,11 @@
 
 .reason-own-words span {
     display: block;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: .04em;
     text-transform: uppercase;
-    color: #0f766e;
+    color: var(--gm-primary-700);
     margin-bottom: 2px;
 }
 
@@ -92,9 +93,9 @@
     transition: border-color .15s, background .15s;
 }
 
-.vbox.is-ok { border-color: #bfe6d2; }
-.vbox.is-warn { border-color: #f3c98b; background: #fffaf2; }
-.vbox.is-bad { border-color: #f0a8a8; background: #fff6f6; }
+.vbox.is-ok { border-color: var(--gm-green-200); }
+.vbox.is-warn { border-color: var(--gm-amber-200); background: var(--gm-amber-50); }
+.vbox.is-bad { border-color: var(--gm-red-200); background: var(--gm-red-50); }
 .vbox.has-error { border-color: var(--red); }
 
 .vbox-head {
@@ -116,6 +117,7 @@
     color: var(--text-muted);
     text-decoration: none;
     white-space: nowrap;
+    font-weight: 500;
 }
 
 .vrow {
@@ -143,17 +145,17 @@
 .vin::placeholder {
     font-weight: 400;
     font-size: 14px;
-    color: #a3adb8;
+    color: var(--gm-n-600);
 }
 
 .vin:focus {
     outline: none;
     border-color: var(--teal);
-    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.15);
+    box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / 0.15);
 }
 
 .vin:disabled {
-    background: #f2f4f6;
+    background: var(--gm-n-75);
     color: var(--text-muted);
 }
 
@@ -179,7 +181,7 @@
 }
 
 .vflag:empty { display: none; }
-.vflag.ok { background: #e3f6eb; color: var(--green-text); }
+.vflag.ok { background: var(--gm-green-50); color: var(--green-text); }
 .vflag.warn { background: var(--amber-light); color: var(--amber-text); }
 .vflag.bad { background: var(--red-light); color: var(--red-text); }
 .vflag.none { background: transparent; color: var(--text-muted); font-weight: 400; padding-left: 0; }
@@ -187,8 +189,9 @@
 .vrange {
     display: block;
     margin-top: 4px;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--text-muted);
+    font-weight: 500;
 }
 
 .vnt {
@@ -199,6 +202,7 @@
     font-size: 12.5px;
     color: var(--text-secondary);
     cursor: pointer;
+    font-weight: 500;
 }
 
 .vnt input { margin: 0; }
@@ -238,7 +242,7 @@
 .verr:empty { display: none; }
 
 .vbox.vbmi {
-    background: #f7f9fa;
+    background: var(--gm-n-50);
     border-style: dashed;
 }
 
@@ -255,7 +259,7 @@
     border-radius: 12px;
     padding: 12px 16px;
     background: var(--red-light);
-    color: #8f2424;
+    color: var(--gm-red-900);
     font-size: 13.5px;
 }
 

@@ -254,16 +254,16 @@
     const css = document.createElement('style');
     css.textContent =
         '.ig-phone{display:flex;align-items:stretch;width:100%;position:relative}' +
-        '.ig-phone-pre{display:flex;align-items:center;padding:0 10px 0 12px;border:1px solid var(--border-color,var(--border,#d6dde3));border-right:0;border-radius:10px 0 0 10px;background:#f3f6f8;color:#334155;font-weight:600;font-size:14px;cursor:text;white-space:nowrap;user-select:none}' +
+        '.ig-phone-pre{display:flex;align-items:center;padding:0 10px 0 12px;border:1px solid var(--border-color,var(--border,var(--gm-n-200)));border-right:0;border-radius:10px 0 0 10px;background:var(--gm-n-50);color:var(--gm-n-800);font-weight:600;font-size:14px;cursor:text;white-space:nowrap;user-select:none}' +
         '.ig-phone>input{flex:1;min-width:0;border-top-left-radius:0!important;border-bottom-left-radius:0!important;letter-spacing:.02em}' +
         '.ig-phone>input[readonly],.ig-phone>input:disabled{background:inherit}' +
         '.ig-phone:has(>input:disabled) .ig-phone-pre,.ig-phone:has(>input[readonly]) .ig-phone-pre{border:0;background:none;padding:0 5px 0 0;font-weight:inherit;color:inherit}' +
-        '.ig-note{position:absolute;z-index:3000;background:#1f2a33;color:#fff;font-size:12px;line-height:1.3;padding:5px 9px;border-radius:7px;pointer-events:none;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;max-width:280px}' +
+        '.ig-note{position:absolute;z-index:3000;background:var(--gm-dark-800);color:var(--gm-white);font-size:12px;line-height:1.3;padding:5px 9px;border-radius:7px;pointer-events:none;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;max-width:280px;font-weight:500}' +
         '.ig-note.on{opacity:1;transform:none}' +
         '.ig-match{font-size:12.5px;font-weight:600;margin-top:5px;min-height:0}' +
         '.ig-match:empty{display:none}' +
-        '.ig-match.bad{color:#b91c1c}.ig-match.ok{color:#15803d}' +
-        'input.ig-mismatch{border-color:#dc2626!important;box-shadow:0 0 0 3px rgba(220,38,38,.12)!important}';
+        '.ig-match.bad{color:var(--gm-red-700)}.ig-match.ok{color:var(--gm-green-700)}' +
+        'input.ig-mismatch{border-color:var(--gm-red)!important;box-shadow:0 0 0 3px rgba(220,38,38,.12)!important}';
     document.head.appendChild(css);
 
     function start() {

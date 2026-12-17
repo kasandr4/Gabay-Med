@@ -147,7 +147,7 @@ $stats = [
                                 <tbody>
                                     <?php foreach ($upNext as $row): ?>
                                         <tr>
-                                            <td class="fd-time"><strong><?php echo htmlspecialchars(date('g:i A', strtotime($row['slot_start']))); ?></strong></td>
+                                            <td class="fd-time"><strong><span class="num"><?php echo htmlspecialchars(date('g:i A', strtotime($row['slot_start']))); ?></span></strong></td>
                                             <td>
                                                 <div class="fd-person">
                                                     <span class="patient-avatar"><?php echo htmlspecialchars(strtoupper(substr($row['first_name'], 0, 1))); ?></span>

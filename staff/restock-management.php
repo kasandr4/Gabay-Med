@@ -257,8 +257,8 @@ $current_page = 'restock-management';
         }
 
         .my-pr-tabs a.active {
-            color: var(--teal-dark, #0f766e);
-            border-bottom-color: var(--teal, #14b8a6);
+            color: var(--teal-dark, var(--gm-primary-700));
+            border-bottom-color: var(--teal, var(--gm-primary));
         }
 
         .my-pr-tabs a span {
@@ -267,15 +267,15 @@ $current_page = 'restock-management';
             padding: 1px 7px;
             margin-left: 4px;
             border-radius: 999px;
-            background: #f1f5f6;
+            background: var(--gm-n-75);
             font-size: 12px;
             font-weight: 700;
             text-align: center;
         }
 
         .my-pr-tabs a.active span {
-            background: #e6f6f5;
-            color: #0f766e;
+            background: var(--gm-primary-50);
+            color: var(--gm-primary-700);
         }
 
         .my-pr-bar {
@@ -314,37 +314,37 @@ $current_page = 'restock-management';
         }
 
         .my-pr .stat-green .stat-icon {
-            background: #dcfce7;
-            color: #16a34a;
+            background: var(--gm-green-50);
+            color: var(--gm-green-700);
         }
 
         .my-badge {
             display: inline-block;
             padding: 4px 10px;
             border-radius: 999px;
-            font-size: 11px;
+            font-size:12px;
             font-weight: 700;
             white-space: nowrap;
         }
 
         .my-badge-pharmacist {
-            background: #fef3c7;
-            color: #92400e;
+            background: var(--gm-amber-50);
+            color: var(--gm-amber-700);
         }
 
         .my-badge-delivery {
-            background: #e0f2fe;
-            color: #075985;
+            background: var(--gm-blue-50);
+            color: var(--gm-primary-800);
         }
 
         .my-badge-received {
-            background: #dcfce7;
-            color: #166534;
+            background: var(--gm-green-50);
+            color: var(--gm-green-700);
         }
 
         .my-badge-returned {
-            background: #fee2e2;
-            color: #991b1b;
+            background: var(--gm-red-50);
+            color: var(--gm-red-700);
         }
 
         .my-pr td:first-child,
@@ -395,8 +395,8 @@ $current_page = 'restock-management';
             }
 
             .my-pr-tabs a.active {
-                border-color: var(--teal, #14b8a6);
-                background: #e6f6f5;
+                border-color: var(--teal, var(--gm-primary));
+                background: var(--gm-primary-50);
             }
 
             .my-pr-tabs a:last-child:nth-child(odd) {
@@ -451,7 +451,7 @@ $current_page = 'restock-management';
             .my-pr tbody td::before {
                 content: attr(data-label);
                 display: block;
-                font-size: 11px;
+                font-size:12px;
                 font-weight: 700;
                 letter-spacing: .04em;
                 text-transform: uppercase;
@@ -504,7 +504,7 @@ $current_page = 'restock-management';
         }
 
         .rm-crumb a {
-            color: var(--teal-dark, #0f766e);
+            color: var(--teal-dark, var(--gm-primary-700));
             text-decoration: none;
         }
 
@@ -519,7 +519,7 @@ $current_page = 'restock-management';
             margin: 0 0 14px;
             font-size: 14px;
             font-weight: 600;
-            color: var(--teal-dark, #0f766e);
+            color: var(--teal-dark, var(--gm-primary-700));
             text-decoration: none;
         }
 
@@ -528,9 +528,9 @@ $current_page = 'restock-management';
         }
 
         .rm-banner-warn {
-            background: #fff6e6;
-            border: 1px solid #f6d9a6;
-            color: #7a4b06;
+            background: var(--gm-amber-50);
+            border: 1px solid var(--gm-amber-200);
+            color: var(--gm-amber-700);
         }
 
         @media (max-width: 640px) {
@@ -693,9 +693,9 @@ $current_page = 'restock-management';
                             <tbody id="myPrBody">
                                 <?php foreach ($myShown as $req): ?>
                                     <tr data-search="<?php echo htmlspecialchars(strtolower($req['pr_no'])); ?>">
-                                        <td data-label="PR No."><strong><?php echo htmlspecialchars($req['pr_no']); ?></strong></td>
+                                        <td data-label="PR No."><strong><span class="num"><?php echo htmlspecialchars($req['pr_no']); ?></span></strong></td>
                                         <td data-label="Items"><?php echo (int) $req['item_count']; ?></td>
-                                        <td data-label="Date"><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></td>
+                                        <td data-label="Date"><span class="num"><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></span></td>
                                         <td data-label="Status">
                                             <?php $reqTab = $myTabOf($req); /* badge = the tab it sits in (2026-10-16) */ ?>
                                             <span class="my-badge my-badge-<?php echo $reqTab; ?>"><?php echo htmlspecialchars($myTabs[$reqTab][0]); ?></span>

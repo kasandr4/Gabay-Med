@@ -47,12 +47,12 @@ function lab_range_row(array $r, int $i, array $units): string
     };
     $num = fn($k) => '<input type="text" inputmode="decimal" class="lab-val" style="width:84px" name="' . $n . '[' . $k . ']" value="' . htmlspecialchars(lab_num($r[$k === 'clow' ? 'critical_low' : ($k === 'chigh' ? 'critical_high' : $k)] ?? null)) . '">';
     $new = empty($r['range_id']);
-    $h = '<tr' . ($new ? ' style="background:#f8fafb"' : '') . '>';
+    $h = '<tr' . ($new ? ' style="background:var(--gm-n-25)"' : '') . '>';
     $h .= '<td><input type="hidden" name="' . $n . '[id]" value="' . (int) ($r['range_id'] ?? 0) . '">' . $sel($n . '[sex]', $r['sex'] ?? 'any', ['any' => 'Any', 'male' => 'Male', 'female' => 'Female']) . '</td>';
     $h .= '<td><input type="number" min="0" max="9999" step="1" name="' . $n . '[age_from]" value="' . htmlspecialchars((string) ($r['age_from'] ?? ($new ? '' : 0))) . '" style="width:64px"> ' . $sel($n . '[age_from_unit]', $r['age_from_unit'] ?? 'year', $units) . '</td>';
     $h .= '<td><input type="number" min="0" max="9999" step="1" name="' . $n . '[age_to]" value="' . htmlspecialchars((string) ($r['age_to'] ?? '')) . '" style="width:64px" placeholder="no limit"> ' . $sel($n . '[age_to_unit]', $r['age_to_unit'] ?? 'year', $units) . '</td>';
     $h .= '<td>' . $num('low') . '</td><td>' . $num('high') . '</td><td>' . $num('clow') . '</td><td>' . $num('chigh') . '</td>';
-    $h .= '<td style="text-align:center">' . ($new ? '<span class="lab-muted" style="font-size:12px">new</span>' : '<label class="lab-toggle" style="font-size:12px"><input type="checkbox" name="' . $n . '[remove]" value="1"> remove</label>') . '</td>';
+    $h .= '<td style="text-align:center">' . ($new ? '<span class="lab-muted" style="font-size:12px;font-weight:500">new</span>' : '<label class="lab-toggle" style="font-size:12px;font-weight:500"><input type="checkbox" name="' . $n . '[remove]" value="1"> remove</label>') . '</td>';
     return $h . '</tr>';
 }
 ?>

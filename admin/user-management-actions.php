@@ -65,7 +65,7 @@ function emailLoginDetails(array $user, string $username, string $tempPassword, 
         . '<tr><td style="padding:6px 14px 6px 0;color:#555;">Temporary password</td><td style="padding:6px 0;"><b style="font-family:monospace;font-size:16px;letter-spacing:1px;">' . htmlspecialchars($tempPassword) . '</b></td></tr>'
         . '</table>'
         . '<p>You will be asked to choose your own password the first time you sign in. Don\'t share this email; delete it once you have changed your password.</p>'
-        . "<p><a href=\"{$login}\" style=\"display:inline-block;background:#14b8a6;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;\">Sign in to GabayMed</a></p>"
+        . "<p><a href=\"{$login}\" style=\"display:inline-block;background:#0B8FAC;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;\">Sign in to GabayMed</a></p>"
         . '<p>If you did not expect this, please contact the hospital.</p>'
         . '<p>- GabayMed, Oriental Mindoro Central District Hospital</p>';
     $subject = $kind === 'reset' ? 'Your GabayMed password was reset' : 'Your GabayMed account';

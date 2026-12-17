@@ -435,18 +435,19 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         .profile-address-note {
             margin: 10px 0 0;
             font-size: 12.5px;
-            color: var(--text-muted, #7a8a8a);
+            color: var(--text-muted, var(--gm-n-600));
+            font-weight: 500;
         }
 
         /* 2026-10-15: empty fields read "Not set"; phone numbers read +63 917 123 4567 */
         .profile-header-meta {
             margin: 6px 0 0;
             font-size: 12.5px;
-            color: var(--text-muted, #7a8a8a);
+            color: var(--text-muted, var(--gm-n-600));
         }
 
         .profile-header-meta b {
-            color: var(--text-dark, #1f2d2d);
+            color: var(--text-dark, var(--gm-n-900));
             font-weight: 600;
         }
 
@@ -458,7 +459,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
 
         .pf-view .empty,
         .profile-input:disabled::placeholder {
-            color: #687781;
+            color: var(--gm-n-600);
             font-style: italic;
             opacity: 1;
         }
@@ -475,7 +476,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         .ac-text {
             margin: 0 0 14px;
             font-size: 14px;
-            color: var(--text-dark, #1f2d2d);
+            color: var(--text-dark, var(--gm-n-900));
         }
 
         .ac-form {
@@ -486,14 +487,14 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
 
         .ac-select,
         .ac-note-field textarea {
-            border: 1px solid #cfd6dc;
+            border: 1px solid var(--gm-n-300);
             border-radius: 9px;
             padding: 0 11px;
             font: inherit;
             font-size: 14px;
             font-weight: 400;
             width: 100%;
-            background: #fff;
+            background: var(--gm-white);
         }
 
         .ac-select {
@@ -510,7 +511,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         .ac-note-field textarea:focus {
             outline: none;
             border-color: var(--teal);
-            box-shadow: 0 0 0 3px rgba(20, 184, 166, .12);
+            box-shadow: 0 0 0 3px rgb(var(--gm-primary-rgb) / .12);
         }
 
         .ac-btn-danger,
@@ -523,23 +524,23 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         }
 
         .ac-btn-danger {
-            background: #fff;
-            color: #b91c1c;
-            border: 1px solid #fca5a5;
+            background: var(--gm-white);
+            color: var(--gm-red-700);
+            border: 1px solid var(--gm-red-200);
         }
 
         .ac-btn-danger:hover {
-            background: #fef2f2;
+            background: var(--gm-red-50);
         }
 
         .ac-btn-secondary {
-            background: #fff;
-            color: #41545a;
-            border: 1px solid #cfd6dc;
+            background: var(--gm-white);
+            color: var(--gm-n-800);
+            border: 1px solid var(--gm-n-300);
         }
 
         .ac-btn-secondary:hover {
-            background: #f4f6f7;
+            background: var(--gm-n-50);
         }
 
         .ac-pending,
@@ -553,9 +554,9 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         }
 
         .ac-pending {
-            background: #fffbeb;
-            border: 1px solid #fde68a;
-            color: #78350f;
+            background: var(--gm-amber-50);
+            border: 1px solid var(--gm-amber-200);
+            color: var(--gm-amber-900);
         }
 
         .ac-pending p {
@@ -563,9 +564,9 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         }
 
         .ac-blocked {
-            background: #f4f6f7;
-            border: 1px solid #dde3e6;
-            color: #41545a;
+            background: var(--gm-n-50);
+            border: 1px solid var(--gm-n-200);
+            color: var(--gm-n-800);
         }
 
         .ac-blocked p,
@@ -579,9 +580,9 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         }
 
         .ac-note-box {
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            color: #991b1b;
+            background: var(--gm-red-50);
+            border: 1px solid var(--gm-red-200);
+            color: var(--gm-red-700);
         }
 
         @media (max-width: 640px) {
@@ -590,19 +591,19 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
             }
         }
         /* Profile photo (2026-12-05) */
-        .profile-avatar.has-photo { padding: 0; overflow: hidden; background: #e6f4f1; }
+        .profile-avatar.has-photo { padding: 0; overflow: hidden; background: var(--gm-sage-50); }
         .profile-avatar.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .pp-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 6px; }
-        .pp-photo { width: 180px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 3px solid #ccebe6; background: #e6f4f1; }
+        .pp-photo { width: 180px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: 3px solid var(--gm-n-200); background: var(--gm-sage-50); }
         .pp-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .pp-photo-none { border-style: dashed; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-muted, #7a8a8a); font-size: 13px; }
-        .pp-photo-none b { font-size: 40px; color: #0f766e; }
+        .pp-photo-none { border-style: dashed; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-muted, var(--gm-n-600)); font-size: 13px; }
+        .pp-photo-none b { font-size: 40px; color: var(--gm-primary-700); }
         .pp-ok, .pp-none, .pp-rejected, .pp-pending { border-radius: 12px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; }
-        .pp-ok { background: #e2f5f2; color: #0f766e; font-weight: 600; }
-        .pp-none { background: #f1f5f9; color: #475569; }
-        .pp-rejected { background: #fde7e7; color: #b42318; }
-        .pp-pending { display: flex; gap: 12px; align-items: flex-start; background: #fff3cf; color: #7a5400; }
-        .pp-mini { width: 56px; height: 56px; flex: none; border-radius: 50%; overflow: hidden; background: #e6f4f1; }
+        .pp-ok { background: var(--gm-sage-50); color: var(--gm-primary-700); font-weight: 600; }
+        .pp-none { background: var(--gm-n-75); color: var(--gm-n-700); }
+        .pp-rejected { background: var(--gm-red-50); color: var(--gm-red-700); }
+        .pp-pending { display: flex; gap: 12px; align-items: flex-start; background: var(--gm-amber-50); color: var(--gm-amber-700); }
+        .pp-mini { width: 56px; height: 56px; flex: none; border-radius: 50%; overflow: hidden; background: var(--gm-sage-50); }
         .pp-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .pp-cancel { margin-top: 8px; }
         .pp-form { margin-top: 12px; }
@@ -610,13 +611,13 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
         .pp-btn { display: inline-flex; align-items: center; justify-content: center; padding: 9px 16px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; width: auto; }
         .pp-btn[disabled] { opacity: .5; cursor: not-allowed; }
         .pp-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); }
-        .pp-input:focus-visible + label { outline: 2px solid #0f766e; outline-offset: 2px; }
+        .pp-input:focus-visible + label { outline: 2px solid var(--gm-primary-700); outline-offset: 2px; }
         .pp-chosen { display: flex; gap: 12px; align-items: center; margin-top: 10px; font-size: 13.5px; }
         .pp-chosen[hidden] { display: none; }
-        .pp-cam-msg { margin: 8px 0 0; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ color: #b42318; }
+        .pp-cam-msg { margin: 8px 0 0; font-size: 14px; /* was 13px - body text min 14px (WCAG, 2026-12-06) */ color: var(--gm-red-700); }
         .pp-cam-msg[hidden] { display: none; }
-        .pp-chosen .bad { color: #b42318; }
-        .pp-rules, .pp-who { margin: 10px 0; padding-left: 18px; font-size: 13px; color: var(--text-muted, #7a8a8a); }
+        .pp-chosen .bad { color: var(--gm-red-700); }
+        .pp-rules, .pp-who { margin: 10px 0; padding-left: 18px; font-size: 13px; color: var(--text-muted, var(--gm-n-600)); }
         .pp-rules li, .pp-who li { margin: 3px 0; }
         .pp-consent { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin: 8px 0 12px; }
         .pp-consent input { margin-top: 3px; }
@@ -707,7 +708,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="request">
                                     <div class="pp-pick">
-                                        <button type="button" class="btn-primary pp-btn" id="ppTake"><?= $ppSrc ? 'Change photo' : 'Take photo' ?></button>
+                                        <button type="button" class="pp-btn btn-tint" id="ppTake"><?= $ppSrc ? 'Change photo' : 'Take photo' ?></button>
                                         <!-- Fallback when the browser has no camera API: opens the phone camera. -->
                                         <input type="file" id="ppCamera" name="photo_camera" class="pp-input" accept="image/jpeg,image/png" capture="user" tabindex="-1" aria-hidden="true">
                                         <input type="file" id="ppFile" name="photo" class="pp-input" accept="image/jpeg,image/png">
@@ -900,7 +901,7 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="change">
                             <label class="profile-info-label" for="ph_new">PhilHealth number (PIN) <span class="req">*</span></label>
-                            <input type="text" id="ph_new" name="philhealth_id" class="profile-input" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" required>
+                            <input type="text" id="ph_new" name="philhealth_id" class="profile-input num" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" required>
                             <small class="profile-ph-hint">12 digits, exactly as printed on your card or MDR.</small>
                             <fieldset class="profile-ph-docs" id="phDocs">
                                 <legend class="profile-info-label">Upload your PhilHealth ID card (front and back) <b>or</b> your MDR (Member Data Record) <span class="req">*</span></legend>

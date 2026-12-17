@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/portal-sidebar.css
    The portal sidebar (2026-12-13, approved design docs/bento-dashboards-draft.html,
    dark style). Markup: includes/portal_sidebar.php. Script: assets/js/portal-sidebar.js.
@@ -13,17 +14,17 @@
      gms-ready  set after the first paint, so widths only animate on a click. */
 
 .sidebar.gms {
-    --gms-bg: #16232b;
-    --gms-surf: #1d2e38;
-    --gms-line: #25333d;
+    --gms-bg: var(--gm-dark-900);
+    --gms-surf: var(--gm-dark-700);
+    --gms-line: var(--gm-dark-700);
     --gms-txt: rgba(255, 255, 255, .72);
     --gms-mut: rgba(255, 255, 255, .55);
-    --gms-hi: #fff;
+    --gms-hi: var(--gm-white);
     --gms-hover: rgba(255, 255, 255, .07);
-    --gms-acc: #1798b5;
-    --gms-sub-on: rgba(23, 152, 181, .18);
-    --gms-lo: #f87171;
-    --gms-focus: #7dd3e6;
+    --gms-acc: var(--gm-primary);
+    --gms-sub-on: rgb(var(--gm-primary-rgb) / .18);
+    --gms-lo: var(--gm-red-400);
+    --gms-focus: var(--gm-primary-200);
 
     display: flex;
     flex-direction: column;
@@ -40,15 +41,15 @@
 
 /* Patient portal: its stylesheet's own dark colours. */
 .sidebar.gms.gms-patient {
-    --gms-bg: #16242A;
-    --gms-surf: #1e2f36;
-    --gms-line: #233238;
-    --gms-txt: #C7D6D6;
-    --gms-mut: rgba(199, 214, 214, .72);
-    --gms-hi: #F4FAFA;
-    --gms-acc: #0B8FAC;
-    --gms-sub-on: rgba(11, 143, 172, .2);
-    --gms-lo: #F0A8A8;
+    --gms-bg: var(--gm-dark-800);
+    --gms-surf: var(--gm-dark-700);
+    --gms-line: var(--gm-dark-700);
+    --gms-txt: var(--gm-n-300);
+    --gms-mut: rgb(var(--gm-n-300-rgb) / .72);
+    --gms-hi: var(--gm-n-50);
+    --gms-acc: var(--gm-primary);
+    --gms-sub-on: rgb(var(--gm-primary-rgb) / .2);
+    --gms-lo: var(--gm-red-200);
 }
 
 html.gms-desk .sidebar.gms {
@@ -56,11 +57,11 @@ html.gms-desk .sidebar.gms {
     top: 0;
     width: 264px;
     height: 100vh;
+    height: 100svh;
 }
 
-html.gms-ready.gms-desk .sidebar.gms {
-    transition: width .3s cubic-bezier(.2, .8, .2, 1), padding .3s;
-}
+/* Folding to the icon rail is instant (2026-12-15): animating width/padding
+   re-laid out the whole page every frame. The labels still fade. */
 
 .gms *,
 .gms-fly *,
@@ -75,7 +76,7 @@ html.gms-ready.gms-desk .sidebar.gms {
 
 .gms :focus-visible,
 .gms-fly :focus-visible {
-    outline: 2px solid var(--gms-focus, #7dd3e6);
+    outline: 2px solid var(--gms-focus, var(--gm-primary-200));
     outline-offset: 2px;
 }
 
@@ -99,7 +100,7 @@ html.gms-desk .gms-edge {
     border: 1px solid var(--gms-line);
     background: var(--gms-bg);
     color: var(--gms-txt);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+    box-shadow: var(--gm-shadow-md);
     cursor: pointer;
     transition: transform .3s, color .15s;
 }
@@ -187,9 +188,9 @@ html.gms-rail .gms-edge {
     min-width: 16px;
     padding: 1px 5px;
     border-radius: 99px;
-    background: #ef4444;
-    color: #fff;
-    font-size: 10px;
+    background: var(--gm-red);
+    color: var(--gm-white);
+    font-size: 12px;
     font-weight: 700;
     line-height: 14px;
     text-align: center;
@@ -213,8 +214,8 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--gms-line) transparent;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--gm-n-900) var(--ft), var(--gm-n-900) calc(100% - var(--fb)), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, var(--gm-n-900) var(--ft), var(--gm-n-900) calc(100% - var(--fb)), transparent 100%);
 }
 
 .gms-nav::-webkit-scrollbar {
@@ -234,7 +235,7 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     display: block;
     margin: 0;
     padding: 10px 10px 4px;
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: .8px;
     text-transform: uppercase;
@@ -272,7 +273,7 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
 
 .gms-link.active {
     background: var(--gms-acc);
-    color: #fff;
+    color: var(--gm-white);
 }
 
 .gms-gh.has-active {
@@ -310,9 +311,9 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     margin-left: auto;
     padding: 0 6px;
     border-radius: 999px;
-    background: #ef4444;
-    color: #fff;
-    font-size: 11px;
+    background: var(--gm-red);
+    color: var(--gm-white);
+    font-size: 12px;
     font-weight: 700;
     line-height: 20px;
     text-align: center;
@@ -336,10 +337,10 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
 }
 
 /* ---------- sub-menu with the tree line ---------- */
+/* Opens at once (no height animation); the links fade and slide in. */
 .gms-sub {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows .28s ease;
 }
 
 .gms-grp.open > .gms-sub {
@@ -354,11 +355,15 @@ html:not(.gms-desk) .sidebar.gms .gms-bell {
     border-left: 1.5px solid var(--gms-line);
     /* closed links can't be reached with Tab */
     visibility: hidden;
-    transition: visibility 0s .28s;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity .2s ease, transform .2s ease, visibility 0s .2s;
 }
 
 .gms-grp.open > .gms-sub > div {
     visibility: visible;
+    opacity: 1;
+    transform: none;
     transition-delay: 0s;
 }
 
@@ -452,13 +457,13 @@ a.gms-me:hover .gms-who b {
     height: 34px;
     border-radius: 99px;
     background: var(--gms-acc);
-    color: #fff;
+    color: var(--gm-white);
     font-style: normal;
     font-weight: 700;
 }
 
 .gms-me.active .gms-av {
-    box-shadow: 0 0 0 2px #fff;
+    box-shadow: 0 0 0 2px var(--gm-white);
 }
 
 .gms-who {
@@ -467,21 +472,29 @@ a.gms-me:hover .gms-who b {
 }
 
 .gms-who b {
-    display: block;
+    /* long names wrap to 2 lines instead of being cut */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
     font-size: 13px;
     color: var(--gms-hi);
 }
 
 .gms-who small {
-    display: block;
+    /* role + lab section wraps to 2 lines instead of being cut */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 11.5px;
+    line-height: 1.3;
+    font-size: 12px;
     color: var(--gms-mut);
+    font-weight: 500;
 }
 
 .gms-lo {
@@ -497,7 +510,7 @@ a.gms-me:hover .gms-who b {
 }
 
 .gms-lo:hover {
-    background: rgba(239, 68, 68, .15);
+    background: rgb(var(--gm-red-rgb) / .15);
 }
 
 /* "Privacy Notice · Terms of Use" (includes/legal_links.php) */
@@ -505,10 +518,11 @@ a.gms-me:hover .gms-who b {
     display: block;
     margin: 8px 0 0;
     padding: 0;
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
     color: var(--gms-mut);
     opacity: 1;
+    font-weight: 500;
 }
 
 html.gms-rail .gms .sb-legal {
@@ -573,15 +587,15 @@ html.gms-rail .gms .gms-gh.is-flying {
 html.gms-rail .gms .gms-badge,
 html.gms-rail .gms .gms-grp.open > .gms-gh .gms-badge {
     position: absolute;
-    top: 2px;
-    right: 2px;
+    top: 0;
+    right: 0;
     display: block;
-    min-width: 16px;
-    height: 16px;
+    min-width: 18px;
+    height: 18px;
     margin: 0;
     padding: 0 4px;
-    font-size: 10px;
-    line-height: 16px;
+    font-size: 12px; /* was 7.5px - 12px minimum (2026-12-14) */
+    line-height: 18px;
 }
 
 html.gms-rail .gms .gms-uc {
@@ -602,20 +616,21 @@ html.gms-rail .gms .gms-me {
     min-width: 200px;
     max-width: 280px;
     max-height: calc(100vh - 24px);
+    max-height: calc(100svh - 24px);
     overflow-y: auto;
     padding: 8px;
-    border: 1px solid #E6ECEC;
+    border: 1px solid var(--gm-n-100);
     border-radius: 14px;
-    background: #fff;
-    color: #122B33;
-    box-shadow: 0 16px 40px rgba(12, 63, 75, .22);
+    background: var(--gm-white);
+    color: var(--gm-n-900);
+    box-shadow: var(--gm-shadow-xl);
     font-family: Inter, "Segoe UI", system-ui, sans-serif;
     opacity: 0;
     transform: translateX(-6px);
     pointer-events: none;
     visibility: hidden;
     transition: opacity .15s, transform .15s, visibility 0s .15s;
-    --gms-focus: #0B8FAC;
+    --gms-focus: var(--gm-primary);
 }
 
 .gms-fly.show {
@@ -628,11 +643,11 @@ html.gms-rail .gms .gms-me {
 
 .gms-fly .gms-ft {
     padding: 6px 10px 4px;
-    font-size: 10.5px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: .8px;
     text-transform: uppercase;
-    color: #5E747B;
+    color: var(--gm-n-600);
 }
 
 .gms-fly a {
@@ -642,18 +657,18 @@ html.gms-rail .gms .gms-me {
     padding: 9px 10px;
     border-radius: 9px;
     font-size: 13.5px;
-    color: #122B33;
+    color: var(--gm-n-900);
     text-decoration: none;
 }
 
 .gms-fly a:hover,
 .gms-fly a:focus-visible {
-    background: #F1F6F6;
+    background: var(--gm-n-50);
 }
 
 .gms-fly a.active {
-    background: #EAF4F6;
-    color: #086E85;
+    background: var(--gm-n-75);
+    color: var(--gm-primary-700);
     font-weight: 600;
 }
 
@@ -667,13 +682,14 @@ html.gms-rail .gms .gms-me {
     z-index: 1250;
     padding: 6px 9px;
     border-radius: 8px;
-    background: #0C3F4B;
-    color: #fff;
+    background: var(--gm-deep);
+    color: var(--gm-white);
     font: 600 12px/1.2 Inter, "Segoe UI", system-ui, sans-serif;
     white-space: nowrap;
     pointer-events: none;
     opacity: 0;
     transition: opacity .12s;
+    font-weight: 500;
 }
 
 .gms-tip.show {

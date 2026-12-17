@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* admin-list.css
    GabayMed — shared admin records components (CHECKPOINT 1, 2026-09-22).
    Load AFTER doctor-dashboard.css and admin-dashboard.css. Reuses their
@@ -190,7 +191,7 @@
 
 .al-chip:hover {
     background: var(--teal);
-    color: #ffffff;
+    color: var(--gm-white);
 }
 
 .al-chip-label {
@@ -213,7 +214,7 @@
     padding: 10px 14px;
     border-radius: var(--radius-sm);
     background: var(--amber-light);
-    color: #8a5a00;
+    color: var(--gm-amber-700);
     font-size: 13.5px;
 }
 
@@ -242,6 +243,7 @@
     padding: 4px 10px;
     font-size: 12.5px;
     line-height: 1.4;
+    font-weight: 500;
 }
 
 .al-empty .al-empty-hint {
@@ -278,7 +280,7 @@ a.al-page:hover {
 .al-page-current {
     background: var(--teal);
     border-color: var(--teal);
-    color: #ffffff;
+    color: var(--gm-white);
     font-weight: 700;
 }
 
@@ -293,12 +295,12 @@ a.al-page:hover {
 
 /* ---------- 4. Pill tones ---------- */
 .al-pill-teal   { background: var(--teal-light);  color: var(--teal-dark); }
-.al-pill-blue   { background: var(--blue-light);  color: var(--blue-text, #1c62eb); }
-.al-pill-amber  { background: var(--amber-light); color: var(--amber-text, #9b6207); }
-.al-pill-red    { background: var(--red-light);   color: var(--red-text, #c62828); }
-.al-pill-green  { background: var(--green-light, #e7f7f0);  color: var(--green-text, #1a7d53); }
-.al-pill-purple { background: var(--purple-light, #f2edfe); color: var(--purple-text, #7a44f5); }
-.al-pill-gray   { background: #eef1f4; color: var(--text-secondary); }
+.al-pill-blue   { background: var(--blue-light);  color: var(--blue-text, var(--gm-blue)); }
+.al-pill-amber  { background: var(--amber-light); color: var(--amber-text, var(--gm-amber-700)); }
+.al-pill-red    { background: var(--red-light);   color: var(--red-text, var(--gm-red-700)); }
+.al-pill-green  { background: var(--green-light, var(--gm-green-50));  color: var(--green-text, var(--gm-green-700)); }
+.al-pill-purple { background: var(--purple-light, var(--gm-purple-50)); color: var(--purple-text, var(--gm-purple)); }
+.al-pill-gray   { background: var(--gm-n-75); color: var(--text-secondary); }
 
 /* ---------- 5. Floating details panel (2026-12-05) ----------
    One panel for every module and portal (replaces the right-hand drawer and
@@ -318,7 +320,7 @@ body.al-panel-open {
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: rgba(15, 23, 30, 0.5);
+    background: rgb(var(--gm-deep-rgb) / 0.5);
     opacity: 0;
     transition: opacity 0.18s ease;
 }
@@ -473,13 +475,13 @@ body.al-panel-open {
 /* Page actions sent in the detail payload (`actions`, tone "danger"):
    e.g. Archive on User Management. */
 .al-panel-btn.al-panel-btn-danger {
-    color: var(--red-text, #c62828);
-    border-color: #f1c4c4;
+    color: var(--red-text, var(--gm-red-700));
+    border-color: var(--gm-red-200);
 }
 
 .al-panel-btn.al-panel-btn-danger:hover {
     background: var(--red-light);
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 /* Several header buttons (User Management): let them wrap. */
@@ -588,7 +590,7 @@ body.al-panel-open {
 }
 
 .al-fcard-warn .al-fcard-title {
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .al-fcard-title {
@@ -694,8 +696,9 @@ body.al-panel-open {
     border-radius: 999px;
     background: var(--border);
     color: var(--text-primary);
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
+    font-weight: 500;
 }
 
 .al-tab[aria-selected="true"] .al-tab-count {
@@ -802,12 +805,12 @@ body.al-panel-open {
 }
 
 .al-tone-warn {
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
     font-weight: 600;
 }
 
 .al-tone-bad {
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
     font-weight: 600;
 }
 
@@ -837,7 +840,7 @@ body.al-panel-open {
 }
 
 .al-panel-message.al-error {
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
 }
 
 .al-print-only {
@@ -856,7 +859,7 @@ body.al-panel-open {
     position: fixed;
     inset: 0;
     z-index: 2200;
-    background: rgba(10, 25, 25, 0.7);
+    background: rgb(var(--gm-deep-rgb) / 0.7);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -870,12 +873,13 @@ body.al-panel-open {
 .al-viewer-card {
     width: min(780px, 100%);
     max-height: 94vh;
-    background: var(--surface, #fff);
+    max-height: 94svh;
+    background: var(--surface, var(--gm-white));
     border-radius: 16px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--gm-shadow-xl);
 }
 
 .al-viewer-head {
@@ -932,7 +936,7 @@ body.al-panel-open {
 
 .al-seg button {
     border: 0;
-    background: var(--surface, #fff);
+    background: var(--surface, var(--gm-white));
     color: inherit;
     padding: 8px 16px;
     font: inherit;
@@ -946,14 +950,15 @@ body.al-panel-open {
 
 .al-seg button.on {
     background: var(--teal-dark);
-    color: #fff;
+    color: var(--gm-white);
 }
 
 .al-viewer-stage {
     margin: 14px 22px 0;
-    background: #0f1a1a;
+    background: var(--gm-dark-900);
     border-radius: 12px;
     height: min(52vh, 430px);
+    height: min(52svh, 430px);
     overflow: auto;
     display: grid;
     padding: 20px;
@@ -968,7 +973,7 @@ body.al-panel-open {
 
 .al-viewer-err {
     margin: auto;
-    color: #d6e4e4;
+    color: var(--gm-n-200);
     text-align: center;
 }
 
@@ -976,7 +981,7 @@ body.al-panel-open {
     margin: 12px 22px 0;
     padding: 10px 14px;
     border-radius: 10px;
-    background: var(--amber-light, #fdf3e3);
+    background: var(--amber-light, var(--gm-amber-50));
     font-size: 14px;
 }
 
@@ -1023,7 +1028,7 @@ body.al-panel-open {
     width: 100%;
     height: 170px;
     object-fit: contain;
-    background: var(--surface, #fff);
+    background: var(--surface, var(--gm-white));
     border: 1px solid var(--border);
     border-radius: 10px;
 }
@@ -1041,6 +1046,7 @@ body.al-panel-open {
 .al-id-cap {
     font-size: 12.5px;
     text-align: center;
+    font-weight: 500;
 }
 
 /* ---- Details panel: narrower windows ---- */
@@ -1226,7 +1232,7 @@ body.al-panel-open {
 
     body.al-panel-open {
         overflow: visible;
-        background: #fff;
+        background: var(--gm-white);
     }
 
     .al-panel-backdrop {
@@ -1457,6 +1463,7 @@ body.al-panel-open {
 .al-toast-detail {
     font-size: 12.5px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 @media print {
@@ -1503,7 +1510,7 @@ body.al-panel-open {
     width: 100%;
     margin: 0 0 6px;
     padding: 0;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: .06em;
     text-transform: uppercase;
@@ -1775,19 +1782,20 @@ body.al-panel-open {
     height: 24px;
     border-radius: 50%;
     background: var(--teal);
-    color: #fff;
+    color: var(--gm-white);
     border: 2px solid var(--surface);
     font-size: 12px;
     line-height: 1;
     display: grid;
     place-items: center;
+    font-weight: 500;
 }
 
 .al-photo-dim {
     position: fixed;
     inset: 0;
     z-index: 2100; /* over the panel (2000), under the ID viewer (2200) */
-    background: rgba(10, 22, 26, .55);
+    background: rgb(var(--gm-deep-rgb) / .55);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1864,7 +1872,7 @@ body.al-panel-open {
 
 .al-photo-big-none b {
     font-size: 42px;
-    color: var(--teal-text, #0e7d71);
+    color: var(--teal-text, var(--gm-primary-600));
 }
 
 .al-photo-right .al-fcard {
@@ -1892,7 +1900,8 @@ body.al-panel-open {
     .al-photo-cam {
         width: 20px;
         height: 20px;
-        font-size: 10px;
+        font-size: 12px;
+        font-weight: 500;
     }
 
     .al-photo-dim {
@@ -1932,10 +1941,10 @@ body.al-panel-open {
 
 /* Amber card (2026-12-08), e.g. User Management's "Incomplete profile". */
 .al-fcard-amber {
-    background: var(--amber-light, #fef3e0);
-    border-color: #f3d29c;
+    background: var(--amber-light, var(--gm-amber-50));
+    border-color: var(--gm-amber-200);
 }
 
 .al-fcard-amber .al-fcard-title {
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
 }

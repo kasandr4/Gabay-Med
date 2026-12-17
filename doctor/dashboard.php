@@ -390,7 +390,7 @@ unset($_SESSION['consultation_flash']);
     <style>
         /* Results to review (2026-10-05) */
         .lab-review-card {
-            border-left: 4px solid #2563eb;
+            border-left: 4px solid var(--gm-blue);
         }
 
         .lab-review-count {
@@ -399,11 +399,12 @@ unset($_SESSION['consultation_flash']);
             padding: 1px 7px;
             margin-left: 6px;
             border-radius: 999px;
-            background: #2563eb;
-            color: #fff;
+            background: var(--gm-blue);
+            color: var(--gm-white);
             font-size: 12px;
             text-align: center;
             vertical-align: middle;
+            font-weight: 500;
         }
 
         .lab-review-table {
@@ -414,7 +415,7 @@ unset($_SESSION['consultation_flash']);
 
         .lab-review-table th {
             text-align: left;
-            font-size: 11.5px;
+            font-size:12px;
             text-transform: uppercase;
             letter-spacing: .04em;
             color: var(--text-muted);
@@ -433,7 +434,7 @@ unset($_SESSION['consultation_flash']);
         }
 
         .lab-review-table tr.is-overdue td {
-            background: #FFF8E6;
+            background: var(--gm-amber-50);
         }
 
         /* Phones (2026-10-18): each request becomes a small card - number and
@@ -478,7 +479,7 @@ unset($_SESSION['consultation_flash']);
             }
 
             .lab-review-table tr.is-overdue {
-                background: #FFF8E6;
+                background: var(--gm-amber-50);
                 padding-left: 8px;
                 padding-right: 8px;
                 border-radius: 10px;
@@ -492,14 +493,14 @@ unset($_SESSION['consultation_flash']);
         .lab-review-late {
             font-size: 12px;
             font-weight: 700;
-            color: #92400E;
+            color: var(--gm-amber-700);
         }
 
         .lab-review-urgent {
-            font-size: 11px;
+            font-size:12px;
             font-weight: 700;
-            color: #A32A21;
-            background: #FDECEC;
+            color: var(--gm-red-700);
+            background: var(--gm-red-50);
             border-radius: 6px;
             padding: 1px 6px;
         }
@@ -586,7 +587,7 @@ unset($_SESSION['consultation_flash']);
                         <tbody>
                             <?php foreach ($labReview as $r): ?>
                                 <tr class="<?php echo $r['overdue'] ? 'is-overdue' : ''; ?>">
-                                    <td><strong><?php echo htmlspecialchars($r['request_no']); ?></strong><?php if ($r['priority'] === 'urgent'): ?> <span class="lab-review-urgent">Urgent</span><?php endif; ?></td>
+                                    <td><strong><span class="num"><?php echo htmlspecialchars($r['request_no']); ?></span></strong><?php if ($r['priority'] === 'urgent'): ?> <span class="lab-review-urgent">Urgent</span><?php endif; ?></td>
                                     <td><?php echo htmlspecialchars($r['patient_name']); ?></td>
                                     <td><?php echo htmlspecialchars($r['tests']); ?></td>
                                     <td>
@@ -606,7 +607,7 @@ unset($_SESSION['consultation_flash']);
                 </section>
             <?php endif; ?>
 
-            <section class="stats-grid">
+            <section class="stats-grid stats-2up">
                 <?php foreach ($stats as $stat): ?>
                     <a class="stat-card stat-link stat-<?php echo htmlspecialchars($stat['accent']); ?>"
                         href="<?php echo htmlspecialchars($stat['href']); ?>"

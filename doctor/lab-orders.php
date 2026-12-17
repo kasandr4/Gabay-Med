@@ -248,7 +248,7 @@ $labOrders = array_values($labOrderGroups);
                                                 <a
                                                     href="<?php echo htmlspecialchars($lo['results_url']); ?>"
                                                     class="btn-view-rx"
-                                                    style="margin-left: 8px; display: inline-block; text-decoration: none; background: #14b8a6; color: #fff; border-color: #14b8a6;">
+                                                    style="margin-left: 8px; display: inline-block; text-decoration: none; background: var(--gm-primary); color: var(--gm-white); border-color: var(--gm-primary);">
                                                     Results
                                                 </a>
                                             <?php endif; ?>
@@ -345,7 +345,7 @@ $labOrders = array_values($labOrderGroups);
                     </div>
                 </div>
 
-                <p style="margin: 16px 0 0; font-size: 12.5px; color: var(--text-muted, #888);">
+                <p style="margin: 16px 0 0; font-size: 12.5px; color: var(--text-muted, var(--gm-n-600));font-weight:500">
                     A printed copy of this order was given to you at your visit to bring to the Laboratory.
                 </p>
             </div>

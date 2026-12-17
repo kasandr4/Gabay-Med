@@ -279,7 +279,7 @@ $current_page = 'hospital-census';
                                                 <?php echo htmlspecialchars($p['name']); ?>
                                             </td>
                                             <td><?php echo htmlspecialchars($p['doctor']); ?></td>
-                                            <td><?php echo htmlspecialchars(date('M j, Y', strtotime($p['date_confined']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y', strtotime($p['date_confined']))); ?></span></td>
                                             <td><?php echo (int) $p['days_confined']; ?> day<?php echo $p['days_confined'] == 1 ? '' : 's'; ?></td>
                                             <td><?php echo htmlspecialchars($p['room']); ?></td>
                                             <td>

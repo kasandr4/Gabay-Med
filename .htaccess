@@ -9,3 +9,29 @@ Require all denied
 # .git / .agents are directories, so match them by path.
 
 RedirectMatch 404 /\.(git|agents)(/|$)
+
+# --- Security audit 2026-12-15 (docs/security-audit-2026-12-15.md) ---
+
+# No folder listings (docs/, sql/, includes/, uploads/ ... listed their files).
+Options -Indexes
+
+# Folders that are never web pages: drafts and test screenshots (docs),
+# one-off command-line scripts and their CSV output (scripts), migrations
+# (sql), database settings (config) and editor files (.claude).
+RedirectMatch 404 (?i)/(docs|scripts|sql|config|\.claude)(/|$)
+
+# PHP helpers in every includes/ folder are only loaded by other pages.
+# The one exception is each portal's notifications_api.php, which the
+# notification bell fetches (includes/notification_panel.php).
+RedirectMatch 404 (?i)/includes/(?!notifications_api\.php$)
+
+<IfModule mod_headers.c>
+    # Admin and portal pages can't be shown inside another site (clickjacking).
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Content-Security-Policy "frame-ancestors 'self'"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "same-origin"
+    # Don't advertise the PHP version.
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+</IfModule>

@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* front-desk.css
    GabayMed — Front Desk (staff portal, staff_type = front_desk), 2026-09-25.
    Used by staff/check-in.php and staff/front-desk-dashboard.php, on top of
@@ -82,13 +83,14 @@
     margin-top: 3px;
     font-size: 12px;
     color: var(--text-muted);
-    font-weight: 400;
+    font-weight: 500;
 }
 
 .fd-ref {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12.5px;
     white-space: nowrap;
+    font-weight: 500;
 }
 
 .fd-time {
@@ -116,9 +118,9 @@
 .fd-id-needed {
     display: inline-block;
     margin-top: 4px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
-    color: var(--amber-text, #9b6207);
+    color: var(--amber-text, var(--gm-amber-700));
 }
 
 /* Doctor names stay on one or two lines instead of wrapping word by word. */
@@ -153,7 +155,8 @@
 
     .fd-list-card .fd-window .status-pill {
         padding: 4px 9px;
-        font-size: 11.5px;
+        font-size: 12px;
+        font-weight: 500;
     }
 
     .fd-window .status-pill.fd-pill-wrap {
@@ -172,7 +175,7 @@
 .fd-card-link {
     font-size: 13px;
     font-weight: 600;
-    color: var(--teal-text, #0e7d71);
+    color: var(--teal-text, var(--gm-primary-600));
     text-decoration: none;
     white-space: nowrap;
 }
@@ -188,8 +191,8 @@
     margin-left: 6px;
     border-radius: 999px;
     background: var(--red-light);
-    color: var(--red-text, #c62828);
-    font-size: 11.5px;
+    color: var(--red-text, var(--gm-red-700));
+    font-size: 12px;
     font-weight: 700;
     text-align: center;
 }

@@ -366,7 +366,7 @@ function auditTrailUrl($overrides = [])
         }
 
         .rp-tab.is-active {
-            color: var(--teal-text, #0e7d71);
+            color: var(--teal-text, var(--gm-primary-600));
             border-bottom-color: var(--teal);
         }
     </style>
@@ -458,7 +458,7 @@ function auditTrailUrl($overrides = [])
                                         // the earlier design decision to not show an empty column.
                                         ?>
                                         <tr>
-                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['restocked_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['restocked_at']))); ?></span></td>
                                             <td><?php echo htmlspecialchars($row['restock_no']); ?></td>
                                             <td><?php echo htmlspecialchars($row['added_by_name']); ?></td>
                                             <td><?php echo htmlspecialchars($sourceLabel); ?></td>
@@ -522,10 +522,10 @@ function auditTrailUrl($overrides = [])
                                         $patientName = trim(($row['patient_first'] ?? '') . ' ' . ($row['patient_last'] ?? ''));
                                         ?>
                                         <tr>
-                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['scanned_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['scanned_at']))); ?></span></td>
                                             <td><?php echo htmlspecialchars($row['medicine']); ?></td>
                                             <td><?php echo $row['stock_before'] !== null ? number_format((int) $row['stock_before']) : '—'; ?></td>
-                                            <td>&minus;<?php echo (int) $row['quantity']; ?> <?php echo htmlspecialchars(unit_label($row['unit'])); ?><?php echo ((int) $row['quantity'] === 1 || strcasecmp((string) $row['unit'], 'PCS') === 0) ? '' : 's'; ?></td>
+                                            <td>&minus;<span class="num"><?php echo (int) $row['quantity']; ?></span> <?php echo htmlspecialchars(unit_label($row['unit'])); ?><?php echo ((int) $row['quantity'] === 1 || strcasecmp((string) $row['unit'], 'PCS') === 0) ? '' : 's'; ?></td>
                                             <td><?php echo $row['stock_after'] !== null ? '<strong>' . number_format((int) $row['stock_after']) . '</strong>' : '—'; ?></td>
                                             <td><?php echo $patientName !== '' ? htmlspecialchars($patientName) : '—'; ?></td>
                                             <td><?php echo htmlspecialchars($row['staff_name']); ?></td>
@@ -573,7 +573,7 @@ function auditTrailUrl($overrides = [])
                                 <tbody>
                                     <?php foreach ($rows as $row): ?>
                                         <tr>
-                                            <td><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['logged_at']))); ?></td>
+                                            <td><span class="num"><?php echo htmlspecialchars(date('M j, Y g:i A', strtotime($row['logged_at']))); ?></span></td>
                                             <td><?php echo htmlspecialchars($row['user_name'] ?: ('User #' . $row['user_id'])); ?><small><?php echo htmlspecialchars($row['user_role'] === 'pharmacist' ? 'Head Pharmacist' : ucfirst($row['user_role'])); ?></small></td>
                                             <td><?php echo htmlspecialchars(audit_action_label($row['action'])); ?></td>
                                             <?php if ($tab === 'all'): ?>

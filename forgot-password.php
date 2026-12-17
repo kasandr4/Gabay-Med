@@ -36,7 +36,8 @@
 // DEV MODE: APP_DEBUG_SHOW_CODE=true with APP_ENV=local says why nothing was
 // sent / shows the code when the email failed. Never on the live site.
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/audit_log.php';
@@ -237,7 +238,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Forgot Password - GabayMed</title>
-    <link rel="stylesheet" href="assets/css/auth.css">
+    <link rel="icon" type="image/png" href="logo-icon.png">
+    <meta name="theme-color" content="#0B8FAC">
+    <link rel="stylesheet" href="assets/css/fonts.css?v=<?= @filemtime(__DIR__ . '/assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?>">
+    <!-- The card over the Mindoro picture (2026-12-14, approved design). -->
+    <link rel="stylesheet" href="assets/css/auth-card.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth-card.css') ?>">
+    <script src="assets/js/page-transitions.js?v=<?= @filemtime(__DIR__ . '/assets/js/page-transitions.js') ?>"></script>
     <noscript>
         <style>
             body {
@@ -247,29 +254,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </noscript>
 </head>
 
-<body>
+<body class="ac">
 
-    <div class="auth-wrapper">
-
-        <div class="auth-brand-panel">
-            <div class="auth-logo">
-                <img src="logo-icon.png" alt="GabayMed logo">
-                GabayMed
-            </div>
-
-            <h1 class="auth-headline">Locked out? <span>We'll get you back in.</span></h1>
-            <p class="auth-subtext">
-                Enter your username, mobile number or email and we'll send a 6-digit code
-                to the email address or mobile number on your account.
-            </p>
-        </div>
+    <?php // 2026-12-14: one card (approved design); the form and its rules are unchanged. ?>
+    <main class="auth-wrapper">
 
         <div class="auth-form-panel">
-            <a href="login.php" class="auth-back-link">&larr; Back to Sign In</a>
+            <a href="login.php" class="auth-back-link" data-wipe="Log in">&larr; Back to log in</a>
 
             <div class="auth-form-container">
 
-                <h2 class="auth-title">Forgot your password?</h2>
+                <h1 class="auth-title">Forgot your password?</h1>
                 <p class="auth-description">We'll send you a 6-digit code to choose a new one.</p>
 
                 <?php if (!empty($errors)): ?>
@@ -293,14 +288,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </form>
 
                 <p class="auth-footer-text">Already have a code? <a href="reset-password.php">Enter it here</a></p>
-                <p class="auth-footer-text" style="margin-top: 8px;">Remembered it? <a href="login.php">Sign in</a></p>
+                <p class="auth-footer-text" style="margin-top: 8px;">Remembered it? <a href="login.php" data-wipe="Log in">Log in</a></p>
 
             </div>
         </div>
 
-    </div>
+    </main>
 
-    <script src="assets/js/page-transitions.js"></script>
     <!-- Red outline on empty / invalid fields (2026-09-30). -->
     <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
     <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->

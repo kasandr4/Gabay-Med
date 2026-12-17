@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/procurement.css
    Shared styles for the Pharmacist portal's Purchase Requests, Purchase
    Orders, and Receiving pages. Layers on top of doctor-dashboard.css +
@@ -40,52 +41,53 @@
     display: inline-block;
     padding: 4px 10px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: capitalize;
     letter-spacing: 0.02em;
 }
 
 .po-status-badge.open {
-    background: #e0f2fe;
-    color: #075985;
+    background: var(--gm-blue-50);
+    color: var(--gm-blue-700);
 }
 
 .po-status-badge.approved {
-    background: #d1fae5;
-    color: #065f46;
+    background: var(--gm-green-50);
+    color: var(--gm-green-900);
 }
 
 .po-status-badge.rejected {
-    background: #fee2e2;
-    color: #991b1b;
+    background: var(--gm-red-50);
+    color: var(--gm-red-700);
 }
 
 .po-status-badge.converted {
-    background: #ede9fe;
-    color: #5b21b6;
+    background: var(--gm-purple-50);
+    color: var(--gm-purple-700);
 }
 
 .po-status-badge.received {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--gm-green-50);
+    color: var(--gm-green-700);
 }
 
 .po-status-badge.cancelled {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--gm-n-75);
+    color: var(--gm-n-700);
 }
 
 .pr-status-note {
     display: block;
     margin-top: 4px;
-    font-size: 11px;
-    color: var(--text-muted, #64748b);
+    font-size: 12px;
+    color: var(--text-muted, var(--gm-n-600));
     max-width: 220px;
+    font-weight: 500;
 }
 
 .pr-status-note-warn {
-    color: #991b1b;
+    color: var(--gm-red-700);
 }
 
 .po-empty {
@@ -152,10 +154,11 @@
     padding: 7px 9px;
     font: inherit;
     font-size: 12.5px;
+    font-weight: 500;
 }
 
 .po-item-row-head .f-unit[readonly] {
-    background: var(--bg-light, #f8fafc);
+    background: var(--bg-light, var(--gm-n-25));
     color: var(--text-muted);
     cursor: default;
 }
@@ -169,13 +172,14 @@
     font: inherit;
     font-size: 12.5px;
     text-align: right;
+    font-weight: 500;
 }
 
 .po-remove-row {
     flex: none;
     background: none;
     border: none;
-    color: var(--red-text, #c62828);
+    color: var(--red-text, var(--gm-red-700));
     cursor: pointer;
     padding: 4px;
     display: flex;
@@ -198,9 +202,10 @@
 
 .po-item-row-detail label {
     display: block;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     margin-bottom: 4px;
+    font-weight: 500;
 }
 
 .po-item-row-detail input,
@@ -243,8 +248,8 @@
 }
 
 .po-tab.active {
-    color: var(--teal-dark, #0f766e);
-    border-bottom-color: var(--teal-dark, #0f766e);
+    color: var(--teal-dark, var(--gm-primary-700));
+    border-bottom-color: var(--teal-dark, var(--gm-primary-700));
 }
 
 .po-tab-panel {
@@ -271,8 +276,8 @@
 }
 
 .po-dropzone.dragover {
-    background: #e0f2fe;
-    border-color: var(--teal-dark, #0f766e);
+    background: var(--gm-blue-50);
+    border-color: var(--teal-dark, var(--gm-primary-700));
 }
 
 .po-dropzone svg {
@@ -287,6 +292,7 @@
 .po-dropzone-hint {
     font-size: 12px;
     color: var(--text-muted);
+    font-weight: 500;
 }
 
 .po-dropzone input[type="file"] {
@@ -300,6 +306,7 @@
     margin-top: 10px;
     font-size: 12.5px;
     color: var(--text-secondary);
+    font-weight: 500;
 }
 
 .po-variance {
@@ -307,15 +314,15 @@
 }
 
 .po-variance.short {
-    color: #b91c1c;
+    color: var(--gm-red-700);
 }
 
 .po-variance.excess {
-    color: #b45309;
+    color: var(--gm-amber-700);
 }
 
 .po-variance.match {
-    color: #166534;
+    color: var(--gm-green-700);
 }
 
 /* FIXED 2026-09-21: .po-item-grid (the Receiving Sheet table on
@@ -344,10 +351,10 @@
 
 .po-item-grid thead th {
     padding: 11px 12px;
-    background: var(--bg-light, #f8fafc);
+    background: var(--bg-light, var(--gm-n-25));
     border-bottom: 1px solid var(--border);
     color: var(--text-muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.03em;
     text-align: left;
@@ -367,7 +374,7 @@
 }
 
 .po-item-grid tbody tr:hover {
-    background: #fafbfc;
+    background: var(--gm-n-25);
 }
 
 .po-item-grid input[type="text"],
@@ -384,7 +391,7 @@
 }
 
 .po-item-grid input[readonly] {
-    background: var(--bg-light, #f8fafc);
+    background: var(--bg-light, var(--gm-n-25));
     color: var(--text-muted);
     border-color: transparent;
 }
@@ -398,13 +405,13 @@
 }
 
 .po-review-banner.info {
-    background: #e0f2fe;
-    color: #075985;
+    background: var(--gm-blue-50);
+    color: var(--gm-blue-700);
 }
 
 .po-review-banner.warning {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--gm-amber-50);
+    color: var(--gm-amber-700);
 }
 
 .po-field-row {

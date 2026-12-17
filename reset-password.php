@@ -22,7 +22,8 @@
 //
 // Password rules match register.php exactly (includes/password_reset.php).
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/mailer.php';
@@ -220,6 +221,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $resendWait = max(0, RESET_RESEND_SECONDS - (time() - (int) ($_SESSION['reset_sent_at'] ?? 0)));
 $offerEmail = !empty($_SESSION['reset_offer_email']);
+// Seconds the emailed/texted code has left (it lives RESET_CODE_MINUTES from
+// the send), for the live 'Code expires in 9:59' line. Only when this browser
+// asked for the code.
+$codeLeft = !empty($_SESSION['reset_sent_at'])
+    ? max(0, RESET_CODE_MINUTES * 60 - (time() - (int) $_SESSION['reset_sent_at'])) : null;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -228,7 +234,13 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Reset Password - GabayMed</title>
-    <link rel="stylesheet" href="assets/css/auth.css">
+    <link rel="icon" type="image/png" href="logo-icon.png">
+    <meta name="theme-color" content="#0B8FAC">
+    <link rel="stylesheet" href="assets/css/fonts.css?v=<?= @filemtime(__DIR__ . '/assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?>">
+    <!-- The card over the Mindoro picture (2026-12-14, approved design). -->
+    <link rel="stylesheet" href="assets/css/auth-card.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth-card.css') ?>">
+    <script src="assets/js/page-transitions.js?v=<?= @filemtime(__DIR__ . '/assets/js/page-transitions.js') ?>"></script>
     <noscript>
         <style>
             body {
@@ -238,24 +250,10 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
     </noscript>
 </head>
 
-<body>
+<body class="ac">
 
-    <div class="auth-wrapper">
-
-        <div class="auth-brand-panel">
-            <div class="auth-logo">
-                <img src="logo-icon.png" alt="GabayMed logo">
-                GabayMed
-            </div>
-
-            <?php if ($ok): ?>
-                <h1 class="auth-headline">Choose a new <span>password.</span></h1>
-                <p class="auth-subtext">Pick a password you haven't used before.</p>
-            <?php else: ?>
-                <h1 class="auth-headline">Enter your <span>code.</span></h1>
-                <p class="auth-subtext">Type the 6-digit code we sent, then choose a new password.</p>
-            <?php endif; ?>
-        </div>
+    <?php // 2026-12-14: one card (approved design); the forms and their rules are unchanged. ?>
+    <main class="auth-wrapper">
 
         <div class="auth-form-panel">
             <a href="forgot-password.php" class="auth-back-link">&larr; Back</a>
@@ -276,7 +274,7 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
 
                 <?php if (!$ok): ?>
                     <!-- Screen A: the code. No account details here. -->
-                    <h2 class="auth-title">Enter your code</h2>
+                    <h1 class="auth-title">Enter your code</h1>
                     <p class="auth-description">Enter the 6-digit code from your text message or email.</p>
 
                     <form method="POST" action="reset-password.php" autocomplete="off">
@@ -292,8 +290,11 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
 
                         <div class="form-group">
                             <label for="code">6-digit verification code</label>
-                            <input type="text" id="code" name="code" placeholder="e.g., 123456" inputmode="numeric"
+                            <input type="text" id="code" name="code" class="num" placeholder="e.g., 123456" inputmode="numeric"
                                 pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required data-ff-msg="Please enter the 6-digit code we sent you." <?= $identifier !== '' ? 'autofocus' : '' ?>>
+                            <?php if ($codeLeft !== null && $identifier !== ''): ?>
+                                <p class="code-timer<?= $codeLeft <= 0 ? ' is-expired' : ($codeLeft <= 60 ? ' is-soon' : '') ?>" data-expires-in="<?= (int) $codeLeft ?>"><?= $codeLeft > 0 ? 'Code expires in <span class="num">' . intdiv($codeLeft, 60) . ':' . str_pad((string) ($codeLeft % 60), 2, '0', STR_PAD_LEFT) . '</span>' : 'This code has expired. Send a new code below.' ?></p>
+                            <?php endif; ?>
                         </div>
 
                         <button type="submit" class="btn-primary">Continue</button>
@@ -323,12 +324,12 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
 
                 <?php else: ?>
                     <!-- Screen B: new password, after a correct code. -->
-                    <h2 class="auth-title">Choose a new password</h2>
+                    <h1 class="auth-title">Choose a new password</h1>
                     <p class="auth-description">Code accepted.</p>
                     <?php if ($ok['username'] !== ''): ?>
                         <p style="margin: 0 0 16px;">
                             <span style="font-size:13px;color:var(--text-muted);">Account:</span>
-                            <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(11,143,172,0.10);color:var(--primary-text);font-size:13px;font-weight:600;"><?= htmlspecialchars($ok['username']) ?></span>
+                            <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:rgb(var(--gm-primary-rgb) / .10);color:var(--primary-text);font-size:13px;font-weight:600;"><?= htmlspecialchars($ok['username']) ?></span>
                         </p>
                     <?php endif; ?>
 
@@ -348,10 +349,10 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
                                     </svg>
                                 </button>
                             </div>
-                            <div style="height:5px;border-radius:3px;background:#E5E7EB;margin-top:8px;overflow:hidden;">
-                                <div id="strengthBar" style="height:100%;width:0;transition:width .2s,background .2s;"></div>
+                            <div style="height:5px;border-radius:3px;background:var(--gm-n-200);margin-top:8px;overflow:hidden;">
+                                <div id="strengthBar" style="height:100%;width:100%;transform:scaleX(0);transform-origin:left;transition:transform .2s,background .2s;"></div>
                             </div>
-                            <p id="strengthLabel" style="font-size:12px;margin:4px 0 0;color:var(--text-muted);">
+                            <p id="strengthLabel" style="font-size:12px;margin:4px 0 0;color:var(--text-muted);font-weight:500">
                                 At least 8 characters with an uppercase letter, a number and a special character.
                             </p>
                         </div>
@@ -379,14 +380,13 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
                     </form>
                 <?php endif; ?>
 
-                <p class="auth-footer-text">Remembered it? <a href="login.php">Sign in</a></p>
+                <p class="auth-footer-text">Remembered it? <a href="login.php" data-wipe="Log in">Log in</a></p>
 
             </div>
         </div>
 
-    </div>
+    </main>
 
-    <script src="assets/js/page-transitions.js"></script>
     <script>
         // "Resend code (in 45s)" counts down (one request a minute).
         (function() {
@@ -433,27 +433,27 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
                 },
                 {
                     pct: '25%',
-                    color: '#EF4444',
+                    color: 'var(--gm-red)',
                     text: 'Weak'
                 },
                 {
                     pct: '50%',
-                    color: '#F97316',
+                    color: 'var(--gm-amber)',
                     text: 'Fair'
                 },
                 {
                     pct: '75%',
-                    color: '#EAB308',
+                    color: 'var(--gm-amber-400)',
                     text: 'Good'
                 },
                 {
                     pct: '100%',
-                    color: '#22C55E',
+                    color: 'var(--gm-green)',
                     text: 'Strong'
                 }
             ];
             const lvl = val.length === 0 ? levels[0] : levels[score];
-            document.getElementById('strengthBar').style.width = lvl.pct;
+            document.getElementById('strengthBar').style.transform = 'scaleX(' + parseFloat(lvl.pct) / 100 + ')'; // transform only
             document.getElementById('strengthBar').style.background = lvl.color;
             document.getElementById('strengthLabel').textContent = lvl.text;
         }
@@ -462,10 +462,12 @@ $offerEmail = !empty($_SESSION['reset_offer_email']);
     <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
     <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->
     <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
+    <script src="assets/js/code-timer.js?v=<?= @filemtime(__DIR__ . '/assets/js/code-timer.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <!-- "Re-enter password" must match (2026-10-15). -->
     <script src="assets/js/input-guard.js"></script>
+<?php require_once __DIR__ . '/includes/analytics.php'; render_analytics('public'); // PostHog for testing (masked; off unless POSTHOG_KEY is set) ?>
 </body>
 
 </html>

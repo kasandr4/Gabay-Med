@@ -157,7 +157,7 @@ if ($visit) {
                                 <?php foreach ($prescriptions as $p): ?>
                                     <li>
                                         <?php echo htmlspecialchars($p['medicine_name']); ?>
-                                        <?php if ($p['quantity']): ?> — <?php echo htmlspecialchars($p['quantity']); ?><?php endif; ?>
+                                        <?php if ($p['quantity']): ?> — <span class="num"><?php echo htmlspecialchars($p['quantity']); ?></span><?php endif; ?>
                                             <?php if ($p['instructions']): ?><br><span class="form-hint"><?php echo htmlspecialchars($p['instructions']); ?></span><?php endif; ?>
                                     </li>
                                 <?php endforeach; ?>
@@ -173,6 +173,7 @@ if ($visit) {
         </main>
     </div>
     <script src="../assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/../assets/js/responsive-fixes.js') ?>" defer></script>
+<?php require_once __DIR__ . '/../includes/analytics.php'; render_analytics('public'); // PostHog for testing (masked; off unless POSTHOG_KEY is set) ?>
 </body>
 
 </html>

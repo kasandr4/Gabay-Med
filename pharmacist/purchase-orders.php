@@ -102,12 +102,12 @@ $current_page = 'purchase-orders';
                             <tbody>
                                 <?php foreach ($approvedRequests as $req): ?>
                                     <tr>
-                                        <td><?php echo htmlspecialchars($req['pr_no']); ?></td>
+                                        <td><span class="num"><?php echo htmlspecialchars($req['pr_no']); ?></span></td>
                                         <td><?php echo htmlspecialchars($req['purpose'] ?: '—'); ?></td>
                                         <td><?php echo (int) $req['item_count']; ?></td>
                                         <td><?php echo $req['estimated_total'] !== null ? '₱' . number_format((float) $req['estimated_total'], 2) : '—'; ?></td>
                                         <td><?php echo htmlspecialchars(trim($req['requested_by_name']) ?: 'Unknown'); ?></td>
-                                        <td><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></td>
+                                        <td><span class="num"><?php echo htmlspecialchars(date('M j, Y', strtotime($req['created_at']))); ?></span></td>
                                         <td>
                                             <?php $isReceived = $req['status'] === 'approved' && $req['received_at'] !== null; ?>
                                             <span class="po-status-badge <?php echo $isReceived ? 'received' : htmlspecialchars($req['status']); ?>"><?php echo $isReceived ? 'Received' : htmlspecialchars(pr_status_label($req['status'])); ?></span>

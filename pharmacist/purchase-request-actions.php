@@ -75,6 +75,23 @@ if ($expectedToken === '' || !hash_equals($expectedToken, (string) $submittedTok
     respond(['success' => false, 'error' => 'Your session expired. Please refresh the page and try again.'], 403);
 }
 
+// Head Pharmacist doesn't make purchase requests (2026-12-17, security
+// audit finding 11): only the inventory staff create them (Restock
+// Management, staff/restock-actions.php); the Head Pharmacist reviews,
+// modifies, approves or returns them. The page lost its "New Purchase
+// Request" and "Import from file" buttons in 2026-09 (Phase 5b), but these
+// two actions still answered a hand-made request - now they are refused.
+if ($action === 'create' || $action === 'parse_upload') {
+    respond(['success' => false, 'error' => 'Purchase requests are made by the inventory staff on Restock Management. The Head Pharmacist reviews and approves them.'], 410);
+}
+
+// Modify removed (2026-12-17): the Head Pharmacist approves a request as
+// the staff submitted it, or returns it with a reason - she doesn't change
+// its items. The Modify button is gone from purchase-requests.php.
+if ($action === 'update') {
+    respond(['success' => false, 'error' => 'Purchase requests can no longer be modified here. Approve it, or return it to staff with a reason so they can send a corrected one.'], 410);
+}
+
 if ($action === 'parse_upload') {
     // Accept either a plain CSV (from the downloadable template) or the
     // official OMCDH PO/PR .xlsx -- so the pharmacist can upload the
@@ -181,6 +198,17 @@ if ($action === 'approve') {
 
     if ($prId <= 0) {
         respond(['success' => false, 'error' => 'Missing purchase request.'], 422);
+    }
+
+    // No approving your own request (2026-12-17, security audit finding
+    // 11) - covers any request a Head Pharmacist made before Phase 5b.
+    $ownStmt = $conn->prepare('SELECT requested_by FROM purchase_requests WHERE pr_id = ?');
+    $ownStmt->bind_param('i', $prId);
+    $ownStmt->execute();
+    $ownRow = $ownStmt->get_result()->fetch_assoc();
+    $ownStmt->close();
+    if ($ownRow && (int) $ownRow['requested_by'] === (int) $pharmacistId) {
+        respond(['success' => false, 'error' => "You can't approve a purchase request you made yourself."], 403);
     }
 
     $nameStmt = $conn->prepare("SELECT TRIM(CONCAT(first_name, ' ', last_name)) AS full_name FROM users WHERE user_id = ?");

@@ -12,7 +12,15 @@
 // session_start() must run before any HTML output, which is why
 // this file should be the very first thing included.
 
-session_start();
+// HttpOnly + SameSite session cookie (security audit 2026-12-15).
+require_once __DIR__ . '/session.php';
+gm_session_start();
+
+// Staff sessions end after this long without a page load or action
+// (security audit 2026-12-15, finding 3): a portal left open on a shared
+// hospital PC no longer stays signed in all day. The notification bell's
+// background polling doesn't count as activity. Patients are not timed out.
+const GM_IDLE_SECONDS = 3600;
 
 // Server-side safety net for every form (2026-10-17, panel revision: "check
 // all the input restrictions"): no single field may send more than 20,000
@@ -118,6 +126,8 @@ function require_role($allowed_role)
         exit;
     }
 
+    require_account_still_valid();
+
     require_password_changed();
 
     // Anesthesiologists only use some doctor pages (2026-12-08,
@@ -125,6 +135,78 @@ function require_role($allowed_role)
     if ($_SESSION['role'] === 'doctor') {
         require_once __DIR__ . '/doctor_portal.php';
         doctor_portal_guard();
+    }
+}
+
+/**
+ * Ends the session and sends the person to the login page with a message
+ * (JSON 401 for the *-actions.php endpoints).
+ */
+function end_session_to_login(string $message)
+{
+    $_SESSION = [];
+    session_regenerate_id(true);
+    $_SESSION['login_flash'] = ['type' => 'info', 'message' => $message];
+    if (is_json_action_endpoint()) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'ok' => false, 'error' => $message]);
+        exit;
+    }
+    header('Location: ' . login_redirect_path());
+    exit;
+}
+
+/**
+ * Checks on every signed-in request (security audit 2026-12-15, findings 3
+ * and 4):
+ *   - Idle timeout for staff roles (GM_IDLE_SECONDS).
+ *   - The account is still active, not archived, and still has the role
+ *     (and staff type) it signed in with. Before this, deactivating,
+ *     archiving or changing the role of someone who was already signed in
+ *     did nothing until they logged out themselves.
+ * config/db.php is loaded into the global scope here when the page hasn't
+ * loaded it yet, so the page's own require_once still finds $conn.
+ */
+function require_account_still_valid()
+{
+    $isPatient = ($_SESSION['role'] ?? '') === 'patient';
+    $isPolling = basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'notifications_api.php';
+    if (!$isPatient) {
+        $last = (int) ($_SESSION['last_activity'] ?? 0);
+        if ($last > 0 && time() - $last > GM_IDLE_SECONDS) {
+            end_session_to_login('You were signed out after ' . (int) (GM_IDLE_SECONDS / 60) . ' minutes without activity. Please log in again.');
+        }
+        if (!$isPolling || $last === 0) {
+            $_SESSION['last_activity'] = time();
+        }
+    }
+
+    if (!isset($GLOBALS['conn']) || !($GLOBALS['conn'] instanceof mysqli)) {
+        require_once __DIR__ . '/../config/db.php';
+        if (isset($conn) && $conn instanceof mysqli) {
+            $GLOBALS['conn'] = $conn;
+        }
+    }
+    $db = $GLOBALS['conn'] ?? null;
+    if (!($db instanceof mysqli)) {
+        return; // no database: the page itself will report it
+    }
+
+    $stmt = $db->prepare('SELECT role, staff_type, is_active, archived_at FROM users WHERE user_id = ?');
+    $uid = (int) $_SESSION['user_id'];
+    $stmt->bind_param('i', $uid);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$row || !empty($row['archived_at']) || !(int) $row['is_active']) {
+        end_session_to_login('This account is no longer active. Please contact the hospital administrator.');
+    }
+    $sameRole = $row['role'] === $_SESSION['role'];
+    $sameType = $row['role'] !== 'staff' || (string) $row['staff_type'] === (string) ($_SESSION['staff_type'] ?? '');
+    if (!$sameRole || !$sameType) {
+        end_session_to_login('Your account was changed by an administrator. Please log in again.');
     }
 }
 

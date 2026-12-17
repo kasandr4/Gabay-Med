@@ -97,10 +97,10 @@ function get_lab_status_labels(): array
 function get_lab_status_colors(): array
 {
     return [
-        'pending' => ['bg' => '#FEF3E2', 'fg' => '#8A5A00'],
-        'accepted' => ['bg' => '#E6F1FB', 'fg' => '#0C447C'],
-        'for_verification' => ['bg' => '#FEF3C7', 'fg' => '#92400E'],
-        'referred' => ['bg' => '#EFE7FF', 'fg' => '#5B21B6'],
-        'completed' => ['bg' => '#EAF7F2', 'fg' => '#1F6F5C'],
+        'pending' => ['bg' => 'var(--gm-amber-50)', 'fg' => 'var(--gm-amber-700)'],
+        'accepted' => ['bg' => 'var(--gm-blue-50)', 'fg' => 'var(--gm-blue-700)'],
+        'for_verification' => ['bg' => 'var(--gm-amber-50)', 'fg' => 'var(--gm-amber-700)'],
+        'referred' => ['bg' => 'var(--gm-purple-50)', 'fg' => 'var(--gm-purple-700)'],
+        'completed' => ['bg' => 'var(--gm-green-50)', 'fg' => 'var(--gm-green-700)'],
     ];
 }

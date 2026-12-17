@@ -28,7 +28,8 @@
 // code was never entered) put in $_SESSION['reg_request_id']. Helpers in
 // includes/registration.php.
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/registration.php';
@@ -157,6 +158,9 @@ if (in_array($status, ['approved', 'rejected'], true)) {
     unset($_SESSION['reg_request_id'], $_SESSION['reg_last']);
 }
 $step = $status === 'email_pending' ? 2 : 3;
+// Seconds the current code has left, for the live 'Code expires in 9:59' line.
+$codeLeft = ($status === 'email_pending' && !empty($req['email_code_expires_at']))
+    ? max(0, strtotime($req['email_code_expires_at']) - time()) : null;
 
 // What the code screen says.
 $channel = 'email';
@@ -178,8 +182,14 @@ if ($req && $status === 'email_pending') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $status === 'email_pending' ? 'Enter your code' : 'Sign-up status' ?> - GabayMed</title>
-    <link rel="stylesheet" href="assets/css/auth.css">
-    <link rel="stylesheet" href="assets/css/register.css">
+    <link rel="icon" type="image/png" href="logo-icon.png">
+    <meta name="theme-color" content="#0B8FAC">
+    <link rel="stylesheet" href="assets/css/fonts.css?v=<?= @filemtime(__DIR__ . '/assets/css/fonts.css') ?>">
+    <link rel="stylesheet" href="assets/css/auth.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth.css') ?>">
+    <link rel="stylesheet" href="assets/css/register.css?v=<?= @filemtime(__DIR__ . '/assets/css/register.css') ?>">
+    <!-- The card over the Mindoro picture (2026-12-14, approved design). -->
+    <link rel="stylesheet" href="assets/css/auth-card.css?v=<?= @filemtime(__DIR__ . '/assets/css/auth-card.css') ?>">
+    <script src="assets/js/page-transitions.js?v=<?= @filemtime(__DIR__ . '/assets/js/page-transitions.js') ?>"></script>
     <noscript>
         <style>
             body {
@@ -189,34 +199,43 @@ if ($req && $status === 'email_pending') {
     </noscript>
 </head>
 
-<body class="reg-body">
-    <header class="reg-top">
-        <a href="index.php" class="reg-brand"><img src="logo-icon.png" alt="GabayMed logo"> GabayMed</a>
-        <a href="index.php" class="auth-back-link reg-back">&larr; Back to Home</a>
-    </header>
+<body class="reg-body ac">
+    <?php
+    // 2026-12-14: one card (approved design docs/landing-draft). The back
+    // link and the step indicator sit at the top of whichever card is shown.
+    $acBack = '<a href="index.php" class="ac-back" data-wipe="GabayMed" data-wipe-dir="right">&larr; Back to home</a>';
+    $acSteps = '';
+    if ($req) {
+        $acSteps = '<ol class="rsteps" aria-label="Sign-up steps">'
+            . '<li class="done"><b>&#10003;</b>Your details</li>'
+            . ($step === 2
+                ? '<li class="on" aria-current="step"><b>2</b>Enter code</li>'
+                : '<li class="done"><b>&#10003;</b>Code verified</li>')
+            . '<li' . ($step === 3 ? ' class="on" aria-current="step"' : '') . '><b>3</b>ID check</li>'
+            . '</ol>';
+    }
+    ?>
+    <div class="reg-page">
 
     <?php if (!$req): ?>
         <main class="reg-card reg-card-narrow reg-center">
+            <?= $acBack ?>
             <h1 class="reg-done-title">No sign-up in progress</h1>
             <p class="reg-lead">This page shows a sign-up started in this browser. If you already signed up, check your email &mdash; we'll write when your account is ready.</p>
-            <a href="register.php" class="btn-primary reg-submit reg-btn-link">Create an account</a>
-            <p class="reg-footer">Already have an account? <a href="login.php">Sign in</a></p>
+            <a href="register.php" class="btn-primary reg-submit reg-btn-link" data-wipe="Create account">Create an account</a>
+            <p class="reg-footer">Already have an account? <a href="login.php" data-wipe="Log in">Log in</a></p>
         </main>
     <?php else: ?>
-        <div class="reg-steps" aria-label="Sign-up steps">
-            <span class="done">&#10003; Your details</span>
-            <span class="<?= $step === 2 ? 'on' : 'done' ?>"><?= $step === 2 ? '2 &middot; Enter code' : '&#10003; Code verified' ?></span>
-            <span class="<?= $step === 3 ? 'on' : '' ?>">3 &middot; ID check</span>
-        </div>
 
         <?php if ($status === 'email_pending'): ?>
             <main class="reg-card reg-card-narrow reg-center">
+                <?= $acBack ?><?= $acSteps ?>
                 <div class="reg-big-ic <?= $smsFailed ? 'reg-ic-red' : 'reg-ic-teal' ?>" aria-hidden="true"><?= $channel === 'sms' ? '&#128241;' : '&#9993;' ?></div>
                 <h1 class="reg-done-title"><?= $channel === 'sms' ? 'Check your phone' : 'Check your email' ?></h1>
                 <?php if ($smsFailed): ?>
                     <p class="reg-lead">Your code couldn't be sent to <strong><?= htmlspecialchars($sentTo) ?></strong>.</p>
                 <?php else: ?>
-                    <p class="reg-lead">We sent a 6-digit code to <strong><?= htmlspecialchars($sentTo) ?></strong>. It expires in <?= REG_CODE_MINUTES ?> minutes.</p>
+                    <p class="reg-lead">We sent a 6-digit code to <strong><?= htmlspecialchars($sentTo) ?></strong>. </p>
                 <?php endif; ?>
                 <?php if ($channel === 'sms'): ?>
                     <!-- The email isn't checked when the code goes by SMS: show it so a typo can be fixed now. -->
@@ -246,9 +265,12 @@ if ($req && $status === 'email_pending') {
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="verify">
                     <label for="code" class="reg-sr">6-digit code</label>
-                    <input type="text" id="code" name="code" class="reg-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus data-ff-msg="Enter the 6-digit code we sent you.">
+                    <input type="text" id="code" name="code" class="reg-code num" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required autofocus data-ff-msg="Enter the 6-digit code we sent you.">
                     <button type="submit" class="btn-primary reg-submit">Verify</button>
                 </form>
+                <?php if ($codeLeft !== null && !$smsFailed): ?>
+                    <p class="code-timer<?= $codeLeft <= 0 ? ' is-expired' : ($codeLeft <= 60 ? ' is-soon' : '') ?>" data-expires-in="<?= (int) $codeLeft ?>"><?= $codeLeft > 0 ? 'Code expires in <span class="num">' . intdiv($codeLeft, 60) . ':' . str_pad((string) ($codeLeft % 60), 2, '0', STR_PAD_LEFT) . '</span>' : 'This code has expired. Send a new code below.' ?></p>
+                <?php endif; ?>
                 <div class="reg-code-more">
                     Didn't get it? <?= $channel === 'email' ? 'Check your spam folder, or' : '' ?>
                     <form method="POST" action="register-verify.php" class="reg-inline">
@@ -283,9 +305,10 @@ if ($req && $status === 'email_pending') {
 
         <?php elseif ($status === 'id_pending'): ?>
             <main class="reg-card reg-card-narrow reg-center">
+                <?= $acBack ?><?= $acSteps ?>
                 <div class="reg-big-ic reg-ic-amber" aria-hidden="true">&#9203;</div>
                 <h1 class="reg-done-title">Code verified &mdash; now we check your ID</h1>
-                <div class="success-banner reg-left">Your sign-up request <strong><?= htmlspecialchars($req['request_no']) ?></strong> is with the OMCDH front desk. They'll compare your <?= htmlspecialchars(reg_id_label($req['id_type'])) ?> with the details you gave.</div>
+                <div class="success-banner reg-left">Your sign-up request <strong><span class="num"><?= htmlspecialchars($req['request_no']) ?></span></strong> is with the OMCDH front desk. They'll compare your <?= htmlspecialchars(reg_id_label($req['id_type'])) ?> with the details you gave.</div>
                 <ul class="reg-list">
                     <li>Usually checked within <strong>1 working day</strong> (Monday to Friday, 8 AM &ndash; 5 PM).</li>
                     <li>We'll email <strong><?= htmlspecialchars(reg_mask_email($req['email'])) ?></strong> when your account is ready &mdash; then sign in with <strong><?= htmlspecialchars($req['username']) ?></strong>.</li>
@@ -296,14 +319,16 @@ if ($req && $status === 'email_pending') {
 
         <?php elseif ($status === 'approved'): ?>
             <main class="reg-card reg-card-narrow reg-center">
+                <?= $acBack ?><?= $acSteps ?>
                 <div class="reg-big-ic reg-ic-teal" aria-hidden="true">&#10003;</div>
                 <h1 class="reg-done-title">Your account is ready</h1>
                 <div class="success-banner reg-left">The front desk checked your ID. Sign in with your username <strong><?= htmlspecialchars($req['username']) ?></strong> or your email.</div>
-                <a href="login.php" class="btn-primary reg-submit reg-btn-link">Continue to Sign In</a>
+                <a href="login.php" class="btn-primary reg-submit reg-btn-link" data-wipe="Log in">Continue to log in</a>
             </main>
 
         <?php else: ?>
             <main class="reg-card reg-card-narrow reg-center">
+                <?= $acBack ?><?= $acSteps ?>
                 <div class="reg-big-ic reg-ic-red" aria-hidden="true">&#10005;</div>
                 <h1 class="reg-done-title">We couldn't confirm your ID</h1>
                 <div class="error-banner reg-left"><?= htmlspecialchars((string) $req['reject_reason']) ?></div>
@@ -313,13 +338,15 @@ if ($req && $status === 'email_pending') {
         <?php endif; ?>
     <?php endif; ?>
 
-    <script src="assets/js/page-transitions.js"></script>
+    </div>
+
     <!-- Wrong code / email: red box, message under it, shake (2026-12-12). -->
     <script>
         window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;
     </script>
     <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script>
     <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
+    <script src="assets/js/code-timer.js?v=<?= @filemtime(__DIR__ . '/assets/js/code-timer.js') ?>" defer></script>
     <script>
         (function() {
             const btn = document.getElementById('changeEmailBtn');
@@ -350,6 +377,7 @@ if ($req && $status === 'email_pending') {
             });
         })();
     </script>
+<?php require_once __DIR__ . '/includes/analytics.php'; render_analytics('public'); // PostHog for testing (masked; off unless POSTHOG_KEY is set) ?>
 </body>
 
 </html>

@@ -1,3 +1,4 @@
+@import url("tokens.css");
 /* assets/css/landing-features.css
    GabayMed landing page (index.php) - the sections added 2026-10-17 to show
    everything the system offers: four journey steps, hospital services,
@@ -6,7 +7,7 @@
    tokens and components in style.css. */
 
 /* ---- Hero sample ticket: QR instead of a queue number ---- */
-.ticket-qr svg { width: 38px; height: 38px; color: #fff; }
+.ticket-qr svg { width: 38px; height: 38px; color: var(--gm-white); }
 
 /* ---- Four steps ---- */
 .steps.steps-4 { grid-template-columns: repeat(4, 1fr); gap: 22px; }
@@ -56,7 +57,7 @@
   border-bottom: 1px solid var(--line);
 }
 .lf-lab-top h4 { font-size: 15.5px; font-weight: 700; color: var(--ink); }
-.lf-count { font-size: 12px; font-weight: 700; color: var(--primary-text, #09758D); white-space: nowrap; }
+.lf-count { font-size: 12px; font-weight: 700; color: var(--primary-text, var(--gm-primary-600)); white-space: nowrap; }
 .lf-tests { list-style: none; display: grid; gap: 6px; }
 .lf-tests li {
   position: relative;

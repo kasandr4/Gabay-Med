@@ -414,8 +414,8 @@ $x = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
                         <span><i style="background:var(--amber);"></i>Pending (<?= (int) $countByStatus['pending'] ?>)</span>
                         <span><i style="background:var(--red);"></i>Blocked (<?= (int) $countByStatus['blocked'] ?>)</span>
                         <span><i style="background:var(--purple);"></i>Deactivated (<?= (int) $countByStatus['deactivated'] ?>)</span>
-                        <span><i style="background:#c7ccd3;"></i>Confined (<?= (int) $countByStatus['confined'] ?>)</span>
-                        <span><i style="background:#8a8f98;"></i>Deceased (<?= (int) $countByStatus['deceased'] ?>)</span>
+                        <span><i style="background:var(--gm-n-300);"></i>Confined (<?= (int) $countByStatus['confined'] ?>)</span>
+                        <span><i style="background:var(--gm-n-500);"></i>Deceased (<?= (int) $countByStatus['deceased'] ?>)</span>
                     </div>
                 </div>
             </section>

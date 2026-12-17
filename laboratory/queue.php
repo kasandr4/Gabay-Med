@@ -202,7 +202,7 @@ unset($_SESSION['lab_flash']);
                 <div>
                     <h1>Lab Queue</h1>
                     <p>STAT first, then oldest first. Collect the sample, enter the results, and the pathologist verifies them before they're released to the doctor and the patient.</p>
-                    <p style="font-size:13px; color:var(--text-secondary, #666); margin-top:4px;"><?php echo htmlspecialchars($scopeText); ?></p>
+                    <p style="font-size:13px; color:var(--text-secondary, var(--gm-n-700)); margin-top:4px;"><?php echo htmlspecialchars($scopeText); ?></p>
                 </div>
             </div>
 
@@ -229,9 +229,9 @@ unset($_SESSION['lab_flash']);
                         <div class="lab-req-head">
                             <div>
                                 <?php if ($group['request_no'] !== null): ?>
-                                    <span class="lab-req-no"><?php echo htmlspecialchars($group['request_no']); ?></span>
+                                    <span class="lab-req-no"><span class="num"><?php echo htmlspecialchars($group['request_no']); ?></span></span>
                                 <?php else: ?>
-                                    <span class="lab-req-no" style="background:#f4f4f4;color:#777;font-weight:400;" title="Ordered before lab request numbers were introduced">No LR number yet</span>
+                                    <span class="lab-req-no" style="background:var(--gm-n-75);color:var(--gm-n-600);font-weight:400;" title="Ordered before lab request numbers were introduced">No LR number yet</span>
                                 <?php endif; ?>
                                 <?php if (!empty($group['urgent'])): ?>
                                     <span class="lab-pill lab-pill-stat" title="Urgent - do these first">STAT</span>
@@ -243,7 +243,7 @@ unset($_SESSION['lab_flash']);
                                 <span class="lab-muted" style="font-size:13px;"> &middot; <?php echo htmlspecialchars($group['patient_meta']); ?><?php if ($group['minor']): ?> <span class="lab-pill lab-pill-minor">Minor</span><?php endif; ?>
                                 &middot; <?php echo htmlspecialchars($group['doctor_name']); ?> &middot; <?php echo htmlspecialchars($group['type']); ?></span>
                             </div>
-                            <span class="lab-muted" style="font-size:12.5px;"><?php echo date('M j, Y g:i A', strtotime($group['date'])); ?>
+                            <span class="lab-muted" style="font-size:12.5px;font-weight:500"><?php echo date('M j, Y g:i A', strtotime($group['date'])); ?>
                                 <?php if ($group['lab_request_id'] !== null): ?> &middot; <a href="print-lab-request.php?lab_request_id=<?php echo (int) $group['lab_request_id']; ?>" target="_blank" rel="noopener">Print request slip</a><?php endif; ?></span>
                         </div>
                         <?php // LF-001: Sample ID + request tracking (includes/lab_request_slip.php).
@@ -272,7 +272,7 @@ unset($_SESSION['lab_flash']);
                                         <tr data-lab-order-row="<?php echo $oid; ?>">
                                             <td>
                                                 <?php echo htmlspecialchars($line['test_name']); ?>
-                                                <?php if ($line['template_letter']): ?><span class="lab-tpl" style="width:18px;height:18px;font-size:10.5px;margin-left:4px;" title="Form template"><?php echo $line['template_letter']; ?></span><?php endif; ?>
+                                                <?php if ($line['template_letter']): ?><span class="lab-tpl" style="width:18px;height:18px;font-size:12px;margin-left:4px;font-weight:500" title="Form template"><?php echo $line['template_letter']; ?></span><?php endif; ?>
                                                 <?php if ($line['schedule']): ?><span class="lab-sched"><?php echo htmlspecialchars($line['schedule']); ?></span><?php endif; ?>
                                                 <?php if ($line['fasting_warning']): ?><span class="lab-fast-warn" role="note">⚠ <?php echo htmlspecialchars($line['fasting_warning']); ?></span><?php endif; ?>
                                                 <?php if ((int) $line['is_confidential'] === 1): ?><span class="lab-test-sub">🔒 Confidential</span><?php endif; ?>
@@ -282,14 +282,14 @@ unset($_SESSION['lab_flash']);
                                                 <?php if ($line['section_name'] !== null): ?>
                                                     <?php echo htmlspecialchars($line['section_name']); ?>
                                                 <?php else: ?>
-                                                    <span style="font-size:12.5px; color:#8A5A00;" title="Not matched to a lab section">Unassigned</span>
+                                                    <span style="font-size:12.5px; color:var(--gm-amber-700);font-weight:500" title="Not matched to a lab section">Unassigned</span>
                                                 <?php endif; ?>
                                             </td>
                                             <td><?php echo htmlspecialchars($line['notes'] ?? '—'); ?></td>
                                             <td>
                                                 <span class="lab-pill <?php echo $line['status_class']; ?>"><?php echo htmlspecialchars($line['status_label']); ?></span>
                                                 <?php if ($line['status'] === 'accepted' && !empty($line['return_reason'])): ?>
-                                                    <span class="lab-test-sub" style="color:#991b1b;">“<?php echo htmlspecialchars($line['return_reason']); ?>”</span>
+                                                    <span class="lab-test-sub" style="color:var(--gm-red-700);">“<?php echo htmlspecialchars($line['return_reason']); ?>”</span>
                                                 <?php elseif ($line['status'] === 'accepted' && $line['accepted_by_name']): ?>
                                                     <span class="lab-test-sub">by <?php echo htmlspecialchars($line['accepted_by_name']); ?>, <?php echo date('g:i A', strtotime($line['accepted_at'])); ?></span>
                                                 <?php elseif ($line['status'] === 'for_verification' && $line['entered_name']): ?>
@@ -328,7 +328,7 @@ unset($_SESSION['lab_flash']);
                             </table>
                         </div>
                         <?php if ($group['hidden_elsewhere'] > 0): ?>
-                            <p class="lab-muted" style="font-size:12.5px; margin:10px 0 0;">
+                            <p class="lab-muted" style="font-size:12.5px; margin:10px 0 0;font-weight:500">
                                 <?php echo (int) $group['hidden_elsewhere']; ?> more open test<?php echo $group['hidden_elsewhere'] === 1 ? '' : 's'; ?> on this request <?php echo $group['hidden_elsewhere'] === 1 ? 'is' : 'are'; ?> handled by another section.
                             </p>
                         <?php endif; ?>
