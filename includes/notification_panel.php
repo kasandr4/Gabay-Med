@@ -14,6 +14,9 @@
 //     count...), coloured by importance (info / success / warning /
 //     critical), the message, "Laboratory · 2h ago", and a dot while unread;
 //   * "Show older" loads 15 more at a time;
+//   * footer: "View all notifications (total)" -> notifications.php in the
+//     same portal folder, the full page (2026-12-17,
+//     includes/notifications_page.php);
 //   * on desktop it opens under the bell that was clicked; on phones it is
 //     a sheet that slides up from the bottom.
 // Data comes from the portal's includes/notifications_api.php, which calls
@@ -57,6 +60,9 @@ function render_notification_panel(): void
             <button type="button" class="gmn-tab" role="tab" aria-selected="false" data-filter="unread">Unread <span class="gmn-tab-count" id="gmnTabCount" hidden></span></button>
         </div>
         <div class="gmn-list" id="gmnList" aria-live="polite"></div>
+        <div class="gmn-foot">
+            <a class="gmn-all" id="gmnAll" href="notifications.php">View all notifications <span class="gmn-all-n num" id="gmnAllN"></span></a>
+        </div>
     </section>
     <script>
         (function() {
@@ -67,6 +73,7 @@ function render_notification_panel(): void
             var sub = document.getElementById('gmnSub');
             var markAll = document.getElementById('gmnMarkAll');
             var tabCount = document.getElementById('gmnTabCount');
+            var allN = document.getElementById('gmnAllN');
             var filter = 'all',
                 offset = 0,
                 lastBell = null,
@@ -193,6 +200,7 @@ function render_notification_panel(): void
                         offset += items.length;
                         if (d.has_more) list.insertAdjacentHTML('beforeend', '<button type="button" class="gmn-more">Show older</button>');
                         setCount(d.unread_count);
+                        if (d.total_all != null) allN.textContent = '(' + d.total_all + ')';
                     })
                     .catch(function() {
                         list.innerHTML = '<div class="gmn-empty"><strong>Could not load notifications</strong><span>Check your connection and try again.</span></div>';

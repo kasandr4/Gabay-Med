@@ -268,6 +268,32 @@
 
 .gmn-more:hover:not(:disabled) { background: var(--gmn-hover); }
 
+/* "View all notifications (total)" -> the portal's notifications.php (2026-12-17). */
+.gmn-foot {
+    flex: none;
+    padding: 8px;
+    border-top: 1px solid var(--gmn-line);
+}
+.gmn-all {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--gm-primary-50);
+    color: var(--gm-primary-700);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color .15s ease;
+}
+.gmn-all:hover { background: var(--gm-primary-100); }
+.gmn-all:focus-visible { outline: 2px solid var(--gm-primary); outline-offset: 2px; }
+.gmn-all-n { color: var(--gm-n-700); font-weight: 500; }
+
 .gmn-empty {
     display: flex;
     flex-direction: column;

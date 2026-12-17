@@ -27,6 +27,8 @@ const ANES_ALLOWED_PAGES = [
     'anes-home.php', 'my-surgeries.php', 'duty-calendar.php', 'patient-records.php', 'my-profile.php',
     // Surgery workflow (2026-12-08): the evaluation page and its JSON endpoint.
     'anesthesia-evaluation.php', 'anesthesia-actions.php',
+    // The bell's "View all notifications" page (2026-12-17).
+    'notifications.php',
 ];
 
 function is_anesthesiologist(mysqli $conn, int $userId): bool
