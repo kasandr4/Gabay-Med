@@ -771,3 +771,32 @@ html:not(.gms-desk) .gms .gms-lo {
         transition: none !important;
     }
 }
+
+/* ---------- phone menu stays put (2026-12-17) ----------
+   On phones the open menu used to slide up with the page: it was sized to
+   the small screen height (100svh), so when the browser's address bar hid
+   while scrolling, a gap opened under it and the page behind moved. Now
+   the menu is pinned to the top and bottom of whatever is visible, the
+   page behind can't scroll while it is open, and scrolling inside the menu
+   doesn't carry on to the page. */
+html:not(.gms-desk) .sidebar.gms {
+    top: 0;
+    bottom: 0;
+    height: auto;
+    max-height: none;
+    overscroll-behavior: contain;
+}
+
+html:not(.gms-desk) .sidebar.gms .gms-nav {
+    overscroll-behavior: contain;
+}
+
+html:not(.gms-desk) body.sidebar-open,
+html:not(.gms-desk):has(body.sidebar-open) {
+    overflow: hidden;
+}
+
+html:not(.gms-desk) body.sidebar-open .mobile-topbar {
+    opacity: 0;
+    pointer-events: none;
+}

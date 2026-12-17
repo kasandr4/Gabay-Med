@@ -270,6 +270,7 @@
         if (family === 'patient') {
             sb.classList.add('sidebar-open');
             if (overlay) overlay.classList.add('overlay-visible');
+            document.body.classList.add('sidebar-open'); // page behind stays still (2026-12-17)
         } else {
             sb.classList.add('active');
             if (overlay) overlay.classList.add('active');
