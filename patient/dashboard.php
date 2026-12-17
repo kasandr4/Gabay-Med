@@ -302,12 +302,14 @@ $whose = function (int $pid) use ($family, $has_family): string {
                                 </div>
                             </div>
                             <script>
+                                // The QR is drawn on a canvas, which can't read var(): pass the real colours.
+                                var tokens = getComputedStyle(document.documentElement);
                                 new QRCode(document.getElementById("qr-next"), {
                                     text: <?= json_encode($ref) ?>,
                                     width: 110,
                                     height: 110,
-                                    colorDark: "var(--gm-dark-800)",
-                                    colorLight: "var(--gm-white)",
+                                    colorDark: tokens.getPropertyValue("--gm-dark-800").trim() || "black",
+                                    colorLight: tokens.getPropertyValue("--gm-white").trim() || "white",
                                     correctLevel: QRCode.CorrectLevel.M
                                 });
                             </script>

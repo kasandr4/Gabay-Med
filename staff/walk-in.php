@@ -1725,12 +1725,14 @@ unset($_SESSION['wi_photo_flash']);
             (function() {
                 var box = document.getElementById('wi-qr');
                 if (box && window.QRCode) {
+                    // The QR is drawn on a canvas, which can't read var(): pass the real colours.
+                    var tokens = getComputedStyle(document.documentElement);
                     new QRCode(box, {
                         text: box.dataset.ref,
                         width: 150,
                         height: 150,
-                        colorDark: 'var(--gm-dark-800)',
-                        colorLight: 'var(--gm-white)',
+                        colorDark: tokens.getPropertyValue('--gm-dark-800').trim() || 'black',
+                        colorLight: tokens.getPropertyValue('--gm-white').trim() || 'white',
                         correctLevel: QRCode.CorrectLevel.M
                     });
                 }

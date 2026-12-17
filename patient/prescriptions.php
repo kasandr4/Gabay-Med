@@ -460,12 +460,14 @@ $show_titles = ['' => 'All prescriptions', 'pending' => 'To pick up', 'dispensed
     <script>
         // Draw each pharmacy QR (same library and colours as the appointment QR on Home).
         document.querySelectorAll('.pp-rxqr-code[data-qr]').forEach(function(el) {
+            // The QR is drawn on a canvas, which can't read var(): pass the real colours.
+            var tokens = getComputedStyle(document.documentElement);
             new QRCode(el, {
                 text: el.dataset.qr,
                 width: 220,
                 height: 220,
-                colorDark: 'var(--gm-dark-800)',
-                colorLight: 'var(--gm-white)',
+                colorDark: tokens.getPropertyValue('--gm-dark-800').trim() || 'black',
+                colorLight: tokens.getPropertyValue('--gm-white').trim() || 'white',
                 correctLevel: QRCode.CorrectLevel.M
             });
         });

@@ -83,7 +83,7 @@
         c.width = n;
         c.height = n;
         var ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.fillStyle = 'var(--gm-white)'; // transparent PNG areas count as white (as on the server)
+        ctx.fillStyle = 'white'; // transparent PNG areas count as white (as on the server); a canvas can't read var()
         ctx.fillRect(0, 0, n, n);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
