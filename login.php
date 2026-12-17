@@ -17,7 +17,8 @@
 // "No account found". A wrong password gets the normal message, so this
 // can't be used to find out who signed up.
 
-session_start(); // starts/resumes the session so we can store "who is logged in"
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start(); // starts/resumes the session so we can store "who is logged in"
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/audit_log.php';
@@ -93,12 +94,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = $pendingSignup;
         } elseif (!$user) {
             // Unknown username/email still counts against the device.
+            // Same message as a wrong password (security audit 2026-12-15,
+            // finding 7): the page no longer confirms which usernames exist
+            // (staff usernames follow admin_01, pharmacist_01, ...).
             $device = login_device_record_failure($conn, $device_key, $max_failed_attempts, $lockout_duration_seconds);
             if ($device['locked'] > 0) {
                 $lockout_seconds_remaining = $device['locked'];
                 $errors[] = "Too many failed attempts. Please try again in " . $device['locked'] . " seconds.";
             } else {
-                $errors[] = $field_errors['login_id'] = "No account found with that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
+                $errors[] = $field_errors['password'] = "Incorrect username or password. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
             }
         } elseif ($user['account_status'] === 'guest') {
             // Guest accounts (created by staff for a walk-in patient) have no
@@ -109,23 +113,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // hash to it and gives the person a message that actually
             // explains their situation.
             $errors[] = "This account hasn't been set up for online access yet. You can create one at any time on the registration page, using the mobile number you gave the hospital.";
-        } elseif (!empty($user['archived_at'])) {
-            // Archived (2026-12-06): by an admin, or a patient's approved
-            // "Close my account" request (includes/account_closure.php). The
-            // records are kept; only the sign-in is closed. Before this the
-            // archive did not stop sign-in at all.
-            $errors[] = "This account has been closed. Your records are kept by the hospital. Please contact the hospital if you need it opened again.";
-        } elseif (!$user['is_active']) {
-            $errors[] = "This account has been deactivated. Please contact the hospital administrator.";
         } elseif ($user['lockout_until'] !== null && strtotime($user['lockout_until']) > time()) {
             // Account is currently locked out — calculate how many seconds remain
             $seconds_left = strtotime($user['lockout_until']) - time();
             $lockout_seconds_remaining = $seconds_left;
             $errors[] = "Too many failed attempts. Please try again in " . $seconds_left . " seconds.";
         } elseif (!password_verify($password, $user['password'])) {
-            // Wrong password on an account that DOES exist.
-            // We only ever say "Incorrect password" here — never reveal
-            // anything more specific than that.
+            // Wrong password on an account that DOES exist. Same message as
+            // an unknown username (security audit 2026-12-15).
             $new_attempts = $user['failed_attempts'] + 1;
             $device = login_device_record_failure($conn, $device_key, $max_failed_attempts, $lockout_duration_seconds);
 
@@ -133,8 +128,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Lock the account and reset the counter
                 // (Either count reaching the limit locks both: the account,
                 // and - via login_device_record_failure() - the device.)
+                $wait = $lockout_duration_seconds;
                 if ($new_attempts >= $max_failed_attempts) {
-                    $lockout_time = date('Y-m-d H:i:s', time() + $lockout_duration_seconds);
+                    // Longer wait when this account was already locked in the
+                    // last hour (security audit 2026-12-15): the first lockout
+                    // stays short for someone who mistyped, but guessing in
+                    // rounds slows to 15 minutes a round. lockout_until keeps
+                    // the last lockout's end until a successful sign-in.
+                    $lockedRecently = $user['lockout_until'] !== null && strtotime($user['lockout_until']) > time() - 3600;
+                    if ($lockedRecently) {
+                        $wait = max($lockout_duration_seconds, 900);
+                    }
+                    $lockout_time = date('Y-m-d H:i:s', time() + $wait);
                     $stmt = $conn->prepare("UPDATE users SET failed_attempts = 0, lockout_until = ? WHERE user_id = ?");
                     $stmt->bind_param("si", $lockout_time, $user['user_id']);
                     $stmt->execute();
@@ -146,8 +151,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->close();
                 }
 
-                $lockout_seconds_remaining = $lockout_duration_seconds;
-                $errors[] = "Too many failed attempts. Please try again in " . $lockout_duration_seconds . " seconds.";
+                $lockout_seconds_remaining = $wait;
+                $errors[] = "Too many failed attempts. Please try again in " . $wait . " seconds.";
             } else {
                 $stmt = $conn->prepare("UPDATE users SET failed_attempts = ? WHERE user_id = ?");
                 $stmt->bind_param("ii", $new_attempts, $user['user_id']);
@@ -155,8 +160,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
 
                 $remaining = min($max_failed_attempts - $new_attempts, $device['remaining']);
-                $errors[] = $field_errors['password'] = "Incorrect password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before lockout.";
+                $errors[] = $field_errors['password'] = "Incorrect username or password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before a short wait.";
             }
+        } elseif (!empty($user['archived_at'])) {
+            // Archived (2026-12-06): by an admin, or a patient's approved
+            // "Close my account" request (includes/account_closure.php). The
+            // records are kept; only the sign-in is closed. Before this the
+            // archive did not stop sign-in at all.
+            // Checked only after the password matches (security audit
+            // 2026-12-15), so the status isn't shown to someone guessing.
+            $errors[] = "This account has been closed. Your records are kept by the hospital. Please contact the hospital if you need it opened again.";
+        } elseif (!$user['is_active']) {
+            $errors[] = "This account has been deactivated. Please contact the hospital administrator.";
         } elseif ($user['role'] === 'staff' && !in_array($user['staff_type'], ['front_desk', 'inventory', 'storage_inspector'], true)) {
             // Right password, but the staff account has no (known) account
             // type (2026-10-15): it used to sign in and land on a page that
@@ -280,7 +295,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <body class="ac">
 
-    <?php // 2026-12-14: one card (approved design docs/landing-draft); the form, its checks and messages are unchanged. ?>
+    <?php // 2026-12-14: one card (approved design docs/landing-draft); the form, its checks and messages are unchanged. 
+    ?>
     <main class="ac-page">
         <div class="ac-card">
             <a href="index.php" class="ac-back" data-wipe="GabayMed" data-wipe-dir="left">&larr; Back to home</a>
@@ -288,7 +304,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="auth-form-container">
 
                 <h1 class="auth-title">Welcome back</h1>
-                <p class="auth-description">Log in to see your bookings, results and prescriptions.</p>
 
                 <?php if (!empty($login_success)): ?>
                     <div class="success-banner" role="status">
@@ -400,13 +415,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </script>
 
     <!-- Red outline on empty / invalid fields (2026-09-30). -->
-    <script>window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;</script><!-- errors per field (2026-12-12) -->
+    <script>
+        window.formFieldErrors = <?= json_encode($field_errors ?: new stdClass()) ?>;
+    </script><!-- errors per field (2026-12-12) -->
     <script src="assets/js/form-feedback.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-feedback.js') ?>" defer></script><!-- shake / sliding message (2026-12-12) -->
     <script src="assets/js/form-validate.js?v=<?= @filemtime(__DIR__ . '/assets/js/form-validate.js') ?>" defer></script>
     <!-- No zoom-in on phone inputs (2026-10-18). -->
     <script src="assets/js/responsive-fixes.js?v=<?= @filemtime(__DIR__ . '/assets/js/responsive-fixes.js') ?>" defer></script>
     <!-- Shared public footer (2026-12-06, includes/public_footer.php). -->
-    <?php require_once __DIR__ . '/includes/public_footer.php'; render_public_footer(); ?>
+    <?php require_once __DIR__ . '/includes/public_footer.php';
+    render_public_footer(); ?>
 </body>
 
 </html>

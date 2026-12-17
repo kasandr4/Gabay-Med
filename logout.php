@@ -2,7 +2,8 @@
 // logout.php
 // Destroys the session, logging the user out, then sends them back to the homepage.
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 
 // Capture who's signing out BEFORE session_unset() wipes it, so the audit
 // entry below still knows the user's id/role. If there's no session (e.g.

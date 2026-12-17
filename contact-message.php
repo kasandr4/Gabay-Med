@@ -10,7 +10,8 @@
 // 10 a day per email, and the field rules in includes/contact_messages.php.
 // Every admin gets a notification. Nothing is emailed to the sender here.
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');

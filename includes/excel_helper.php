@@ -17,6 +17,21 @@
  * (column labels shown to the user); each entry in $rows must be a plain
  * list of values in the same order as $header.
  */
+/**
+ * A text cell that starts with = + - @ (or a tab / carriage return) would
+ * run as a formula when the CSV is opened in Excel. Such text gets a
+ * leading apostrophe so Excel shows it as plain text (security audit
+ * 2026-12-15, finding 13). Numbers, including negative ones, are left as
+ * they are.
+ */
+function csv_safe_cell($value)
+{
+    if (!is_string($value) || $value === '' || is_numeric($value)) {
+        return $value;
+    }
+    return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+}
+
 function csv_download(string $filename, array $header, array $rows): void
 {
     // Same reasoning as respond() in the *-actions.php files: discard any
@@ -33,9 +48,9 @@ function csv_download(string $filename, array $header, array $rows): void
     $out = fopen('php://output', 'w');
     // UTF-8 BOM so Excel on Windows doesn't mangle non-ASCII characters.
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, $header);
+    fputcsv($out, array_map('csv_safe_cell', $header));
     foreach ($rows as $row) {
-        fputcsv($out, $row);
+        fputcsv($out, array_map('csv_safe_cell', $row));
     }
     fclose($out);
     exit;

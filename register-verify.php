@@ -28,7 +28,8 @@
 // code was never entered) put in $_SESSION['reg_request_id']. Helpers in
 // includes/registration.php.
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/registration.php';

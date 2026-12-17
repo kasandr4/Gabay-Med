@@ -14,6 +14,13 @@
 // restock events) -- they are left with restock_batch_id = NULL and the
 // Batches tab shows them as "Legacy (ungrouped)" rather than a fabricated
 // grouping. Run from the command line: php scripts/backfill-restock-batches.php
+// Command line only (security audit 2026-12-15): opened in a browser this
+// ran the backfill for anyone, without signing in.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/inventory_helpers.php';
 

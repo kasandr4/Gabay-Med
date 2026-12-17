@@ -25,6 +25,7 @@
 require_once '../includes/auth_guard.php';
 require_role('pharmacist');
 require_once '../config/db.php';
+require_once '../includes/excel_helper.php'; // csv_safe_cell() for the CSV export (2026-12-15)
 require_once '../includes/month_picker.php';
 require_once '../includes/unit_label.php'; // 'PCS' shown as 'pcs' (2026-12-06)
 
@@ -155,7 +156,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     if ($view === 'year') {
         fputcsv($out, array_merge(['Medicine', 'Unit'], $monthNames, ['Total', 'Average per day']));
         foreach ($meds as $m) {
-            fputcsv($out, array_merge([$m['name'], $m['unit']], array_values($m['months']), [$m['total'], cr_avg($m['total'], $elapsedDays)]));
+            fputcsv($out, array_merge([csv_safe_cell($m['name']), csv_safe_cell($m['unit'])], array_values($m['months']), [$m['total'], cr_avg($m['total'], $elapsedDays)]));
         }
     } elseif ($view === 'month') {
         $dayHeads = [];
@@ -168,12 +169,12 @@ if (($_GET['export'] ?? '') === 'csv') {
             for ($d = 1; $d <= $daysInMonth; $d++) {
                 $daily[] = $m['days'][$from->format('Y-m-') . str_pad((string) $d, 2, '0', STR_PAD_LEFT)] ?? 0;
             }
-            fputcsv($out, array_merge([$m['name'], $m['unit'], $m['total'], count($m['days']), cr_avg($m['total'], $elapsedDays)], $daily));
+            fputcsv($out, array_merge([csv_safe_cell($m['name']), csv_safe_cell($m['unit']), $m['total'], count($m['days']), cr_avg($m['total'], $elapsedDays)], $daily));
         }
     } else {
         fputcsv($out, ['Medicine', 'Unit', 'Total', 'Dispenses', 'Patients']);
         foreach ($meds as $m) {
-            fputcsv($out, [$m['name'], $m['unit'], $m['total'], $m['dispenses'], $m['patients']]);
+            fputcsv($out, [csv_safe_cell($m['name']), csv_safe_cell($m['unit']), $m['total'], $m['dispenses'], $m['patients']]);
         }
     }
     fclose($out);

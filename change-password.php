@@ -13,7 +13,8 @@
 //
 // This page does NOT call require_role() - it would redirect back here.
 
-session_start();
+require_once __DIR__ . '/includes/session.php'; // HttpOnly + SameSite cookie (2026-12-15)
+gm_session_start();
 require_once 'config/db.php';
 require_once 'includes/csrf.php';
 require_once 'includes/audit_log.php';
