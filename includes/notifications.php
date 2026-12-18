@@ -586,6 +586,13 @@ function notifications_api_send(array $body, int $status = 200): void
  */
 function notifications_api_respond(mysqli $conn, int $userId): void
 {
+    // 2026-12-18: let go of the session file at once. The bell's requests
+    // only READ the session ($_SESSION stays readable), and PHP lets one
+    // request at a time hold it - so a page loading in the same browser no
+    // longer waits for the bell, nor the bell for the page.
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
     header('Content-Type: application/json');
     $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
     $action = (string) ($isPost ? ($_POST['action'] ?? '') : ($_GET['action'] ?? ''));

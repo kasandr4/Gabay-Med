@@ -172,40 +172,77 @@ function render_notification_panel(): void
                 return html;
             }
 
-            function load(more) {
+            // 2026-12-18: the first page of each tab is kept after it loads
+            // (and fetched once in the background after the page has loaded),
+            // so opening the bell shows the list at once; a fresh copy then
+            // replaces it quietly. On a slow server the panel no longer sits
+            // on the loading dots.
+            var cache = {};
+
+            function getList(f, off) {
+                return fetch(API + '?action=list&filter=' + f + '&offset=' + off, {
+                    credentials: 'same-origin'
+                }).then(function(r) {
+                    return r.json();
+                });
+            }
+
+            function show(d, more, btn) {
                 if (!more) {
                     offset = 0;
                     lastGroup = null;
-                    list.innerHTML = '<div class="gmn-loading"><span></span><span></span><span></span></div>';
+                    list.innerHTML = '';
                 }
-                var btn = list.querySelector('.gmn-more');
+                if (btn) btn.remove();
+                var items = d.notifications || [];
+                if (!items.length && !more) {
+                    list.innerHTML = emptyState();
+                }
+                list.insertAdjacentHTML('beforeend', items.map(row).join(''));
+                offset += items.length;
+                if (d.has_more) list.insertAdjacentHTML('beforeend', '<button type="button" class="gmn-more">Show older</button>');
+                setCount(d.unread_count);
+                if (d.total_all != null) allN.textContent = '(' + d.total_all + ')';
+            }
+
+            function load(more) {
+                var f = filter;
+                if (!more) {
+                    if (cache[f]) {
+                        show(cache[f], false, null);   // instant; refreshed below
+                    } else {
+                        offset = 0;
+                        lastGroup = null;
+                        list.innerHTML = '<div class="gmn-loading"><span></span><span></span><span></span></div>';
+                    }
+                }
+                var btn = more ? list.querySelector('.gmn-more') : null;
                 if (btn) {
                     btn.disabled = true;
                     btn.textContent = 'Loading...';
                 }
-                fetch(API + '?action=list&filter=' + filter + '&offset=' + offset, {
-                        credentials: 'same-origin'
-                    })
-                    .then(function(r) {
-                        return r.json();
-                    })
+                getList(f, more ? offset : 0)
                     .then(function(d) {
-                        if (!more) list.innerHTML = '';
-                        if (btn) btn.remove();
-                        var items = d.notifications || [];
-                        if (!items.length && !more) {
-                            list.innerHTML = emptyState();
-                        }
-                        list.insertAdjacentHTML('beforeend', items.map(row).join(''));
-                        offset += items.length;
-                        if (d.has_more) list.insertAdjacentHTML('beforeend', '<button type="button" class="gmn-more">Show older</button>');
-                        setCount(d.unread_count);
-                        if (d.total_all != null) allN.textContent = '(' + d.total_all + ')';
+                        if (!more) cache[f] = d;
+                        if (f !== filter) return; // the tab changed meanwhile
+                        show(d, more, btn);
                     })
                     .catch(function() {
+                        if (!more && cache[f]) return; // keep what is shown
                         list.innerHTML = '<div class="gmn-empty"><strong>Could not load notifications</strong><span>Check your connection and try again.</span></div>';
                     });
             }
+
+            // Fetch the first page once the page itself has finished loading.
+            window.addEventListener('load', function() {
+                setTimeout(function() {
+                    ['all', 'unread'].forEach(function(f) {
+                        if (!cache[f]) getList(f, 0).then(function(d) {
+                            if (!cache[f]) cache[f] = d;
+                        }).catch(function() {});
+                    });
+                }, 800);
+            });
 
             function open() {
                 panel.hidden = false;
