@@ -338,7 +338,7 @@
 .ocr-mark { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; }
 .ocr-mark-box { position: absolute; border: 2px solid var(--gm-sage); background: rgb(var(--gm-sage-rgb) / .14); box-shadow: 0 0 0 9999px rgb(var(--gm-deep-rgb) / .38); border-radius: 4px; cursor: move; }
 .exp-read { margin-top: 6px; max-width: 280px; padding: 7px 9px; border: 1px solid var(--gm-amber-200); background: var(--gm-amber-50); border-radius: 9px; font-size: 12px; line-height: 1.45; color: var(--gm-n-800); }
-.exp-read-h { font-size: 12px; font-weight: 700; color: var(--gm-amber-700); text-transform: uppercase; letter-spacing: .02em; margin-bottom: 2px; }
+.exp-read-h { font-size: 13px; font-weight: 700; color: var(--gm-amber-700); margin-bottom: 2px; } /* sentence case, as written (2026-12-18) */
 .exp-read-l small { font-size: 12px; font-weight: 500; }
 .exp-read .rd-ok { color: var(--gm-green-900); font-weight: 700; }
 .exp-read .rd-low { color: var(--gm-amber-700); font-weight: 700; background: var(--gm-amber-50); border-radius: 4px; padding: 0 3px; }

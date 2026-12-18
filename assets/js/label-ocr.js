@@ -203,11 +203,41 @@
         }
         return o;
     }
+    // Local threshold (2026-12-18): each pixel against the mean of the
+    // square around it (Bradley's method), so grey or dot-printed Lot / Exp
+    // lines on a light box still turn black when the same photo has a dark
+    // table or a coloured band in it - one threshold for the whole frame
+    // drops them. Kept as grey (ink near 0, paper near 255) so the
+    // enlarging below stays smooth; the final cut is then at 128.
+    function localContrast(g, w, h) {
+        const half = Math.max(8, Math.round(Math.min(w, h) / 24)), W1 = w + 1;
+        const sat = new Float64Array(W1 * (h + 1));
+        for (let y = 0; y < h; y++) {
+            let row = 0;
+            for (let x = 0; x < w; x++) {
+                row += g[y * w + x];
+                sat[(y + 1) * W1 + x + 1] = sat[y * W1 + x + 1] + row;
+            }
+        }
+        const o = new Float32Array(g.length);
+        for (let y = 0; y < h; y++) {
+            const y0 = Math.max(0, y - half), y1 = Math.min(h, y + half + 1);
+            for (let x = 0; x < w; x++) {
+                const x0 = Math.max(0, x - half), x1 = Math.min(w, x + half + 1);
+                const mean = (sat[y1 * W1 + x1] - sat[y0 * W1 + x1] - sat[y1 * W1 + x0] + sat[y0 * W1 + x0]) / ((x1 - x0) * (y1 - y0));
+                o[y * w + x] = Math.max(0, Math.min(255, 128 + (g[y * w + x] - mean * 0.85) * 4));
+            }
+        }
+        return o;
+    }
     // Step 2: (blur), enlarged 2.5-3x (less for a whole photo, so it stays
-    // under about 3000px / 7.5 MP), then black and white (Otsu's
-    // threshold), dark print on white.
-    function binarize(gray, r) {
-        const w = gray.w, h = gray.h, g = r ? blurR(gray.g, w, h, r) : gray.g;
+    // under about 3000px / 7.5 MP), then black and white: Otsu's threshold
+    // for the whole picture, or (local) each part against its surroundings.
+    // Dark print on white.
+    function binarize(gray, r, local) {
+        const w = gray.w, h = gray.h;
+        let g = r ? blurR(gray.g, w, h, r) : gray.g;
+        if (local) g = localContrast(g, w, h);
         const c0 = canvasOf(w, h), x0 = c0.getContext('2d');
         const img0 = x0.createImageData(w, h), d0 = img0.data;
         for (let p = 0, i = 0; p < g.length; p++, i += 4) { d0[i] = d0[i + 1] = d0[i + 2] = g[p]; d0[i + 3] = 255; }
@@ -226,7 +256,7 @@
         let sum = 0;
         for (let v = 0; v < 256; v++) sum += v * hist[v];
         let sumB = 0, wB = 0, best = 0, th = 128;
-        for (let v = 0; v < 256; v++) {
+        for (let v = 0; v < 256 && !local; v++) {
             wB += hist[v];
             if (!wB) continue;
             const wF = n - wB;
@@ -237,7 +267,7 @@
         }
         let dark = 0;
         for (let i = 0; i < d.length; i += 4) if (d[i] <= th) dark++;
-        const invert = dark > n / 2; // light print on a dark band
+        const invert = !local && dark > n / 2; // light print on a dark band
         for (let i = 0; i < d.length; i += 4) {
             let v = d[i] <= th ? 0 : 255;
             if (invert) v = 255 - v;
@@ -258,16 +288,17 @@
     // found). If no other reading agrees with the expiry chosen, it is
     // flagged low confidence; a different lot read elsewhere is offered as
     // the "could be".
-    const PLANS = [[2, '6'], [1, '6'], [3, '6'], [0, '6'], [2, '11'], [0, '11']];
+    // [blur radius, psm, local threshold]: local first (2026-12-18).
+    const PLANS = [[2, '6', 1], [0, '6', 1], [1, '6', 1], [3, '6', 1], [2, '11', 1], [2, '6'], [0, '6'], [0, '11']];
     const expKey = function (r) { return r && r.expiry ? r.expiry.year * 12 + r.expiry.month : null; };
     async function readGray(gray, progress) {
         const pics = {}, all = [];
         for (let i = 0; i < PLANS.length; i++) {
-            const r0 = PLANS[i][0];
-            const pic = pics[r0] || (pics[r0] = binarize(gray, r0));
+            const r0 = PLANS[i][0], loc = PLANS[i][2] ? 1 : 0, key = r0 + '/' + loc;
+            const pic = pics[key] || (pics[key] = binarize(gray, r0, loc));
             const res = await recognize(pic, progress ? function (m) { progress(m, i, PLANS.length); } : null, PLANS[i][1]);
             const r = expiry(res.text);
-            all.push({ text: res.text, conf: res.conf, result: r, plan: (r0 ? 'blur ' + r0 : 'sharp') + ', psm ' + PLANS[i][1] });
+            all.push({ text: res.text, conf: res.conf, result: r, plan: (r0 ? 'blur ' + r0 : 'sharp') + (loc ? ', local' : '') + ', psm ' + PLANS[i][1] });
             const k = expKey(r);
             if (k !== null && r.lot && all.filter(function (c) { return expKey(c.result) === k; }).length >= 2) break;
         }
@@ -849,7 +880,11 @@
             const raw = m[0];
             let fix = raw;
             if (/\d/.test(raw) && /^[0-9OQDILSBZ|!]+$/.test(raw)) fix = raw.replace(/[OQDILSBZ|!]/g, function (c) { return L2D_DATE[c]; });
-            out.push({ raw: raw, fix: fix, num: /^\d+$/.test(fix), at: m.index, end: m.index + raw.length, sep: s.slice(last, m.index) });
+            // A year read as 28xx (2026-12-18): dot-printed zeros carry a
+            // slash and read as 8 (2827). Taken as 20xx, flagged for checking.
+            let yfix = '';
+            if (/^28\d\d$/.test(fix)) { yfix = '20' + fix.slice(2); fix = yfix; }
+            out.push({ raw: raw, fix: fix, yfix: yfix, num: /^\d+$/.test(fix), at: m.index, end: m.index + raw.length, sep: s.slice(last, m.index) });
             last = m.index + raw.length;
         }
         return out;
@@ -894,6 +929,10 @@
     function dateAt(s, T, k) {
         const a = T[k], b = T[k + 1], c = T[k + 2];
         const mk = function (m0, y, n, low, why) {
+            for (let i = k; i < k + n; i++) if (T[i].yfix) {
+                low = true;
+                why = (why ? why + '; ' : '') + 'the year reads "' + T[i].raw + '" - taken as ' + T[i].yfix;
+            }
             return { month: m0, year: y, n: n, low: !!low, why: why || '', text: s.slice(T[k].at, T[k + n - 1].end) };
         };
         const misread = function (tok, mm) { return 'the month reads "' + tok.raw + '" - taken as ' + mm.fixed; };
@@ -1056,7 +1095,13 @@
             ln.kws.forEach(function (kw, k) {
                 if (out.lot || kw.type !== 'lot') return;
                 let v = lotValue(regionOf(li, k));
-                if (!v && ln.kws.length === 1 && li + 1 < L.length && !L[li + 1].kws.length) v = lotValue(L[li + 1].text);
+                if (!v && li + 1 < L.length && !L[li + 1].kws.length) {
+                    // Values on the line below: alone, or under a header row
+                    // ("MFG DATE  EXP DATE  LOT NO") once its dates are taken out.
+                    let below = L[li + 1].text;
+                    if (ln.kws.length > 1) datesIn(below).forEach(function (d) { below = below.replace(d.text, ' '); });
+                    v = lotValue(below);
+                }
                 if (v) {
                     out.lot = v;
                     out.lotInfo = lotInfo(v);
