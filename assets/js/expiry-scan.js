@@ -294,8 +294,10 @@
     // the inspector presses "✓ Matches the box": then only the Month / Year
     // and the Lot box. Low-confidence values (a month digit corrected, no
     // EXP word, a letter that may be a digit in the lot) are amber.
-    // opts.quiet (the automatic read after a camera scan): nothing found =
-    // no message, the Month / Year pickers are simply left for the inspector.
+    // opts.quiet (the automatic read after a camera scan): the panel only
+    // shows when an EXPIRY was found (2026-12-18). That photo is usually the
+    // barcode side, which has no Lot / Exp lines, so anything else it reads
+    // is noise: a short note then points to "Read expiry from label".
     // A lot is only filled into an empty Lot box - never over one the
     // inspector typed. An expired or too-far date is shown, never filled.
     Line.prototype.applyLabelText = function (text, opts) {
@@ -303,8 +305,9 @@
         // opts.result: the voted reading from label-ocr.js (else the text is parsed here).
         const r = opts.result || (window.LabelOCR && window.LabelOCR.expiry ? window.LabelOCR.expiry(text) : null);
         this.ocrNote = '';
-        if (opts.quiet && !(r && (r.expiry || r.lot || r.mfd))) {
+        if (opts.quiet && !(r && r.expiry)) {
             this.readOut = null;
+            this.ocrNote = '<span class="i">The barcode side has no expiry date. Turn the box to the Lot / Exp. lines and press &ldquo;Read expiry from label&rdquo;, or pick the month and year.</span>';
             this.render();
             return;
         }
@@ -356,6 +359,7 @@
         return '<div class="exp-read" role="status"><div class="exp-read-h">Read from the label &middot; check against the box</div>' +
             '<div class="exp-read-l">' + parts.join(' <span class="rd-dot">&middot;</span> ') + '</div>' +
             '<div class="exp-read-acts">' + (can ? '<button type="button" class="exp-sug-ok rd-yes">&#10003; Matches the box</button>' : '') +
+            (!r.expiry ? '<button type="button" class="exp-ocr rd-retry">&#128247; Try again</button>' : '') +
             '<button type="button" class="rd-no">' + (can ? 'Not right' : 'Close') + '</button></div>' +
             '<details class="nm-raw rd-raw"><summary>What the camera read</summary><pre>' + esc(o.raw || '(no text)') + '</pre></details></div>';
     };
@@ -476,7 +480,15 @@
                 const again = self.o.expCell.querySelector('.rd-alt');
                 if (again) again.focus();
             });
-            const btn = cell.querySelector('.exp-ocr');
+            // "Try again" in the result panel (2026-12-18): close it and read again.
+            const retry = cell.querySelector('.rd-retry');
+            if (retry) retry.addEventListener('click', function () {
+                self.readOut = null;
+                self.render();
+                const b = self.o.expCell.querySelector('.exp-ocr');
+                if (b) b.click();
+            });
+            const btn = cell.querySelector('.exp-ocr:not(.rd-retry)');
             if (btn) btn.addEventListener('click', function () {
                 window.LabelOCR.open({
                     mode: 'expiry',
