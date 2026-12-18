@@ -95,15 +95,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = $pendingSignup;
         } elseif (!$user) {
             // Unknown username/email still counts against the device.
-            // Same message as a wrong password (security audit 2026-12-15,
-            // finding 7): the page no longer confirms which usernames exist
-            // (staff usernames follow admin_01, pharmacist_01, ...).
+            // 2026-12-18: says WHICH box is wrong again (the owner's choice,
+            // for clarity). Trade-off: the page now confirms whether a
+            // username exists; the attempt limit and lockouts below still
+            // slow down anyone guessing.
             $device = login_device_record_failure($conn, $device_key, $max_failed_attempts, $lockout_duration_seconds);
             if ($device['locked'] > 0) {
                 $lockout_seconds_remaining = $device['locked'];
                 $errors[] = "Too many failed attempts. Please try again in " . $device['locked'] . " seconds.";
             } else {
-                $errors[] = $field_errors['password'] = "Incorrect username or password. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
+                $field_errors['login_id'] = "No account uses this username or email.";
+                $errors[] = "We couldn't find that username or email. " . $device['remaining'] . " attempt" . ($device['remaining'] === 1 ? "" : "s") . " remaining before a short wait.";
             }
         } elseif ($user['account_status'] === 'guest') {
             // Guest accounts (created by staff for a walk-in patient) have no
@@ -120,8 +122,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lockout_seconds_remaining = $seconds_left;
             $errors[] = "Too many failed attempts. Please try again in " . $seconds_left . " seconds.";
         } elseif (!password_verify($password, $user['password'])) {
-            // Wrong password on an account that DOES exist. Same message as
-            // an unknown username (security audit 2026-12-15).
+            // Wrong password on an account that DOES exist (2026-12-18: named
+            // as the password, see the unknown-username branch above).
             $new_attempts = $user['failed_attempts'] + 1;
             $device = login_device_record_failure($conn, $device_key, $max_failed_attempts, $lockout_duration_seconds);
 
@@ -161,7 +163,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->close();
 
                 $remaining = min($max_failed_attempts - $new_attempts, $device['remaining']);
-                $errors[] = $field_errors['password'] = "Incorrect username or password. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before a short wait.";
+                $field_errors['password'] = "Incorrect password.";
+                $errors[] = "The password is incorrect. " . $remaining . " attempt" . ($remaining === 1 ? "" : "s") . " remaining before a short wait.";
             }
         } elseif (!empty($user['archived_at'])) {
             // Archived (2026-12-06): by an admin, or a patient's approved
