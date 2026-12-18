@@ -16,6 +16,11 @@
 //       patients booked vs. the day's limit (Full when reached), leave reason,
 //       and when a doctor who isn't in is next in (looks 60 days ahead).
 //   * Week view - every doctor x 7 days.
+//   * Month view (2026-12-18) - the whole month of the chosen day, one
+//     week table under another (Mon..Sun, days of the next / previous
+//     month greyed), so the front desk can tell a patient when a doctor is
+//     in on a later week. Prev / This month / Next month. Same cells as the
+//     week view; click a day to open it.
 //   * "View day" opens a FLOATING details panel (2026-12-07; same look as the
 //     records panels, assets/css/admin-list.css): day summary, the doctor's
 //     week, patients (with Check in) and time slots, loaded from
@@ -51,7 +56,7 @@ $today = date('Y-m-d');
 $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $g('date')) && strtotime($g('date')) ? date('Y-m-d', strtotime($g('date'))) : $today;
 $isToday = $date === $today;
 $q = mb_substr($g('q'), 0, 60);
-$view = $g('view') === 'week' ? 'week' : 'day';
+$view = in_array($g('view'), ['week', 'month'], true) ? $g('view') : 'day';
 $show = in_array($g('show'), ['in', 'out'], true) ? $g('show') : '';
 $st = in_array($g('st'), ['available', 'half_day', 'leave', 'off_duty'], true) ? $g('st') : '';
 $dep = $g('dep') === '' ? 'all' : (ctype_digit($g('dep')) ? (int) $g('dep') : 'all');
@@ -60,7 +65,7 @@ $drawerId = ctype_digit($g('doctor')) ? (int) $g('doctor') : 0;
 $base = array_filter([
     'date' => $date !== $today ? $date : null,
     'q' => $q ?: null,
-    'view' => $view === 'week' ? 'week' : null,
+    'view' => $view !== 'day' ? $view : null,
     'show' => $show ?: null,
     'st' => $st ?: null,
     'dep' => $dep !== 'all' ? $dep : null
@@ -75,6 +80,23 @@ $weekStart = date('Y-m-d', strtotime($date . ' -' . ((int) date('N', strtotime($
 $week = [];
 for ($i = 0; $i < 7; $i++) {
     $week[] = date('Y-m-d', strtotime($weekStart . " +$i days"));
+}
+
+// ---- Month view (2026-12-18): Monday of the week holding the 1st to the
+// Sunday of the week holding the last day; one row of 7 days per week.
+$monthFirst = date('Y-m-01', strtotime($date));
+$monthLast = date('Y-m-t', strtotime($date));
+$monthWeeks = [];
+if ($view === 'month') {
+    $d0 = date('Y-m-d', strtotime($monthFirst . ' -' . ((int) date('N', strtotime($monthFirst)) - 1) . ' days'));
+    while ($d0 <= $monthLast) {
+        $row = [];
+        for ($i = 0; $i < 7; $i++) {
+            $row[] = date('Y-m-d', strtotime($d0 . " +$i days"));
+        }
+        $monthWeeks[] = $row;
+        $d0 = date('Y-m-d', strtotime($d0 . ' +7 days'));
+    }
 }
 
 // ---- Doctors (active), name search ------------------------------------------
@@ -98,10 +120,11 @@ $stmt->close();
 $bookableDeptIds = bookable_department_ids($conn);
 $doctors = array_values(array_filter($doctors, fn($d) => in_array((int) ($d['department_id'] ?? 0), $bookableDeptIds, true)));
 
-// Schedules for the whole week (and the chosen day, if outside it - never).
+// Schedules for the whole week (and, in the month view, every day shown).
+$schedDays = array_values(array_unique(array_merge($week, ...($monthWeeks ?: [[]]))));
 $sched = [];
 foreach ($doctors as $doc) {
-    foreach ($week as $day) {
+    foreach ($schedDays as $day) {
         $sched[(int) $doc['user_id']][$day] = resolve_effective_schedule($conn, (int) $doc['user_id'], $day);
     }
 }
@@ -252,11 +275,23 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                         <?php foreach (array_diff_key($base, ['date' => 1]) as $k => $v): ?><input type="hidden" name="<?php echo $k; ?>" value="<?php echo htmlspecialchars((string) $v); ?>"><?php endforeach; ?>
                         <input type="date" name="date" value="<?php echo $date; ?>" aria-label="Go to date" onchange="this.form.submit()">
                     </form>
-                    <nav class="da-nav" aria-label="Week">
-                        <a href="<?php echo htmlspecialchars($link(['date' => date('Y-m-d', strtotime($date . ' -7 days')), 'doctor' => null])); ?>">&lsaquo; Prev week</a>
-                        <a href="<?php echo htmlspecialchars($link(['date' => null, 'doctor' => null])); ?>">Today</a>
-                        <a href="<?php echo htmlspecialchars($link(['date' => date('Y-m-d', strtotime($date . ' +7 days')), 'doctor' => null])); ?>">Next week &rsaquo;</a>
-                    </nav>
+                    <?php if ($view === 'month'):
+                        // Prev / next month open on its 1st (or today, for this month).
+                        $mPrev = date('Y-m-01', strtotime($monthFirst . ' -1 month'));
+                        $mNext = date('Y-m-01', strtotime($monthFirst . ' +1 month'));
+                        $mDate = fn(string $first): ?string => $first === date('Y-m-01', strtotime($today)) ? null : $first; ?>
+                        <nav class="da-nav" aria-label="Month">
+                            <a href="<?php echo htmlspecialchars($link(['date' => $mDate($mPrev), 'doctor' => null])); ?>">&lsaquo; <?php echo date('M', strtotime($mPrev)); ?></a>
+                            <a href="<?php echo htmlspecialchars($link(['date' => null, 'doctor' => null])); ?>">This month</a>
+                            <a href="<?php echo htmlspecialchars($link(['date' => $mDate($mNext), 'doctor' => null])); ?>"><?php echo date('M', strtotime($mNext)); ?> &rsaquo;</a>
+                        </nav>
+                    <?php else: ?>
+                        <nav class="da-nav" aria-label="Week">
+                            <a href="<?php echo htmlspecialchars($link(['date' => date('Y-m-d', strtotime($date . ' -7 days')), 'doctor' => null])); ?>">&lsaquo; Prev week</a>
+                            <a href="<?php echo htmlspecialchars($link(['date' => null, 'doctor' => null])); ?>">Today</a>
+                            <a href="<?php echo htmlspecialchars($link(['date' => date('Y-m-d', strtotime($date . ' +7 days')), 'doctor' => null])); ?>">Next week &rsaquo;</a>
+                        </nav>
+                    <?php endif; ?>
                 </div>
                 <div class="da-week">
                     <?php foreach ($week as $day):
@@ -283,6 +318,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                     <div class="da-seg" role="group" aria-label="View">
                         <a class="<?php echo $view === 'day' ? 'on' : ''; ?>" href="<?php echo htmlspecialchars($link(['view' => null, 'doctor' => null])); ?>">Day</a>
                         <a class="<?php echo $view === 'week' ? 'on' : ''; ?>" href="<?php echo htmlspecialchars($link(['view' => 'week', 'doctor' => null])); ?>">Week</a>
+                        <a class="<?php echo $view === 'month' ? 'on' : ''; ?>" href="<?php echo htmlspecialchars($link(['view' => 'month', 'doctor' => null])); ?>">Month</a>
                     </div>
                 </form>
             </section>
@@ -299,7 +335,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
             <div class="da-legend">
                 <span><span class="da-pill p-av"><span class="da-dot"></span> In now</span> on duty and within hours right now (today only)</span>
                 <span class="da-pill p-av">Available</span><span class="da-pill p-half">Half day</span><span class="da-pill p-leave">On leave</span><span class="da-pill p-off">Off duty</span>
-                <span><?php echo $view === 'week' ? 'Click a day to open it.' : 'Booked = appointments that day (not cancelled) out of the doctor\'s patient limit.'; ?></span>
+                <span><?php echo $view !== 'day' ? 'Click a day to open it.' : 'Booked = appointments that day (not cancelled) out of the doctor\'s patient limit.'; ?></span>
             </div>
 
             <?php if ($view === 'day'): ?>
@@ -357,15 +393,25 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                         <?php endforeach; ?>
                     </section>
                 <?php endif; ?>
-            <?php else: /* week */ ?>
-                <section class="card da-weekcard">
-                    <?php $rows = array_values(array_filter($doctors, $inDep)); ?>
+            <?php else: /* week, or month = one week table per week (2026-12-18) */ ?>
+                <?php $rows = array_values(array_filter($doctors, $inDep));
+                // No doctors match: one "No doctors match." card, not one per week.
+                $tables = $view === 'month' && $rows ? $monthWeeks : [$week];
+                if ($view === 'month'): ?>
+                    <h2 class="da-monthtitle"><?php echo date('F Y', strtotime($monthFirst)); ?></h2>
+                <?php endif;
+                foreach ($tables as $week):
+                    $weekHasToday = in_array($today, $week, true); ?>
+                <section class="card da-weekcard<?php echo $view === 'month' ? ' is-month' : ''; ?><?php echo $weekHasToday && $view === 'month' && $rows ? ' is-now' : ''; ?>">
+                    <?php if ($view === 'month' && $rows): ?>
+                        <h3 class="da-weekhead"><?php echo date('M j', strtotime($week[0])) . ' – ' . date(date('m', strtotime($week[0])) === date('m', strtotime($week[6])) ? 'j' : 'M j', strtotime($week[6])); ?><?php echo $weekHasToday ? ' <span class="da-today">This week</span>' : ''; ?></h3>
+                    <?php endif; ?>
                     <?php if (!$rows): ?><p class="da-muted">No doctors match.</p><?php else: ?>
-                        <table class="da-weektable">
+                        <table class="da-weektable" data-rv-keep="2">
                             <thead>
                                 <tr>
                                     <th>Doctor</th>
-                                    <?php foreach ($week as $day): ?><th class="<?php echo $day === $today ? 'today' : ''; ?><?php echo $day === $date ? ' sel' : ''; ?>"><a href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null])); ?>"><?php echo date('D j', strtotime($day)); ?><?php echo $day === $today ? ' · today' : ''; ?></a></th><?php endforeach; ?>
+                                    <?php foreach ($week as $day): $outside = $view === 'month' && ($day < $monthFirst || $day > $monthLast); ?><th class="<?php echo $day === $today ? 'today' : ''; ?><?php echo $day === $date ? ' sel' : ''; ?><?php echo $outside ? ' out' : ''; ?>"><a href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null])); ?>"><?php echo date('D j', strtotime($day)); ?><?php echo $day === $today ? ' · today' : ''; ?></a></th><?php endforeach; ?>
                                 </tr>
                             </thead>
                             <tbody>
@@ -373,8 +419,10 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                                     <tr>
                                         <td><b>Dr. <?php echo htmlspecialchars($d['first_name'] . ' ' . $d['last_name']); ?></b><small><?php echo htmlspecialchars($d['department_name'] ?: 'No department'); ?></small></td>
                                         <?php foreach ($week as $day): $s = $sched[$id][$day];
-                                                                                            [$label, $tone] = DA_STATUS[$s['calendar_status']]; ?>
-                                            <td><a class="da-cell c-<?php echo $tone; ?>" href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null, 'doctor' => $id])); ?>"><?php echo $label; ?>
+                                                                                            [$label, $tone] = DA_STATUS[$s['calendar_status']];
+                                                                                            $outside = $view === 'month' && ($day < $monthFirst || $day > $monthLast);
+                                                                                            $past = $view === 'month' && $day < $today; ?>
+                                            <td class="<?php echo $outside ? 'out' : ''; ?><?php echo $past ? ' past' : ''; ?>"><a class="da-cell c-<?php echo $tone; ?>" href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null, 'doctor' => $id])); ?>"><?php echo $label; ?>
                                                     <span><?php echo $isIn($s) ? $hours($s) : ($s['calendar_status'] === 'leave' ? htmlspecialchars(DA_LEAVE[$s['override_status']] ?? '') : ''); ?></span></a></td>
                                         <?php endforeach; ?>
                                     </tr>
@@ -383,6 +431,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                         </table>
                     <?php endif; ?>
                 </section>
+                <?php endforeach; ?>
             <?php endif; ?>
 
             <footer class="page-footer">

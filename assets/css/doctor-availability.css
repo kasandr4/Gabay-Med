@@ -197,3 +197,16 @@
 }
 @media (max-width: 1200px) { .da-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .da-stats { grid-template-columns: 1fr 1fr; } .da-week { grid-template-columns: repeat(4, 1fr); } .da-filters { grid-template-columns: 1fr; } .da-grid { grid-template-columns: 1fr; } }
+
+/* Month view (2026-12-18): one week table per week of the month */
+.da-monthtitle { font-size: 18px; margin: 4px 0 10px; color: var(--gm-text); }
+.da-weekhead { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 14px 10px; font-size: 15px; font-weight: 700; color: var(--gm-text); border-bottom: 1px solid var(--border); }
+.da-weekcard.is-now { box-shadow: inset 3px 0 0 var(--da-teal); }
+.da-weektable th.out, .da-weektable td.out { opacity: .45; }
+.da-weektable td.past .da-cell { opacity: .6; }
+/* same column widths in every week of the month, so the days line up
+   (computers and tablets; phones get the View button instead) */
+@media (min-width: 641px) {
+    .da-weekcard.is-month .da-weektable { table-layout: fixed; min-width: 860px; }
+    .da-weekcard.is-month .da-weektable th:first-child { width: 200px; }
+}
