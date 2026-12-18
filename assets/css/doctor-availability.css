@@ -198,15 +198,56 @@
 @media (max-width: 1200px) { .da-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .da-stats { grid-template-columns: 1fr 1fr; } .da-week { grid-template-columns: repeat(4, 1fr); } .da-filters { grid-template-columns: 1fr; } .da-grid { grid-template-columns: 1fr; } }
 
-/* Month view (2026-12-18): one week table per week of the month */
-.da-monthtitle { font-size: 18px; margin: 4px 0 10px; color: var(--gm-text); }
-.da-weekhead { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 14px 10px; font-size: 15px; font-weight: 700; color: var(--gm-text); border-bottom: 1px solid var(--border); }
-.da-weekcard.is-now { box-shadow: inset 3px 0 0 var(--da-teal); }
-.da-weektable th.out, .da-weektable td.out { opacity: .45; }
-.da-weektable td.past .da-cell { opacity: .6; }
-/* same column widths in every week of the month, so the days line up
-   (computers and tablets; phones get the View button instead) */
-@media (min-width: 641px) {
-    .da-weekcard.is-month .da-weektable { table-layout: fixed; min-width: 860px; }
-    .da-weekcard.is-month .da-weektable th:first-child { width: 200px; }
+/* Month view (2026-12-18, draft docs/doctor-availability-month-draft.html):
+   a calendar; each day lists the doctors on duty as chips; the side panel
+   shows the chosen day. Phones: a list of the month's days. */
+.dm-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; margin-bottom: 18px; }
+.dm-cal { padding: 0; overflow: hidden; }
+.dm-dow, .dm-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dm-dow span { padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border); background: var(--gm-n-25); }
+.dm-cell { min-height: 132px; display: flex; flex-direction: column; gap: 6px; padding: 8px 9px 10px; text-align: left; font: inherit; color: inherit; background: var(--gm-white); border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); cursor: pointer; }
+.dm-cell:nth-child(7n) { border-right: 0; }
+.dm-cell:hover { background: var(--gm-n-25); }
+.dm-cell:focus-visible { outline: 3px solid var(--da-teal); outline-offset: -3px; }
+.dm-cell.out { background: var(--gm-n-25); }
+.dm-cell.out .dm-num, .dm-cell.out .dm-chips { opacity: .45; }
+.dm-cell.past .dm-chips { opacity: .55; }
+.dm-cell.today { box-shadow: inset 0 0 0 2px var(--da-teal); }
+.dm-cell.sel { background: var(--gm-primary-50); }
+.dm-top { display: flex; align-items: center; gap: 6px; }
+.dm-num { font-weight: 700; font-size: 15px; }
+.dm-cell.today .dm-num { background: var(--da-teal); color: var(--gm-white); border-radius: 999px; padding: 1px 8px; }
+.dm-cnt { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--gm-green-700); background: var(--gm-green-50); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.dm-cnt.zero { color: var(--text-muted); background: var(--gm-n-50); }
+.dm-chips { display: flex; flex-direction: column; gap: 3px; }
+.dm-chip { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; line-height: 1.25; border-radius: 7px; padding: 3px 6px; background: var(--gm-green-50); color: var(--gm-green-700); white-space: nowrap; overflow: hidden; }
+.dm-chip span { overflow: hidden; text-overflow: ellipsis; }
+.dm-chip b { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dm-chip.half { background: var(--gm-amber-50); color: var(--gm-amber-700); }
+.dm-chip.leave { background: var(--gm-red-50); color: var(--gm-red-700); text-decoration: line-through; }
+.da-week[hidden] { display: none; }
+.dm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.dm-more { font-size: 12px; font-weight: 600; color: var(--da-teal-d); }
+.dm-panel { position: sticky; top: 16px; padding: 16px; }
+.dm-panel h3 { margin: 0; font-size: 17px; }
+.dm-ps { color: var(--text-muted); margin: 2px 0 10px; font-size: 13px; }
+.dm-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); }
+.dm-row > div { flex: 1; }
+.dm-row small { display: block; color: var(--text-muted); font-size: 12px; font-weight: 500; }
+.dm-load { display: block; height: 5px; width: 130px; border-radius: 9px; background: var(--gm-n-75); margin-top: 5px; overflow: hidden; }
+.dm-load i { display: block; height: 100%; background: var(--da-teal); }
+.dm-off { color: var(--text-muted); font-size: 13px; margin: 8px 0 0; }
+.dm-open { display: flex; justify-content: center; width: 100%; margin-top: 12px; }
+@media (max-width: 1100px) {
+    .dm-layout { grid-template-columns: minmax(0, 1fr); }
+    .dm-panel { position: static; }
+}
+@media (max-width: 700px) {
+    .dm-dow { display: none; }
+    .dm-grid { grid-template-columns: minmax(0, 1fr); }
+    .dm-cell { min-height: 0; border-right: 0; }
+    .dm-cell.out { display: none; }
+    .dm-chips { flex-direction: row; flex-wrap: wrap; }
+    .dm-num::after { content: attr(data-dow); font-weight: 500; color: var(--text-muted); margin-left: 6px; font-size: 13px; }
+    .dm-cell.today .dm-num::after { color: var(--gm-white); }
 }

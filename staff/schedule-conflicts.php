@@ -16,11 +16,15 @@
 //       patients booked vs. the day's limit (Full when reached), leave reason,
 //       and when a doctor who isn't in is next in (looks 60 days ahead).
 //   * Week view - every doctor x 7 days.
-//   * Month view (2026-12-18) - the whole month of the chosen day, one
-//     week table under another (Mon..Sun, days of the next / previous
-//     month greyed), so the front desk can tell a patient when a doctor is
-//     in on a later week. Prev / This month / Next month. Same cells as the
-//     week view; click a day to open it.
+//   * Month view (2026-12-18, draft docs/doctor-availability-month-draft.html)
+//     - a calendar of the chosen day's month (Mon..Sun rows). Each day: "x of
+//     y in" and a chip per doctor on duty (surname, dot in the department
+//     colour - the department tabs show the same dots; half day amber, on leave red and struck through;
+//     off duty not listed; 4 chips then "+n more"). Clicking a day fills the
+//     side panel: every doctor's hours, leave reason and "booked of limit",
+//     plus who is off duty, and "Open this day" (the Day view). Department
+//     tabs and the name search filter it. Prev / This month / Next month.
+//     Phones: a list of the month's days.
 //   * "View day" opens a FLOATING details panel (2026-12-07; same look as the
 //     records panels, assets/css/admin-list.css): day summary, the doctor's
 //     week, patients (with Check in) and time slots, loaded from
@@ -41,6 +45,7 @@ require_staff_type('front_desk');
 require_once '../config/db.php';
 require_once '../includes/no_show_policy.php';
 require_once '../includes/schedule_resolver.php';
+require_once '../includes/duty_calendar.php'; // dc_dept_style(): department colour + short label (month view)
 require_once '../includes/slot_grid.php';
 require_once '../includes/doctor_day.php'; // shared with the View day panel (2026-12-07)
 
@@ -100,7 +105,7 @@ if ($view === 'month') {
 }
 
 // ---- Doctors (active), name search ------------------------------------------
-$sql = "SELECT u.user_id, u.first_name, u.last_name, u.department_id, d.department_name
+$sql = "SELECT u.user_id, u.first_name, u.last_name, u.department_id, d.department_name, d.short_code
         FROM users u LEFT JOIN departments d ON d.department_id = u.department_id
         WHERE u.role = 'doctor' AND u.is_active = 1";
 if ($q !== '') {
@@ -268,8 +273,12 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
 
             <section class="card da-top">
                 <div class="da-datebar">
-                    <h2><?php echo date('l, F j, Y', strtotime($date)); ?></h2>
-                    <?php if ($isToday): ?><span class="da-today">Today</span><?php endif; ?>
+                    <?php if ($view === 'month'): ?>
+                        <h2><?php echo date('F Y', strtotime($monthFirst)); ?></h2>
+                    <?php else: ?>
+                        <h2><?php echo date('l, F j, Y', strtotime($date)); ?></h2>
+                        <?php if ($isToday): ?><span class="da-today">Today</span><?php endif; ?>
+                    <?php endif; ?>
                     <span class="da-grow"></span>
                     <form method="GET" class="da-jump">
                         <?php foreach (array_diff_key($base, ['date' => 1]) as $k => $v): ?><input type="hidden" name="<?php echo $k; ?>" value="<?php echo htmlspecialchars((string) $v); ?>"><?php endforeach; ?>
@@ -293,7 +302,7 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                         </nav>
                     <?php endif; ?>
                 </div>
-                <div class="da-week">
+                <div class="da-week"<?php echo $view === 'month' ? ' hidden' : ''; ?>>
                     <?php foreach ($week as $day):
                         $list = array_values(array_filter($doctors, $inDep));
                         $inN = count(array_filter($list, fn($d) => $isIn($sched[(int) $d['user_id']][$day]))); ?>
@@ -329,7 +338,17 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                 $allN = array_sum(array_column($deps, 'total')); ?>
                 <a class="<?php echo $dep === 'all' ? 'on' : ''; ?>" href="<?php echo htmlspecialchars($link(['dep' => null, 'doctor' => null])); ?>">All departments <em class="<?php echo $allIn ? 'in' : 'none'; ?>"><?php echo $allIn; ?> of <?php echo $allN; ?> in</em></a>
                 <?php foreach ($deps as $id => $d): ?>
-                    <a class="<?php echo $dep === $id ? 'on' : ''; ?>" href="<?php echo htmlspecialchars($link(['dep' => $id, 'doctor' => null])); ?>"><?php echo htmlspecialchars($d['name']); ?> <em class="<?php echo $d['in'] ? 'in' : 'none'; ?>"><?php echo $d['in']; ?> of <?php echo $d['total']; ?> in</em></a>
+                    <?php // Month view: the department's colour, as on the calendar chips.
+                    $tabDot = '';
+                    if ($view === 'month') {
+                        foreach ($doctors as $dd) {
+                            if ((int) $dd['department_id'] === (int) $id) {
+                                $tabDot = '<b class="dm-dot" style="background:' . dc_dept_style((string) $dd['department_name'], $dd['short_code'] ?? null)[1] . '"></b>';
+                                break;
+                            }
+                        }
+                    } ?>
+                    <a class="<?php echo $dep === $id ? 'on' : ''; ?>" href="<?php echo htmlspecialchars($link(['dep' => $id, 'doctor' => null])); ?>"><?php echo $tabDot . htmlspecialchars($d['name']); ?> <em class="<?php echo $d['in'] ? 'in' : 'none'; ?>"><?php echo $d['in']; ?> of <?php echo $d['total']; ?> in</em></a>
                 <?php endforeach; ?>
             </nav>
             <div class="da-legend">
@@ -393,25 +412,85 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                         <?php endforeach; ?>
                     </section>
                 <?php endif; ?>
-            <?php else: /* week, or month = one week table per week (2026-12-18) */ ?>
+            <?php elseif ($view === 'month'): /* month calendar (2026-12-18) */ ?>
                 <?php $rows = array_values(array_filter($doctors, $inDep));
-                // No doctors match: one "No doctors match." card, not one per week.
-                $tables = $view === 'month' && $rows ? $monthWeeks : [$week];
-                if ($view === 'month'): ?>
-                    <h2 class="da-monthtitle"><?php echo date('F Y', strtotime($monthFirst)); ?></h2>
-                <?php endif;
-                foreach ($tables as $week):
-                    $weekHasToday = in_array($today, $week, true); ?>
-                <section class="card da-weekcard<?php echo $view === 'month' ? ' is-month' : ''; ?><?php echo $weekHasToday && $view === 'month' && $rows ? ' is-now' : ''; ?>">
-                    <?php if ($view === 'month' && $rows): ?>
-                        <h3 class="da-weekhead"><?php echo date('M j', strtotime($week[0])) . ' – ' . date(date('m', strtotime($week[0])) === date('m', strtotime($week[6])) ? 'j' : 'M j', strtotime($week[6])); ?><?php echo $weekHasToday ? ' <span class="da-today">This week</span>' : ''; ?></h3>
-                    <?php endif; ?>
+                // Booked per doctor per day over the whole grid (same count as the Day view).
+                $mBooked = [];
+                $stmt = $conn->prepare("SELECT doctor_id, DATE(slot_start) AS d, COUNT(*) AS n FROM appointments
+                                        WHERE status IN ('pending','confirmed','completed') AND slot_start >= ? AND slot_start < ? GROUP BY doctor_id, DATE(slot_start)");
+                $gFrom = $monthWeeks[0][0];
+                $gTo = date('Y-m-d', strtotime(end($monthWeeks)[6] . ' +1 day'));
+                $stmt->bind_param('ss', $gFrom, $gTo);
+                $stmt->execute();
+                foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+                    $mBooked[(int) $r['doctor_id']][$r['d']] = (int) $r['n'];
+                }
+                $stmt->close();
+                // What the side panel shows, per day (filled by the script below).
+                $panelData = ['doctors' => [], 'days' => []];
+                foreach ($rows as $d) {
+                    [$abbr, $col] = dc_dept_style((string) $d['department_name'], $d['short_code'] ?? null);
+                    $panelData['doctors'][] = ['name' => $d['first_name'] . ' ' . $d['last_name'], 'last' => $d['last_name'], 'dept' => (string) ($d['department_name'] ?: 'No department'), 'abbr' => $abbr, 'col' => $col];
+                }
+                $selDay = ($date >= $monthFirst && $date <= $monthLast) ? $date : $monthFirst;
+                ?>
+                <?php if (!$rows): ?>
+                    <section class="card da-weekcard"><p class="da-muted">No doctors match.</p></section>
+                <?php else: ?>
+                <div class="dm-layout">
+                    <section class="card dm-cal" aria-label="<?php echo date('F Y', strtotime($monthFirst)); ?>">
+                        <div class="dm-dow" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+                        <div class="dm-grid">
+                            <?php foreach ($monthWeeks as $wk): foreach ($wk as $day):
+                                $on = [];   // doctors with a status other than off duty
+                                $inN = 0;
+                                $pd = [];
+                                foreach ($rows as $k => $d) {
+                                    $id = (int) $d['user_id'];
+                                    $sc = $sched[$id][$day];
+                                    $stt = $sc['calendar_status'];
+                                    $pd[] = [
+                                        'st' => $stt,
+                                        'hours' => $isIn($sc) ? $hours($sc) : '',
+                                        'why' => $stt === 'leave' ? (DA_LEAVE[$sc['override_status']] ?? '') : '',
+                                        'booked' => $mBooked[$id][$day] ?? 0,
+                                        'limit' => $isIn($sc) && !empty($sc['max_patients']) ? (int) $sc['max_patients'] : null,
+                                    ];
+                                    if ($stt !== 'off_duty') {
+                                        $on[] = [$k, $stt];
+                                    }
+                                    if ($isIn($sc)) {
+                                        $inN++;
+                                    }
+                                }
+                                $panelData['days'][$day] = $pd;
+                                $out = $day < $monthFirst || $day > $monthLast;
+                                $cls = 'dm-cell' . ($out ? ' out' : '') . ($day < $today ? ' past' : '') . ($day === $today ? ' today' : '') . ($day === $selDay ? ' sel' : ''); ?>
+                                <button type="button" class="<?php echo $cls; ?>" data-day="<?php echo $day; ?>" aria-label="<?php echo date('l, F j', strtotime($day)) . ': ' . $inN . ' of ' . count($rows) . ' in'; ?>">
+                                    <span class="dm-top"><span class="dm-num" data-dow="<?php echo date('D', strtotime($day)); ?>"><?php echo (int) date('j', strtotime($day)); ?></span><span class="dm-cnt<?php echo $inN ? '' : ' zero'; ?>"><?php echo $inN; ?> of <?php echo count($rows); ?> in</span></span>
+                                    <span class="dm-chips">
+                                        <?php foreach (array_slice($on, 0, 4) as [$k, $stt]): $doc = $panelData['doctors'][$k]; ?>
+                                            <span class="dm-chip<?php echo $stt === 'half_day' ? ' half' : ($stt === 'leave' ? ' leave' : ''); ?>" title="Dr. <?php echo htmlspecialchars($doc['name'] . ' · ' . $doc['dept'] . ' · ' . DA_STATUS[$stt][0]); ?>"><b style="background:<?php echo $doc['col']; ?>"></b><span><?php echo htmlspecialchars($doc['last']); ?></span></span>
+                                        <?php endforeach; ?>
+                                        <?php if (count($on) > 4): ?><span class="dm-more">+<?php echo count($on) - 4; ?> more</span><?php endif; ?>
+                                    </span>
+                                </button>
+                            <?php endforeach; endforeach; ?>
+                        </div>
+                    </section>
+                    <aside class="card dm-panel" id="dmPanel" aria-live="polite"></aside>
+                </div>
+                <script type="application/json" id="dmData"><?php echo json_encode($panelData + ['today' => $today, 'sel' => $selDay, 'dep' => $dep !== 'all' ? ($deps[$dep]['name'] ?? '') : '', 'open' => $link(['date' => '__DAY__', 'view' => null, 'doctor' => null])], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>
+                <?php endif; ?>
+            <?php else: /* week */ ?>
+                <section class="card da-weekcard">
+                    <?php $rows = array_values(array_filter($doctors, $inDep)); ?>
                     <?php if (!$rows): ?><p class="da-muted">No doctors match.</p><?php else: ?>
                         <table class="da-weektable" data-rv-keep="2">
                             <thead>
                                 <tr>
                                     <th>Doctor</th>
-                                    <?php foreach ($week as $day): $outside = $view === 'month' && ($day < $monthFirst || $day > $monthLast); ?><th class="<?php echo $day === $today ? 'today' : ''; ?><?php echo $day === $date ? ' sel' : ''; ?><?php echo $outside ? ' out' : ''; ?>"><a href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null])); ?>"><?php echo date('D j', strtotime($day)); ?><?php echo $day === $today ? ' · today' : ''; ?></a></th><?php endforeach; ?>
+                                    <?php foreach ($week as $day): ?><th class="<?php echo $day === $today ? 'today' : ''; ?><?php echo $day === $date ? ' sel' : ''; ?>"><a href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null])); ?>"><?php echo date('D j', strtotime($day)); ?><?php echo $day === $today ? ' · today' : ''; ?></a></th><?php endforeach; ?>
                                 </tr>
                             </thead>
                             <tbody>
@@ -419,10 +498,8 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                                     <tr>
                                         <td><b>Dr. <?php echo htmlspecialchars($d['first_name'] . ' ' . $d['last_name']); ?></b><small><?php echo htmlspecialchars($d['department_name'] ?: 'No department'); ?></small></td>
                                         <?php foreach ($week as $day): $s = $sched[$id][$day];
-                                                                                            [$label, $tone] = DA_STATUS[$s['calendar_status']];
-                                                                                            $outside = $view === 'month' && ($day < $monthFirst || $day > $monthLast);
-                                                                                            $past = $view === 'month' && $day < $today; ?>
-                                            <td class="<?php echo $outside ? 'out' : ''; ?><?php echo $past ? ' past' : ''; ?>"><a class="da-cell c-<?php echo $tone; ?>" href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null, 'doctor' => $id])); ?>"><?php echo $label; ?>
+                                                                                            [$label, $tone] = DA_STATUS[$s['calendar_status']]; ?>
+                                            <td><a class="da-cell c-<?php echo $tone; ?>" href="<?php echo htmlspecialchars($link(['date' => $day === $today ? null : $day, 'view' => null, 'doctor' => $id])); ?>"><?php echo $label; ?>
                                                     <span><?php echo $isIn($s) ? $hours($s) : ($s['calendar_status'] === 'leave' ? htmlspecialchars(DA_LEAVE[$s['override_status']] ?? '') : ''); ?></span></a></td>
                                         <?php endforeach; ?>
                                     </tr>
@@ -431,7 +508,6 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                         </table>
                     <?php endif; ?>
                 </section>
-                <?php endforeach; ?>
             <?php endif; ?>
 
             <footer class="page-footer">
@@ -487,6 +563,47 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                 q.value = '';
                 q.value = v;
             }
+        })();
+    </script>
+    <script>
+        // Month view (2026-12-18): click a day -> the side panel lists every
+        // doctor that day (hours, leave reason, booked of limit, off duty).
+        (function() {
+            const el = document.getElementById('dmData');
+            if (!el) return;
+            const D = JSON.parse(el.textContent);
+            const panel = document.getElementById('dmPanel');
+            const ST = { available: ['Available', 'av'], half_day: ['Half day', 'half'], leave: ['On leave', 'leave'], off_duty: ['Off duty', 'off'] };
+            const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+            const nice = iso => new Date(iso + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+            function show(day) {
+                const list = D.days[day] || [];
+                const on = [], off = [];
+                list.forEach((s, i) => (s.st === 'off_duty' ? off : on).push([D.doctors[i], s]));
+                const inN = list.filter(s => s.st === 'available' || s.st === 'half_day').length;
+                panel.innerHTML = '<h3>' + nice(day) + (day === D.today ? ' · Today' : '') + '</h3>' +
+                    '<p class="dm-ps">' + inN + ' of ' + list.length + ' doctors in' + (D.dep ? ' · ' + esc(D.dep) : '') + '</p>' +
+                    (on.length ? on.map(([d, s]) => {
+                        const pct = s.limit ? Math.min(100, Math.round(s.booked / s.limit * 100)) : 0;
+                        return '<div class="dm-row"><div><b>Dr. ' + esc(d.name) + '</b><small>' + esc(d.dept) + (s.hours ? ' · ' + esc(s.hours) : '') + (s.why ? ' · ' + esc(s.why) : '') + '</small>' +
+                            (s.limit ? '<small>' + s.booked + ' of ' + s.limit + ' booked' + (s.booked >= s.limit ? ' · Full' : '') + '</small><span class="dm-load"><i style="width:' + pct + '%"></i></span>' : '') +
+                            '</div><span class="da-pill p-' + ST[s.st][1] + '">' + ST[s.st][0] + '</span></div>';
+                    }).join('') : '<p class="dm-off">Nobody here is on duty this day.</p>') +
+                    (off.length ? '<p class="dm-off">Off duty: ' + off.map(([d]) => 'Dr. ' + esc(d.last)).join(', ') + '</p>' : '') +
+                    '<a class="btn btn-primary dm-open" href="' + esc(D.open.replace('__DAY__', day)) + '">Open this day</a>';
+                document.querySelectorAll('.dm-cell.sel').forEach(c => c.classList.remove('sel'));
+                const cell = document.querySelector('.dm-cell[data-day="' + day + '"]');
+                if (cell) cell.classList.add('sel');
+            }
+            document.querySelector('.dm-grid').addEventListener('click', function(e) {
+                const b = e.target.closest('[data-day]');
+                if (!b) return;
+                show(b.dataset.day);
+                // Jump instead of gliding when the person has turned animations off.
+                const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (window.innerWidth <= 1100) panel.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+            });
+            show(D.sel);
         })();
     </script>
     <script src="../assets/js/doctor-day-panel.js"></script>
