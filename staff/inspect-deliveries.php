@@ -100,6 +100,19 @@ if ($prId > 0) {
             'last' => $last ?: [],
             'lots' => expiry_known_lots($conn, array_column($items, 'medicine_id'))
         ];
+        // Product codes of catalog medicines NOT on this delivery (2026-12-18):
+        // a box of one of them is named ("This box is Diphenhydramine 50mg -
+        // not on this delivery") instead of being offered to the delivery's
+        // lines, where it would be linked to the wrong medicine.
+        $onDelivery = array_flip(array_map('intval', array_column($items, 'medicine_id')));
+        $form['catalog'] = [];
+        $codeRes = $conn->query("SELECT medicine_id, name, barcode FROM inventory_medicines WHERE barcode IS NOT NULL AND barcode <> ''");
+        while ($cm = $codeRes->fetch_assoc()) {
+            $ck = expiry_gtin14($cm['barcode']);
+            if ($ck !== null && !isset($onDelivery[(int) $cm['medicine_id']])) {
+                $form['catalog'][(string) $ck] = $cm['name'];
+            }
+        }
     }
 }
 
@@ -322,6 +335,7 @@ $current_page = 'inspect-deliveries';
                 const prId = <?php echo (int) $form['po']['pr_id']; ?>;
                 const inspectionId = <?php echo (int) ($form['existing']['inspection_id'] ?? 0); ?>;
                 const LOTS = <?php echo json_encode((object) $form['lots']); ?>;
+                const CATALOG = <?php echo json_encode((object) $form['catalog']); ?>; // product code -> medicine not on this delivery
                 const rows = Array.from(document.querySelectorAll('.insp-item'));
                 const n = function(v) {
                     return Math.max(0, parseInt(v, 10) || 0);
@@ -515,6 +529,13 @@ $current_page = 'inspect-deliveries';
                         fill(hit[0], g);
                         return;
                     }
+                    // A catalog medicine that isn't on this delivery (2026-12-18): named,
+                    // not offered to the delivery's lines.
+                    if (key && Object.prototype.hasOwnProperty.call(CATALOG, key)) {
+                        say('err', '&#10007; This box is <b>' + ES.esc(CATALOG[key]) + '</b> (product code ' + ES.esc(g.code || g.gtin || key) + '). It isn\'t on this delivery, so nothing was filled in.' +
+                            '<div style="margin-top:6px;font-size:12px;font-weight:500">If it came in this delivery instead of something ordered, set that line\'s condition to "Wrong item".</div>');
+                        return true;
+                    }
                     // Product code not known yet: the inspector says which line it is, once.
                     const choices = rows.filter(function(tr) {
                         return !tr.dataset.gtin;
@@ -554,7 +575,7 @@ $current_page = 'inspect-deliveries';
                     failHint: 'pick the month and year on its line',
                     // Camera reads of a code not linked yet are checked first.
                     isKnown: function(key) {
-                        return rows.some(function(tr) {
+                        return Object.prototype.hasOwnProperty.call(CATALOG, key) || rows.some(function(tr) {
                             return tr.dataset.gtin === key;
                         });
                     }
