@@ -205,6 +205,11 @@ $current_page = 'inspect-deliveries';
                                         $counted = $p && ((int) $p['qty_delivered'] > 0 || !empty($p['expiry_date']));
                                         $receivedStart = $counted ? (int) $p['qty_delivered'] : (int) $it['outstanding'];
                                         $gtinKey = (string) expiry_gtin14($it['barcode']); // GTIN-14, as ExpiryScan.gtinKey()
+                                        // Not in the catalog yet (it's written there when the pharmacist
+                                        // confirms): the code this draft linked, so the next box is found.
+                                        if ($gtinKey === '' && $p && !empty($p['gtin']) && (INSPECTION_CONDITIONS[$p['item_condition'] ?? 'good'][2] ?? null) !== 'wrong') {
+                                            $gtinKey = (string) expiry_gtin14($p['gtin']);
+                                        }
                                         $initial = ['expiry' => $p['expiry_date'] ?? null, 'source' => $p['expiry_source'] ?? null, 'lot' => $p['mfr_lot_no'] ?? null, 'gtin' => $p['gtin'] ?? null]; ?>
                                         <tr class="insp-item" data-poi="<?php echo (int) $it['pri_id']; ?>" data-out="<?php echo (int) $it['outstanding']; ?>" data-unit="<?php echo htmlspecialchars($pk['unit']); ?>"
                                             data-per-box="<?php echo (int) $pk['box']; ?>" data-box-label="<?php echo htmlspecialchars($pk['box_label']); ?>"

@@ -190,6 +190,15 @@ if ($action === 'save_po_inspection') {
             if ($condition === 'good' && $expiry !== null && $expiry >= date('Y-m-d') && $expiry < $soon) {
                 $condition = 'short_expiry';
             }
+            // A box whose product code belongs to another catalog medicine
+            // (2026-12-18): not this line's medicine, unless the line is marked
+            // as the wrong item / strength (then its code is never learned).
+            if ($gtin !== null && INSPECTION_CONDITIONS[$condition][2] !== 'wrong') {
+                $owner = catalog_medicine_by_code($conn, $gtin);
+                if ($owner && (int) $owner['medicine_id'] !== (int) $it['medicine_id']) {
+                    throw new RuntimeException("Product code {$gtin} belongs to {$owner['name']}, not {$label} - check the box and scan it again, or set the line's condition to \"Wrong item\".");
+                }
+            }
             $adds = inspection_condition_adds($condition);
             $accepted = $adds ? $received : 0;
             $rejected = $received - $accepted;
@@ -274,7 +283,9 @@ if ($action === 'save_po_inspection') {
         foreach ($lines as $l) {
             $ins->bind_param('iiiiiiissssssssd', $inspectionId, $l[0], $l[1], $l[2], $l[3], $l[4], $l[5], $l[6], $l[7], $l[8], $l[12], $l[9], $l[13], $l[14], $l[10], $l[11]);
             $ins->execute();
-            expiry_learn_gtin($conn, $l[1], $l[14]); // first scan of this medicine's box
+            // The product code goes to the catalog when the pharmacist
+            // confirms (2026-12-18, as donations: inspection_confirm()), not
+            // on every save - a draft or a "Wrong item" line taught it too early.
         }
         $ins->close();
         $conn->commit();

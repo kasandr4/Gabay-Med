@@ -414,14 +414,17 @@ function inspection_confirm(mysqli $conn, int $inspectionId, int $pharmacistId):
             }
             $credited++;
         }
-        // Donations (2026-12-07): the product code the inspector linked to a
-        // medicine is written to the catalog now, once the pharmacist has
-        // confirmed (only if the medicine has none and no other medicine uses it).
-        if (!$isPo) {
-            require_once __DIR__ . '/expiry_scan.php';
-            foreach ($items as $it) {
-                expiry_learn_gtin($conn, (int) $it['medicine_id'], $it['gtin']);
+        // Donations (2026-12-07) and deliveries (2026-12-18): the product code
+        // the inspector linked to a medicine is written to the catalog now,
+        // once the pharmacist has confirmed (only if the medicine has none and
+        // no other medicine uses it). A "Wrong item" / "Wrong strength" line's
+        // box isn't that medicine, so its code is never learned.
+        require_once __DIR__ . '/expiry_scan.php';
+        foreach ($items as $it) {
+            if ((INSPECTION_CONDITIONS[$it['item_condition'] ?? 'good'][2] ?? null) === 'wrong') {
+                continue;
             }
+            expiry_learn_gtin($conn, (int) $it['medicine_id'], $it['gtin']);
         }
         $setBatch->close();
         $setLot->close();
