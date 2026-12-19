@@ -78,7 +78,7 @@ $current_page = 'priority-queue-preview';
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Classification Queue Preview - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
 </head>

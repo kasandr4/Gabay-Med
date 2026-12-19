@@ -138,7 +138,7 @@ function lab_param_row(array $p, int $i, array $formulas, ?int $rangeCount): str
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?php echo $test ? 'Edit ' . htmlspecialchars($test['test_name']) : 'Add lab test'; ?> - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">

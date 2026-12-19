@@ -120,6 +120,12 @@
             html += '<div class="ic-note-box">This batch is no longer editable.</div>';
         }
         html += '<form id="staffCountForm" class="ic-count-list">';
+        // How far along the count is (2026-12-19): "2 of 6 counted" + a bar.
+        if (editable && items.length) {
+            html += '<div class="ic-progress" id="icProgress"><div class="ic-progress-top"><span id="icProgressText" aria-live="polite"></span>' +
+                '<span>Due ' + escapeHtml(niceDate(batch.due_date)) + '</span></div>' +
+                '<div class="ic-progress-bar" aria-hidden="true"><i id="icProgressFill"></i></div></div>';
+        }
         html += '<input type="hidden" name="batch_id" value="' + escapeHtml(batch.batch_id) + '">';
 
         items.forEach(function (item) {
@@ -178,11 +184,30 @@
             submitCounts(form, 'submit_batch');
         });
         updateSubmitState(form);
+        updateProgress(form);
         form.addEventListener('input', function () {
             hasUnsavedProgress = true;
             updateSubmitState(form);
+            updateProgress(form);
             clearInlineError();
         });
+    }
+
+    // Counted = the pieces field has a number (what Submit checks too).
+    function updateProgress(form) {
+        const text = document.getElementById('icProgressText');
+        if (!text) return;
+        const inputs = Array.from(form.querySelectorAll('input[name^="staff_count["]'));
+        let done = 0;
+        inputs.forEach(function (input) {
+            const counted = input.value.trim() !== '';
+            if (counted) done++;
+            const row = input.closest('.ic-count-row');
+            if (row) row.classList.toggle('is-counted', counted);
+        });
+        text.textContent = done + ' of ' + inputs.length + ' counted';
+        document.getElementById('icProgressFill').style.transform = 'scaleX(' + (inputs.length ? done / inputs.length : 0) + ')';
+        document.getElementById('icProgress').classList.toggle('is-done', inputs.length > 0 && done === inputs.length);
     }
 
     function updateSubmitState(form) {

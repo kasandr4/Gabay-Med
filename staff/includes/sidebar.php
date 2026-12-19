@@ -155,6 +155,13 @@ render_portal_sidebar([
     'icons'        => $icons,
     'active'       => $sbActive,
     'unread'       => $unread_count,
+    // Phone tab bar + phone layouts (2026-12-19), every staff job. The
+    // rest of each menu is under More.
+    'phone_tabs'   => $staffType === 'inventory'
+        ? ['staff-dashboard' => 'Home', 'inventory-count' => 'Count', 'prescription-queue' => 'Dispense', 'restock-management' => 'Restock']
+        : ($staffType === 'storage_inspector'
+            ? ['inspector-dashboard' => 'Home', 'inspect-deliveries' => 'Inspect', 'receive-donations' => 'Donations', 'inspection-history' => 'History']
+            : ['front-desk-dashboard' => 'Home', 'check-in' => 'Admission', 'walk-in' => 'Walk-in', 'id-verification' => 'ID check']),
     'user'         => [
         'name'    => $staffFullName,
         'initial' => $staffInitial,

@@ -199,7 +199,7 @@ $navIcons = STAT_ICONS + ['sms' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>System Settings - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/admin-dashboard.css">

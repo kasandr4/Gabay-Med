@@ -437,7 +437,7 @@ function lab_request_slip_document(array $slips, string $title, bool $autoPrint 
     $root = dirname(__DIR__) . '/';
     $css = 'assets/css/lab-request-slip.css';
     $out = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">' . gm_favicon_tag()
-        . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">'
         . '<title>' . htmlspecialchars($title) . '</title>'
         . '<link rel="stylesheet" href="../' . $css . '?v=' . @filemtime($root . $css) . '">'
         . '</head><body class="lf-body">';

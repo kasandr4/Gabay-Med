@@ -224,7 +224,7 @@ $current_page = 'restock-management';
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Restock Management - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/procurement.css">
@@ -589,7 +589,7 @@ $current_page = 'restock-management';
 
                     <div class="restock-tabs" role="tablist">
                         <?php foreach ($tabDefs as $tabKey => $tabLabel): ?>
-                            <button type="button" class="restock-tab<?php echo $tabKey === $firstTab ? ' is-active' : ''; ?>" data-restock-panel="<?php echo $tabKey; ?>"><?php echo htmlspecialchars($tabLabel); ?><span class="count-pill"><?php echo count($tabRows[$tabKey]); ?></span></button>
+                            <button type="button" class="restock-tab<?php echo $tabKey === $firstTab ? ' is-active' : ''; ?>" data-restock-panel="<?php echo $tabKey; ?>"><span class="rt-long"><?php echo htmlspecialchars($tabLabel); ?></span><span class="rt-short" aria-hidden="true"><?php echo htmlspecialchars(['critical' => 'Critical', 'fast-moving' => 'Fast-moving', 'near-expiry' => 'Near expiry'][$tabKey] ?? $tabLabel); ?></span><span class="count-pill"><?php echo count($tabRows[$tabKey]); ?></span></button>
                         <?php endforeach; ?>
                     </div>
 
@@ -610,6 +610,7 @@ $current_page = 'restock-management';
                                         </div>
                                         <span class="restock-row-price"><?php echo $m['unit_price'] !== null ? '₱' . number_format((float) $m['unit_price'], 2) . ' est.' : 'No price yet'; ?></span>
                                         <input type="checkbox" class="rm-need-check" aria-label="Select <?php echo htmlspecialchars($m['name']); ?>">
+                                        <span class="rm-add-pill" aria-hidden="true"></span>
                                     </label>
                                 <?php endforeach; ?>
                             <?php endif; ?>
@@ -640,6 +641,17 @@ $current_page = 'restock-management';
                         <button type="button" class="btn btn-primary" id="submitPrBtn" disabled>Submit Purchase Request</button>
                     </div>
                 </section>
+            </div>
+            <!-- Phones (2026-12-19, assets/css/phone-ui.css): what's picked and
+                 the estimated cost, above the tab bar, until the New Purchase
+                 Request card itself is on screen. -->
+            <div class="rm-cartbar" id="rmCartBar" hidden>
+                <span class="rm-cartbar-ic" aria-hidden="true">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"></circle><circle cx="18" cy="20" r="1.5"></circle><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"></path></svg>
+                    <span class="rm-cartbar-n" id="rmCartN">0</span>
+                </span>
+                <span class="rm-cartbar-txt" aria-live="polite"><b id="rmCartLbl">0 medicines</b><span>Est. <span class="num" id="rmCartTotal">₱0.00</span></span></span>
+                <button type="button" class="rm-cartbar-go" id="rmCartGo">Review &amp; send</button>
             </div>
             <?php else: /* view 1: My Purchase Requests */ ?>
 
@@ -838,6 +850,43 @@ $current_page = 'restock-management';
                     if (!isNaN(value)) total += value;
                 });
                 document.getElementById('prTotalCost').textContent = peso(total);
+                updateCartBar();
+            }
+
+            // Phones (2026-12-19): "Add all N" / "Remove all" instead of
+            // Select All / Deselect All (same scope: every medicine the search
+            // matches, in all tabs), and the cart bar (#rmCartBar). Desktop is
+            // unchanged.
+            const phoneMq = window.matchMedia('(max-width: 900px)');
+            const isPhoneUi = function() {
+                return document.documentElement.classList.contains('gm-phone-ui') && phoneMq.matches;
+            };
+            const cartBar = document.getElementById('rmCartBar');
+            const prPanel = document.getElementById('prPanel');
+            let prPanelOnScreen = false;
+
+            function updateCartBar() {
+                if (!cartBar) return;
+                const n = selected.size;
+                document.getElementById('rmCartN').textContent = n;
+                document.getElementById('rmCartLbl').textContent = n === 1 ? '1 medicine' : n + ' medicines';
+                document.getElementById('rmCartTotal').textContent = document.getElementById('prTotalCost').textContent;
+                const show = isPhoneUi() && n > 0 && !prPanelOnScreen;
+                cartBar.hidden = !show;
+                document.body.classList.toggle('rm-cart-on', show);
+            }
+
+            if (cartBar && 'IntersectionObserver' in window) {
+                new IntersectionObserver(function(entries) {
+                    prPanelOnScreen = entries[0].isIntersecting;
+                    updateCartBar();
+                }, { threshold: 0.15 }).observe(prPanel);
+            }
+            if (cartBar) {
+                document.getElementById('rmCartGo').addEventListener('click', function() {
+                    prPanel.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+                });
+                phoneMq.addEventListener('change', function() { render(); });
             }
 
             function render() {
@@ -846,7 +895,7 @@ $current_page = 'restock-management';
                 selected.forEach(function(qty, id) {
                     const med = medicines[id];
                     const row = document.createElement('div');
-                    row.className = 'rm-pr-row';
+                    row.className = 'rm-pr-row' + (med.unit_price === null ? ' rm-noprice' : '');
                     row.dataset.medicineId = id;
 
                     const name = document.createElement('span');
@@ -921,7 +970,15 @@ $current_page = 'restock-management';
                 const allVisibleSelected = vis.length > 0 && vis.every(function(r) {
                     return selected.has(r.dataset.medicineId);
                 });
-                selectAllBtn.textContent = allVisibleSelected ? 'Deselect All' : 'Select All';
+                if (isPhoneUi()) {
+                    const shownMeds = new Set(vis.map(function(r) { return r.dataset.medicineId; })).size;
+                    selectAllBtn.textContent = allVisibleSelected ? 'Remove all' : 'Add all ' + shownMeds;
+                    selectAllBtn.classList.toggle('rm-add-all', !allVisibleSelected && shownMeds > 0);
+                } else {
+                    selectAllBtn.textContent = allVisibleSelected ? 'Deselect All' : 'Select All';
+                    selectAllBtn.classList.remove('rm-add-all');
+                }
+                updateCartBar();
             }
 
             function select(id) {

@@ -141,7 +141,7 @@ function gm_not_found_shell(string $title, string $card): string
     $head = '<!DOCTYPE html>' . "\n" . '<html lang="en">' . "\n" . '<head>' . "\n"
         . gm_favicon_tag()
         . '<meta charset="UTF-8">' . "\n"
-        . '<meta name="viewport" content="width=device-width, initial-scale=1.0">' . "\n"
+        . '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">' . "\n"
         . '<meta name="robots" content="noindex">' . "\n"
         . '<title>' . $h($title) . ' - GabayMed</title>' . "\n";
     foreach ($css as $f) {
@@ -171,7 +171,7 @@ function gm_not_found_solo(string $title, string $card): string
     return '<!DOCTYPE html>' . "\n" . '<html lang="en">' . "\n" . '<head>' . "\n"
         . gm_favicon_tag()
         . '<meta charset="UTF-8">' . "\n"
-        . '<meta name="viewport" content="width=device-width, initial-scale=1.0">' . "\n"
+        . '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">' . "\n"
         . '<meta name="robots" content="noindex">' . "\n"
         . '<title>' . $h($title) . ' - GabayMed</title>' . "\n"
         . '<link rel="stylesheet" href="' . $h(site_url('assets/css/error-pages.css') . '?v=' . (int) @filemtime($css)) . '">' . "\n"

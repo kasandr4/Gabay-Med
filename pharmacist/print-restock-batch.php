@@ -60,7 +60,7 @@ foreach ($items as $item) {
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Restock Batch <?php echo htmlspecialchars($batch['restock_no']); ?> - GabayMed</title>
     <style>
         * { box-sizing: border-box; }

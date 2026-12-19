@@ -29,6 +29,14 @@
 //     lines separate Main / the modules / Account, as before.
 // Item keys: key, label, href, icon, badge (optional count), attrs (optional
 // extra attributes for the <a>, e.g. the patient portal's confined warning).
+//
+// Phone tab bar (2026-12-19, docs: GabayMed phone draft canvas): a portal that
+// passes 'phone_tabs' => ['item-key' => 'Short label', ...] (up to 4) gets a
+// bar along the bottom of the screen on phones and tablets (900px and
+// narrower, where the sidebar becomes the slide-in menu), with those menu
+// items plus "More", which opens the full menu. It also turns on the phone
+// layouts in assets/css/phone-ui.css for that portal (html.gm-phone-ui).
+// Portals that don't pass it look exactly as before. Desktop never shows it.
 // Section keys: title, items, icon (the group's icon; falls back to the
 // first item's icon).
 
@@ -99,6 +107,7 @@ if (!function_exists('render_portal_sidebar')) {
         $active   = (string) ($cfg['active'] ?? '');
         $user     = $cfg['user'] ?? [];
         $unread   = (int) ($cfg['unread'] ?? 0);
+        $tabs     = array_slice((array) ($cfg['phone_tabs'] ?? []), 0, 4, true);
         $logo     = gms_e($base . 'logo-icon.png');
         $ver = static function (string $rel): string {
             $f = __DIR__ . '/../' . $rel;
@@ -161,6 +170,10 @@ if (!function_exists('render_portal_sidebar')) {
 ?>
         <link rel="stylesheet" href="<?= gms_e($base) ?>assets/css/fonts.css?v=<?= $ver('assets/css/fonts.css') ?>">
         <link rel="stylesheet" href="<?= gms_e($base) ?>assets/css/portal-sidebar.css?v=<?= $ver('assets/css/portal-sidebar.css') ?>">
+        <?php if ($tabs): ?>
+            <script>document.documentElement.classList.add('gm-phone-ui');</script>
+            <link rel="stylesheet" href="<?= gms_e($base) ?>assets/css/phone-ui.css?v=<?= $ver('assets/css/phone-ui.css') ?>">
+        <?php endif; ?>
         <?php if ($family === 'patient'): ?>
             <!-- Phone top bar with the menu button -->
             <header class="mobile-topbar">
@@ -277,6 +290,40 @@ if (!function_exists('render_portal_sidebar')) {
                 <?php render_legal_links($base); ?>
             </div>
         </aside>
+        <?php if ($tabs):
+            // Phone tab bar: the chosen menu items (same link, icon, badge and
+            // active state as in the menu) + More, which opens the menu.
+            $byKey = [];
+            foreach ($nav as $section) {
+                foreach (($section['items'] ?? []) as $it) {
+                    $byKey[(string) ($it['key'] ?? '')] = $it;
+                }
+            } ?>
+            <nav class="gms-tabbar" id="gmsTabbar" aria-label="Quick menu">
+                <?php foreach ($tabs as $key => $short):
+                    $it = $byKey[(string) $key] ?? null;
+                    if (!$it) {
+                        continue;
+                    }
+                    $on = $active !== '' && $active === (string) $key; ?>
+                    <a class="gms-tab<?= $on ? ' on' : '' ?>" href="<?= gms_e($it['href'] ?? '#') ?>"<?= $on ? ' aria-current="page"' : '' ?><?= gms_attrs($it) ?>>
+                        <span class="gms-tab-ic"><?= gms_icon($icons, $it['icon'] ?? null, 22) ?><?= gms_badge($it['badge'] ?? 0) ?></span>
+                        <span class="gms-tab-lbl"><?= gms_e($short) ?></span>
+                    </a>
+                <?php endforeach; ?>
+                <button class="gms-tab" type="button" id="gmsTabMore" aria-controls="sidebar" aria-label="More: open the full menu">
+                    <span class="gms-tab-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="12" r="1.2"></circle><circle cx="12" cy="12" r="1.2"></circle><circle cx="19" cy="12" r="1.2"></circle></svg></span>
+                    <span class="gms-tab-lbl">More</span>
+                </button>
+            </nav>
+            <script>
+                (function () {
+                    var more = document.getElementById('gmsTabMore');
+                    var toggle = document.getElementById('sidebarToggle');
+                    if (more && toggle) more.addEventListener('click', function () { toggle.click(); });
+                })();
+            </script>
+        <?php endif; ?>
         <div class="gms-fly" id="gmsFly" role="menu" aria-hidden="true"></div>
         <div class="gms-tip" id="gmsTip" role="tooltip" aria-hidden="true"></div>
         <script src="<?= gms_e($base) ?>assets/js/portal-sidebar.js?v=<?= $ver('assets/js/portal-sidebar.js') ?>"></script>

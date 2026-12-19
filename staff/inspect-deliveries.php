@@ -124,7 +124,7 @@ $current_page = 'inspect-deliveries';
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Inspect Deliveries - Storage Inspector - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/inspector.css?v=<?= @filemtime(__DIR__ . '/../assets/css/inspector.css') ?>">
@@ -646,6 +646,93 @@ $current_page = 'inspect-deliveries';
                 scanIn.focus({
                     preventScroll: true
                 });
+            })();
+        </script>
+        <script>
+            // ---- Phones: one medicine at a time (2026-12-19, approved draft
+            // "Inspect: one item per screen"). Only on phones with the phone
+            // layout on (html.gm-phone-ui, 640px and narrower): the lines stay
+            // in the same table and are saved exactly as before; this only
+            // shows one line at a time, with "Item 3 of 16", a progress bar and
+            // Back / Next at the bottom. Scanning a box jumps to its line;
+            // "Show all" goes back to the full list.
+            (function() {
+                const rows = Array.from(document.querySelectorAll('.insp-item'));
+                const wrap = document.querySelector('.insp-items-wrap');
+                if (!rows.length || !wrap) return;
+                const mq = window.matchMedia('(max-width: 640px)');
+                const onPhone = function() { return document.documentElement.classList.contains('gm-phone-ui') && mq.matches; };
+                let cur = 0, all = false;
+
+                const head = document.createElement('div');
+                head.className = 'insp-step-head';
+                head.innerHTML = '<div class="insp-step-top"><span id="inspStepNo" aria-live="polite"></span><span id="inspStepDone"></span></div>' +
+                    '<div class="insp-step-bar" aria-hidden="true"><i id="inspStepFill"></i></div>' +
+                    '<button type="button" class="insp-step-all" id="inspStepAll">Show all ' + rows.length + '</button>';
+                wrap.parentNode.insertBefore(head, wrap);
+
+                const foot = document.createElement('div');
+                foot.className = 'insp-step-foot';
+                foot.innerHTML = '<button type="button" class="btn btn-secondary" id="inspStepBack">&#8249; Back</button>' +
+                    '<button type="button" class="btn btn-primary" id="inspStepNext">Next item &#8250;</button>';
+                wrap.parentNode.insertBefore(foot, wrap.nextSibling);
+                const back = document.getElementById('inspStepBack'), next = document.getElementById('inspStepNext');
+
+                function done(tr) {
+                    const cond = tr.querySelector('.ii-condition');
+                    const opt = cond && cond.selectedOptions[0];
+                    const adds = !opt || !opt.parentElement || opt.parentElement.label !== 'Not added to stock';
+                    const exp = tr.expLine && tr.expLine.value ? tr.expLine.value().expiry_date : '';
+                    return !adds || !!exp;
+                }
+
+                function draw() {
+                    const phone = onPhone() && !all;
+                    document.body.classList.toggle('insp-stepping', phone);
+                    head.hidden = !onPhone();
+                    foot.hidden = !phone;
+                    rows.forEach(function(tr, i) { tr.classList.toggle('insp-step-off', phone && i !== cur); });
+                    const n = rows.filter(done).length;
+                    document.getElementById('inspStepNo').textContent = all ? 'All ' + rows.length + ' items' : 'Item ' + (cur + 1) + ' of ' + rows.length;
+                    document.getElementById('inspStepDone').textContent = n + ' done';
+                    document.getElementById('inspStepFill').style.transform = 'scaleX(' + (n / rows.length) + ')';
+                    document.getElementById('inspStepAll').textContent = all ? 'One at a time' : 'Show all ' + rows.length;
+                    back.disabled = cur === 0;
+                    next.innerHTML = cur === rows.length - 1 ? 'Check &amp; send &#8250;' : 'Next item &#8250;';
+                }
+
+                function go(i, scroll) {
+                    cur = Math.max(0, Math.min(rows.length - 1, i));
+                    draw();
+                    if (scroll && onPhone() && !all) head.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+                }
+
+                back.addEventListener('click', function() { go(cur - 1, true); });
+                next.addEventListener('click', function() {
+                    if (cur < rows.length - 1) { go(cur + 1, true); return; }
+                    const end = document.querySelector('.insp-bottom');
+                    if (end) end.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                });
+                document.getElementById('inspStepAll').addEventListener('click', function() { all = !all; draw(); });
+
+                // a line being worked on (typed into, or filled by a scan) is the one shown
+                document.querySelector('.insp-items').addEventListener('focusin', function(e) {
+                    const tr = e.target.closest('.insp-item');
+                    if (tr && rows.indexOf(tr) !== cur) go(rows.indexOf(tr), false);
+                });
+                document.querySelector('.insp-items').addEventListener('change', draw);
+                document.querySelector('.insp-items').addEventListener('input', draw);
+                const toast = document.getElementById('scanMsg');
+                if (toast && 'MutationObserver' in window) {
+                    new MutationObserver(function() {
+                        const b = toast.querySelector('b');
+                        const name = b ? b.textContent.trim() : '';
+                        const i = rows.findIndex(function(tr) { return tr.dataset.name === name; });
+                        if (i !== -1) go(i, false); else draw();
+                    }).observe(toast, { childList: true, subtree: true, characterData: true });
+                }
+                if (mq.addEventListener) mq.addEventListener('change', draw);
+                setTimeout(draw, 0);
             })();
         </script>
     <?php endif; ?>

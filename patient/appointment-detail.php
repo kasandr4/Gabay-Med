@@ -104,7 +104,7 @@ if ($appointment && $appointment['status'] === 'completed') {
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Appointment Details - GabayMed</title>
     <?php require_once '../includes/asset_helpers.php'; ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('../assets/css/dashboard.css')) ?>">

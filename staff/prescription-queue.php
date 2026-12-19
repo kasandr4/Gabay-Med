@@ -321,7 +321,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Dispense Medicines - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/inspector.css">
@@ -430,7 +430,7 @@ $keep = fn(array $extra = []) => 'prescription-queue.php?' . http_build_query(ar
                                     data-search="<?= $h(mb_strtolower($g['patient'] . ' ' . $g['reference'] . ' ' . $g['doctor'])) ?>" data-ref="<?= $h($g['reference']) ?>" <?= $on ? ' aria-current="true"' : '' ?>>
                                     <span class="dm-no"><?= $g['no'] ?></span>
                                     <span class="dm-r1"><b><?= $h($g['patient']) ?></b><span class="dm-w"><?= $h(dm_waited($g['date'])) ?></span></span>
-                                    <span class="dm-r2"><?= $h($g['doctor']) ?> · <span class="dm-mono"><?= $h($g['reference']) ?></span></span>
+                                    <span class="dm-r2"><?= $h($g['doctor']) ?><span class="dm-sep"> · </span><span class="dm-mono"><?= $h($g['reference']) ?></span></span>
                                     <span class="dm-r3">
                                         <span class="insp-pill <?= $g['type'] === 'discharge' ? 'vio' : 'blue' ?>"><?= $g['type'] === 'discharge' ? 'Discharge medicines' : 'Outpatient' ?></span>
                                         <span class="insp-pill gray"><?= count($g['lines']) ?> medicine<?= count($g['lines']) === 1 ? '' : 's' ?></span>

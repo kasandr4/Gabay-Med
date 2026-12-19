@@ -96,7 +96,7 @@ $vitalRows = $hasVitals ? vital_display_rows($record, vital_age_on($record['birt
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Visit Summary - <?php echo htmlspecialchars($patientName); ?></title>
     <style>
         * {

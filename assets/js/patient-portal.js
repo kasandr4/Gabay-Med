@@ -48,6 +48,20 @@
             Array.prototype.forEach.call(bar.querySelectorAll('.pp-date-f'), function (l) { l.hidden = true; });
         }
 
+        // Phones: the Filters button (pp_toolbar) opens / closes the dropdowns
+        // and dates and shows how many are set. It hides itself when the page
+        // has no filter to offer.
+        var ftoggle = bar.querySelector('[data-pp-ftoggle]');
+        var fn = bar.querySelector('[data-pp-fn]');
+        if (ftoggle) {
+            var offered = selects.some(function (s) { return !s.hidden; }) ||
+                Array.prototype.some.call(bar.querySelectorAll('.pp-date-f'), function (l) { return !l.hidden; });
+            if (!offered) ftoggle.remove(); else ftoggle.addEventListener('click', function () {
+                var open = bar.classList.toggle('is-open');
+                ftoggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+        }
+
         function run() {
             var words = input ? norm(input.value).trim().split(' ').filter(Boolean) : [];
             var f = from && from.value, t = to && to.value;
@@ -67,6 +81,11 @@
             });
             none.hidden = shown !== 0 || items.length === 0;
             if (reset) reset.hidden = !active;
+            if (fn) {
+                var set = selects.filter(function (s) { return s.value; }).length + (f ? 1 : 0) + (t ? 1 : 0);
+                fn.textContent = set;
+                fn.hidden = set === 0;
+            }
             if (count) count.textContent = active ? shown + ' of ' + items.length + ' shown' : items.length + (items.length === 1 ? ' record' : ' records');
         }
 

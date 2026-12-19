@@ -157,7 +157,7 @@ $due = fn(?string $d) => $d ? (date('Y-m-d', strtotime($d)) === date('Y-m-d') ? 
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Home - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/inspector.css">
@@ -234,7 +234,7 @@ $due = fn(?string $d) => $d ? (date('Y-m-d', strtotime($d)) === date('Y-m-d') ? 
                             <?php foreach (array_slice($waiting, 0, 5) as $i => $w): ?>
                                 <a class="sd-rx" href="prescription-queue.php?rx=<?= $h($w['key']) ?>">
                                     <span class="sd-n"><?= $i + 1 ?></span>
-                                    <span><b><?= $h($w['patient']) ?></b><small><?= $h($w['doctor']) ?> · <span class="sd-mono"><?= $h($w['ref']) ?></span></small></span>
+                                    <span><b><?= $h($w['patient']) ?></b><small><?= $h($w['doctor']) ?><span class="sd-sep"> · </span><span class="sd-mono"><?= $h($w['ref']) ?></span></small></span>
                                     <span class="sd-r"><?= $h(sd_waited($w['since'])) ?><br>
                                         <span class="insp-pill <?= $w['kind'] === 'cf' ? 'vio' : 'blue' ?>"><?= $w['kind'] === 'cf' ? 'Discharge' : 'Outpatient' ?></span>
                                         <?php if ((int) $w['n_out']): ?><span class="insp-pill warn"><?= (int) $w['n_out'] ?> out of stock</span><?php endif; ?>

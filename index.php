@@ -201,7 +201,7 @@ $v = fn(string $rel) => @filemtime(__DIR__ . '/' . $rel);
 
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GabayMed · Oriental Mindoro Central District Hospital</title>
   <meta name="description" content="<?= h($desc) ?>">
   <meta name="theme-color" content="#0B8FAC">

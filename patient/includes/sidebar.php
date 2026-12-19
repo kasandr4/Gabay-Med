@@ -102,6 +102,11 @@ render_portal_sidebar([
     'active'       => $sbActive,
     'unread'       => $unread_count,
     'flat'         => true,
+    // Phone tab bar + phone layouts (2026-12-19). A confined patient can't
+    // book, so their bar leads with My Confinement instead.
+    'phone_tabs'   => $patient_confined
+        ? ['confinement' => 'My stay', 'appointment-history' => 'Visits', 'prescriptions' => 'Medicines', 'lab-orders' => 'Lab']
+        : ['dashboard' => 'Home', 'book-appointment' => 'Book', 'appointment-history' => 'Visits', 'prescriptions' => 'Medicines'],
     'user'         => [
         'name'    => $_SESSION['first_name'] . ' ' . $_SESSION['last_name'],
         'initial' => strtoupper(substr($_SESSION['first_name'], 0, 1)),

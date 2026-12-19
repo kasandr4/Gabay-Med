@@ -91,6 +91,12 @@ function pp_toolbar(string $title, string $listId, string $placeholder, string $
     echo '<span class="pp-count" data-pp-count="' . $target . '"></span></div>';
     echo '<div class="pp-filters" data-pp-filters="' . $target . '">'
         . '<div class="pp-search"><input type="text" data-search-box data-pp-search="' . $target . '" placeholder="' . htmlspecialchars($placeholder) . '" aria-label="' . htmlspecialchars($placeholder) . '"></div>';
+    // Phones (2026-12-19): the dropdowns and dates fold behind this button,
+    // so the list starts right under the search box. Hidden on wider screens
+    // (assets/css/phone-ui.css); patient-portal.js shows how many are set.
+    if ($filters || $date) {
+        echo '<button type="button" class="pp-ftoggle" data-pp-ftoggle aria-expanded="false">Filters<span class="pp-fn" data-pp-fn hidden></span></button>';
+    }
     foreach ($filters as $key => $allLabel) {
         echo '<select data-pp-filter="' . htmlspecialchars($key) . '" aria-label="' . htmlspecialchars($allLabel) . '"><option value="">' . htmlspecialchars($allLabel) . '</option></select>';
     }

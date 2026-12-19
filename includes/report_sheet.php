@@ -56,7 +56,7 @@ function rs_open(string $title, string $periodLabel, string $factsHtml, string $
     <head>
         <?php require_once __DIR__ . '/favicon.php'; echo gm_favicon_tag(); ?>
         <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
         <title><?php echo rs_h($fileTitle); ?></title>
         <style>
             :root {

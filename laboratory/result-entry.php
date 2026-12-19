@@ -143,7 +143,7 @@ $anyRanges = (bool) array_filter($params, fn($p) => in_array($p['input_type'], [
 <head>
     <?php require_once __DIR__ . '/../includes/favicon.php'; echo gm_favicon_tag(); ?>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Enter results - <?php echo htmlspecialchars($order['test_name']); ?> - GabayMed</title>
     <link rel="stylesheet" href="../assets/css/doctor-dashboard.css">
     <link rel="stylesheet" href="../assets/css/pharmacist-dashboard.css">

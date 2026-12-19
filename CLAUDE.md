@@ -51,8 +51,21 @@ These apply to every portal and the public pages.
 ### Layout and viewport
 - `100svh` (with a `100vh` fallback) for the sidebar, overlays, modals and
   full-screen pages; `100dvh` only where content must follow the address bar.
-- Nothing scrolls sideways at 360px: wide tables scroll inside their own
-  wrapper with a visible fade.
+- Nothing scrolls sideways on phones (320-640px), in any portal: not the
+  page and not any box inside it (2026-12-19). `assets/js/responsive-fixes.js`
+  enforces it: wide tables keep their first columns + a View button (module
+  5); tables you type into become one card per row, and strips of tabs,
+  chips or number cards wrap (module 6). New layouts must fit by design:
+  number cards in a 2 x 2 grid (or 3 in a row), tabs as a switch or a
+  wrapping row, filters at full width. Wider screens may scroll a table
+  inside its own wrapper with a visible fade.
+- Touch screens: every button, select, text box and icon button is at least
+  44 x 44px, check boxes 22px (`responsive-fixes.js` module 7, only under
+  `pointer: coarse`); number boxes get a number keypad (`inputmode`); peso
+  amounts stay on one line.
+- Every page's viewport meta ends with `viewport-fit=cover`; anything fixed
+  to the bottom of the screen adds `env(safe-area-inset-bottom)` to its
+  bottom padding so it sits above the iPhone home bar.
 - Button labels never wrap; on phones, button groups stack full width.
 - Page titles, filters, cards and tables share one left edge; centre only
   standalone cards (login, success screens, empty states).

@@ -193,9 +193,24 @@
     .dc-dr .dot { display: none; }
     .dc-dow { font-size: 12px; letter-spacing: .02em; }
     .dc-pubrow .dc-btn, .dc-actions .dc-btn { flex: 1 1 auto; }
-    /* 2026-12-15: the all-doctors calendar left ~38px per day on phones, so codes like
-       "CB-PULMO" were cut to "CB-PU". Keep the month readable and let it swipe sideways
-       inside its card instead. */
-    .dc-layout.all > :not(.dc-side) { overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-    .dc-all .dc-cal { min-width: 540px; }
+    /* 2026-12-19: nothing scrolls sideways on phones. The all-doctors month
+       (it swiped sideways at 540px since 2026-12-15) becomes a list of days:
+       "Tue 1" on the left, that day's doctors wrapping on the right. The
+       weekday comes from the cell's place in the 7-column grid (the 7 weekday
+       headings come first, then the blank cells before day 1). */
+    .dc-all .dc-cal { display: block; min-width: 0; }
+    .dc-all .dc-dow,
+    .dc-all .dc-day.out { display: none; }
+    .dc-all .dc-day { position: relative; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; padding: 10px 12px 10px 78px; border-left: 0; }
+    .dc-all .dc-day:first-of-type { border-top: 0; }
+    .dc-all .dc-dn { position: absolute; left: 10px; top: 10px; margin: 0; padding: 2px 6px; font-size: 14px; }
+    .dc-all .dc-day:nth-child(7n+1) .dc-dn::before { content: "Sun "; }
+    .dc-all .dc-day:nth-child(7n+2) .dc-dn::before { content: "Mon "; }
+    .dc-all .dc-day:nth-child(7n+3) .dc-dn::before { content: "Tue "; }
+    .dc-all .dc-day:nth-child(7n+4) .dc-dn::before { content: "Wed "; }
+    .dc-all .dc-day:nth-child(7n+5) .dc-dn::before { content: "Thu "; }
+    .dc-all .dc-day:nth-child(7n+6) .dc-dn::before { content: "Fri "; }
+    .dc-all .dc-day:nth-child(7n) .dc-dn::before { content: "Sat "; }
+    .dc-all .dc-dr { font-size: 13px; padding: 4px 0; letter-spacing: 0; }
+    .dc-all .dc-day.gap { box-shadow: inset 3px 0 0 var(--gm-amber-400); }
 }

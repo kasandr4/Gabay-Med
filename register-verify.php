@@ -181,7 +181,7 @@ if ($req && $status === 'email_pending') {
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?= $status === 'email_pending' ? 'Enter your code' : 'Sign-up status' ?> - GabayMed</title>
     <link rel="icon" type="image/png" href="logo-icon.png">
     <meta name="theme-color" content="#0B8FAC">

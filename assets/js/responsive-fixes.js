@@ -31,7 +31,32 @@
       row, so every page script keeps working. Tables that fit are left
       alone, and so are tables you type into (counts, prices, results).
       A table can opt out with data-no-row-view, or set how many columns
-      stay with data-rv-keep="2". */
+      stay with data-rv-keep="2". On a 360px phone the cells are tighter, and
+      if two columns + View still don't fit, only the first column stays
+      (2026-12-19).
+   6. NOTHING SCROLLS SIDEWAYS ON PHONES (2026-12-19, approved draft "No
+      sideways scrolling"). Up to 640px wide, no box inside a page may scroll
+      sideways either:
+      - a strip of tabs, filter chips or number cards that is too wide wraps
+        onto a second line instead (.tabs-nav, .rp-tabs, .np-kinds, ...: any
+        box of links / buttons that would scroll);
+      - a table you type into (counts, inspections, prices, the lab test
+        fields), or one the View button can't help, turns into cards: one
+        card per row, each value under its column heading;
+      - search boxes and filters are never wider than their card.
+      A table can opt out with data-no-stack.
+   7. TOUCH SIZE AND KEYPADS (2026-12-19, five phone checks: tables as cards,
+      amounts on one line, 16px inputs, 44px targets, bottom bar safe area):
+      - on touch screens (pointer: coarse) every button, select, text box,
+        page number and icon button is at least 44 x 44px; check boxes and
+        radio buttons are 22px. Mouse users see no change. A control can
+        opt out with data-no-touch-size;
+      - number boxes (type="number") get a number keypad on phones
+        (inputmode numeric, or decimal when they take decimals), unless they
+        take negative numbers;
+      - every page has viewport-fit=cover, so iPhones report the home-bar
+        space and the bottom bars sit above it; on a phone held sideways the
+        page and its top bar keep clear of the notch. */
 (function () {
     'use strict';
 
@@ -56,6 +81,27 @@
         'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px !important}' +
         '#sidebarToggle,.sidebar-toggle,.hamburger-btn,.bell-btn{min-width:40px;min-height:40px;justify-content:center;align-items:center}' +
         '.toggle-password{min-width:40px;min-height:40px;justify-content:center;right:2px}' +
+        '}' +
+        // 7. touch screens: 44px targets (mouse users see no change)
+        '@media (pointer:coarse){' +
+        'button:not([data-no-touch-size]),.btn:not([data-no-touch-size]),a[class*="btn"]:not([data-no-touch-size]),[role=button]:not([data-no-touch-size]),' +
+        'select:not([data-no-touch-size]),input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]):not([type=file]):not([data-no-touch-size]),' +
+        '.al-page,.rp-tab,.tab-btn,.ds-tab-btn,.rp-item,.dc-chip,.mc-legend-item,.da-seg a,.cr-tabs a,.dm-tabs a,.my-pr-tabs a{min-height:44px}' +
+        'button:not([data-no-touch-size]),[role=button]:not([data-no-touch-size]),.al-page{min-width:44px}' +
+        '.al-page,.rp-tab,.tab-btn,.ds-tab-btn,.rp-item,.dc-chip,.mc-legend-item,.da-seg a,.cr-tabs a,.dm-tabs a,.my-pr-tabs a{display:inline-flex;align-items:center;justify-content:center}' +
+        // the notification rows' select box: a bigger box, the row keeps its look
+        '.np-check{width:24px;height:24px}' +
+        '#sidebarToggle,.sidebar-toggle,.hamburger-btn,.bell-btn,.toggle-password,.gm-pw-eye,.np-toggle,.um-kebab-btn{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}' +
+        'input[type=checkbox]:not([data-no-touch-size]),input[type=radio]:not([data-no-touch-size]){width:22px;height:22px}' +
+        'label:has(>input[type=checkbox]),label:has(>input[type=radio]){min-height:44px}' +
+        // the search boxes' round clear button keeps its look; its tap area grows to 44px
+        '.sc-wrap .sc-x{min-width:0;min-height:0}.sc-wrap .sc-x::before{content:"";position:absolute;inset:-14px}' +
+        '}' +
+        // 7. safe areas: home bar (bottom bars add env(safe-area-inset-bottom)
+        // themselves) and the notch on a phone held sideways
+        '@media (max-width:900px) and (orientation:landscape){' +
+        'body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}' +
+        '.mobile-topbar{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}' +
         '}';
     document.head.appendChild(css);
 
@@ -109,8 +155,25 @@
     // .np-kinds: the kind chips on the Notifications page (2026-12-17).
     var STRIPS = '.tabs-nav, .rp-tabs, .np-kinds';
 
+    // 7. number keypad for number boxes
+    function keypad(input) {
+        if (input.hasAttribute('inputmode')) return;
+        var min = input.getAttribute('min');
+        if (min !== null && min !== '' && parseFloat(min) < 0) return;    // the phone keypad has no minus key
+        var step = (input.getAttribute('step') || '').toLowerCase();
+        input.setAttribute('inputmode', (step === 'any' || step.indexOf('.') !== -1) ? 'decimal' : 'numeric');
+    }
+
+    // search boxes: the phone keyboard's Enter key says "Search"
+    function searchKey(input) {
+        if (!input.hasAttribute('enterkeyhint')) input.setAttribute('enterkeyhint', 'search');
+    }
+
     function run(root) {
         if (!root || !root.querySelectorAll) return;
+        if (root.matches && root.matches('input[type=number]')) keypad(root);
+        root.querySelectorAll('input[type=number]').forEach(keypad);
+        root.querySelectorAll('input[type=search], input[data-search-box]').forEach(searchKey);
         if (root.tagName === 'TABLE') wrap(root);
         root.querySelectorAll('table').forEach(wrap);
         if (root.matches && root.matches(STRIPS)) fade(root);
@@ -149,6 +212,8 @@
         '.gm-rv-hide{display:none !important}' +
         'table[data-gm-rv-on]{min-width:0 !important;width:100% !important;table-layout:auto}' +
         'table[data-gm-rv-on]>*>tr>*:not(.gm-rv-col){white-space:normal !important;overflow-wrap:break-word;min-width:0 !important;max-width:none !important}' +
+        // tighter cells so two columns + View fit on a 360px phone
+        'table[data-gm-rv-on]>*>tr>*:not(.gm-rv-col){padding-left:8px !important;padding-right:8px !important}' +
         // long codes (reference numbers) may break anywhere, but not in the first column (times, request numbers)
         'table[data-gm-rv-on]>*>tr>td:not(:first-child):not(.gm-rv-col),table[data-gm-rv-on]>*>tr>td:not(:first-child):not(.gm-rv-col) *{white-space:normal !important;overflow-wrap:anywhere}' +
         'th.gm-rv-col,td.gm-rv-col{width:1%;white-space:nowrap;text-align:right;padding-left:4px !important;padding-right:4px !important}' +
@@ -252,7 +317,8 @@
         if (table.scrollWidth <= avail + 4) return;                 // fits: nothing to do
         var cols = 0, widths = [];
         Array.prototype.forEach.call(head.cells, function (c) { cols += c.colSpan || 1; widths.push(c.getBoundingClientRect().width); });
-        var keep = +table.getAttribute('data-rv-keep') || 0;
+        var forced = +table.getAttribute('data-rv-keep') || 0;
+        var keep = forced || table._gmRvKeep || 0;
         if (!keep) {
             var sum = 0; keep = 0;
             for (var i = 0; i < widths.length && keep < 3; i++) {
@@ -275,6 +341,12 @@
             dataRows(table, head).forEach(function (r) { prepRow(table, r); });
         });
         table._gmRvMo.observe(table, { childList: true, subtree: true });
+        // still too wide (360px phone, long first words): keep one column fewer
+        if (!forced && keep > 1 && table.scrollWidth > avail + 2) {
+            undo(table);
+            table._gmRvKeep = keep - 1;
+            apply(table);
+        }
     }
 
     function undo(table) {
@@ -382,4 +454,126 @@
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 0); });
     else setTimeout(start, 0);
+})();
+
+
+/* ---------- 6. nothing scrolls sideways on phones (2026-12-19) ---------- */
+(function () {
+    'use strict';
+    var PHONE = window.matchMedia('(max-width: 640px)');
+    var CANDIDATES = '.gm-xfade, .table-wrap, .stats-grid, [role=tablist], .restock-tabs, .dm-tabs, [class*="-tabs"], table';
+
+    var css = document.createElement('style');
+    css.textContent =
+        '@media (max-width:640px){' +
+        // strips (tabs, filter chips, number cards): wrap instead of scrolling
+        '.gm-wrapstrip{flex-wrap:wrap !important;overflow-x:visible !important;row-gap:8px;-webkit-mask-image:none !important;mask-image:none !important}' +
+        // filters never wider than their card
+        '.list-search,.list-search>*,.sc-wrap{max-width:100%;min-width:0}' +
+        '.list-search input,.list-search select,.sc-wrap input,.table-wrap select{max-width:100%;min-width:0}' +
+        // tables you type into: one card per row
+        'table.gm-stack,table.gm-stack>tbody,table.gm-stack>tfoot,table.gm-stack>tbody>tr,table.gm-stack>tfoot>tr,' +
+        'table.gm-stack>tbody>tr>*,table.gm-stack>tfoot>tr>*{display:block;width:auto !important;min-width:0 !important;max-width:100% !important}' +
+        'table.gm-stack{width:100% !important}' +
+        'table.gm-stack>thead{display:none}' +
+        'table.gm-stack>tbody>tr{border:1px solid var(--gm-n-200);border-radius:12px;padding:6px 14px;margin:0 0 10px;background:var(--gm-surface)}' +
+        'table.gm-stack>tbody>tr>*,table.gm-stack>tfoot>tr>*{border:0 !important;padding:6px 0 !important;text-align:left !important;white-space:normal !important}' +
+        'table.gm-stack>tbody>tr>[data-gm-label]::before{content:attr(data-gm-label);display:block;margin-bottom:4px;font-size:12px;font-weight:600;color:var(--gm-text-muted);text-transform:none;letter-spacing:0}' +
+        'table.gm-stack>tbody>tr>th{font-weight:700}' +
+        'table.gm-stack input:not([type=checkbox]):not([type=radio]),table.gm-stack select,table.gm-stack textarea{max-width:100% !important}' +
+        'table.gm-stack .pq{flex-wrap:wrap}' +
+        '}';
+    document.head.appendChild(css);
+
+    function scrollsSideways(el) {
+        var ox = getComputedStyle(el).overflowX;
+        return (ox === 'auto' || ox === 'scroll') && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2;
+    }
+
+    function headLabels(table) {
+        var row = table.tHead && table.tHead.rows[0];
+        if (!row) return null;
+        var out = [];
+        Array.prototype.forEach.call(row.cells, function (c) {
+            var t = (c.textContent || '').replace(/\s+/g, ' ').trim();
+            for (var k = 0; k < (c.colSpan || 1); k++) out.push(t);
+        });
+        return out;
+    }
+
+    function labelRows(table) {
+        var labels = table._gmLabels;
+        if (!labels) return;
+        Array.prototype.forEach.call(table.tBodies, function (b) {
+            Array.prototype.forEach.call(b.rows, function (r) {
+                var i = 0;
+                Array.prototype.forEach.call(r.cells, function (c) {
+                    if (labels[i] && !c.hasAttribute('data-gm-label') && c.colSpan < 2) c.setAttribute('data-gm-label', labels[i]);
+                    i += c.colSpan || 1;
+                });
+            });
+        });
+    }
+
+    function stack(table) {
+        if (table.classList.contains('gm-stack') || table.hasAttribute('data-no-stack')) return;
+        if (table.dataset.gmRvOn) return;    // the View button already fits it
+        table._gmLabels = headLabels(table);
+        labelRows(table);
+        table.classList.add('gm-stack');
+        if (!table._gmStackMo && 'MutationObserver' in window) {
+            table._gmStackMo = new MutationObserver(function () { labelRows(table); });
+            table._gmStackMo.observe(table, { childList: true, subtree: true });
+        }
+    }
+
+    function isStrip(el) {
+        if (el.querySelector('table')) return false;
+        var kids = el.children, n = 0, tappable = 0;
+        for (var i = 0; i < kids.length; i++) {
+            if (kids[i].offsetParent === null && getComputedStyle(kids[i]).position !== 'fixed') continue;
+            n++;
+            var tg = kids[i].tagName;
+            if (tg === 'A' || tg === 'BUTTON' || tg === 'LABEL' || kids[i].getAttribute('role') === 'tab') tappable++;
+        }
+        return n >= 2 && tappable >= n - 1;
+    }
+
+    function scan() {
+        if (!PHONE.matches) {
+            document.querySelectorAll('table.gm-stack').forEach(function (t) { t.classList.remove('gm-stack'); });
+            document.querySelectorAll('.gm-wrapstrip').forEach(function (s) { s.classList.remove('gm-wrapstrip'); });
+            return;
+        }
+        // Boxes that can scroll sideways: module 1 marks every one that holds
+        // a table or a known strip (.gm-xfade); plus number cards and tabs.
+        document.querySelectorAll(CANDIDATES).forEach(function (el) {
+            if (!el.closest('.main-content, main') || !el.offsetParent || !scrollsSideways(el)) return;
+            if (el.tagName === 'TABLE') { if (!el.parentElement.closest('table')) stack(el); return; }   // a table that scrolls itself
+            if (isStrip(el)) { el.classList.add('gm-wrapstrip'); return; }
+            el.querySelectorAll('table').forEach(function (t) {
+                if (t.parentElement.closest('table')) return;
+                if (t.scrollWidth > el.clientWidth + 2) stack(t);
+            });
+        });
+    }
+
+    var t = null;
+    function later() { clearTimeout(t); t = setTimeout(scan, 250); }
+    function start() {
+        // after the View-button pass (module 5) has had its turn
+        setTimeout(scan, 200);
+        if ('MutationObserver' in window) {
+            new MutationObserver(function (list) {
+                for (var i = 0; i < list.length; i++) {
+                    if (list[i].addedNodes.length) { later(); return; }
+                }
+            }).observe(document.body, { childList: true, subtree: true });
+        }
+        if (PHONE.addEventListener) PHONE.addEventListener('change', later);
+        window.addEventListener('resize', later);
+        document.addEventListener('click', function (e) { if (e.target.closest('[role=tab], .tab-btn, .tabs-nav button, .rp-tabs button, [data-restock-panel]')) later(); });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
 })();
