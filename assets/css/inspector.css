@@ -190,8 +190,20 @@
 @keyframes expJust { from { background: var(--gm-green-50); } to { background: transparent; } }
 .insp-table th small.th-sub { display: inline; text-transform: none; letter-spacing: 0; font-weight: 500; }
 .insp-table td .muted-t { color: var(--gm-n-600); }
-.exp-cam-overlay { position: fixed; inset: 0; background: rgb(var(--gm-deep-rgb) / .62); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; }
-.exp-cam { background: var(--gm-dark-900); color: var(--gm-n-75); border-radius: 16px; padding: 16px; width: min(560px, 100%); }
+/* 2026-12-19: above the phone top bar (1020), the menu (1200-1250) and the
+   bell panel (1300), so Close is never hidden; the panel always fits the
+   screen (the camera picture is cropped to fit in expiry-scan.js fit()), and
+   if it can't, it scrolls instead of running off the top. */
+.exp-cam-overlay { position: fixed; inset: 0; background: rgb(var(--gm-deep-rgb) / .62); z-index: 2400; display: flex; align-items: center; justify-content: center; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+.exp-cam { background: var(--gm-dark-900); color: var(--gm-n-75); border-radius: 16px; padding: 16px; width: min(560px, 100%); margin: auto 0; }
+.exp-cam-head { align-items: flex-start; }
+.exp-cam-head b { flex: 1 1 auto; min-width: 0; }
+.exp-cam-head .btn { flex: none; width: auto !important; min-height: 44px; padding: 0 16px; }
+@media (max-width: 640px) {
+    .exp-cam-overlay { padding-left: 10px; padding-right: 10px; }
+    .exp-cam { padding: 14px; }
+    .exp-cam-head b { font-size: 15px; line-height: 1.3; }
+}
 .exp-cam-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .exp-cam-view { min-height: 260px; border-radius: 12px; overflow: hidden; background: var(--gm-dark-700); }
 /* 2026-12-09: laid out 1280 px wide (what the scanner decodes at) and shrunk to the window (expiry-scan.js fit()) */

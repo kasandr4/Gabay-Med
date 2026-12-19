@@ -939,11 +939,21 @@
         const HIRES_W = 1280;
         const outer = box.querySelector('.exp-cam-view');
         const inner = box.querySelector('#expCamView');
+        // 2026-12-19: a phone camera is portrait, so the picture came out
+        // taller than the screen and pushed Close and the tips off it. Now
+        // the picture is at most about half the screen tall: its top and
+        // bottom are cropped, the middle (where the scan box is) stays in
+        // view. Decoding is untouched (it reads the camera frames).
         function fit() {
             if (closed) return;
             const k = outer.clientWidth / HIRES_W;
-            inner.style.transform = 'scale(' + k + ')';
-            if (inner.offsetHeight) { outer.style.minHeight = '0'; outer.style.height = Math.round(inner.offsetHeight * k) + 'px'; }
+            const h = inner.offsetHeight ? Math.round(inner.offsetHeight * k) : 0;
+            const screenH = window.innerHeight || document.documentElement.clientHeight;
+            const maxH = Math.max(220, Math.round(screenH * (screenH < 800 ? 0.42 : 0.5)));
+            const shown = h ? Math.min(h, maxH) : 0;
+            const shift = h > shown ? -Math.round((h - shown) / 2) : 0;
+            inner.style.transform = 'translateY(' + shift + 'px) scale(' + k + ')';
+            if (h) { outer.style.minHeight = '0'; outer.style.height = shown + 'px'; }
         }
         fit();
         window.addEventListener('resize', fit);
