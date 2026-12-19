@@ -820,9 +820,9 @@ if (!$booking_disabled && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acti
                         placeholder="e.g. Schedule conflict came up, can't make it that day"></textarea>
                     <p class="scan-inline-error" id="cancel-modal-reason-error" hidden>Please tell us why you'd like to cancel.</p>
                 </div>
-                <div style="display:flex; gap:12px; margin-top:20px;">
-                    <button type="button" class="btn btn-secondary" id="cancel-modal-keep-btn" style="flex:1;">No, Keep Appointment</button>
-                    <button type="button" class="btn btn-cancel" id="cancel-modal-confirm-btn" style="flex:1;">Cancel Appointment</button>
+                <div class="cm-actions">
+                    <button type="button" class="btn btn-secondary" id="cancel-modal-keep-btn">No, Keep Appointment</button>
+                    <button type="button" class="btn btn-cancel" id="cancel-modal-confirm-btn">Cancel Appointment</button>
                 </div>
             </div>
         </div>

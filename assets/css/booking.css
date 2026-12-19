@@ -700,3 +700,38 @@ textarea:focus {
   .cal-day-sub{display:none}
   .cal-slots{grid-template-columns:repeat(2,1fr)}
 }
+
+/* =====================================================================
+   Phones (2026-12-19).
+   1. The calendar and the times ran off the right edge on a 360px phone:
+      7 day columns can't be narrower than their buttons, and touch screens
+      make every button at least 44px wide (responsive-fixes.js module 7),
+      so 7 x 44px + gaps + padding was wider than the screen. The columns
+      may now shrink; days stay 46px tall to tap.
+   2. Cancel appointment pop-up: the two buttons were squeezed side by side
+      ("No, Keep Appointment" ran past its box) and Cancel looked like a
+      link. Now Cancel is a red button and, on phones, the two stack at full
+      width with No, Keep Appointment last, nearest the thumb.
+   ===================================================================== */
+.cal-picker > *{min-width:0}
+.cal-weekdays,.cal-grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-slots{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cal-day,.cal-slot,.cal-nav-btn{min-width:0 !important}
+.cal-nav-btn{flex:none;width:44px;height:44px}
+@media(max-width:860px){
+  .cal-picker{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:400px){
+  .cal-box,.cal-times{padding:12px 10px}
+  .cal-weekdays,.cal-grid{gap:3px}
+  .cal-weekdays span{font-size:12px;letter-spacing:0}
+}
+
+.cm-actions{display:flex;gap:12px;margin-top:20px}
+.cm-actions .btn{flex:1 1 0;min-width:0;margin:0;justify-content:center;text-align:center}
+.cm-actions .btn-cancel{background:var(--gm-red);border:1px solid var(--gm-red);color:var(--gm-white);box-shadow:var(--gm-shadow-red)}
+.cm-actions .btn-cancel:hover{background:var(--gm-red-700);border-color:var(--gm-red-700)}
+@media(max-width:520px){
+  .cm-actions{flex-direction:column-reverse;gap:10px}
+  .cm-actions .btn{flex:none;width:100%;min-height:48px}
+}
