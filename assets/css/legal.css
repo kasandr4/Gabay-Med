@@ -322,3 +322,7 @@
         padding-top: 12px;
     }
 }
+
+/* Inside the sign-up pop-up (?embed=1, 2026-12-18) */
+.lg-embed .lg-main { padding: 18px 0 32px; }
+.lg-embed .lg-wrap { padding-left: 20px; padding-right: 20px; }

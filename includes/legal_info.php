@@ -42,16 +42,47 @@ function legal_last_updated(): string
 }
 
 /** <head> + top bar, in the landing page's style (assets/css/style.css). */
+/**
+ * ?embed=1 (2026-12-18): the page is shown inside the sign-up form's
+ * "Privacy Notice and Terms of Use" pop-up (register.php) - just the text,
+ * no site header, menu or footer.
+ */
+function legal_embed(): bool
+{
+    return ($_GET['embed'] ?? '') === '1';
+}
+
 function legal_page_start(string $title, string $current): void
 {
     $links = ['privacy.php' => 'Privacy Notice', 'terms.php' => 'Terms of Use'];
+    if (legal_embed()) {
+        ?>
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title><?= legal_h($title) ?> — GabayMed</title>
+  <link rel="stylesheet" href="assets/css/fonts.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/legal.css?v=<?= @filemtime(__DIR__ . '/../assets/css/legal.css') ?>" />
+  <style>
+    body { opacity: 1 !important; }
+  </style>
+</head>
+
+<body class="lg-body lg-embed">
+        <?php
+        return;
+    }
     ?>
 <!doctype html>
 <html lang="en">
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title><?= legal_h($title) ?> — GabayMed, Oriental Mindoro Central District Hospital</title>
   <link rel="icon" type="image/png" href="logo-icon.png">
   <!-- Self-hosted fonts (assets/css/fonts.css) - no request to Google. -->
@@ -113,6 +144,21 @@ function legal_page_start(string $title, string $current): void
 /** The shared public footer (includes/public_footer.php) + scripts. */
 function legal_page_end(): void
 {
+    if (legal_embed()) {
+        // Links to other pages open in a new tab (not inside the pop-up);
+        // the "On this page" links still scroll the text.
+        ?>
+  <script>
+    document.querySelectorAll('a[href]').forEach(function (a) {
+      if (a.getAttribute('href').charAt(0) !== '#') { a.target = '_blank'; a.rel = 'noopener'; }
+    });
+  </script>
+</body>
+
+</html>
+        <?php
+        return;
+    }
     ?>
 <?php render_public_footer(); ?>
 
