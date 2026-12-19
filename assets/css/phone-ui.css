@@ -53,6 +53,14 @@
         box-shadow: 0 -2px 10px rgb(var(--gm-deep-rgb) / .06);
     }
 
+    /* The menu drawer open (2026-12-19): the tab bar goes under it and its
+       dark backdrop (patient portal: drawer 40, backdrop 35), so it no
+       longer covers the name and Log out at the foot of the drawer; a tap
+       on it lands on the backdrop and closes the drawer. */
+    html.gm-phone-ui body.sidebar-open .gms-tabbar {
+        z-index: 30;
+    }
+
     html.gm-phone-ui .gms-tab {
         flex: 1 1 0;
         min-width: 0;
@@ -128,6 +136,17 @@
     html.gm-phone-ui .dm-toast,
     html.gm-phone-ui .scan-toast-host {
         bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+    }
+    /* 2026-12-19: inventory-count.css pins the toast box to the TOP on
+       phones; with the bottom above it stretched over the whole screen and
+       took every tap (Inventory Count: View, Active / Completed). Only the
+       bottom now, and the empty box never takes a tap - its toasts do. */
+    html.gm-phone-ui .scan-toast-host {
+        top: auto;
+        pointer-events: none;
+    }
+    html.gm-phone-ui .scan-toast-host > * {
+        pointer-events: auto;
     }
 }
 
