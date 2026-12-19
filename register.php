@@ -1049,6 +1049,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </section>
 
         <div class="reg-actions">
+            <!-- 2026-12-18: the box opens a pop-up with the Privacy Notice, then
+                 the Terms of Use (privacy.php / terms.php ?embed=1). Each must be
+                 scrolled to the end before going on; the "I agree" box is at the
+                 end of the Terms and ticks this one. Without JavaScript this is
+                 the plain box with links, as before. -->
             <!-- Privacy Notice + Terms of Use (2026-12-06): required; checked on
                  the server too (reg_error 'terms_consent'). 2026-12-12: the
                  red row and the message under it come from form-validate.js /
@@ -1056,8 +1061,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="reg-terms">
                 <label class="reg-consent" for="terms_consent">
                     <input type="checkbox" id="terms_consent" name="terms_consent" value="1" <?= !empty($_POST['terms_consent']) ? 'checked' : '' ?> required data-ff-msg="Please read and agree to the Privacy Notice and Terms of Use.">
-                    <span>I have read and agree to the <a href="privacy.php" target="_blank" rel="noopener">Privacy Notice</a> and <a href="terms.php" target="_blank" rel="noopener">Terms of Use</a>.<span class="reg-req">*</span></span>
+                    <span>I have read and agree to the <a href="privacy.php" target="_blank" rel="noopener" data-legal="privacy">Privacy Notice</a> and <a href="terms.php" target="_blank" rel="noopener" data-legal="terms">Terms of Use</a>.<span class="reg-req">*</span></span>
                 </label>
+                <p class="reg-hint reg-terms-hint" id="termsHint" hidden>Tick the box to read both first &mdash; you can agree at the end.</p>
             </div>
             <?php if ($editReq): ?>
                 <button type="submit" class="btn-primary reg-submit">Save changes</button>
@@ -1072,7 +1078,165 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </form>
     </main>
 
+    <!-- Privacy Notice + Terms of Use pop-up (2026-12-18) -->
+    <div class="lgm-back" id="legalModal" hidden>
+        <div class="lgm" role="dialog" aria-modal="true" aria-labelledby="lgmTitle">
+            <header class="lgm-head">
+                <div>
+                    <h2 id="lgmTitle">Before you create your account</h2>
+                    <p class="lgm-sub">Please read both to the end.</p>
+                </div>
+                <button type="button" class="lgm-x" id="lgmClose" aria-label="Close">&times;</button>
+            </header>
+            <nav class="lgm-steps" aria-label="Documents">
+                <button type="button" data-step="privacy"><span class="lgm-n">1</span> Privacy Notice</button>
+                <button type="button" data-step="terms"><span class="lgm-n">2</span> Terms of Use</button>
+            </nav>
+            <iframe class="lgm-frame" id="lgmFrame" title="Privacy Notice"></iframe>
+            <footer class="lgm-foot">
+                <p class="lgm-hint" id="lgmHint" aria-live="polite">Scroll to the end to continue.</p>
+                <div class="lgm-acts" id="lgmActsPrivacy">
+                    <button type="button" class="btn-primary lgm-btn" id="lgmNext" disabled>Next: Terms of Use</button>
+                </div>
+                <div class="lgm-acts" id="lgmActsTerms" hidden>
+                    <label class="reg-consent lgm-agree">
+                        <input type="checkbox" id="lgmAgree" disabled>
+                        <span>I have read and agree to the Privacy Notice and Terms of Use.</span>
+                    </label>
+                    <div class="lgm-btns">
+                        <button type="button" class="lgm-ghost" id="lgmBack">&larr; Back</button>
+                        <button type="button" class="btn-primary lgm-btn" id="lgmOk" disabled>Agree and continue</button>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
     <!-- Typing rules: +63 mobile, letters-only names, numbers-only fields (2026-10-15). -->
+    <script>
+        // Privacy Notice + Terms of Use pop-up (2026-12-18).
+        (function() {
+            const box = document.getElementById('terms_consent');
+            const modal = document.getElementById('legalModal');
+            if (!box || !modal) return;
+            const frame = document.getElementById('lgmFrame');
+            const hint = document.getElementById('lgmHint');
+            const next = document.getElementById('lgmNext');
+            const agree = document.getElementById('lgmAgree');
+            const ok = document.getElementById('lgmOk');
+            const actsP = document.getElementById('lgmActsPrivacy');
+            const actsT = document.getElementById('lgmActsTerms');
+            const SRC = { privacy: 'privacy.php?embed=1', terms: 'terms.php?embed=1' };
+            const NAME = { privacy: 'Privacy Notice', terms: 'Terms of Use' };
+            // Already ticked (coming back to fix the form): both count as read.
+            const read = { privacy: box.checked, terms: box.checked };
+            let step = 'privacy', lastFocus = null, unbind = null;
+
+            document.getElementById('termsHint').hidden = false;
+
+            function sync() {
+                modal.querySelectorAll('[data-step]').forEach(function(b) {
+                    const s = b.dataset.step;
+                    b.classList.toggle('on', s === step);
+                    b.classList.toggle('done', read[s]);
+                    b.setAttribute('aria-current', s === step ? 'step' : 'false');
+                    b.querySelector('.lgm-n').textContent = read[s] ? '\u2713' : (s === 'privacy' ? '1' : '2');
+                    // The Terms open only after the Privacy Notice was read.
+                    b.disabled = s === 'terms' && !read.privacy;
+                });
+                actsP.hidden = step !== 'privacy';
+                actsT.hidden = step !== 'terms';
+                next.disabled = !read.privacy;
+                agree.disabled = !read.terms;
+                if (!read.terms) agree.checked = false;
+                ok.disabled = !(read.privacy && read.terms && agree.checked);
+                hint.textContent = read[step] ?
+                    (step === 'privacy' ? 'Done. Go on to the Terms of Use.' : 'Done. Tick the box to agree.') :
+                    'Scroll to the end of the ' + NAME[step] + ' to continue.';
+                hint.classList.toggle('ok', read[step]);
+            }
+
+            function watch() {
+                if (unbind) unbind();
+                unbind = null;
+                let w;
+                try { w = frame.contentWindow; w.document.body; } catch (e) { return; }
+                const s = step;
+                const check = function() {
+                    const d = w.document.documentElement;
+                    if (w.scrollY + w.innerHeight >= d.scrollHeight - 40) {
+                        if (!read[s]) { read[s] = true; sync(); }
+                    }
+                };
+                w.addEventListener('scroll', check, { passive: true });
+                w.addEventListener('resize', check);
+                unbind = function() { w.removeEventListener('scroll', check); w.removeEventListener('resize', check); };
+                check();
+            }
+            frame.addEventListener('load', watch);
+
+            function show(s) {
+                step = s;
+                frame.title = NAME[s];
+                frame.src = SRC[s];
+                sync();
+            }
+
+            function open(s) {
+                lastFocus = document.activeElement;
+                modal.hidden = false;
+                document.body.classList.add('lgm-lock');
+                show(s || (read.privacy ? 'terms' : 'privacy'));
+                document.getElementById('lgmClose').focus();
+            }
+
+            function close() {
+                modal.hidden = true;
+                document.body.classList.remove('lgm-lock');
+                if (unbind) unbind();
+                if (lastFocus && lastFocus.focus) lastFocus.focus();
+            }
+
+            // The form's box: ticking it opens the pop-up; un-ticking works as usual.
+            box.addEventListener('click', function(e) {
+                if (box.checked) { // it was about to become ticked
+                    e.preventDefault();
+                    open();
+                }
+            });
+            modal.parentNode.querySelectorAll('a[data-legal]').forEach(function(a) {
+                a.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    open(a.dataset.legal === 'terms' && read.privacy ? 'terms' : 'privacy');
+                });
+            });
+            modal.querySelectorAll('[data-step]').forEach(function(b) {
+                b.addEventListener('click', function() { if (!b.disabled) show(b.dataset.step); });
+            });
+            next.addEventListener('click', function() { show('terms'); });
+            document.getElementById('lgmBack').addEventListener('click', function() { show('privacy'); });
+            agree.addEventListener('change', sync);
+            ok.addEventListener('click', function() {
+                box.checked = true;
+                box.dispatchEvent(new Event('change', { bubbles: true }));
+                box.dispatchEvent(new Event('input', { bubbles: true }));
+                close();
+            });
+            document.getElementById('lgmClose').addEventListener('click', close);
+            modal.addEventListener('click', function(e) { if (e.target === modal) close(); });
+            document.addEventListener('keydown', function(e) {
+                if (modal.hidden) return;
+                if (e.key === 'Escape') { e.preventDefault(); close(); }
+                if (e.key === 'Tab') {
+                    const f = Array.prototype.filter.call(modal.querySelectorAll('button, input, iframe'), function(x) { return !x.disabled && x.offsetParent !== null; });
+                    if (!f.length) return;
+                    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+                    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+                }
+            });
+            sync();
+        })();
+    </script>
     <script src="assets/js/input-guard.js"></script>
     <!-- Red outline on empty / invalid fields; server errors per field (2026-09-30).
          2026-12-12: shake, sliding message, "Please fix N fields" bar and the
