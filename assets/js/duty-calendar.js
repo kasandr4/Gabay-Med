@@ -185,6 +185,7 @@
         }
         state.dirty = false;
         state.sel = null;
+        state.psel = 0;
         load(ym);
     }
 
@@ -268,6 +269,97 @@
         }
         var rest = (7 - (d.first_dow + d.days_in_month) % 7) % 7;
         for (var j = 0; j < rest; j++) cal.appendChild(el('div', { class: 'dc-day out' }));
+        renderPhone(shown);
+    }
+
+    // ---- Phones: small month grid + the tapped day's list (2026-12-19,
+    // approved draft "Phone month calendars"). Shown instead of the big
+    // calendar and the doctor list at 640px and narrower (duty-calendar.css):
+    // date numbers with one dot per department on duty, an amber line under
+    // a day when an OPD department has nobody (not Sundays), today ringed,
+    // the tapped day filled. Under it: that day and the next days with
+    // duties, every doctor's full name. A row opens that doctor's day; "Day
+    // details" opens the same panel as the big calendar's date.
+    function renderPhone(shown) {
+        var d = state.data;
+        var box = $('dcPhone');
+        if (!box) {
+            box = el('div', { class: 'dcp', id: 'dcPhone' });
+            var cal = $('dcAllCal');
+            cal.parentNode.insertBefore(box, cal);
+        }
+        box.textContent = '';
+        var todayDay = d.today && d.today.slice(0, 7) === state.month ? parseInt(d.today.slice(8), 10) : 0;
+        if (!state.psel || state.psel > d.days_in_month) state.psel = todayDay || 1;
+        var onDocs = function (day) {
+            var date = dateOf(day);
+            return shown.filter(function (doc) { return isOn(dayInfo(doc, date)); });
+        };
+        var listed = function (day) {
+            var date = dateOf(day);
+            return shown.filter(function (doc) { return dayInfo(doc, date); });
+        };
+
+        var head = el('div', { class: 'dcp-dow', 'aria-hidden': 'true' });
+        DOW_1.forEach(function (x) { head.appendChild(el('span', { text: x })); });
+        box.appendChild(head);
+        var grid = el('div', { class: 'dcp-grid' });
+        for (var i = 0; i < d.first_dow; i++) grid.appendChild(el('span'));
+        for (var day = 1; day <= d.days_in_month; day++) {
+            var docs = onDocs(day);
+            var colors = [];
+            docs.forEach(function (doc) { if (colors.indexOf(doc.color) === -1) colors.push(doc.color); });
+            var gaps = deptGaps(day).filter(function (dp) { return state.dept === 'ALL' || dp.id === state.dept; });
+            var sel = day === state.psel;
+            var dots = el('span', { class: 'dcp-dots', 'aria-hidden': 'true' });
+            colors.slice(0, 4).forEach(function (c) { dots.appendChild(el('i', { style: 'background:' + c })); });
+            grid.appendChild(el('button', {
+                type: 'button',
+                class: 'dcp-day' + (sel ? ' on' : '') + (day === todayDay ? ' today' : '') + (gaps.length ? ' gap' : ''),
+                'aria-pressed': sel ? 'true' : 'false',
+                'aria-label': longDate(day) + ', ' + docs.length + (docs.length === 1 ? ' doctor' : ' doctors') + ' on duty' + (gaps.length ? ', no ' + gaps.map(function (g) { return g.abbr; }).join(', ') + ' doctor' : ''),
+                onclick: (function (dd) { return function () { state.psel = dd; renderPhone(shown); }; })(day)
+            }, [el('span', { class: 'dcp-n', text: String(day) }), dots]));
+        }
+        box.appendChild(grid);
+        box.appendChild(el('div', { class: 'dcp-key' }, [
+            el('span', null, [el('i', { class: 'dcp-kdot' }), 'Dots: departments on duty']),
+            el('span', null, [el('i', { class: 'dcp-kline' }), 'An OPD department has no doctor'])
+        ]));
+
+        var agenda = el('div', { class: 'dcp-agenda', 'aria-live': 'polite' });
+        var n = 0;
+        for (var dd = state.psel; dd <= d.days_in_month && n < 3; dd++) {
+            var list = listed(dd);
+            if (dd !== state.psel && !list.length) continue;
+            n++;
+            var date = dateOf(dd);
+            var on = onDocs(dd).length;
+            var sec = el('section', { class: 'dcp-sec' });
+            sec.appendChild(el('div', { class: 'dcp-h' }, [
+                el('b', { text: longDate(dd) + (dd === todayDay ? ' (today)' : '') }),
+                el('span', { text: on ? on + ' on duty' : '' }),
+                el('button', { type: 'button', class: 'dcp-more', onclick: (function (x) { return function () { openDay(x); }; })(dd) }, ['Day details'])
+            ]));
+            var g = deptGaps(dd).filter(function (dp) { return state.dept === 'ALL' || dp.id === state.dept; });
+            if (g.length) sec.appendChild(el('div', { class: 'dcp-gap', text: 'No doctor on duty for ' + g.map(function (x) { return x.abbr; }).join(', ') }));
+            list.forEach(function (doc) {
+                var info = dayInfo(doc, date);
+                var leave = info.k === 'leave';
+                var full = !leave && info.m > 0 && info.b >= info.m;
+                sec.appendChild(el('button', { type: 'button', class: 'dcp-row' + (leave ? ' leave' : ''), 'data-dv-open': String(doc.id), 'data-dv-date': date, 'aria-haspopup': 'dialog' }, [
+                    el('i', { class: 'dcp-bar', style: 'background:' + doc.color }),
+                    el('span', { class: 'dcp-who' }, [
+                        el('b', { text: doc.full }),
+                        el('small', { text: doc.dept + ' · ' + (leave ? 'On leave' : !doc.opd ? dutyKind(doc) : (info.h || WHOLE_DAY)) })
+                    ]),
+                    leave ? el('span', { class: 'dcp-tag lv', text: 'Leave' }) : full ? el('span', { class: 'dcp-tag full', text: 'Full' }) : el('span', { class: 'dcp-code', style: 'color:' + doc.color, text: doc.abbr })
+                ]));
+            });
+            if (!list.length) sec.appendChild(el('p', { class: 'dcp-none', text: dowOf(dd) === 0 ? 'Sunday: the OPD is closed. No duty set.' : 'No duty set for this day.' }));
+            agenda.appendChild(sec);
+        }
+        box.appendChild(agenda);
     }
 
     // Surgery / Anesthesiology aren't booked through the OPD: what their

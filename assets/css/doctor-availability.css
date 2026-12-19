@@ -242,12 +242,27 @@
     .dm-layout { grid-template-columns: minmax(0, 1fr); }
     .dm-panel { position: static; }
 }
+/* Phones (2026-12-19, approved draft "Phone month calendars"): a small
+   month grid that always fits - date numbers with one dot per doctor in
+   that day (department colour, grey = on leave), today ringed, the tapped
+   day filled - and the day's list (#dmPanel) right under it. */
 @media (max-width: 700px) {
-    .dm-dow { display: none; }
-    .dm-grid { grid-template-columns: minmax(0, 1fr); }
-    .dm-cell { min-height: 0; border-right: 0; }
-    .dm-cell.out { display: none; }
-    .dm-chips { flex-direction: row; flex-wrap: wrap; }
-    .dm-num::after { content: attr(data-dow); font-weight: 500; color: var(--text-muted); margin-left: 6px; font-size: 13px; }
-    .dm-cell.today .dm-num::after { color: var(--gm-white); }
+    .dm-cal { padding: 6px 4px 8px; }
+    .dm-dow span { padding: 4px 0 6px; border: 0; background: none; text-align: center; font-size: 12px; font-weight: 700; color: var(--gm-n-700); }
+    .dm-grid { row-gap: 2px; }
+    .dm-cell { min-width: 0 !important; min-height: 54px; padding: 4px 0 6px; gap: 4px; align-items: center; border: 0; border-radius: 10px; background: none; }
+    .dm-cell:hover, .dm-cell.sel, .dm-cell.out { background: none; }
+    .dm-cell.out { visibility: hidden; }
+    .dm-cell.today { box-shadow: none; }
+    .dm-top { flex-direction: column; gap: 0; }
+    .dm-num { width: 32px; height: 32px; border-radius: 16px; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; }
+    .dm-cell.today .dm-num { padding: 0; background: none; color: var(--gm-primary-700); font-weight: 800; box-shadow: inset 0 0 0 2px var(--da-teal); }
+    .dm-cell.sel .dm-num { background: var(--da-teal); color: var(--gm-white); font-weight: 800; box-shadow: none; }
+    .dm-cnt, .dm-more { display: none; }
+    .dm-chips { flex-direction: row; justify-content: center; gap: 3px; height: 6px; }
+    .dm-chip { padding: 0; gap: 0; background: none; border-radius: 3px; }
+    .dm-chip span { display: none; }
+    .dm-chip b { width: 6px; height: 6px; }
+    .dm-chip.leave b { background: var(--gm-n-400) !important; }
+    .dm-panel { padding: 14px; }
 }

@@ -601,7 +601,8 @@ $openDoctor = $drawerId > 0 && da_front_desk_doctor($conn, $drawerId) ? $drawerI
                 show(b.dataset.day);
                 // Jump instead of gliding when the person has turned animations off.
                 const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                if (window.innerWidth <= 1100) panel.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+                // Phones (2026-12-19): only scroll when the day's list is out of sight.
+                if (window.innerWidth <= 1100 && panel.getBoundingClientRect().top > window.innerHeight * 0.7) panel.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
             });
             show(D.sel);
         })();

@@ -193,24 +193,52 @@
     .dc-dr .dot { display: none; }
     .dc-dow { font-size: 12px; letter-spacing: .02em; }
     .dc-pubrow .dc-btn, .dc-actions .dc-btn { flex: 1 1 auto; }
-    /* 2026-12-19: nothing scrolls sideways on phones. The all-doctors month
-       (it swiped sideways at 540px since 2026-12-15) becomes a list of days:
-       "Tue 1" on the left, that day's doctors wrapping on the right. The
-       weekday comes from the cell's place in the 7-column grid (the 7 weekday
-       headings come first, then the blank cells before day 1). */
-    .dc-all .dc-cal { display: block; min-width: 0; }
-    .dc-all .dc-dow,
-    .dc-all .dc-day.out { display: none; }
-    .dc-all .dc-day { position: relative; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; padding: 10px 12px 10px 78px; border-left: 0; }
-    .dc-all .dc-day:first-of-type { border-top: 0; }
-    .dc-all .dc-dn { position: absolute; left: 10px; top: 10px; margin: 0; padding: 2px 6px; font-size: 14px; }
-    .dc-all .dc-day:nth-child(7n+1) .dc-dn::before { content: "Sun "; }
-    .dc-all .dc-day:nth-child(7n+2) .dc-dn::before { content: "Mon "; }
-    .dc-all .dc-day:nth-child(7n+3) .dc-dn::before { content: "Tue "; }
-    .dc-all .dc-day:nth-child(7n+4) .dc-dn::before { content: "Wed "; }
-    .dc-all .dc-day:nth-child(7n+5) .dc-dn::before { content: "Thu "; }
-    .dc-all .dc-day:nth-child(7n+6) .dc-dn::before { content: "Fri "; }
-    .dc-all .dc-day:nth-child(7n) .dc-dn::before { content: "Sat "; }
-    .dc-all .dc-dr { font-size: 13px; padding: 4px 0; letter-spacing: 0; }
-    .dc-all .dc-day.gap { box-shadow: inset 3px 0 0 var(--gm-amber-400); }
+    /* 2026-12-19 (approved draft "Phone month calendars"): on phones the
+       big month and the doctor list give way to a small month grid with a
+       dot per department on duty and the tapped day's list under it
+       (duty-calendar.js renderPhone). Nothing scrolls sideways. */
+    .dc-layout.all { margin-top: 10px; }
+    .dc-layout.all #dcAllCal,
+    .dc-layout.all .dc-legend,
+    .dc-layout.all .dc-side { display: none; }
+    .dc-layout.all .dcp { display: block; }
 }
+
+/* ---- Phones: small month grid + day list (2026-12-19) ---- */
+.dcp { display: none; }
+.dcp-dow,
+.dcp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dcp-dow { padding: 2px 0 4px; text-align: center; font-size: 12px; font-weight: 700; color: var(--gm-n-700); }
+.dcp-grid { row-gap: 2px; }
+.dcp-day { min-width: 0 !important; height: 54px; min-height: 54px; padding: 4px 0 6px; border: 0; border-radius: 10px 10px 0 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-family: inherit; color: var(--gm-n-900); }
+.dcp-n { width: 32px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; }
+.dcp-day.today .dcp-n { font-weight: 800; color: var(--gm-primary-700); box-shadow: inset 0 0 0 2px var(--gm-primary); }
+.dcp-day.on .dcp-n { font-weight: 800; background: var(--gm-primary); color: var(--gm-white); box-shadow: none; }
+.dcp-day.gap { box-shadow: inset 0 -3px 0 var(--gm-amber-400); }
+.dcp-day:focus-visible { outline: 2px solid var(--gm-primary); outline-offset: -2px; }
+.dcp-dots { display: flex; gap: 3px; height: 6px; align-items: center; }
+.dcp-dots i { width: 6px; height: 6px; border-radius: 3px; }
+.dcp-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0 4px; font-size: 12px; font-weight: 600; color: var(--gm-n-700); }
+.dcp-key span { display: inline-flex; align-items: center; gap: 6px; }
+.dcp-kdot { width: 6px; height: 6px; border-radius: 3px; background: var(--gm-dept-im); }
+.dcp-kline { width: 16px; height: 3px; border-radius: 2px; background: var(--gm-amber-400); }
+.dcp-agenda { margin-top: 6px; border-top: 1px solid var(--gm-n-200); }
+.dcp-sec + .dcp-sec { border-top: 1px solid var(--gm-n-200); margin-top: 6px; }
+.dcp-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 10px 0 4px; font-size: 14px; }
+.dcp-h b { grid-column: 1; color: var(--gm-n-900); }
+.dcp-h span { grid-column: 1; color: var(--gm-n-700); font-size: 13px; font-weight: 600; }
+.dcp-h span:empty { display: none; }
+.dcp-more { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--gm-primary-700); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.dcp-gap { margin: 0 0 6px; padding: 8px 10px; border-radius: 10px; background: var(--gm-amber-50); color: var(--gm-amber-700); font-size: 13px; font-weight: 600; }
+.dcp-row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--gm-n-100); background: none; text-align: left; font: inherit; color: var(--gm-n-900); cursor: pointer; }
+.dcp-row:last-child { border-bottom: 0; }
+.dcp-row.leave .dcp-who b { color: var(--gm-n-700); }
+.dcp-bar { flex: none; width: 4px; align-self: stretch; margin: 4px 0; border-radius: 2px; }
+.dcp-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dcp-who b { font-size: 15px; font-weight: 700; }
+.dcp-who small { font-size: 13px; font-weight: 500; color: var(--gm-n-700); }
+.dcp-code { flex: none; font-size: 12px; font-weight: 800; }
+.dcp-tag { flex: none; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; }
+.dcp-tag.full { background: var(--gm-amber-50); color: var(--gm-amber-700); }
+.dcp-tag.lv { background: var(--gm-n-100); color: var(--gm-n-700); }
+.dcp-none { margin: 0; padding: 4px 0 12px; font-size: 14px; color: var(--gm-n-700); }
