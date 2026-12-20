@@ -132,6 +132,18 @@ $strikes_left = max(0, $strike_limit - $no_show_count);
 
 $just_booked = isset($_GET['booked']);
 $next = $upcoming_appointments[0] ?? null;
+// PhilHealth line of "What to bring" (2026-12-20): by the PhilHealth answer
+// of whoever the next appointment is for (the patient or their child).
+require_once '../includes/philhealth.php';
+$nextBringPh = ph_bring_text(null);
+if ($next) {
+    $st = $conn->prepare("SELECT philhealth_id, philhealth_membership FROM users WHERE user_id = ?");
+    $nid = (int) $next['patient_id'];
+    $st->bind_param('i', $nid);
+    $st->execute();
+    $nextBringPh = ph_bring_text(ph_membership($st->get_result()->fetch_assoc() ?: []));
+    $st->close();
+}
 $later = array_slice($upcoming_appointments, 1);
 $whose = function (int $pid) use ($family, $has_family): string {
     return $has_family ? family_person_tag($family, $pid) : '';
@@ -316,7 +328,7 @@ $whose = function (int $pid) use ($family, $has_family): string {
                             <div class="pp-bring">
                                 <b>What to bring</b>
                                 <span>Valid ID</span>
-                                <span>PhilHealth ID</span>
+                                <span><?= htmlspecialchars($nextBringPh) ?></span>
                                 <span>Previous records or referral, if any</span>
                                 <span>Arrive 15 minutes early</span>
                             </div>

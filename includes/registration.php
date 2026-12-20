@@ -455,6 +455,17 @@ function reg_approve(mysqli $conn, int $requestId, int $staffId, bool $verifyPri
             $userId = (int) $stmt->insert_id;
             $stmt->close();
         }
+        // PhilHealth answer (2026-12-20): a number on the new record means
+        // has_pin; otherwise the sign-up's answer (an older sign-up without
+        // one keeps what a walk-in record already had).
+        $phAnswer = ph_membership_posted($r['philhealth_membership'] ?? '');
+        $stmt = $conn->prepare(
+            "UPDATE users SET philhealth_membership = IF(philhealth_id IS NOT NULL AND TRIM(philhealth_id) <> '', 'has_pin', COALESCE(NULLIF(?, ''), philhealth_membership))
+             WHERE user_id = ?"
+        );
+        $stmt->bind_param('si', $phAnswer, $userId);
+        $stmt->execute();
+        $stmt->close();
         if ($phVerified) {
             // Also over a walk-in record's older number: this one was just
             // checked against the document.

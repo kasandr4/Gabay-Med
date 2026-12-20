@@ -42,6 +42,14 @@
 // file upload, source staff); the old file is deleted when the new one is
 // saved. Nobody can remove a photo without replacing it, and admins /
 // doctors can only view it (2026-12-05 revision).
+//
+// PHILHEALTH (2026-12-20, sql/philhealth_membership_2026-12-20.sql): a new
+// patient (adult or child) gets one of the three PhilHealth answers -
+// has a number / member without the number on hand / not a member yet. Only
+// "has a number" asks for the 12 digits, with an optional "I saw the card or
+// MDR" tick that saves it as verified. An older record with no answer and
+// no number is asked once, in "Complete <name>'s details". A number already
+// on file is never changed here (Patient Admission's "Correct number" does).
 
 require_once '../includes/auth_guard.php';
 require_role('staff');
@@ -59,6 +67,7 @@ require_once '../includes/address.php';
 require_once '../includes/input_rules.php';
 require_once '../includes/profile_photos.php';
 require_once '../includes/audit_log.php';
+require_once '../includes/philhealth.php'; // PhilHealth answer + number (2026-12-20)
 
 // Walk-ins only go to departments that take outpatient bookings - the same
 // rule as patient booking (bookable_departments() / is_outpatient_bookable*(),
@@ -296,6 +305,58 @@ function walkin_queue_position(mysqli $conn, int $appointmentId, int $doctorId):
     return $pos;
 }
 
+/**
+ * The PhilHealth part of a posted form: [answer, 12 digits or null, saw the
+ * card / MDR, field errors]. Nothing is saved here.
+ */
+function walkin_read_ph(): array
+{
+    $m = ph_membership_posted($_POST['ph_membership'] ?? '');
+    if ($m === '') {
+        return ['', null, false, ['ph_membership' => PH_MEMBERSHIP_ERROR]];
+    }
+    if ($m !== 'has_pin') {
+        return [$m, null, false, []];
+    }
+    $typed = trim((string) ($_POST['philhealth_id'] ?? ''));
+    if (!ph_valid($typed) || !preg_match('/^[\d\s-]+$/', $typed)) {
+        return [$m, null, false, ['philhealth_id' => 'Type the 12-digit PhilHealth number exactly as printed on the card or MDR.']];
+    }
+    return [$m, ph_digits($typed), !empty($_POST['ph_seen']), []];
+}
+
+/**
+ * Saves a walk-in's PhilHealth answer (and number) on a patient record. A
+ * number already on file is kept as it is.
+ */
+function walkin_save_ph(mysqli $conn, int $patientId, string $m, ?string $pin, bool $seen, int $staffId): void
+{
+    $st = $conn->prepare("SELECT first_name, last_name, philhealth_id FROM users WHERE user_id = ? AND role = 'patient'");
+    $st->bind_param('i', $patientId);
+    $st->execute();
+    $row = $st->get_result()->fetch_assoc();
+    $st->close();
+    if (!$row || ph_valid($row['philhealth_id'])) {
+        return;
+    }
+    if ($m === 'has_pin' && $pin !== null) {
+        $status = $seen ? 'verified' : 'not_verified';
+        $by = $seen ? $staffId : null;
+        $st = $conn->prepare(
+            "UPDATE users SET philhealth_id = ?, philhealth_status = ?, philhealth_verified_by = ?,
+                    philhealth_verified_at = IF(? = 'verified', NOW(), NULL), philhealth_membership = 'has_pin'
+             WHERE user_id = ?"
+        );
+        $st->bind_param('ssisi', $pin, $status, $by, $status, $patientId);
+        $st->execute();
+        $st->close();
+        $who = trim($row['first_name'] . ' ' . $row['last_name']);
+        write_audit_log($conn, $staffId, 'staff', $seen ? 'philhealth_verified' : 'philhealth_number_added', 'accounts', "Walk-in: PhilHealth number " . ph_mask($pin) . " of {$who} saved" . ($seen ? ' and verified against the card / MDR.' : ' (not verified yet).'), $patientId);
+        return;
+    }
+    ph_set_membership($conn, $patientId, $m);
+}
+
 function walkin_go(string $step, array $extra = []): void
 {
     header('Location: walk-in.php?' . http_build_query(['step' => $step] + $extra));
@@ -450,6 +511,8 @@ if ($action === 'register_walkin_patient') {
     $new_form = $is_minor ? 'child' : 'adult';
     $guardian_phone = (string) (phone_normalize($_POST['guardian_phone'] ?? '') ?? trim($_POST['guardian_phone'] ?? ''));
     $guardian_relationship = trim($_POST['guardian_relationship'] ?? '');
+    // PhilHealth answer (2026-12-20): required; the number only for "has a number".
+    [$phAns, $phPin, $phSeen, $phErrs] = walkin_read_ph();
     // Per field too, so each name box can show its own message (2026-12-12).
     $nameErrs = array_filter([
         'first_name' => name_error($first_name, 'First name'),
@@ -482,6 +545,11 @@ if ($action === 'register_walkin_patient') {
             $errors[] = $walkin_field_errors['guardian_phone'] = "No adult patient has that mobile number. Register the parent or guardian first (New patient → Adult), then add the child.";
         } elseif (family_is_minor($guardian['birthdate'])) {
             $errors[] = $walkin_field_errors['guardian_phone'] = "The parent / guardian must be 18 or older.";
+        } elseif ($phErrs) {
+            $errors[] = reset($phErrs);
+            $walkin_field_errors += $phErrs;
+        } elseif ($phPin !== null && ph_taken($conn, $phPin)) {
+            $errors[] = $walkin_field_errors['philhealth_id'] = 'That PhilHealth number is already on another patient record. Check the card or MDR again.';
         } else {
             // Same child already on file under this parent? Use that record.
             $dup = $conn->prepare("SELECT user_id FROM users WHERE guardian_id = ? AND first_name = ? AND last_name = ? AND birthdate = ? LIMIT 1");
@@ -526,6 +594,7 @@ if ($action === 'register_walkin_patient') {
             if ($dupId > 0 && ($act = walkin_active_appointment($conn, $childId))) {
                 $errors[] = walkin_active_text($act, trim($first_name . ' ' . $last_name)) . " Admit them for that one in Patient Admission, or cancel it first.";
             } else {
+                walkin_save_ph($conn, (int) $childId, $phAns, $phPin, $phSeen, (int) $_SESSION['user_id']);
                 $setPatient($childId, trim($first_name . ' ' . $last_name), $flags);
                 walkin_go('2');
             }
@@ -550,6 +619,9 @@ if ($action === 'register_walkin_patient') {
         $walkin_field_errors['phone_number'] = phone_error($phone_number);
     } elseif ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $errors[] = $walkin_field_errors['email'] = "Enter the patient's email address (e.g. juan@example.com).";
+    } elseif ($phErrs) {
+        $errors[] = reset($phErrs);
+        $walkin_field_errors += $phErrs;
     } else {
         $phone_number = phone_normalize($phone_number);
         // phone_number is UNIQUE: a number that already belongs to a patient
@@ -567,8 +639,11 @@ if ($action === 'register_walkin_patient') {
         $emailOwner->close();
         $emailTaken = $emailOwnerId > 0 && (!$existing || $emailOwnerId !== (int) $existing['user_id']);
 
+        $phTaken = $phPin !== null && ph_taken($conn, $phPin, $existing ? (int) $existing['user_id'] : 0);
         if ($existing && $existing['role'] !== 'patient') {
             $errors[] = $walkin_field_errors['phone_number'] = "This mobile number belongs to a staff account. Please check the number and try again.";
+        } elseif ($phTaken) {
+            $errors[] = $walkin_field_errors['philhealth_id'] = 'That PhilHealth number is already on another patient record. Check the card or MDR again.';
         } elseif ($existing) {
             if ($act = walkin_active_appointment($conn, (int) $existing['user_id'])) {
                 $errors[] = walkin_active_text($act, trim($existing['first_name'] . ' ' . $existing['last_name'])) . " Admit them for that one in Patient Admission, or cancel it first.";
@@ -592,6 +667,7 @@ if ($action === 'register_walkin_patient') {
                     $fill->execute();
                     $fill->close();
                 }
+                walkin_save_ph($conn, (int) $existing['user_id'], $phAns, $phPin, $phSeen, (int) $_SESSION['user_id']);
                 $setPatient((int) $existing['user_id'], trim($existing['first_name'] . ' ' . $existing['last_name']), ['linked' => true]);
                 walkin_go('2');
             }
@@ -625,6 +701,7 @@ if ($action === 'register_walkin_patient') {
             $stmt->execute();
             $newId = $stmt->insert_id;
             $stmt->close();
+            walkin_save_ph($conn, (int) $newId, $phAns, $phPin, $phSeen, (int) $_SESSION['user_id']);
             $setPatient($newId, trim($first_name . ' ' . $last_name), ['new' => true]);
             walkin_go('2');
         }
@@ -642,9 +719,9 @@ $patient_identified = (bool) $patient;
 // Sex, email and address are required: an older record missing any of
 // them gets them here (step 1) before the visit continues.
 // ============================================================
-$walkin_missing = ['sex' => false, 'email' => false, 'address' => false];
+$walkin_missing = ['sex' => false, 'email' => false, 'address' => false, 'philhealth' => false];
 $readMissing = function () use ($conn, &$walkin): array {
-    $st = $conn->prepare("SELECT sex, email, address, guardian_id FROM users WHERE user_id = ?");
+    $st = $conn->prepare("SELECT sex, email, address, guardian_id, philhealth_id, philhealth_membership FROM users WHERE user_id = ?");
     $st->bind_param('i', $walkin['patient_id']);
     $st->execute();
     $r = $st->get_result()->fetch_assoc() ?: [];
@@ -653,6 +730,8 @@ $readMissing = function () use ($conn, &$walkin): array {
         'sex' => !in_array(strtolower((string) ($r['sex'] ?? '')), ['male', 'female'], true),
         'email' => trim((string) ($r['email'] ?? '')) === '' && empty($r['guardian_id']),
         'address' => trim((string) ($r['address'] ?? '')) === '',
+        // PhilHealth answer (2026-12-20): asked once when there is no answer and no number.
+        'philhealth' => $r ? ph_membership($r) === null : false,
     ];
 };
 if ($patient_identified) {
@@ -706,6 +785,21 @@ if ($patient_identified) {
                     $vals[] = $v;
                 }
             }
+        }
+        $phNew = null;
+        if ($walkin_missing['philhealth']) {
+            [$phAns, $phPin, $phSeen, $phErrs] = walkin_read_ph();
+            if ($phErrs) {
+                $errors[] = reset($phErrs);
+                $walkin_field_errors += $phErrs;
+            } elseif ($phPin !== null && ph_taken($conn, $phPin, (int) $walkin['patient_id'])) {
+                $errors[] = $walkin_field_errors['philhealth_id'] = 'That PhilHealth number is already on another patient record. Check the card or MDR again.';
+            } else {
+                $phNew = [$phAns, $phPin, $phSeen];
+            }
+        }
+        if (!$errors && $phNew) {
+            walkin_save_ph($conn, (int) $walkin['patient_id'], $phNew[0], $phNew[1], $phNew[2], (int) $_SESSION['user_id']);
         }
         if (!$errors && $sets) {
             $vals[] = (int) $walkin['patient_id'];
@@ -1106,7 +1200,8 @@ if ($step === 'done') {
     if ($doneId) {
         $st = $conn->prepare(
             "SELECT a.appointment_id, a.created_at, a.slot_start, a.slot_end, a.doctor_id, a.checked_in_at, d.department_name,
-                    u.first_name, u.last_name, u.priority_type, doc.first_name AS doc_first, doc.last_name AS doc_last
+                    u.first_name, u.last_name, u.priority_type, u.philhealth_id, u.philhealth_membership,
+                    doc.first_name AS doc_first, doc.last_name AS doc_last
              FROM appointments a JOIN departments d ON d.department_id = a.department_id
              JOIN users u ON u.user_id = a.patient_id JOIN users doc ON doc.user_id = a.doctor_id
              WHERE a.appointment_id = ?"
@@ -1157,6 +1252,29 @@ $stepReady = [1 => true, 2 => $patient_identified && !$details_missing, 3 => iss
 $today_label = date('D, M j');
 $h = fn($v) => htmlspecialchars((string) $v);
 $old = fn(string $k) => htmlspecialchars((string) ($_POST[$k] ?? ''));
+// PhilHealth answer + number (2026-12-20): the same block in "New patient"
+// and "Complete <name>'s details". The number box only shows for "Has a
+// PhilHealth number" (script at the bottom: [data-wi-ph]).
+$phFields = function () use ($h, $walkin_field_errors): void {
+    $ans = ph_membership_posted($_POST['ph_membership'] ?? '');
+    $pinOld = $ans === 'has_pin' ? ph_format($_POST['philhealth_id'] ?? '') : ''; ?>
+    <div class="wi-sec">PhilHealth <em>(the number is optional; one answer is required)</em></div>
+    <div data-wi-ph>
+        <div class="wi-lanes wi-ph-ans<?= isset($walkin_field_errors['ph_membership']) ? ' is-error' : '' ?>" role="radiogroup" aria-label="PhilHealth">
+            <?php foreach (PH_MEMBERSHIP_LABELS as $k => $label): ?>
+                <label><input type="radio" name="ph_membership" value="<?= $k ?>" <?= $ans === $k ? 'checked' : '' ?> required><?= $h($label) ?></label>
+            <?php endforeach; ?>
+        </div>
+        <div class="wi-g2 wi-ph-pin" data-wi-ph-pin<?= $ans === 'has_pin' ? '' : ' hidden' ?>>
+            <label class="wi-f">PhilHealth number
+                <input type="text" name="philhealth_id" class="num<?= isset($walkin_field_errors['philhealth_id']) ? ' input-error' : '' ?>" placeholder="12-345678901-2" maxlength="14" inputmode="numeric" autocomplete="off" value="<?= $h($pinOld) ?>"<?= $ans === 'has_pin' ? ' required' : ' disabled' ?>>
+            </label>
+            <label class="wi-phseen"><input type="checkbox" name="ph_seen" value="1" <?= !empty($_POST['ph_seen']) ? 'checked' : '' ?><?= $ans === 'has_pin' ? '' : ' disabled' ?>> <span>I saw the PhilHealth card or MDR and the number matches</span></label>
+        </div>
+        <p class="wi-hint wi-ph-hint" data-wi-ph-hint="member_no_pin"<?= $ans === 'member_no_pin' ? '' : ' hidden' ?>>Book them anyway. If they bring their card or MDR next time, add the number at Patient Admission.</p>
+        <p class="wi-hint wi-ph-hint" data-wi-ph-hint="not_member"<?= $ans === 'not_member' ? '' : ' hidden' ?>>Book them anyway. If they want to register, send them to the PhilHealth desk (Medical Social Service) with a birth or marriage certificate and a valid ID.</p>
+    </div>
+<?php };
 $lane = $patient['priority_type'] ?? 'regular';
 // Profile photo of the picked patient (2026-12-05).
 $wiPhoto = !empty($walkin['patient_id']) ? pp_patient($conn, (int) $walkin['patient_id']) : null;
@@ -1239,6 +1357,7 @@ unset($_SESSION['wi_photo_flash']);
                                         </label>
                                     <?php endif; ?>
                                 </div>
+                                <?php if ($walkin_missing['philhealth']) $phFields(); ?>
                                 <?php if ($walkin_missing['address']): ?>
                                     <div class="wi-sec">Address</div>
                                     <?php render_address_picker([
@@ -1307,6 +1426,7 @@ unset($_SESSION['wi_photo_flash']);
                                         </label>
                                     </div>
                                     <div class="wi-found" id="wi-found" hidden></div>
+                                    <?php $phFields(); ?>
                                     <p class="wi-hint" style="margin:0">The child gets the parent's address. The parent must already be a patient on file — if not, register them first under <a href="walk-in.php?step=1&amp;new=adult">Adult</a>.</p>
                                 <?php else: ?>
                                     <div class="wi-sec">Contact</div>
@@ -1329,6 +1449,7 @@ unset($_SESSION['wi_photo_flash']);
                                         'postal_code' => $_POST['address_postal_code'] ?? '',
                                         'psgc_code' => $_POST['address_psgc_code'] ?? '',
                                     ], ['required' => true, 'finder' => 'search']); ?>
+                                    <?php $phFields(); ?>
                                     <div class="wi-sec">Classification <em>(check their Senior Citizen / PWD card or IP certification first)</em></div>
                                     <div class="wi-lanes">
                                         <?php foreach (WI_PRIORITY as $k => $label): ?>
@@ -1602,6 +1723,9 @@ unset($_SESSION['wi_photo_flash']);
                                         <span>Doctor</span><b>Dr. <?= $h(trim($done['doc_first'] . ' ' . $done['doc_last'])) ?> · <?= $h($done['department_name']) ?></b>
                                         <span>Time</span><b><?= $h(date('M j, Y · g:i A', strtotime($done['slot_start']))) ?></b>
                                         <span>Classification</span><b><?= $h(WI_PRIORITY[$done['priority_type']] ?? 'Regular') ?></b>
+                                        <?php // PhilHealth on the slip (2026-12-20): the answer, and what to bring when there's no number.
+                                        $doneAns = ph_membership($done); ?>
+                                        <span>PhilHealth</span><b><?= $doneAns === 'has_pin' ? '<span class="num">' . $h(ph_format($done['philhealth_id'])) . '</span>' : $h(ph_membership_label($doneAns) . ($doneAns === 'not_member' ? ' · PhilHealth desk can help register' : ($doneAns === 'member_no_pin' ? ' · bring PhilHealth ID or MDR next time' : ''))) ?></b>
                                     </div>
                                 </div>
                                 <?php if ($done['queue']): ?>
@@ -1739,6 +1863,26 @@ unset($_SESSION['wi_photo_flash']);
             })();
         </script>
     <?php endif; ?>
+    <script>
+        // PhilHealth answer (2026-12-20): only "Has a PhilHealth number" opens the number box.
+        document.querySelectorAll('[data-wi-ph]').forEach(function(box) {
+            function sync() {
+                var r = box.querySelector('input[name="ph_membership"]:checked'),
+                    v = r ? r.value : '',
+                    pin = box.querySelector('[data-wi-ph-pin]');
+                pin.hidden = v !== 'has_pin';
+                pin.querySelectorAll('input').forEach(function(i) {
+                    i.disabled = v !== 'has_pin';
+                    if (i.type === 'text') i.required = v === 'has_pin';
+                });
+                box.querySelectorAll('[data-wi-ph-hint]').forEach(function(p) {
+                    p.hidden = p.dataset.wiPhHint !== v;
+                });
+            }
+            box.addEventListener('change', sync);
+            sync();
+        });
+    </script>
     <script>
         (function() {
             // Age from the birthdate (new patient form).

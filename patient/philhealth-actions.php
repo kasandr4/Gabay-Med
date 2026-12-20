@@ -9,6 +9,11 @@
 // with a reason the patient sees). A number on another record or sign-up is
 // refused without saying whose. A document still waiting from an earlier
 // change is replaced (and its files deleted).
+//
+// action=membership (2026-12-20): a patient with no number on file saves
+// their PhilHealth answer ("I'm a member, but I don't have my number right
+// now" / "I'm not a PhilHealth member yet"). Adding a number (action=change)
+// makes it "has a number" by itself.
 
 require_once '../includes/auth_guard.php';
 require_role('patient');
@@ -18,7 +23,8 @@ require_once '../includes/registration.php'; // reg_store_id_file, reg_delete_fi
 require_once '../includes/notifications.php';
 
 $to = 'profile.php#philhealth';
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || ($_POST['action'] ?? '') !== 'change') {
+$action = (string) ($_POST['action'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !in_array($action, ['change', 'membership'], true)) {
     header('Location: ' . $to);
     exit;
 }
@@ -32,6 +38,17 @@ function ph_done(string $type, string $message): void
 }
 
 $userId = (int) $_SESSION['user_id'];
+
+if ($action === 'membership') {
+    $answer = ph_membership_posted($_POST['ph_membership'] ?? '');
+    if (!in_array($answer, ['member_no_pin', 'not_member'], true)) {
+        ph_done('error', PH_MEMBERSHIP_ERROR);
+    }
+    ph_set_membership($conn, $userId, $answer);
+    write_audit_log($conn, $userId, 'patient', 'philhealth_answer_saved', 'accounts', 'PhilHealth answer saved on My Profile: ' . PH_MEMBERSHIP_LABELS[$answer] . '.', $userId);
+    ph_done('success', 'Saved. You can add your PhilHealth number here any time.');
+}
+
 $typed = trim((string) ($_POST['philhealth_id'] ?? ''));
 if (!ph_valid($typed) || !preg_match('/^[\d\s-]+$/', $typed)) {
     ph_done('error', PH_FORMAT_ERROR);
@@ -71,7 +88,8 @@ $backMime = $back[1] ?? null;
 $stmt = $conn->prepare(
     "UPDATE users SET philhealth_id = ?, philhealth_status = 'pending', philhealth_verified_by = NULL, philhealth_verified_at = NULL,
             philhealth_doc_type = ?, philhealth_front_path = ?, philhealth_front_mime = ?, philhealth_back_path = ?, philhealth_back_mime = ?,
-            philhealth_submitted_at = NOW(), philhealth_reviewed_at = NULL, philhealth_reject_reason = NULL
+            philhealth_submitted_at = NOW(), philhealth_reviewed_at = NULL, philhealth_reject_reason = NULL,
+            philhealth_membership = 'has_pin'
      WHERE user_id = ?"
 );
 $stmt->bind_param('ssssssi', $pin, $docType, $front[0], $front[1], $backName, $backMime, $userId);

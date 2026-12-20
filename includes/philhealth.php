@@ -17,6 +17,11 @@
 // STORAGE: 12 digits only. Shown as 12-345678901-2 (ph_format); lists and
 // logs use ph_mask (12-3456•••-2). The full number is for staff, admins and
 // doctors - and the patient's own profile.
+//
+// ANSWER (2026-12-20): the number is optional, but every patient picks one
+// of three answers (PH_MEMBERSHIP_*, users.philhealth_membership): has a
+// number / member without the number on hand / not a member yet. Saving a
+// number always makes it 'has_pin'. ph_membership() reads it.
 
 require_once __DIR__ . '/audit_log.php';
 
@@ -31,6 +36,26 @@ const PH_DOC_TYPES = [
 ];
 const PH_FORMAT_ERROR = 'Enter the 12-digit PhilHealth number exactly as printed on your card or MDR.';
 const PH_TAKEN_ERROR = 'This PhilHealth number is already registered. Visit the front desk if this is yours.';
+// PhilHealth ANSWER (2026-12-20, sql/philhealth_membership_2026-12-20.sql):
+// users.philhealth_membership. Booking never asks for the number; the number
+// stays optional, but every patient gives one of these three answers (asked
+// at Create Account, My Profile, Walk-In Booking and Patient Admission).
+// Not the same as philhealth_status (that one is the number's verification).
+// The patient's own words (sign-up, My Profile):
+const PH_MEMBERSHIP_SELF = [
+    'has_pin'       => 'I have my PhilHealth number (PIN)',
+    'member_no_pin' => "I'm a member, but I don't have my number right now",
+    'not_member'    => "I'm not a PhilHealth member yet",
+];
+// Staff words (walk-in, check-in, records, reports):
+const PH_MEMBERSHIP_LABELS = [
+    'has_pin'       => 'Has a PhilHealth number',
+    'member_no_pin' => 'Member, no number on hand',
+    'not_member'    => 'Not a PhilHealth member yet',
+];
+const PH_MEMBERSHIP_NONE = 'Not answered yet';
+const PH_MEMBERSHIP_ERROR = 'Choose one of the three PhilHealth answers.';
+
 const PH_CHANGE_REJECT_REASONS = [
     'unclear'  => "The PhilHealth document is unclear / the number doesn't match",
     'notyours' => "The document isn't in the patient's name",
@@ -47,6 +72,83 @@ function ph_digits(?string $value): string
 function ph_valid(?string $value): bool
 {
     return (bool) preg_match('/^\d{12}$/', ph_digits($value));
+}
+
+/**
+ * The patient's PhilHealth answer: a saved 12-digit number always counts as
+ * 'has_pin'; otherwise the saved answer, or null when they never answered.
+ * $row needs philhealth_id and philhealth_membership.
+ */
+function ph_membership(array $row): ?string
+{
+    if (ph_valid($row['philhealth_id'] ?? '')) {
+        return 'has_pin';
+    }
+    $m = (string) ($row['philhealth_membership'] ?? '');
+    return in_array($m, ['member_no_pin', 'not_member'], true) ? $m : null;
+}
+
+/** A posted answer, or '' when it isn't one of the three. */
+function ph_membership_posted(?string $value): string
+{
+    $v = trim((string) $value);
+    return isset(PH_MEMBERSHIP_LABELS[$v]) ? $v : '';
+}
+
+/** Staff label of an answer (null = never answered). */
+function ph_membership_label(?string $m): string
+{
+    return $m !== null && isset(PH_MEMBERSHIP_LABELS[$m]) ? PH_MEMBERSHIP_LABELS[$m] : PH_MEMBERSHIP_NONE;
+}
+
+/**
+ * What the patient brings on visit day, by answer (dashboard "What to bring",
+ * appointment details).
+ */
+function ph_bring_text(?string $m): string
+{
+    switch ($m) {
+        case 'has_pin':
+            return 'PhilHealth ID or MDR';
+        case 'member_no_pin':
+            return 'PhilHealth ID or MDR, so the front desk can add your number';
+        case 'not_member':
+            return 'Birth certificate (or marriage certificate), if you want the PhilHealth desk to help you register';
+        default:
+            return 'PhilHealth ID or MDR, if you have one';
+    }
+}
+
+/** What the front desk does at Patient Admission, by answer ('' = nothing extra). */
+function ph_staff_hint(?string $m): string
+{
+    switch ($m) {
+        case 'member_no_pin':
+            return 'If they brought their PhilHealth ID or MDR, type the number from it and mark it verified.';
+        case 'not_member':
+            return 'If they want to register, send them to the PhilHealth desk (Medical Social Service) with a birth or marriage certificate and a valid ID.';
+        case null:
+            return 'Ask the patient which one applies and save their answer.';
+        default:
+            return '';
+    }
+}
+
+/** Saves an answer for a patient (never over a saved number: that stays has_pin). */
+function ph_set_membership(mysqli $conn, int $patientId, string $m): bool
+{
+    if (!isset(PH_MEMBERSHIP_LABELS[$m])) {
+        return false;
+    }
+    $stmt = $conn->prepare(
+        "UPDATE users SET philhealth_membership = IF(philhealth_id IS NOT NULL AND TRIM(philhealth_id) <> '', 'has_pin', ?)
+         WHERE user_id = ? AND role = 'patient'"
+    );
+    $stmt->bind_param('si', $m, $patientId);
+    $stmt->execute();
+    $ok = $stmt->affected_rows >= 0;
+    $stmt->close();
+    return $ok;
 }
 
 /** "123456789012" -> "12-345678901-2"; anything else is shown as it is. */
@@ -179,7 +281,7 @@ function ph_mark_verified(mysqli $conn, int $patientId, int $staffId, string $co
     }
     $stmt = $conn->prepare(
         "UPDATE users SET philhealth_id = ?, philhealth_status = 'verified', philhealth_verified_by = ?, philhealth_verified_at = NOW(),
-                philhealth_reviewed_at = NOW(), philhealth_reject_reason = NULL
+                philhealth_reviewed_at = NOW(), philhealth_reject_reason = NULL, philhealth_membership = 'has_pin'
          WHERE user_id = ?"
     );
     $stmt->bind_param('sii', $new, $staffId, $patientId);

@@ -98,6 +98,13 @@ a.wi-step.done:hover { background: var(--gm-n-50); }
 .wi-lanes { display: flex; gap: 8px; flex-wrap: wrap; }
 .wi-lanes label { border: 1px solid var(--wi-line); border-radius: 999px; padding: 7px 13px; font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .wi-lanes label:has(input:checked) { border-color: var(--wi-teal); background: var(--gm-primary-50); color: var(--wi-teal-d); font-weight: 600; }
+/* PhilHealth answer (2026-12-20) */
+.wi-ph-ans.is-error label { border-color: var(--gm-red); }
+.wi-ph-pin { margin-top: 12px; align-items: end; }
+.wi-ph-pin[hidden], .wi-ph-hint[hidden] { display: none; }
+.wi-ph-hint { margin: 10px 0 0; }
+.wi-phseen { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--gm-n-800); min-height: 40px; cursor: pointer; }
+.wi-phseen input { width: 18px; height: 18px; margin: 0; flex: none; }
 .wi-lanes input { accent-color: var(--wi-teal); margin: 0; }
 
 /* step 2 */

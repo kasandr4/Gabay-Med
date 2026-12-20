@@ -294,7 +294,7 @@ return [
 
         $stmt = $conn->prepare(
             "SELECT u.user_id, u.first_name, u.middle_name, u.last_name, u.sex, u.birthdate, u.phone_number,
-                    u.email, u.address, u.philhealth_id, u.philhealth_status, u.status, u.account_status, u.is_active, u.archived_at,
+                    u.email, u.address, u.philhealth_id, u.philhealth_status, u.philhealth_membership, u.status, u.account_status, u.is_active, u.archived_at,
                     u.priority_type, u.priority_status, u.no_show_count, u.created_at,
                     u.guardian_id, u.guardian_relationship, u.password IS NULL AS no_login,
                     pp.blood_type, pp.civil_status, pp.emergency_contact_name,
@@ -314,7 +314,8 @@ return [
         // PhilHealth (2026-12-08, includes/philhealth.php): 12-345678901-2 with
         // its status; a "PhilHealth verified" pill in the header once checked.
         require_once __DIR__ . '/../../../includes/philhealth.php';
-        $phShown = trim((string) $p['philhealth_id']) === '' ? null
+        // No number: the patient's PhilHealth answer instead (2026-12-20).
+        $phShown = trim((string) $p['philhealth_id']) === '' ? 'No number · ' . ph_membership_label(ph_membership($p))
             : ph_format($p['philhealth_id']) . ' · ' . PH_STATUS_LABELS[$p['philhealth_status'] ?? 'not_verified'];
         require_once __DIR__ . '/../../../includes/family.php';
         $age = $p['birthdate'] ? family_age_label($p['birthdate']) : null;

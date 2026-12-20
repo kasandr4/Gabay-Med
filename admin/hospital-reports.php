@@ -145,6 +145,24 @@ $r = $conn->query("
 ");
 while ($row = $r->fetch_assoc()) $appts_by_source[$row['booking_source']] = (int) $row['cnt'];
 $total_by_source = max($appts_by_source['patient'] + $appts_by_source['walk_in'], 1);
+
+// PhilHealth of this month's OPD patients (2026-12-20, includes/philhealth.php):
+// each patient with an appointment this month (not cancelled) counted once,
+// by their PhilHealth answer. A number on file always counts as "has a number".
+require_once '../includes/philhealth.php';
+$ph_breakdown = array_fill_keys(array_merge(array_keys(PH_MEMBERSHIP_LABELS), ['none']), 0);
+$r = $conn->query("
+    SELECT CASE WHEN u.philhealth_id IS NOT NULL AND TRIM(u.philhealth_id) <> '' THEN 'has_pin'
+                ELSE COALESCE(u.philhealth_membership, 'none') END AS ans, COUNT(DISTINCT u.user_id) AS cnt
+    FROM appointments a JOIN users u ON u.user_id = a.patient_id
+    WHERE a.status <> 'cancelled' AND MONTH(a.slot_start) = MONTH(CURDATE()) AND YEAR(a.slot_start) = YEAR(CURDATE())
+    GROUP BY ans
+");
+while ($row = $r->fetch_assoc()) {
+    $k = $row['ans'] === 'has_pin' || isset($ph_breakdown[$row['ans']]) ? $row['ans'] : 'none';
+    $ph_breakdown[$k] += (int) $row['cnt'];
+}
+$ph_total = max(array_sum($ph_breakdown), 1);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -352,6 +370,21 @@ $total_by_source = max($appts_by_source['patient'] + $appts_by_source['walk_in']
                         <div><span>Booked in advance</span><strong><?php echo $appts_by_source['patient']; ?> (<?php echo round(($appts_by_source['patient'] / $total_by_source) * 100); ?>%)</strong></div>
                         <div><span>Walk-in</span><strong><?php echo $appts_by_source['walk_in']; ?> (<?php echo round(($appts_by_source['walk_in'] / $total_by_source) * 100); ?>%)</strong></div>
                     </div>
+                </article>
+
+                <article class="card report-chart-card">
+                    <div class="card-header">
+                        <h2>PhilHealth of OPD Patients</h2><span class="card-subtitle">This month, each patient once</span>
+                    </div>
+                    <?php if (array_sum($ph_breakdown) === 0): ?>
+                        <p class="reports-empty-note">No appointments this month yet.</p>
+                    <?php else: ?>
+                        <div class="real-simple-list">
+                            <?php foreach (PH_MEMBERSHIP_LABELS + ['none' => PH_MEMBERSHIP_NONE] as $k => $label): ?>
+                                <div><span><?php echo htmlspecialchars($label); ?></span><strong class="num"><?php echo $ph_breakdown[$k]; ?> (<?php echo round(($ph_breakdown[$k] / $ph_total) * 100); ?>%)</strong></div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                 </article>
             </section>
 

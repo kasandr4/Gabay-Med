@@ -394,8 +394,12 @@ $current_page = 'id-verification';
                                         <small>Saved straight away and logged (old and new last 4 digits). The check below then counts as ticked.</small>
                                     </form>
                                 <?php endif; ?>
-                                <?php if (!$hasPhDoc && trim((string) $d['philhealth_id']) === ''): ?>
-                                    <div class="idv-gone">No PhilHealth number yet: they ticked &ldquo;I don't have my PhilHealth number yet&rdquo;. You can still approve. At their first visit, help them look up or register their number (PhilHealth desk), then add it at check-in (&ldquo;Mark PhilHealth verified&rdquo;).</div>
+                                <?php if (!$hasPhDoc && trim((string) $d['philhealth_id']) === ''):
+                                    // PhilHealth answer (2026-12-20): no number is fine; show which answer they picked.
+                                    $phAns = ph_membership($d); ?>
+                                    <div class="idv-gone">No PhilHealth number: they answered &ldquo;<?php echo htmlspecialchars(ph_membership_label($phAns)); ?>&rdquo;. You can still approve. <?php echo $phAns === 'not_member'
+                                        ? 'If they want to register, the PhilHealth desk (Medical Social Service) can help on their visit.'
+                                        : 'At their visit, add the number from their card or MDR at Patient Admission (&ldquo;Mark PhilHealth verified&rdquo;).'; ?></div>
                                 <?php elseif (!$hasPhDoc): ?>
                                     <div class="idv-gone">No PhilHealth document: this person signed up before PhilHealth uploads were added. Check their card or MDR at check-in (&ldquo;Mark PhilHealth verified&rdquo;).</div>
                                 <?php elseif ($d['id_files_deleted_at']): ?>

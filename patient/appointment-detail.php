@@ -77,6 +77,17 @@ $stmt->close();
 // "Covering for Dr. A" (doctor emergency hand-over, 2026-12-12).
 require_once '../includes/doctor_emergency.php';
 $coverTxt = '';
+// PhilHealth (2026-12-20): what to bring, by the patient's PhilHealth answer
+// (shown for upcoming appointments only).
+require_once '../includes/philhealth.php';
+$phBring = '';
+if ($appointment && in_array($appointment['status'], ['pending', 'confirmed'], true)) {
+    $st = $conn->prepare("SELECT philhealth_id, philhealth_membership FROM users WHERE user_id = ?");
+    $st->bind_param('i', $patient_id);
+    $st->execute();
+    $phBring = ph_bring_text(ph_membership($st->get_result()->fetch_assoc() ?: []));
+    $st->close();
+}
 if ($appointment) {
     $c = de_covering_for($conn, [(int) $appointment['appointment_id']])[(int) $appointment['appointment_id']] ?? null;
     $coverTxt = $c ? ' (covering for ' . $c['name'] . ')' : '';
@@ -175,6 +186,12 @@ if ($appointment && $appointment['status'] === 'completed') {
                                 </span>
                             </span>
                         </div>
+                        <?php if ($phBring !== ''): ?>
+                            <div class="confirmation-row">
+                                <span class="confirmation-key">PhilHealth</span>
+                                <span class="confirmation-value">Bring: <?= htmlspecialchars($phBring) ?></span>
+                            </div>
+                        <?php endif; ?>
                         <?php if (!empty($appointment['cancellation_reason'])): ?>
                             <div class="confirmation-row">
                                 <span class="confirmation-key">Cancellation reason</span>

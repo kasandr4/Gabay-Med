@@ -78,3 +78,9 @@
 .adm-ph-fix summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--teal-dark, var(--gm-primary-700)); }
 .adm-ph-fix .form-input { width: 100%; margin-top: 6px; letter-spacing: .04em; }
 .adm-ph-fix small { display: block; font-size: 12px; color: var(--text-secondary); margin-top: 4px; font-weight: 500; }
+/* PhilHealth answer when no number is on file (2026-12-20). */
+.adm-ph-ans { display: block; margin-top: 6px; font-size: 13px; color: var(--text-secondary); font-weight: 500; }
+.adm-ph-ans b { font-size: 13px; color: var(--gm-n-900); margin: 0; }
+.adm-ph-hint { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--gm-n-700); max-width: 46ch; }
+.adm-ph-ansform { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.adm-ph-ansform select { width: auto; min-width: 0; max-width: 100%; }

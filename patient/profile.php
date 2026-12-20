@@ -349,7 +349,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // ─── Normal page load: pull patient's current info ─────────────────────────
 $stmt = $conn->prepare("
     SELECT u.first_name, u.middle_name, u.last_name, u.username, u.phone_number, u.email, u.birthdate, u.sex, u.address, u.philhealth_id,
-           u.philhealth_status, u.philhealth_doc_type, u.philhealth_submitted_at, u.philhealth_reject_reason,
+           u.philhealth_status, u.philhealth_doc_type, u.philhealth_submitted_at, u.philhealth_reject_reason, u.philhealth_membership,
            u.address_street, u.address_barangay, u.address_city, u.address_province, u.address_region, u.address_postal_code, u.address_psgc_code,
            pp.blood_type, pp.civil_status, pp.emergency_contact_name, pp.emergency_contact_number
     FROM users u
@@ -895,6 +895,24 @@ $full_name = htmlspecialchars(trim(preg_replace('/\s+/', ' ', $patient['first_na
                         <div class="pp-rejected" role="status">The front desk couldn&rsquo;t verify your PhilHealth number: &ldquo;<?= htmlspecialchars($patient['philhealth_reject_reason']) ?>&rdquo;. Please send it again with a clear card or MDR.</div>
                     <?php elseif ($philhealthShown !== ''): ?>
                         <p class="profile-ph-note">Not verified yet. Bring your PhilHealth card or MDR on your next visit, or send it below.</p>
+                    <?php endif; ?>
+                    <?php if ($philhealthShown === ''):
+                        // PhilHealth answer (2026-12-20): no number on file - which one fits?
+                        // Saved by philhealth-actions.php (action=membership).
+                        $phAns = ph_membership($patient); ?>
+                        <form method="POST" action="philhealth-actions.php" class="profile-ph-answer">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="action" value="membership">
+                            <fieldset>
+                                <legend class="profile-info-label">Which one fits you?<?= $phAns === null ? ' <span class="req">*</span>' : '' ?></legend>
+                                <?php if ($phAns === null): ?><p class="profile-ph-note">You haven't answered yet. It helps the hospital know what to prepare for your visit.</p><?php endif; ?>
+                                <?php foreach (['member_no_pin', 'not_member'] as $k): ?>
+                                    <label class="profile-ph-opt"><input type="radio" name="ph_membership" value="<?= $k ?>" <?= $phAns === $k ? 'checked' : '' ?> required> <?= htmlspecialchars(PH_MEMBERSHIP_SELF[$k]) ?></label>
+                                <?php endforeach; ?>
+                            </fieldset>
+                            <p class="profile-ph-hint">Bring on your visit: <?= htmlspecialchars(ph_bring_text($phAns)) ?>.</p>
+                            <button type="submit" class="btn-secondary pp-btn">Save answer</button>
+                        </form>
                     <?php endif; ?>
                     <details class="profile-ph-change" <?= $phFlash && $phFlash['type'] === 'error' ? 'open' : '' ?>>
                         <summary class="btn-secondary pp-btn"><?= $philhealthShown !== '' ? 'Change PhilHealth number' : 'Add your PhilHealth number' ?></summary>

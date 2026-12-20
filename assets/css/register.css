@@ -425,6 +425,11 @@
 .reg-choice-opt:has(input:checked) { border-color: var(--primary); background: var(--gm-primary-50); }
 .reg-choice-opt input { margin: 0; }
 [data-ph-for][hidden] { display: none; }
+/* PhilHealth answer (2026-12-20): three full-width choices, one per row. */
+.reg-ph-q { border: 0; padding: 0; margin: 0 0 4px; min-width: 0; }
+.reg-ph-answer { flex-direction: column; }
+.reg-ph-answer .reg-choice-opt { min-height: 44px; }
+#phPinRow[hidden], #phDocs[hidden], .reg-ph-note[hidden] { display: none; }
 
 /* Privacy Notice + Terms of Use pop-up (2026-12-18) */
 .reg-terms-hint { margin: 6px 0 0 28px; }

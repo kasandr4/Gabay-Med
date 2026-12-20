@@ -397,3 +397,8 @@ select.profile-input:disabled {
 .profile-ph-gate { margin: 0; font-size: 13px; font-weight: 600; color: var(--gm-amber-700); }
 .profile-ph-hint { font-size: 12.5px; color: var(--text-secondary, var(--gm-n-700)); font-weight: 500; }
 .profile-ph-form button[type=submit] { align-self: flex-start; margin-top: 6px; }
+/* PhilHealth answer when no number is on file (2026-12-20). */
+.profile-ph-answer { display: flex; flex-direction: column; gap: 8px; max-width: 520px; margin-top: 12px; }
+.profile-ph-answer fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.profile-ph-answer .profile-ph-opt { min-height: 44px; }
+.profile-ph-answer button[type=submit] { align-self: flex-start; }

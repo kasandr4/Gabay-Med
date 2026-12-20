@@ -86,7 +86,7 @@ if ($searchedRef !== '') {
         $stmt = $conn->prepare(
             "SELECT a.appointment_id, a.created_at, a.slot_start, a.status, a.checked_in_at, a.booking_source,
                     u.first_name, u.last_name, u.priority_type, u.priority_status, u.phone_number, u.birthdate, u.guardian_id,
-                    u.user_id AS patient_id, u.philhealth_id, u.philhealth_status,
+                    u.user_id AS patient_id, u.philhealth_id, u.philhealth_status, u.philhealth_membership,
                     d.department_name,
                     doc.first_name AS doctor_first_name, doc.last_name AS doctor_last_name
              FROM appointments a
@@ -274,6 +274,26 @@ $fd_today = date('Y-m-d');
                                     <span>PhilHealth number</span>
                                     <b class="ph-pin"><?php echo $phOnFile ? htmlspecialchars(ph_format($match['philhealth_id'])) : 'None on file'; ?></b>
                                     <?php echo ph_badge($match['philhealth_status']); ?>
+                                    <?php if (!$phOnFile):
+                                        // PhilHealth answer (2026-12-20): what the patient said, what to do, and a way
+                                        // to save or change the answer (staff/philhealth-actions.php, set_membership).
+                                        $phAns = ph_membership($match); ?>
+                                        <span class="adm-ph-ans">Answer: <b><?php echo htmlspecialchars(ph_membership_label($phAns)); ?></b></span>
+                                        <?php if (ph_staff_hint($phAns) !== ''): ?><span class="adm-ph-hint"><?php echo htmlspecialchars(ph_staff_hint($phAns)); ?></span><?php endif; ?>
+                                        <form method="POST" action="philhealth-actions.php" class="adm-ph-ansform">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="action" value="set_membership">
+                                            <input type="hidden" name="patient_id" value="<?php echo (int) $match['patient_id']; ?>">
+                                            <input type="hidden" name="back" value="<?php echo htmlspecialchars($mRef); ?>">
+                                            <select name="ph_membership" class="form-input" aria-label="PhilHealth answer" required>
+                                                <option value="" <?php echo $phAns === null ? 'selected' : ''; ?> disabled>Choose the answer…</option>
+                                                <?php foreach (['member_no_pin', 'not_member'] as $k): ?>
+                                                    <option value="<?php echo $k; ?>" <?php echo $phAns === $k ? 'selected' : ''; ?>><?php echo htmlspecialchars(PH_MEMBERSHIP_LABELS[$k]); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <button type="submit" class="btn btn-secondary btn-sm"><?php echo $phAns === null ? 'Save answer' : 'Change answer'; ?></button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                                 <?php if ($match['philhealth_status'] !== 'verified'): ?>
                                     <form method="POST" action="philhealth-actions.php" class="adm-ph-form">
